@@ -1,0 +1,29 @@
+{
+  "intents": [
+    {
+      "capability": "documents.read",
+      "keywords": [
+        "quy trình",
+        "quy định",
+        "thủ tục",
+        "làm gì",
+        "bao lâu",
+        "ai duyệt",
+        "ai phê duyệt",
+        "phê duyệt",
+        "nghỉ phép",
+        "mua sắm",
+        "mật khẩu",
+        "bảo mật"
+      ],
+      "label": "quy trình nội bộ",
+      "name": "hoi_so_tay",
+      "priority": 10,
+      "route": "RAG",
+      "template": "knowledge_answer"
+    }
+  ],
+  "knowledge_fallback": "hoi_so_tay",
+  "unmatched_route": "REJECT",
+  "unmatched_template": "out_of_scope"
+}

@@ -1,0 +1,141 @@
+package httpapi
+
+import (
+	"net/http"
+	"os"
+
+	"github.com/luannt2002/eais/platform/httpsec"
+)
+
+func (s *server) handler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", s.healthz)
+	mux.HandleFunc("GET /.well-known/oauth-authorization-server", s.oauthWellKnown)
+
+	s.registerAuthRoutes(mux)
+	s.registerQueryRoutes(mux)
+	s.registerDocumentRoutes(mux)
+	s.registerConfigRoutes(mux)
+	s.registerObservabilityRoutes(mux)
+	s.registerGovernanceRoutes(mux)
+	s.registerCommandRoutes(mux)
+
+	return s.logged(s.recoverPanic(httpsec.SecurityHeaders(os.Getenv("EAIS_CORS_ORIGINS"), s.guardHost(mux))))
+}
+
+func (s *server) registerAuthRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /v1/auth/me", s.authed(s.authMe))
+	if s.delegation != nil {
+		mux.HandleFunc("POST /v1/auth/delegate", s.authed(s.authDelegate))
+		mux.HandleFunc("POST /v1/auth/delegate/revoke", s.authed(s.authRevokeDelegation))
+	}
+	mux.HandleFunc("POST /v1/auth/sessions/revoke", s.adminOnly(s.authRevokeSubjectSessions))
+	mux.HandleFunc("GET /v1/auth/keyvault/status", s.authed(s.authKeyVaultStatus))
+	mux.HandleFunc("POST /v1/auth/keyvault/rotate-check", s.adminOnly(s.authKeyVaultRotateCheck))
+	mux.HandleFunc("GET /v1/members", s.authed(s.tenantMembersList))
+	mux.HandleFunc("PUT /v1/members", s.adminOnly(s.tenantMembersUpsert))
+	mux.HandleFunc("DELETE /v1/members/{sub}", s.adminOnly(s.tenantMembersDelete))
+	mux.HandleFunc("GET /v1/agent-keys", s.humanAdminOnly(s.agentKeysList))
+	mux.HandleFunc("POST /v1/agent-keys", s.humanAdminOnly(s.agentKeysCreate))
+	mux.HandleFunc("DELETE /v1/agent-keys/{id}", s.humanAdminOnly(s.agentKeysRevoke))
+}
+
+func (s *server) registerQueryRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("POST /v1/ask", s.authed(s.limitPrincipal(s.askLimiter, s.ask)))
+	mux.HandleFunc("POST /v1/ask/stream", s.authed(s.limitPrincipal(s.askLimiter, s.askStream)))
+	mux.HandleFunc("POST /v1/evidence", s.authed(s.limitPrincipal(s.askLimiter, s.evidence)))
+	mux.HandleFunc("POST /v1/mcp", s.authed(s.limitPrincipal(s.askLimiter, s.mcpPost)))
+	mux.HandleFunc("POST /v1/eval/grade", s.authed(s.limitPrincipal(s.askLimiter, s.evalGrade)))
+	mux.HandleFunc("GET /v1/eval/readiness", s.authed(s.evalReadiness))
+	mux.HandleFunc("POST /v1/eval/redteam", s.adminOnly(s.limitPrincipal(s.askLimiter, s.evalRedTeamRun)))
+	mux.HandleFunc("POST /v1/eval/mcnemar", s.authed(s.evalMcNemarPost))
+	mux.HandleFunc("POST /v1/eval/compare", s.adminOnly(s.limitPrincipal(s.askLimiter, s.evalComparePost)))
+	mux.HandleFunc("GET /v1/channels/status", s.authed(s.channelsStatusGet))
+	mux.HandleFunc("GET /v1/channels/config", s.authed(s.channelsConfigGet))
+	mux.HandleFunc("PUT /v1/channels/config", s.adminOnly(s.channelsConfigPut))
+	mux.HandleFunc("GET /v1/rooms/{room_id}/context", s.authed(s.roomContextGet))
+	mux.HandleFunc("DELETE /v1/rooms/{room_id}/context", s.authed(s.roomContextReset))
+}
+
+func (s *server) registerDocumentRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("POST /v1/ingest", s.authed(s.ingest))
+	mux.HandleFunc("POST /v1/ingest/upload", s.authed(s.uploadDocument))
+	mux.HandleFunc("POST /v1/ingest/sync-url", s.adminOnly(s.ingestSyncURL))
+	mux.HandleFunc("GET /v1/documents", s.authed(s.documentsList))
+	mux.HandleFunc("GET /v1/documents/{id}/inspect", s.authed(s.documentInspect))
+	mux.HandleFunc("DELETE /v1/documents/{id}", s.adminOnly(s.documentDelete))
+	mux.HandleFunc("GET /v1/jobs/{id}", s.authed(s.jobGet))
+}
+
+func (s *server) registerConfigRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("POST /v1/tenants", s.humanAdminOnly(s.tenantProvision))
+	mux.HandleFunc("GET /v1/config", s.authed(s.tenantConfigGet))
+	mux.HandleFunc("PUT /v1/config", s.adminOnly(s.tenantConfigUpdate))
+	mux.HandleFunc("GET /v1/config/versions", s.authed(s.tenantConfigVersions))
+	mux.HandleFunc("POST /v1/config/versions/{version}/rollback", s.adminOnly(s.tenantConfigRollback))
+	mux.HandleFunc("GET /v1/config/draft", s.authed(s.tenantConfigDraftGet))
+	mux.HandleFunc("PUT /v1/config/draft", s.adminOnly(s.tenantConfigDraftSave))
+	mux.HandleFunc("DELETE /v1/config/draft", s.adminOnly(s.tenantConfigDraftDiscard))
+	mux.HandleFunc("POST /v1/config/publish", s.adminOnly(s.tenantConfigDraftPublish))
+	mux.HandleFunc("GET /v1/config/diff", s.authed(s.tenantConfigDiff))
+	mux.HandleFunc("POST /v1/config/lint", s.authed(s.tenantConfigLint))
+	mux.HandleFunc("GET /v1/byok/keys", s.humanAdminOnly(s.byokKeysList))
+	mux.HandleFunc("POST /v1/byok/keys", s.humanAdminOnly(s.byokKeysUpsert))
+	mux.HandleFunc("DELETE /v1/byok/keys/{provider}", s.humanAdminOnly(s.byokKeysDelete))
+}
+
+func (s *server) registerObservabilityRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /v1/trace/{id}", s.authed(s.traceGet))
+	mux.HandleFunc("GET /v1/metrics", s.authed(s.metricsGet))
+	mux.HandleFunc("GET /v1/analytics/overview", s.authed(s.analyticsOverview))
+	mux.HandleFunc("GET /v1/analytics/bot", s.authed(s.analyticsBotDetail))
+	mux.HandleFunc("GET /v1/analytics/bot/timeline", s.authed(s.analyticsBotTimeline))
+	mux.HandleFunc("GET /v1/analytics/bot/gaps", s.authed(s.analyticsBotGaps))
+	mux.HandleFunc("GET /v1/analytics/quota", s.authed(s.analyticsQuota))
+	if s.inspectorEnabled {
+		mux.HandleFunc("GET /debug/inspector", s.inspectorUI)
+		mux.HandleFunc("POST /v1/inspect/ingest", s.authed(s.inspectIngest))
+		mux.HandleFunc("POST /v1/inspect/evidence", s.authed(s.limitPrincipal(s.askLimiter, s.inspectEvidence)))
+		mux.HandleFunc("POST /v1/inspect/verify", s.authed(s.inspectVerify))
+	}
+}
+
+func (s *server) registerGovernanceRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("POST /v1/approvals", s.authed(s.approvalsSubmit))
+	mux.HandleFunc("GET /v1/approvals", s.authed(s.approvalsList))
+	mux.HandleFunc("POST /v1/approvals/{id}/decide", s.authed(s.approvalsDecide))
+	mux.HandleFunc("GET /v1/audit/chain", s.authed(s.auditChainGet))
+	mux.HandleFunc("GET /v1/audit/risk-summary", s.authed(s.auditRiskSummary))
+	mux.HandleFunc("GET /v1/audit/blocks", s.authed(s.auditBlocksList))
+	mux.HandleFunc("POST /v1/audit/blocks/{trace_id}/verdict", s.adminOnly(s.auditBlockVerdict))
+	mux.HandleFunc("GET /v1/audit/consents", s.authed(s.consentsList))
+	mux.HandleFunc("POST /v1/audit/consents", s.adminOnly(s.consentsRecord))
+	mux.HandleFunc("POST /v1/governance/compliance-export", s.adminOnly(s.governanceComplianceExport))
+	mux.HandleFunc("GET /v1/governance/pricing", s.authed(s.governancePricingList))
+	mux.HandleFunc("PUT /v1/governance/pricing", s.adminOnly(s.governancePricingUpsert))
+	mux.HandleFunc("GET /v1/workflows/runs", s.adminOnly(s.workflowRunsList))
+	mux.HandleFunc("POST /v1/workflows/runs", s.adminOnly(s.workflowRunsSave))
+}
+
+func (s *server) registerCommandRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /v1/commands", s.authed(s.commandsList))
+	mux.HandleFunc("GET /v1/tools/templates", s.authed(s.toolTemplatesList))
+	mux.HandleFunc("POST /v1/tools/templates", s.adminOnly(s.toolTemplatesUpsert))
+	mux.HandleFunc("POST /v1/tools/templates/{name}/test", s.adminOnly(s.toolTemplatesTest))
+	mux.HandleFunc("DELETE /v1/tools/templates/{name}", s.adminOnly(s.toolTemplatesDelete))
+	mux.HandleFunc("GET /v1/tools/bindings", s.authed(s.toolBindingsList))
+	mux.HandleFunc("PUT /v1/tools/bindings", s.adminOnly(s.toolBindingsUpsert))
+	mux.HandleFunc("DELETE /v1/tools/bindings/{tool_name}", s.adminOnly(s.toolBindingsDelete))
+	mux.HandleFunc("POST /v1/tools/execute/{tool_name}", s.adminOnly(s.toolBindingExecute))
+	mux.HandleFunc("POST /v1/tools/sql/validate", s.authed(s.toolSQLValidate))
+	mux.HandleFunc("GET /v1/reports/records", s.authed(s.reportsRecordsList))
+	mux.HandleFunc("POST /v1/reports/records/{unit_key}/decide", s.adminOnly(s.reportsRecordDecide))
+	mux.HandleFunc("GET /v1/reports/tickets", s.authed(s.reportsTicketsList))
+	mux.HandleFunc("POST /v1/reports/tickets/{id}/resolve", s.adminOnly(s.reportsTicketResolve))
+	mux.HandleFunc("POST /v1/reports/reconcile", s.adminOnly(s.reportsReconcileRun))
+	for _, name := range s.app.Tools.Names() {
+		if p := s.app.Cmds[name]; p != nil {
+			mux.HandleFunc("POST /v1/commands/"+name, s.authed(s.command(p)))
+		}
+	}
+}

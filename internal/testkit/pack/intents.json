@@ -1,0 +1,479 @@
+{
+  "claim_neutral_words": [
+    "cho hỏi",
+    "cho tôi hỏi",
+    "cho em hỏi",
+    "cho mình hỏi",
+    "xin hỏi",
+    "ơi",
+    "ạ",
+    "à",
+    "nhé",
+    "nhỉ",
+    "nha",
+    "vậy",
+    "thế",
+    "đã",
+    "có",
+    "là",
+    "được",
+    "dc",
+    "đc",
+    "của",
+    "cho",
+    "ghi",
+    "đo"
+  ],
+  "comparison_markers": [
+    "hơn",
+    "kém",
+    "so với"
+  ],
+  "condition_close_markers": [
+    "thì"
+  ],
+  "condition_markers": [
+    "nếu",
+    "giả sử",
+    "hễ"
+  ],
+  "confirm_markers": [
+    "đúng không",
+    "phải không",
+    "có đúng",
+    "đúng chưa",
+    "đúng ko",
+    "phải ko",
+    "đúng hông"
+  ],
+  "default_terms": [
+    "diesel_fuel"
+  ],
+  "dismiss_markers": [
+    "không quan tâm",
+    "không cần",
+    "chưa cần",
+    "khỏi cần",
+    "để sau",
+    "bỏ qua",
+    "lo sau",
+    "tính sau",
+    "làm sau",
+    "xong",
+    "không tính",
+    "chưa tính"
+  ],
+  "ignore_phrases": [
+    "người dùng",
+    "người sử dụng",
+    "xác nhận",
+    "ghi nhận",
+    "nhận xét",
+    "cấp bách"
+  ],
+  "intents": [
+    {
+      "capability": "metrics.read",
+      "derived": "issue_vs_measured",
+      "keywords": [
+        "chênh lệch",
+        "chênh",
+        "lệch",
+        "hao hụt"
+      ],
+      "label": "chênh lệch dầu giữa kho xuất và tiêu thụ đo được",
+      "name": "fuel_variance",
+      "priority": 30,
+      "route": "CALCULATION",
+      "slots": [
+        {
+          "from": "entity",
+          "label": "máy hoặc dự án",
+          "name": "subject",
+          "required": true,
+          "types": [
+            "equipment",
+            "project"
+          ]
+        },
+        {
+          "default": "today",
+          "from": "period",
+          "label": "thời gian",
+          "name": "period"
+        }
+      ],
+      "template": "derived_total",
+      "terms": [
+        "diesel_fuel"
+      ]
+    },
+    {
+      "capability": "metrics.read",
+      "keywords": [
+        "nhận",
+        "được cấp",
+        "cấp",
+        "xuất kho",
+        "kho xuất",
+        "phiếu kho"
+      ],
+      "label": "dầu kho xuất",
+      "metric_by_term": {
+        "diesel_fuel": "issued_fuel"
+      },
+      "name": "fuel_issued",
+      "priority": 20,
+      "route": "SQL_QUERY",
+      "slots": [
+        {
+          "from": "entity",
+          "label": "máy hoặc dự án",
+          "name": "subject",
+          "required": true,
+          "types": [
+            "equipment",
+            "project"
+          ]
+        },
+        {
+          "default": "today",
+          "from": "period",
+          "label": "thời gian",
+          "name": "period"
+        }
+      ],
+      "template": "metric_total",
+      "terms": [
+        "diesel_fuel"
+      ]
+    },
+    {
+      "capability": "metrics.read",
+      "keywords": [
+        "báo",
+        "báo cáo",
+        "đội báo"
+      ],
+      "label": "dầu đội báo",
+      "metric_by_term": {
+        "diesel_fuel": "reported_fuel"
+      },
+      "name": "fuel_reported",
+      "priority": 20,
+      "route": "SQL_QUERY",
+      "slots": [
+        {
+          "from": "entity",
+          "label": "máy hoặc dự án",
+          "name": "subject",
+          "required": true,
+          "types": [
+            "equipment",
+            "project"
+          ]
+        },
+        {
+          "default": "today",
+          "from": "period",
+          "label": "thời gian",
+          "name": "period"
+        }
+      ],
+      "template": "metric_total",
+      "terms": [
+        "diesel_fuel"
+      ]
+    },
+    {
+      "capability": "metrics.read",
+      "keywords": [
+        "tiêu thụ",
+        "đốt",
+        "đo được",
+        "cảm biến",
+        "dùng",
+        "sử dụng"
+      ],
+      "label": "dầu tiêu thụ đo được",
+      "metric_by_term": {
+        "diesel_fuel": "measured_consumption"
+      },
+      "name": "fuel_consumed",
+      "priority": 20,
+      "route": "SQL_QUERY",
+      "slots": [
+        {
+          "from": "entity",
+          "label": "máy hoặc dự án",
+          "name": "subject",
+          "required": true,
+          "types": [
+            "equipment",
+            "project"
+          ]
+        },
+        {
+          "default": "today",
+          "from": "period",
+          "label": "thời gian",
+          "name": "period"
+        }
+      ],
+      "template": "metric_total",
+      "terms": [
+        "diesel_fuel"
+      ]
+    },
+    {
+      "capability": "metrics.read",
+      "keywords": [
+        "hoá đơn",
+        "hóa đơn",
+        "thanh toán"
+      ],
+      "label": "dầu theo hoá đơn",
+      "metric_by_term": {
+        "diesel_fuel": "billed_fuel"
+      },
+      "name": "fuel_billed",
+      "priority": 20,
+      "route": "SQL_QUERY",
+      "slots": [
+        {
+          "from": "entity",
+          "label": "máy hoặc dự án",
+          "name": "subject",
+          "required": true,
+          "types": [
+            "equipment",
+            "project"
+          ]
+        },
+        {
+          "default": "today",
+          "from": "period",
+          "label": "thời gian",
+          "name": "period"
+        }
+      ],
+      "template": "metric_total",
+      "terms": [
+        "diesel_fuel"
+      ]
+    },
+    {
+      "assumption": "Hiểu là dầu kho xuất; nếu bạn hỏi tiêu thụ / đội báo / hoá đơn thì nói rõ.",
+      "capability": "metrics.read",
+      "keywords": [
+        "bao nhiêu",
+        "tổng",
+        "hết bao nhiêu"
+      ],
+      "label": "dầu (kho xuất)",
+      "metric_by_term": {
+        "diesel_fuel": "issued_fuel"
+      },
+      "name": "fuel_generic",
+      "priority": 10,
+      "route": "SQL_QUERY",
+      "slots": [
+        {
+          "from": "entity",
+          "label": "máy hoặc dự án",
+          "name": "subject",
+          "required": true,
+          "types": [
+            "equipment",
+            "project"
+          ]
+        },
+        {
+          "default": "today",
+          "from": "period",
+          "label": "thời gian",
+          "name": "period"
+        }
+      ],
+      "template": "metric_total",
+      "terms": [
+        "diesel_fuel"
+      ],
+      "weak": true
+    },
+    {
+      "capability": "documents.read",
+      "keywords": [
+        "quy trình",
+        "quy định",
+        "thủ tục",
+        "phải làm gì",
+        "làm gì",
+        "trong bao lâu",
+        "bao lâu",
+        "sau bước nào",
+        "bước nào",
+        "biên bản",
+        "tài liệu",
+        "xử lý chênh lệch",
+        "khi lệch",
+        "khi chênh lệch"
+      ],
+      "label": "quy trình xử lý",
+      "name": "sop_question",
+      "priority": 25,
+      "route": "RAG",
+      "template": "knowledge_answer"
+    },
+    {
+      "alone": true,
+      "keywords": [
+        "chào",
+        "hello"
+      ],
+      "label": "chào hỏi",
+      "name": "greeting",
+      "priority": 1,
+      "route": "CLARIFICATION",
+      "template": "greeting"
+    }
+  ],
+  "narrow_parent": {
+    "label": "dự án",
+    "type": "project"
+  },
+  "negation_markers": [
+    "không",
+    "chưa",
+    "hông",
+    "ko"
+  ],
+  "purpose_markers": [
+    "để",
+    "nhằm"
+  ],
+  "quantity_markers": [
+    "bao nhiêu",
+    "định mức",
+    "mấy"
+  ],
+  "source_verbs": [
+    "báo"
+  ],
+  "unmatched_route": "REJECT",
+  "unmatched_template": "out_of_scope",
+  "unsupported_meanings": [
+    {
+      "cues": [
+        "tiền",
+        "nhà cung cấp",
+        "chi phí",
+        "thành tiền",
+        "kinh phí",
+        "ngân sách",
+        "giá thành",
+        "trị giá",
+        "đơn giá",
+        "giá dầu",
+        "giá nhiên liệu",
+        "quyết toán"
+      ],
+      "name": "money",
+      "signals": [
+        "span:money",
+        "asked_unit:currency",
+        "asked_unit:currency_usd"
+      ],
+      "template": "unsupported_money"
+    },
+    {
+      "cues": [
+        "dự báo",
+        "dự đoán",
+        "dự phóng",
+        "dự trù"
+      ],
+      "name": "forecast",
+      "template": "unsupported_forecast",
+      "weak_cues": [
+        "dự kiến",
+        "dự tính",
+        "ước tính",
+        "sẽ"
+      ]
+    },
+    {
+      "cues": [
+        "báo giá",
+        "hỏi giá",
+        "xin giá",
+        "chào giá",
+        "giá chào"
+      ],
+      "name": "quote",
+      "template": "unsupported_quote"
+    },
+    {
+      "cues": [
+        "cảnh báo",
+        "báo động",
+        "nhắc tôi",
+        "nhắc em",
+        "nhắc mình",
+        "nhắc nhở",
+        "báo khi",
+        "thông báo khi"
+      ],
+      "name": "warning",
+      "template": "unsupported_warning"
+    },
+    {
+      "cues": [
+        "ghi nhận",
+        "ghi lại",
+        "ghi sổ",
+        "ghi vào",
+        "ghi chép",
+        "cập nhật",
+        "lưu lại",
+        "nhập số liệu",
+        "nhập vào",
+        "khai báo",
+        "sửa số",
+        "chỉnh số",
+        "điều chỉnh số",
+        "hiệu chỉnh",
+        "thay số",
+        "lập phiếu"
+      ],
+      "name": "write",
+      "needs_value": true,
+      "signals": [
+        "stated_value"
+      ],
+      "template": "unsupported_write"
+    },
+    {
+      "cues": [
+        "nhận xét",
+        "đánh giá",
+        "nhận định",
+        "bình luận",
+        "phân tích",
+        "chấm điểm",
+        "cho ý kiến",
+        "ý kiến về",
+        "kết luận",
+        "hợp lý",
+        "bất thường",
+        "bình thường",
+        "quá nhiều",
+        "tiết kiệm",
+        "cao hay thấp"
+      ],
+      "name": "evaluation",
+      "needs_value": true,
+      "template": "unsupported_evaluation"
+    }
+  ]
+}

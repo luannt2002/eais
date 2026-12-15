@@ -1,0 +1,115 @@
+{
+  "entities": [
+    {
+      "aliases": [
+        "công ty ABC",
+        "tổng công ty ABC"
+      ],
+      "id": "CT-1",
+      "key": "CT-1",
+      "name": "Công ty ABC",
+      "type": "company"
+    },
+    {
+      "aliases": [
+        "chương trình quốc lộ",
+        "chương trình mới"
+      ],
+      "id": "CTR-1",
+      "key": "CTR-1",
+      "name": "Chương trình Quốc lộ",
+      "parent": "CT-1",
+      "type": "program"
+    },
+    {
+      "aliases": [
+        "chương trình đô thị",
+        "chương trình mới"
+      ],
+      "id": "CTR-2",
+      "key": "CTR-2",
+      "name": "Chương trình Đô thị",
+      "parent": "CT-1",
+      "type": "program"
+    },
+    {
+      "aliases": [
+        "dự án A",
+        "cầu A",
+        "công trình A"
+      ],
+      "id": "PRJ-A",
+      "key": "PRJ-A",
+      "name": "Cầu A",
+      "parent": "CTR-1",
+      "type": "project"
+    },
+    {
+      "aliases": [
+        "dự án B",
+        "đường B"
+      ],
+      "id": "PRJ-B",
+      "key": "PRJ-B",
+      "name": "Đường B",
+      "parent": "CTR-1",
+      "type": "project"
+    },
+    {
+      "aliases": [
+        "dự án C",
+        "hạ tầng C"
+      ],
+      "id": "PRJ-C",
+      "key": "PRJ-C",
+      "name": "Hạ tầng đô thị C",
+      "parent": "CTR-2",
+      "type": "project"
+    },
+    {
+      "aliases": [
+        "máy xúc 03",
+        "MX-03",
+        "máy 03"
+      ],
+      "id": "EX-03",
+      "key": "EX-03",
+      "name": "Máy xúc EX-03",
+      "parent": "PRJ-A",
+      "type": "equipment"
+    },
+    {
+      "aliases": [
+        "máy ủi 03",
+        "máy 03"
+      ],
+      "id": "DZ-03",
+      "key": "DZ-03",
+      "name": "Máy ủi DZ-03",
+      "parent": "PRJ-B",
+      "type": "equipment"
+    },
+    {
+      "aliases": [
+        "lu 02",
+        "lu rung 02"
+      ],
+      "id": "RL-02",
+      "key": "RL-02",
+      "name": "Lu rung RL-02",
+      "parent": "PRJ-A",
+      "type": "equipment"
+    },
+    {
+      "aliases": [
+        "máy xúc 07",
+        "máy 07"
+      ],
+      "id": "EX-07",
+      "key": "EX-07",
+      "name": "Máy xúc EX-07",
+      "parent": "PRJ-C",
+      "type": "equipment"
+    }
+  ]
+}

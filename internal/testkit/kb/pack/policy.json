@@ -1,0 +1,26 @@
+{
+  "roles": {
+    "khach": {
+      "capabilities": [],
+      "scope": "all"
+    },
+    "nhan-vien": {
+      "capabilities": [
+        "documents.read"
+      ],
+      "scope": "all"
+    },
+    "quan-ly": {
+      "capabilities": [
+        "documents.read"
+      ],
+      "scope": "all"
+    },
+    "quan-tri": {
+      "capabilities": [
+        "documents.read"
+      ],
+      "scope": "all"
+    }
+  }
+}

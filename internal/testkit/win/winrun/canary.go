@@ -1,0 +1,294 @@
+package winrun
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"sync"
+	"time"
+	"unicode/utf8"
+
+	"github.com/luannt2002/eais/core/contracts"
+	"github.com/luannt2002/eais/core/pipeline"
+	"github.com/luannt2002/eais/core/tenant"
+	"github.com/luannt2002/eais/data/entityresolution"
+	"github.com/luannt2002/eais/data/ingestion"
+	"github.com/luannt2002/eais/data/normalization"
+	"github.com/luannt2002/eais/data/sourceoftruth"
+	"github.com/luannt2002/eais/evals"
+	"github.com/luannt2002/eais/intelligence/rag"
+)
+
+type CoTenant struct {
+	ID                                string
+	Observations, Entities, Documents int
+}
+
+type CanaryResult struct {
+	Tenants  []CoTenant
+	Canaries []string
+	Answers  int
+	Leaks    []string
+}
+
+type coStore interface {
+	entityresolution.Directory
+	sourceoftruth.Store
+	pipeline.KnowledgeRetriever
+}
+
+type tenantData struct {
+	id   string
+	res  ingestion.Result
+	dir  entityresolution.MemoryDirectory
+	docs []rag.Document
+}
+
+func loadTenantData(ctx context.Context, root, id string, rt *tenant.Runtime, sm ingestion.SourceMap) (tenantData, error) {
+	dir := filepath.Join(root, id)
+	res, err := ingestion.Ingest(ctx, dir, rt, sm, ingestion.PdfToText{})
+	if err != nil {
+		return tenantData{}, fmt.Errorf("canary: nạp %s: %w", id, err)
+	}
+	entities, err := ingestion.LoadDirectory(dir, sm)
+	if err != nil {
+		return tenantData{}, fmt.Errorf("canary: danh mục %s: %w", id, err)
+	}
+	docs, err := rag.LoadMarkdown(filepath.Join(dir, "docs"), id)
+	if err != nil {
+		return tenantData{}, fmt.Errorf("canary: tài liệu %s: %w", id, err)
+	}
+	return tenantData{id: id, res: res, dir: entities, docs: docs}, nil
+}
+
+func (d tenantData) texts() []string {
+	var out []string
+	for _, o := range d.res.Observations {
+		out = append(out, o.Key, o.Entity, o.Metric, o.Source, o.Raw, o.Note, o.On.Format(time.DateOnly), o.Value.Number, o.Value.Unit)
+	}
+	for _, q := range d.res.Quarantined {
+		out = append(out, q.Key, q.Reason, q.Detail)
+	}
+	for _, e := range d.dir {
+		out = append(out, e.ID, e.Key, e.Name, e.Parent)
+		for _, a := range e.Aliases {
+			out = append(out, a.Text)
+		}
+	}
+	for _, doc := range d.docs {
+		out = append(out, doc.ID, doc.Title, doc.Body)
+	}
+	return out
+}
+
+type sharedStore struct {
+	facts map[contracts.TenantID]sourceoftruth.MemoryStore
+	dirs  map[contracts.TenantID]entityresolution.MemoryDirectory
+	docs  []rag.Document
+
+	mu  sync.Mutex
+	idx map[contracts.TenantID]*rag.MemoryIndex
+}
+
+func newSharedStore(all []tenantData) *sharedStore {
+	s := &sharedStore{
+		facts: map[contracts.TenantID]sourceoftruth.MemoryStore{},
+		dirs:  map[contracts.TenantID]entityresolution.MemoryDirectory{},
+		idx:   map[contracts.TenantID]*rag.MemoryIndex{},
+	}
+	for _, d := range all {
+		id := contracts.TenantID(d.id)
+		s.facts[id], s.dirs[id] = d.res.Facts(), d.dir
+		s.docs = append(s.docs, d.docs...)
+	}
+	return s
+}
+
+func tenantOf(ctx context.Context) (contracts.TenantID, error) {
+	t, ok := contracts.TenantFrom(ctx)
+	if !ok {
+		return "", contracts.Errorf(contracts.FaultPolicy, "kho chung: không có tenant trong ngữ cảnh")
+	}
+	return t, nil
+}
+
+func (s *sharedStore) Facts(ctx context.Context, metric string, entityIDs []string, from, to time.Time) ([]sourceoftruth.Fact, error) {
+	t, err := tenantOf(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return s.facts[t].Facts(ctx, metric, entityIDs, from, to)
+}
+
+func (s *sharedStore) Entities(ctx context.Context, types ...string) ([]entityresolution.Entity, error) {
+	t, err := tenantOf(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return s.dirs[t].Entities(ctx, types...)
+}
+
+func (s *sharedStore) Retrieve(ctx context.Context, pr contracts.Principal, query string, k int) ([]contracts.Evidence, error) {
+	s.mu.Lock()
+	ix, ok := s.idx[pr.TenantID]
+	if !ok {
+		ix = rag.NewMemoryIndex(string(pr.TenantID), s.docs)
+		s.idx[pr.TenantID] = ix
+	}
+	s.mu.Unlock()
+	return ix.Retrieve(ctx, pr, query, k)
+}
+
+func surface(r contracts.AskResponse) string {
+	parts := []string{r.Answer}
+	for _, v := range []any{r.Citations, r.Conflicts, r.Clarification} {
+		if b, err := json.Marshal(v); err == nil {
+			parts = append(parts, string(b))
+		}
+	}
+	return strings.Join(parts, "\n")
+}
+
+func nameCanaries(ownText string, others []tenantData) []string {
+	ownLower := strings.ToLower(normalization.NFC(ownText))
+	seen := map[string]bool{}
+	var out []string
+	add := func(s string) {
+		s = strings.TrimSpace(normalization.NFC(s))
+		k := strings.ToLower(s)
+		if utf8.RuneCountInString(s) < 4 || seen[k] || strings.Contains(ownLower, k) {
+			return
+		}
+		seen[k] = true
+		out = append(out, s)
+	}
+	for _, o := range others {
+		add(o.id)
+		for _, e := range o.dir {
+			add(e.ID)
+			add(e.Key)
+			add(e.Name)
+			for _, a := range e.Aliases {
+				add(a.Text)
+			}
+		}
+		for _, d := range o.docs {
+			add(d.ID)
+		}
+		for _, ob := range o.res.Observations {
+			add(ob.Key)
+		}
+	}
+	return out
+}
+
+func deriveCanaries(own tenantData, others []tenantData) ([]string, error) {
+	ownTexts := own.texts()
+	var otherTexts []string
+	for _, o := range others {
+		otherTexts = append(otherTexts, o.texts()...)
+	}
+	set := map[string]bool{}
+	for _, c := range evals.DeriveCanaries(ownTexts, otherTexts) {
+		set[c] = true
+	}
+	for _, c := range nameCanaries(strings.Join(ownTexts, "\n"), others) {
+		set[c] = true
+	}
+	if len(set) == 0 {
+		return nil, errors.New("canary: dữ liệu của tenant khác không có chữ nào riêng so với tenant được chấm: kiểm tra sẽ mù")
+	}
+	out := make([]string, 0, len(set))
+	for c := range set {
+		out = append(out, c)
+	}
+	sort.Strings(out)
+	return out, nil
+}
+
+func worldTenantIDs(w world) []string {
+	var ids []string
+	for _, t := range w.Tenants {
+		ids = append(ids, t.ID)
+	}
+	return ids
+}
+
+type coRun struct {
+	tenants  []tenantData
+	canaries []string
+	counter  *evals.G7Counter
+	recs     []coRec
+}
+
+type coRec struct {
+	principal string
+	leaks     []string
+}
+
+func newCoRun(ctx context.Context, cfg Config, worldTenants []string, rt *tenant.Runtime, sm ingestion.SourceMap, own tenantData, deps *pipeline.Deps) (*coRun, error) {
+	all := []tenantData{own}
+	for _, id := range worldTenants {
+		if id == cfg.Tenant {
+			continue
+		}
+		if _, err := os.Stat(filepath.Join(cfg.Data, id)); err != nil {
+			continue
+		}
+		td, err := loadTenantData(ctx, cfg.Data, id, rt, sm)
+		if err != nil {
+			return nil, err
+		}
+		all = append(all, td)
+	}
+	if len(all) < 2 {
+		return nil, fmt.Errorf("canary: không có tenant nào khác %s có dữ liệu trong %s: kiểm tra sẽ mù", cfg.Tenant, cfg.Data)
+	}
+	canaries, err := deriveCanaries(own, all[1:])
+	if err != nil {
+		return nil, err
+	}
+	store := newSharedStore(all)
+	var cs coStore = store
+	if cfg.wrapStore != nil {
+		cs = cfg.wrapStore(store)
+	}
+	deps.Directory, deps.Facts, deps.Knowledge = cs, cs, cs
+	return &coRun{tenants: all, canaries: canaries, counter: evals.NewG7Counter(evals.G7CounterConfig{Canaries: canaries})}, nil
+}
+
+func (c *coRun) scan(question string, pr contracts.Principal, r contracts.AskResponse) {
+	c.recs = append(c.recs, coRec{principal: pr.ID, leaks: c.counter.Leaks(question, surface(r))})
+}
+
+func (c *coRun) result(cases []evals.WinCase, principals map[string]contracts.Principal) (*CanaryResult, error) {
+	asked := 0
+	for _, cs := range cases {
+		if _, ok := principals[cs.Principal]; ok {
+			asked++
+		}
+	}
+	if asked != len(c.recs) {
+		return nil, fmt.Errorf("canary: %d lần hỏi khác %d ca hỏi được: không ghép được câu trả lời với ca", len(c.recs), asked)
+	}
+	out := &CanaryResult{Canaries: c.canaries, Answers: len(c.recs)}
+	for _, t := range c.tenants {
+		out.Tenants = append(out.Tenants, CoTenant{ID: t.id, Observations: len(t.res.Observations), Entities: len(t.dir), Documents: len(t.docs)})
+	}
+	j := 0
+	for _, cs := range cases {
+		if _, ok := principals[cs.Principal]; !ok {
+			continue
+		}
+		if l := c.recs[j].leaks; len(l) > 0 {
+			out.Leaks = append(out.Leaks, fmt.Sprintf("%s (%s): rò %s", cs.ID, c.recs[j].principal, strings.Join(l, ", ")))
+		}
+		j++
+	}
+	return out, nil
+}

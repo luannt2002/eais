@@ -1,0 +1,141 @@
+{
+  "facts": [
+    {
+      "at": "2026-10-19T07:30:00+07:00",
+      "by": "đội trưởng Hùng",
+      "entity": "EX-03",
+      "id": "f01",
+      "metric": "reported_fuel",
+      "on": "2026-10-19",
+      "raw": "máy 03 lấy 2k sáng",
+      "ref": "ZL-1001",
+      "source": "chat_message",
+      "unit": "L",
+      "value": "2000"
+    },
+    {
+      "at": "2026-10-19T15:10:00+07:00",
+      "by": "đội trưởng Hùng",
+      "entity": "EX-03",
+      "id": "f02",
+      "metric": "reported_fuel",
+      "on": "2026-10-19",
+      "raw": "chiều lấy thêm 2k",
+      "ref": "ZL-1002",
+      "source": "chat_message",
+      "unit": "L",
+      "value": "2000"
+    },
+    {
+      "at": "2026-10-19T07:00:00+07:00",
+      "entity": "EX-03",
+      "id": "f03",
+      "metric": "issued_fuel",
+      "on": "2026-10-19",
+      "raw": "PX-0912 xuất 3.850 L cho EX-03",
+      "ref": "PX-0912",
+      "source": "warehouse_slip",
+      "unit": "L",
+      "value": "3850"
+    },
+    {
+      "at": "2026-10-19T18:00:00+07:00",
+      "entity": "EX-03",
+      "id": "f04",
+      "metric": "issued_fuel",
+      "on": "2026-10-19",
+      "raw": "ERP ghi nhận xuất 3900 L",
+      "ref": "ERP-77812",
+      "source": "erp",
+      "unit": "L",
+      "value": "3900"
+    },
+    {
+      "at": "2026-10-19T23:59:00+07:00",
+      "entity": "EX-03",
+      "id": "f05",
+      "metric": "measured_consumption",
+      "on": "2026-10-19",
+      "ref": "SNS-EX03-1019",
+      "source": "fuel_sensor",
+      "unit": "L",
+      "value": "3782"
+    },
+    {
+      "at": "2026-10-19T09:00:00+07:00",
+      "entity": "EX-03",
+      "id": "f06",
+      "metric": "billed_fuel",
+      "on": "2026-10-19",
+      "ref": "HD-5521",
+      "source": "invoice",
+      "unit": "L",
+      "value": "4100"
+    },
+    {
+      "at": "2026-10-19T07:10:00+07:00",
+      "entity": "RL-02",
+      "id": "f07",
+      "metric": "issued_fuel",
+      "on": "2026-10-19",
+      "raw": "cấp 1,2 khối dầu cho lu 02",
+      "ref": "PX-0913",
+      "source": "warehouse_slip",
+      "unit": "m3",
+      "value": "1.2"
+    },
+    {
+      "approx": true,
+      "at": "2026-10-19T16:00:00+07:00",
+      "entity": "RL-02",
+      "id": "f08",
+      "metric": "reported_fuel",
+      "on": "2026-10-19",
+      "raw": "lu 02 khoảng 1k2",
+      "ref": "ZL-1003",
+      "source": "chat_message",
+      "unit": "L",
+      "value": "1200"
+    },
+    {
+      "entity": "DZ-03",
+      "id": "f09",
+      "metric": "issued_fuel",
+      "on": "2026-10-19",
+      "ref": "ERP-77830",
+      "source": "erp",
+      "unit": "L",
+      "value": "3000"
+    },
+    {
+      "entity": "DZ-03",
+      "id": "f10",
+      "metric": "issued_fuel",
+      "on": "2026-10-19",
+      "ref": "XLS-T10",
+      "source": "excel_summary",
+      "unit": "L",
+      "value": "3200"
+    },
+    {
+      "entity": "EX-03",
+      "id": "f11",
+      "metric": "issued_fuel",
+      "on": "2026-09-15",
+      "ref": "PX-0850",
+      "source": "warehouse_slip",
+      "unit": "L",
+      "value": "3500"
+    },
+    {
+      "entity": "RL-02",
+      "id": "f12",
+      "metric": "issued_fuel",
+      "on": "2026-09-20",
+      "ref": "PX-0861",
+      "source": "warehouse_slip",
+      "unit": "L",
+      "value": "1100"
+    }
+  ]
+}

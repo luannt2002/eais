@@ -1,0 +1,60 @@
+{
+  "facts": [
+    {
+      "at": "2026-10-19T18:00:00+07:00",
+      "entity": "EX-03",
+      "id": "n01",
+      "metric": "issued_fuel",
+      "on": "2026-10-19",
+      "raw": "ERP ghi nhận xuất 3900 L",
+      "ref": "ERP-1",
+      "source": "erp",
+      "unit": "L",
+      "value": "3900"
+    },
+    {
+      "at": "2026-10-19T07:30:00+07:00",
+      "by": "đội trưởng Hùng",
+      "entity": "EX-03",
+      "id": "n02",
+      "metric": "reported_fuel",
+      "on": "2026-10-19",
+      "raw": "máy 03 lấy 4k",
+      "ref": "ZL-1",
+      "source": "chat_message",
+      "unit": "L",
+      "value": "4000"
+    },
+    {
+      "entity": "RL-02",
+      "id": "n03",
+      "metric": "reported_fuel",
+      "on": "2026-10-19",
+      "ref": "R-1",
+      "source": "site_report_form",
+      "unit": "L",
+      "value": "1200"
+    },
+    {
+      "entity": "RL-02",
+      "id": "n04",
+      "metric": "issued_fuel",
+      "on": "2026-10-19",
+      "ref": "PX-1",
+      "source": "warehouse_slip",
+      "unit": "L",
+      "value": "1200"
+    },
+    {
+      "at": "2026-10-19T19:00:00+07:00",
+      "entity": "RL-02",
+      "id": "n05",
+      "metric": "issued_fuel",
+      "on": "2026-10-19",
+      "ref": "ERP-2",
+      "source": "erp",
+      "unit": "L",
+      "value": "1250"
+    }
+  ]
+}

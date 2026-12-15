@@ -1,0 +1,37 @@
+{
+  "abbreviations": [
+    {
+      "abbr": "Đ",
+      "meanings": [
+        {
+          "term": "dieu"
+        }
+      ]
+    },
+    {
+      "abbr": "K",
+      "meanings": [
+        {
+          "term": "khoan"
+        }
+      ]
+    }
+  ],
+  "terms": [
+    {
+      "aliases": [
+        "điều"
+      ],
+      "label": "Điều",
+      "term": "dieu"
+    },
+    {
+      "aliases": [
+        "khoản"
+      ],
+      "label": "khoản",
+      "term": "khoan"
+    }
+  ],
+  "units": []
+}

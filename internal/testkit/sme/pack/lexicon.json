@@ -1,0 +1,70 @@
+{
+  "codes": [
+    {
+      "format": "DH-{n}",
+      "pattern": "(?i)DH-?(?P<n>\\d{3})",
+      "type": "don_hang",
+      "upper": true
+    }
+  ],
+  "multipliers": [
+    {
+      "aliases": [
+        "k",
+        "nghìn"
+      ],
+      "factor": "1000"
+    },
+    {
+      "aliases": [
+        "tr",
+        "triệu"
+      ],
+      "factor": "1000000"
+    }
+  ],
+  "terms": [
+    {
+      "aliases": [
+        "hàng",
+        "hàng hoá",
+        "hàng hóa"
+      ],
+      "default_unit": "thùng",
+      "label": "hàng",
+      "term": "hang"
+    },
+    {
+      "aliases": [
+        "doanh thu"
+      ],
+      "default_unit": "VND",
+      "label": "doanh thu",
+      "term": "doanh_thu"
+    }
+  ],
+  "units": [
+    {
+      "aliases": [
+        "thùng",
+        "thung"
+      ],
+      "dimension": "case",
+      "kind": "quantity",
+      "to_base": "1",
+      "unit": "thùng"
+    },
+    {
+      "aliases": [
+        "đ",
+        "đồng",
+        "vnđ",
+        "vnd"
+      ],
+      "dimension": "currency",
+      "kind": "money",
+      "to_base": "1",
+      "unit": "VND"
+    }
+  ]
+}

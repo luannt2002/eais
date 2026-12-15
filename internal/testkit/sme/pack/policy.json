@@ -1,0 +1,16 @@
+{
+  "roles": {
+    "nhan_vien": {
+      "capabilities": [
+        "metrics.read"
+      ],
+      "scope": "attribute"
+    },
+    "quan_ly": {
+      "capabilities": [
+        "metrics.read"
+      ],
+      "scope": "all"
+    }
+  }
+}

@@ -1,0 +1,101 @@
+package httpapi
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"github.com/luannt2002/eais/internal/runtime"
+	"net/http"
+	"time"
+
+	"github.com/luannt2002/eais/core/contracts"
+	"github.com/luannt2002/eais/observability/traces"
+)
+
+func writeSSE(w http.ResponseWriter, flusher http.Flusher, event string, payload any) {
+	b, err := json.Marshal(payload)
+	if err != nil {
+		return
+	}
+	_, _ = fmt.Fprintf(w, "event: %s\ndata: %s\n\n", event, b)
+	if flusher != nil {
+		flusher.Flush()
+		return
+	}
+	_ = http.NewResponseController(w).Flush()
+}
+
+func (s *server) askStream(w http.ResponseWriter, r *http.Request, pr contracts.Principal) {
+	start := time.Now()
+	tenantKey := string(pr.TenantID)
+	deadline(w, 2*s.askTimeout)
+	ctx, cancel := context.WithTimeout(r.Context(), s.askTimeout)
+	defer cancel()
+
+	targetApp, appStatus, appErr := s.resolveAskAppStrict(ctx, r, pr)
+	if appErr != nil {
+		s.metrics.Record(tenantKey, "FORBIDDEN", time.Since(start), true)
+		s.failTurn(w, r, pr, "", appErr, appStatus, true, nil, "")
+		return
+	}
+	dv, verr := targetApp.LoadedVersion(ctx, pr.TenantID)
+	req, status, err := decodeAsk(w, r)
+	if err != nil {
+		s.metrics.Record(tenantKey, "INVALID_INPUT", time.Since(start), true)
+		s.failTurn(w, r, pr, "", err, status, true, nil, dv)
+		return
+	}
+	if verr != nil {
+		s.metrics.Record(tenantKey, "ERROR", time.Since(start), true)
+		s.failTurn(w, r, pr, req.Text, verr, 0, false, nil, "")
+		return
+	}
+	useDraft := r.Header.Get("X-EAIS-Use-Draft") == "true"
+	if !s.checkTenantQuota(ctx, w, pr, useDraft) {
+		s.metrics.Record(tenantKey, "QUOTA_EXCEEDED", time.Since(start), true)
+		return
+	}
+
+	w.Header().Set("Content-Type", "text/event-stream")
+	w.Header().Set("Cache-Control", "no-cache")
+	w.Header().Set("Connection", "keep-alive")
+	flusher, _ := w.(http.Flusher)
+
+	writeSSE(w, flusher, "status", map[string]string{"stage": "s0_s3_guard"})
+	ctx, acc := runtime.WithUsage(ctx)
+	writeSSE(w, flusher, "status", map[string]string{"stage": "s4_s9_pipeline"})
+	out, err := s.handleWithApp(ctx, targetApp, pr, contracts.AskRequest{
+		ConversationID: req.ConversationID, MessageID: req.MessageID, Text: req.Text,
+		Attachments: req.Attachments, RequestedOutput: req.RequestedOutput,
+	}, dv)
+	if err != nil {
+		s.metrics.Record(tenantKey, "ERROR", time.Since(start), true)
+		fault, msg := traces.SanitizeError(err)
+		writeSSE(w, flusher, "error", errBody{Error: publicMessage(fault, msg), Fault: publicFault(fault)})
+		return
+	}
+
+	writeSSE(w, flusher, "status", map[string]string{"stage": "s10_persist"})
+	out.Decision.CodeVersion = runtime.BuildRevision()
+	rec := traces.NewRecord(traces.Turn{Decision: out.Decision, Spans: out.Spans, TotalMs: out.TotalMs,
+		UnaccountedMs: out.UnaccountedMs, Plan: out.Plan, Response: out.Response})
+	if err := s.persist(r.Context(), pr, rec, acc); err != nil {
+		s.metrics.Record(tenantKey, "PERSIST_ERROR", time.Since(start), true)
+		fault, _ := traces.SanitizeError(err)
+		writeSSE(w, flusher, "error", errBody{Error: "không lưu được vết của lượt này nên không giao câu trả lời", Fault: publicFault(fault)})
+		return
+	}
+	if s.failures != nil {
+		s.failures.RecordFromResponse(out.Response.TraceID, pr, targetApp.RT.PackVersion, req.Text, out.Response)
+	}
+	s.recordBlockFromTrace(pr, req.Text, rec, out.Response)
+	s.recordAudit(r.Context(), pr.TenantID, out.Response.TraceID, "ask", map[string]any{
+		"principal": pr.ID,
+		"route":     string(out.Response.Route),
+		"outcome":   string(out.Response.Outcome),
+		"stream":    true,
+	}, time.Now().UTC())
+	s.metrics.Record(tenantKey, string(out.Response.Outcome), time.Since(start), out.Response.Outcome == contracts.OutcomeSystemFailure)
+	s.recordRoomTurn(r.Context(), pr.TenantID, req.ConversationID, req.Text, out.Response.Answer, out.Response.TraceID)
+	writeSSE(w, flusher, "result", out.Response)
+}

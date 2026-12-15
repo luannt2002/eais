@@ -1,0 +1,52 @@
+{
+  "entities_file": "danh-muc.json",
+  "entity_lists": [
+    {
+      "list": "khach_hang",
+      "type": "khach_hang"
+    },
+    {
+      "list": "don_hang",
+      "parent_field": "khach",
+      "type": "don_hang"
+    }
+  ],
+  "sources": [
+    {
+      "default_unit": "thùng",
+      "entity_namespace": "ban_hang",
+      "fields": {
+        "date": "ngay",
+        "entity": "ma_don",
+        "quantity": "so_thung",
+        "record_id": "so_phieu"
+      },
+      "files": [
+        {
+          "format": "csv",
+          "path": "phieu-xuat.csv"
+        }
+      ],
+      "metric": "so_thung_xuat",
+      "type": "phieu_xuat"
+    },
+    {
+      "default_unit": "VND",
+      "entity_namespace": "ban_hang",
+      "fields": {
+        "date": "ngay",
+        "entity": "ma_don",
+        "quantity": "so_tien",
+        "record_id": "so_chung_tu"
+      },
+      "files": [
+        {
+          "format": "csv",
+          "path": "doanh-thu.csv"
+        }
+      ],
+      "metric": "doanh_thu_ghi_nhan",
+      "type": "so_ban_hang"
+    }
+  ]
+}

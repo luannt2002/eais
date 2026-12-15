@@ -1,0 +1,108 @@
+{
+  "derived": [
+    {
+      "id": "issue_vs_measured",
+      "label": "Chênh lệch dầu kho xuất và dầu tiêu thụ đo được",
+      "left": "issued_fuel",
+      "op": "subtract",
+      "right": "measured_consumption"
+    },
+    {
+      "id": "reported_vs_issued",
+      "label": "Chênh lệch dầu đội báo và dầu kho xuất",
+      "left": "reported_fuel",
+      "op": "subtract",
+      "right": "issued_fuel"
+    }
+  ],
+  "metrics": [
+    {
+      "entity_types": [
+        "equipment"
+      ],
+      "id": "reported_fuel",
+      "label": "Dầu đội báo",
+      "max": "20000",
+      "min": "0",
+      "sources": [
+        {
+          "authority": 1,
+          "label": "báo cáo ngày",
+          "type": "site_report_form"
+        },
+        {
+          "authority": 2,
+          "label": "tin nhắn hiện trường",
+          "type": "chat_message"
+        }
+      ],
+      "tolerance": "0",
+      "unit": "L"
+    },
+    {
+      "entity_types": [
+        "equipment"
+      ],
+      "id": "issued_fuel",
+      "label": "Dầu kho xuất",
+      "max": "20000",
+      "min": "0",
+      "sources": [
+        {
+          "aliases": [
+            "phiếu kho"
+          ],
+          "authority": 1,
+          "label": "phiếu xuất kho",
+          "type": "warehouse_slip"
+        },
+        {
+          "authority": 2,
+          "label": "ERP",
+          "type": "erp"
+        },
+        {
+          "authority": 2,
+          "label": "bảng tổng hợp",
+          "type": "excel_summary"
+        }
+      ],
+      "tolerance": "10",
+      "unit": "L"
+    },
+    {
+      "entity_types": [
+        "equipment"
+      ],
+      "id": "measured_consumption",
+      "label": "Dầu tiêu thụ đo được",
+      "max": "20000",
+      "min": "0",
+      "sources": [
+        {
+          "authority": 1,
+          "label": "cảm biến",
+          "type": "fuel_sensor"
+        }
+      ],
+      "unit": "L"
+    },
+    {
+      "entity_types": [
+        "equipment"
+      ],
+      "id": "billed_fuel",
+      "label": "Dầu theo hoá đơn",
+      "max": "50000",
+      "min": "0",
+      "sources": [
+        {
+          "authority": 1,
+          "label": "hoá đơn",
+          "type": "invoice"
+        }
+      ],
+      "unit": "L"
+    }
+  ]
+}

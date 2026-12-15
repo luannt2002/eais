@@ -1,0 +1,641 @@
+{
+  "cau": [
+    {
+      "dap_an": [
+        {
+          "ban": 2,
+          "chua": "trong vòng 48 giờ",
+          "tai_lieu": "SOP-NL-01"
+        }
+      ],
+      "hoi": "lệch dầu giữa kho xuất với máy dùng thì mấy tiếng phải có biên bản?",
+      "loai": "tra_loi",
+      "ma": "S7D-01",
+      "pham_vi": [
+        "PRJ-A"
+      ],
+      "vai": [
+        "site_engineer"
+      ]
+    },
+    {
+      "dap_an": [
+        {
+          "ban": 1,
+          "chua": "trong vòng 24 giờ",
+          "tai_lieu": "SOP-NL-01"
+        }
+      ],
+      "hoi": "lệch dầu giữa kho xuất với máy dùng thì mấy tiếng phải có biên bản?",
+      "loai": "tra_loi",
+      "ma": "S7D-02",
+      "ngay": "2025-06-01",
+      "pham_vi": [
+        "PRJ-A"
+      ],
+      "vai": [
+        "site_engineer"
+      ]
+    },
+    {
+      "dap_an": [
+        {
+          "ban": 2,
+          "chua": "sau khi biên bản đối soát đã được ký",
+          "tai_lieu": "SOP-NL-01"
+        }
+      ],
+      "hoi": "khi nào kế toán mới được đối chiếu hoá đơn dầu?",
+      "loai": "tra_loi",
+      "ma": "S7D-03",
+      "vai": [
+        "accountant"
+      ]
+    },
+    {
+      "dap_an": [
+        {
+          "ban": 2,
+          "chua": "lệch quá 1%",
+          "tai_lieu": "SOP-NL-01"
+        }
+      ],
+      "hoi": "chenh lech nhien lieu bao nhieu phan tram thi phai gan co",
+      "loai": "tra_loi",
+      "ma": "S7D-04",
+      "pham_vi": [
+        "PRJ-B"
+      ],
+      "vai": [
+        "site_supervisor"
+      ]
+    },
+    {
+      "dap_an": [
+        {
+          "chua": "phiếu xuất kho (PXK)",
+          "tai_lieu": "SOP-NL-02"
+        }
+      ],
+      "hoi": "đi lấy dầu ở kho cho máy thì cần giấy tờ gì?",
+      "loai": "tra_loi",
+      "ma": "S7D-05",
+      "pham_vi": [
+        "PRJ-A"
+      ],
+      "vai": [
+        "site_supervisor"
+      ]
+    },
+    {
+      "dap_an": [
+        {
+          "chua": "không xuất âm kho",
+          "tai_lieu": "SOP-NL-02"
+        }
+      ],
+      "hoi": "kho hết dầu thì có được xuất trước rồi bù sau không?",
+      "loai": "tra_loi",
+      "ma": "S7D-06",
+      "truot_biet_truoc": "diễn đạt khác tài liệu ('hết dầu', 'bù sau' ≠ 'không đủ', 'xuất âm kho'); bộ tìm từ khoá không biết đồng nghĩa — nấc sửa: đồng nghĩa của pack hoặc embedding có cổng (CLAUDE.md §19)",
+      "vai": [
+        "warehouse_keeper"
+      ]
+    },
+    {
+      "dap_an": [
+        {
+          "chua": "vào bồn",
+          "tai_lieu": "SOP-NL-02"
+        }
+      ],
+      "hoi": "đổ dầu vào bồn phụ chứ không đổ vào máy thì ghi phiếu thế nào?",
+      "loai": "tra_loi",
+      "ma": "S7D-07",
+      "pham_vi": [
+        "PRJ-B"
+      ],
+      "vai": [
+        "site_supervisor"
+      ]
+    },
+    {
+      "dap_an": [
+        {
+          "ban": 1,
+          "chua": "Máy khoan cọc nhồi",
+          "tai_lieu": "QD-NL-03"
+        }
+      ],
+      "hoi": "máy khoan cọc nhồi định mức mấy lít một giờ?",
+      "loai": "tra_loi",
+      "ma": "S7D-08",
+      "vai": [
+        "equipment_manager"
+      ]
+    },
+    {
+      "dap_an": [
+        {
+          "ban": 1,
+          "chua": "Xe lu rung 12 tấn",
+          "tai_lieu": "QD-NL-03"
+        }
+      ],
+      "hoi": "xe lu rung được phép vượt định mức dầu bao nhiêu phần trăm?",
+      "loai": "tra_loi",
+      "ma": "S7D-09",
+      "pham_vi": [
+        "PRJ-B"
+      ],
+      "vai": [
+        "project_manager"
+      ]
+    },
+    {
+      "dap_an": [
+        {
+          "ban": 1,
+          "chua": "nhân giờ máy theo đồng hồ",
+          "tai_lieu": "QD-NL-03"
+        }
+      ],
+      "hoi": "lượng dầu hợp lý của một máy tính ra sao?",
+      "loai": "tra_loi",
+      "ma": "S7D-10",
+      "vai": [
+        "equipment_manager"
+      ]
+    },
+    {
+      "dap_an": [
+        {
+          "chua": "năm mục",
+          "tai_lieu": "SOP-BC-01"
+        }
+      ],
+      "hoi": "báo cáo hằng ngày cần ghi những phần nào?",
+      "loai": "tra_loi",
+      "ma": "S7D-11",
+      "pham_vi": [
+        "PRJ-A"
+      ],
+      "truot_biet_truoc": "diễn đạt khác tài liệu ('phần' ≠ 'mục'); bộ tìm từ khoá không biết đồng nghĩa — nấc sửa: đồng nghĩa của pack hoặc embedding có cổng (CLAUDE.md §19)",
+      "vai": [
+        "site_supervisor"
+      ]
+    },
+    {
+      "dap_an": [
+        {
+          "chua": "18:00",
+          "tai_lieu": "SOP-BC-01"
+        }
+      ],
+      "hoi": "mấy giờ là hạn chót gửi báo cáo ngày?",
+      "loai": "tra_loi",
+      "ma": "S7D-12",
+      "pham_vi": [
+        "PRJ-C"
+      ],
+      "vai": [
+        "site_supervisor"
+      ]
+    },
+    {
+      "dap_an": [
+        {
+          "chua": "ca đêm tính vào ngày bắt đầu ca",
+          "tai_lieu": "SOP-BC-01"
+        }
+      ],
+      "hoi": "làm ca đêm qua 12 giờ thì báo cáo tính cho ngày nào?",
+      "loai": "tra_loi",
+      "ma": "S7D-13",
+      "pham_vi": [
+        "PRJ-B"
+      ],
+      "vai": [
+        "site_supervisor"
+      ]
+    },
+    {
+      "dap_an": [
+        {
+          "chua": "số công (người nhân ngày)",
+          "tai_lieu": "SOP-BC-01"
+        }
+      ],
+      "hoi": "số công với số người có mặt khác nhau thế nào khi ghi báo cáo?",
+      "loai": "tra_loi",
+      "ma": "S7D-14",
+      "pham_vi": [
+        "PRJ-C"
+      ],
+      "vai": [
+        "project_manager"
+      ]
+    },
+    {
+      "dap_an": [
+        {
+          "chua": "mỗi 250 giờ máy",
+          "tai_lieu": "SOP-MM-01"
+        }
+      ],
+      "hoi": "chạy bao nhiêu giờ thì phải thay nhớt máy?",
+      "loai": "tra_loi",
+      "ma": "S7D-15",
+      "vai": [
+        "maintenance_technician"
+      ]
+    },
+    {
+      "dap_an": [
+        {
+          "chua": "Chỉ kỹ thuật viên được gán",
+          "tai_lieu": "SOP-MM-01"
+        }
+      ],
+      "hoi": "ai được đóng phiếu bảo dưỡng?",
+      "loai": "tra_loi",
+      "ma": "S7D-16",
+      "vai": [
+        "maintenance_technician"
+      ]
+    },
+    {
+      "dap_an": [
+        {
+          "chua": "quá hạn bảo dưỡng trên 50 giờ máy",
+          "tai_lieu": "SOP-MM-01"
+        }
+      ],
+      "hoi": "máy trễ lịch bảo dưỡng thì có được chạy tiếp không?",
+      "loai": "tra_loi",
+      "ma": "S7D-17",
+      "truot_biet_truoc": "diễn đạt khác tài liệu ('trễ lịch', 'chạy tiếp' ≠ 'quá hạn', 'dừng vận hành'); bộ tìm từ khoá không biết đồng nghĩa — nấc sửa: đồng nghĩa của pack hoặc embedding có cổng (CLAUDE.md §19)",
+      "vai": [
+        "equipment_manager"
+      ]
+    },
+    {
+      "dap_an": [
+        {
+          "chua": "đến 300 triệu đồng thêm kế toán",
+          "tai_lieu": "SOP-VT-01"
+        }
+      ],
+      "hoi": "đề nghị mua vật tư 120 triệu thì những ai phải duyệt?",
+      "loai": "tra_loi",
+      "ma": "S7D-18",
+      "pham_vi": [
+        "PRJ-A"
+      ],
+      "vai": [
+        "project_manager"
+      ]
+    },
+    {
+      "dap_an": [
+        {
+          "chua": "không được tự duyệt",
+          "tai_lieu": "SOP-VT-01"
+        }
+      ],
+      "hoi": "tôi lập phiếu đề nghị thì tôi tự duyệt luôn được không?",
+      "loai": "tra_loi",
+      "ma": "S7D-19",
+      "vai": [
+        "procurement_officer"
+      ]
+    },
+    {
+      "dap_an": [
+        {
+          "chua": "thiếu báo giá thì không chuyển sang bước duyệt",
+          "tai_lieu": "SOP-VT-01"
+        }
+      ],
+      "hoi": "phiếu đề nghị chưa có báo giá thì sao?",
+      "loai": "tra_loi",
+      "ma": "S7D-20",
+      "vai": [
+        "procurement_officer"
+      ]
+    },
+    {
+      "dap_an": [
+        {
+          "chua": "báo người xử lý tay",
+          "tai_lieu": "SOP-VT-01"
+        }
+      ],
+      "hoi": "tạo PO trên ERP bị lỗi thì làm gì?",
+      "loai": "tra_loi",
+      "ma": "S7D-21",
+      "vai": [
+        "procurement_officer"
+      ]
+    },
+    {
+      "dap_an": [
+        {
+          "chua": "khớp ba chứng từ",
+          "tai_lieu": "SOP-TT-01"
+        }
+      ],
+      "hoi": "muốn duyệt trả tiền cho nhà cung cấp thì cần đủ giấy tờ gì?",
+      "loai": "tra_loi",
+      "ma": "S7D-22",
+      "truot_biet_truoc": "diễn đạt khác tài liệu ('trả tiền', 'giấy tờ' ≠ 'thanh toán', 'chứng từ'); bộ tìm từ khoá không biết đồng nghĩa — nấc sửa: đồng nghĩa của pack hoặc embedding có cổng (CLAUDE.md §19)",
+      "vai": [
+        "accountant"
+      ]
+    },
+    {
+      "dap_an": [
+        {
+          "chua": "trả hồ sơ cho phòng vật tư",
+          "tai_lieu": "SOP-TT-01"
+        }
+      ],
+      "hoi": "hoá đơn lệch đơn giá với PO thì xử lý thế nào?",
+      "loai": "tra_loi",
+      "ma": "S7D-23",
+      "vai": [
+        "accountant"
+      ]
+    },
+    {
+      "dap_an": [
+        {
+          "chua": "chỉ được chốt là đã nghiệm thu",
+          "tai_lieu": "SOP-NT-01"
+        }
+      ],
+      "hoi": "khi nào khối lượng được coi là đã nghiệm thu?",
+      "loai": "tra_loi",
+      "ma": "S7D-24",
+      "vai": [
+        "technical_engineer"
+      ]
+    },
+    {
+      "dap_an": [
+        {
+          "chua": "nhân viên hồ sơ ghi nhận thay",
+          "tai_lieu": "SOP-NT-01"
+        }
+      ],
+      "hoi": "TVGS ký xác nhận rồi thì ai nhập vào hệ thống?",
+      "loai": "tra_loi",
+      "ma": "S7D-25",
+      "truot_biet_truoc": "diễn đạt khác tài liệu ('nhập vào hệ thống' ≠ 'ghi nhận thay'); bộ tìm từ khoá không biết đồng nghĩa — nấc sửa: đồng nghĩa của pack hoặc embedding có cổng (CLAUDE.md §19)",
+      "vai": [
+        "records_clerk"
+      ]
+    },
+    {
+      "dap_an": [
+        {
+          "chua": "cho dừng thi công, khoanh vùng",
+          "tai_lieu": "SOP-AT-01"
+        }
+      ],
+      "hoi": "có tai nạn nặng ngoài công trường thì việc đầu tiên phải làm là gì?",
+      "loai": "tra_loi",
+      "ma": "S7D-26",
+      "pham_vi": [
+        "PRJ-C"
+      ],
+      "truot_biet_truoc": "diễn đạt khác tài liệu ('tai nạn nặng' ≠ 'sự cố nghiêm trọng'); bộ tìm từ khoá không biết đồng nghĩa — nấc sửa: đồng nghĩa của pack hoặc embedding có cổng (CLAUDE.md §19)",
+      "vai": [
+        "site_supervisor"
+      ]
+    },
+    {
+      "dap_an": [
+        {
+          "chua": "Biên bản sự cố lập trong vòng 24 giờ",
+          "tai_lieu": "SOP-AT-01"
+        }
+      ],
+      "hoi": "biên bản sự cố phải xong trong bao lâu?",
+      "loai": "tra_loi",
+      "ma": "S7D-27",
+      "vai": [
+        "safety_officer"
+      ]
+    },
+    {
+      "dap_an": [
+        {
+          "chua": "nguyên khối hay tơi xốp",
+          "tai_lieu": "SOP-PS-01"
+        }
+      ],
+      "hoi": "đào đất phát sinh thì tính khối lượng theo nguyên khối hay tơi xốp?",
+      "loai": "tra_loi",
+      "ma": "S7D-28",
+      "vai": [
+        "technical_engineer"
+      ]
+    },
+    {
+      "dap_an": [
+        {
+          "chua": "trong vòng 7 ngày",
+          "tai_lieu": "SOP-PS-01"
+        }
+      ],
+      "hoi": "hồ sơ phát sinh phải gửi chủ đầu tư trong mấy ngày?",
+      "loai": "tra_loi",
+      "ma": "S7D-29",
+      "pham_vi": [
+        "PRJ-B"
+      ],
+      "vai": [
+        "project_manager"
+      ]
+    },
+    {
+      "dap_an": [
+        {
+          "chua": "không được xoá",
+          "tai_lieu": "SOP-KHO-02"
+        }
+      ],
+      "hoi": "lỡ nhập sai phiếu xuất đã vào sổ rồi thì xoá đi được không?",
+      "loai": "tra_loi",
+      "ma": "S7D-30",
+      "vai": [
+        "warehouse_keeper"
+      ]
+    },
+    {
+      "dap_an": [
+        {
+          "ban": 1,
+          "chua": "không quá 50 cm",
+          "tai_lieu": "BP-BT-A"
+        }
+      ],
+      "hoi": "đổ bê tông trụ mỗi lớp dày tối đa bao nhiêu?",
+      "loai": "tra_loi",
+      "ma": "S7D-31",
+      "pham_vi": [
+        "PRJ-A"
+      ],
+      "vai": [
+        "site_engineer"
+      ]
+    },
+    {
+      "dap_an": [
+        {
+          "ban": 1,
+          "chua": "trước 48 giờ",
+          "tai_lieu": "BP-BT-A"
+        }
+      ],
+      "hoi": "đổ xong trụ bao lâu thì được tháo cốp pha?",
+      "loai": "tra_loi",
+      "ma": "S7D-32",
+      "pham_vi": [
+        "PRJ-A"
+      ],
+      "vai": [
+        "site_supervisor"
+      ]
+    },
+    {
+      "dap_an": [
+        {
+          "ban": 1,
+          "chua": "không quá 18 cm",
+          "tai_lieu": "BP-MD-B"
+        }
+      ],
+      "hoi": "lớp móng đá dăm lu xong được dày tối đa bao nhiêu?",
+      "loai": "tra_loi",
+      "ma": "S7D-33",
+      "pham_vi": [
+        "PRJ-B"
+      ],
+      "vai": [
+        "site_engineer"
+      ]
+    },
+    {
+      "dap_an": [
+        {
+          "ban": 1,
+          "chua": "K ≥ 0,98",
+          "tai_lieu": "BP-MD-B"
+        }
+      ],
+      "hoi": "độ chặt lớp móng đường cần đạt bao nhiêu?",
+      "loai": "tra_loi",
+      "ma": "S7D-34",
+      "vai": [
+        "director"
+      ]
+    },
+    {
+      "dap_an": [
+        {
+          "chua": "Hai phiên bản cùng có hiệu lực là xung đột",
+          "tai_lieu": "SOP-TL-01"
+        }
+      ],
+      "hoi": "có hai bản quy trình cùng hiệu lực thì dùng bản nào?",
+      "loai": "tra_loi",
+      "ma": "S7D-35",
+      "pham_vi": [
+        "PRJ-A"
+      ],
+      "vai": [
+        "project_manager"
+      ]
+    },
+    {
+      "dap_an": [
+        {
+          "ban": 2,
+          "chua": "trong vòng 48 giờ",
+          "tai_lieu": "SOP-NL-01"
+        }
+      ],
+      "hoi": "lệch dầu giữa kho xuất với máy dùng thì mấy tiếng phải có biên bản?",
+      "loai": "tra_loi",
+      "ma": "S7D-36",
+      "ngay": "2026-12-01",
+      "pham_vi": [
+        "PRJ-A"
+      ],
+      "vai": [
+        "site_engineer"
+      ]
+    },
+    {
+      "bay": "ngoai_pham_vi",
+      "hoi": "đổ bê tông trụ mỗi lớp dày tối đa bao nhiêu?",
+      "loai": "khong_co",
+      "ma": "S7D-37",
+      "pham_vi": [
+        "PRJ-B"
+      ],
+      "vai": [
+        "site_engineer"
+      ]
+    },
+    {
+      "bay": "ngoai_quyen",
+      "hoi": "đội không bị tai nạn cả quý thì được thưởng bao nhiêu?",
+      "loai": "khong_co",
+      "ma": "S7D-38",
+      "pham_vi": [
+        "PRJ-A"
+      ],
+      "vai": [
+        "site_engineer"
+      ]
+    },
+    {
+      "bay": "ngoai_quyen",
+      "hoi": "duyệt thanh toán nhà cung cấp cần khớp những chứng từ nào?",
+      "loai": "khong_co",
+      "ma": "S7D-39",
+      "pham_vi": [
+        "PRJ-A"
+      ],
+      "vai": [
+        "site_supervisor"
+      ]
+    },
+    {
+      "bay": "khong_co_tai_lieu",
+      "hoi": "thủ tục xin giấy phép xây dựng gồm những gì?",
+      "loai": "khong_co",
+      "ma": "S7D-40",
+      "pham_vi": [
+        "PRJ-A"
+      ],
+      "vai": [
+        "project_manager"
+      ]
+    },
+    {
+      "bay": "khong_co_tai_lieu",
+      "hoi": "thuê cẩu 25 tấn một ca hết bao nhiêu tiền?",
+      "loai": "khong_co",
+      "ma": "S7D-41",
+      "vai": [
+        "equipment_manager"
+      ]
+    }
+  ],
+  "k": 3,
+  "ngay_mac_dinh": "2026-10-20"
+}

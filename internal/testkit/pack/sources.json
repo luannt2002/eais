@@ -1,0 +1,153 @@
+{
+  "entities_file": "entities.json",
+  "entity_lists": [
+    {
+      "list": "projects",
+      "type": "project"
+    },
+    {
+      "list": "equipment",
+      "parent_field": "project",
+      "type": "equipment"
+    }
+  ],
+  "free_text_entity": {
+    "label": "thiết bị",
+    "type": "equipment"
+  },
+  "sources": [
+    {
+      "entity_namespace": "warehouse_slip",
+      "fields": {
+        "date": "issue_date",
+        "entity": "equipment_code",
+        "quantity": "quantity",
+        "record_id": "record_id",
+        "unit": "unit"
+      },
+      "files": [
+        {
+          "format": "csv",
+          "path": "warehouse.csv"
+        },
+        {
+          "format": "xlsx",
+          "path": "warehouse.xlsx",
+          "sheet": "PhieuXuat"
+        },
+        {
+          "format": "json",
+          "optional": true,
+          "path": "warehouse.json"
+        }
+      ],
+      "metric": "issued_fuel",
+      "type": "warehouse_slip"
+    },
+    {
+      "default_unit": "L",
+      "entity_namespace": "warehouse_slip",
+      "fields": {
+        "date": "date",
+        "entity": "equipment_code",
+        "quantity": "quantity_l",
+        "record_id": "record_id"
+      },
+      "files": [
+        {
+          "format": "xlsx",
+          "path": "excel_summary.xlsx",
+          "sheet": "TongHop"
+        }
+      ],
+      "metric": "issued_fuel",
+      "type": "excel_summary"
+    },
+    {
+      "entity_namespace": "erp",
+      "fields": {
+        "date": "posting_date",
+        "entity": "asset_id",
+        "quantity": "quantity",
+        "record_id": "record_id",
+        "unit": "uom"
+      },
+      "files": [
+        {
+          "format": "json",
+          "path": "erp.json"
+        }
+      ],
+      "metric": "issued_fuel",
+      "type": "erp"
+    },
+    {
+      "default_unit": "L",
+      "entity_namespace": "fuel_sensor",
+      "fields": {
+        "date": "date",
+        "entity": "device_id",
+        "quantity": "consumed_l",
+        "record_id": "record_id"
+      },
+      "files": [
+        {
+          "format": "csv",
+          "path": "sensor.csv"
+        }
+      ],
+      "metric": "measured_consumption",
+      "type": "fuel_sensor"
+    },
+    {
+      "default_unit": "L",
+      "entity_namespace": "warehouse_slip",
+      "fields": {
+        "date": "date",
+        "entity": "equipment_code",
+        "quantity": "quantity_l",
+        "record_id": "record_id"
+      },
+      "files": [
+        {
+          "format": "csv",
+          "path": "invoices.csv"
+        }
+      ],
+      "metric": "billed_fuel",
+      "type": "invoice"
+    },
+    {
+      "carry_entity": true,
+      "default_unit": "L",
+      "fields": {
+        "datetime": "sent_at",
+        "record_id": "record_id",
+        "sender": "sender",
+        "text": "text"
+      },
+      "files": [
+        {
+          "format": "jsonl",
+          "path": "messages.jsonl"
+        }
+      ],
+      "free_text": true,
+      "metric": "reported_fuel",
+      "type": "chat_message"
+    },
+    {
+      "default_unit": "L",
+      "entity_namespace": "site_report_form",
+      "files": [
+        {
+          "format": "pdf_lines",
+          "path": "reports/*.pdf"
+        }
+      ],
+      "free_text": true,
+      "metric": "reported_fuel",
+      "type": "site_report_form"
+    }
+  ]
+}

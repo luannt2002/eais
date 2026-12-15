@@ -1,0 +1,38 @@
+{
+  "metrics": [
+    {
+      "entity_types": [
+        "don_hang"
+      ],
+      "id": "so_thung_xuat",
+      "label": "Số thùng xuất kho",
+      "max": "100000",
+      "min": "0",
+      "sources": [
+        {
+          "authority": 1,
+          "label": "phiếu xuất kho",
+          "type": "phieu_xuat"
+        }
+      ],
+      "unit": "thùng"
+    },
+    {
+      "entity_types": [
+        "don_hang"
+      ],
+      "id": "doanh_thu_ghi_nhan",
+      "label": "Doanh thu ghi nhận",
+      "max": "10000000000",
+      "min": "0",
+      "sources": [
+        {
+          "authority": 1,
+          "label": "sổ bán hàng",
+          "type": "so_ban_hang"
+        }
+      ],
+      "unit": "VND"
+    }
+  ]
+}

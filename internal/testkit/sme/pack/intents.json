@@ -1,0 +1,87 @@
+{
+  "intents": [
+    {
+      "capability": "metrics.read",
+      "keywords": [
+        "xuất kho",
+        "xuất",
+        "giao"
+      ],
+      "label": "số thùng xuất kho",
+      "metric_by_term": {
+        "hang": "so_thung_xuat"
+      },
+      "name": "xuat_kho",
+      "priority": 20,
+      "route": "SQL_QUERY",
+      "slots": [
+        {
+          "from": "entity",
+          "label": "đơn hàng hoặc khách hàng",
+          "name": "subject",
+          "required": true,
+          "types": [
+            "don_hang",
+            "khach_hang"
+          ]
+        },
+        {
+          "default": "today",
+          "from": "period",
+          "label": "thời gian",
+          "name": "period"
+        }
+      ],
+      "template": "metric_total",
+      "terms": [
+        "hang"
+      ]
+    },
+    {
+      "capability": "metrics.read",
+      "keywords": [
+        "ghi nhận",
+        "thu về"
+      ],
+      "label": "doanh thu ghi nhận",
+      "metric_by_term": {
+        "doanh_thu": "doanh_thu_ghi_nhan"
+      },
+      "name": "doanh_thu",
+      "priority": 20,
+      "route": "SQL_QUERY",
+      "slots": [
+        {
+          "from": "entity",
+          "label": "đơn hàng hoặc khách hàng",
+          "name": "subject",
+          "required": true,
+          "types": [
+            "don_hang",
+            "khach_hang"
+          ]
+        },
+        {
+          "default": "today",
+          "from": "period",
+          "label": "thời gian",
+          "name": "period"
+        }
+      ],
+      "template": "metric_total",
+      "terms": [
+        "doanh_thu"
+      ]
+    }
+  ],
+  "narrow_parent": {
+    "label": "khách hàng",
+    "type": "khach_hang"
+  },
+  "quantity_markers": [
+    "bao nhiêu",
+    "mấy"
+  ],
+  "unmatched_route": "REJECT",
+  "unmatched_template": "out_of_scope"
+}

@@ -1,0 +1,320 @@
+{
+  "abbreviations": [
+    {
+      "abbr": "DA",
+      "meanings": [
+        {
+          "scopes": [
+            "fuel_report"
+          ],
+          "term": "diesel_fuel",
+          "when_next_dimension": "volume"
+        },
+        {
+          "default": true,
+          "term": "project"
+        }
+      ]
+    },
+    {
+      "abbr": "KL",
+      "meanings": [
+        {
+          "term": "work_quantity"
+        }
+      ]
+    },
+    {
+      "abbr": "NC",
+      "meanings": [
+        {
+          "term": "workforce"
+        }
+      ]
+    },
+    {
+      "abbr": "CM",
+      "meanings": [
+        {
+          "term": "machine_hours"
+        }
+      ]
+    }
+  ],
+  "approx_markers": [
+    "khoảng",
+    "tầm",
+    "cỡ",
+    "gần",
+    "chừng",
+    "ước",
+    "xấp xỉ",
+    "hơn",
+    "≈",
+    "~"
+  ],
+  "codes": [
+    {
+      "format": "PX-{n}",
+      "pattern": "(?i)PX-?(?P<n>\\d{3,6})",
+      "type": "issue_slip",
+      "upper": true
+    },
+    {
+      "format": "{p}-{n}",
+      "pattern": "(?P<p>EX|DZ|RL|TR)-?(?P<n>\\d{2})",
+      "type": "equipment"
+    }
+  ],
+  "count_nouns": [
+    "máy",
+    "xe",
+    "chuyến",
+    "thiết bị",
+    "dự án"
+  ],
+  "label_nouns": [
+    "khối",
+    "lít",
+    "l"
+  ],
+  "multipliers": [
+    {
+      "aliases": [
+        "k"
+      ],
+      "factor": "1000"
+    },
+    {
+      "aliases": [
+        "tr",
+        "củ"
+      ],
+      "factor": "1000000"
+    }
+  ],
+  "terms": [
+    {
+      "aliases": [
+        "dầu",
+        "dầu diesel",
+        "dầu DO",
+        "nhiên liệu"
+      ],
+      "default_unit": "L",
+      "label": "dầu",
+      "term": "diesel_fuel"
+    },
+    {
+      "aliases": [
+        "khối lượng"
+      ],
+      "label": "khối lượng",
+      "term": "work_quantity"
+    },
+    {
+      "aliases": [
+        "nhân công",
+        "công nhân"
+      ],
+      "default_unit": "person",
+      "label": "nhân công",
+      "term": "workforce"
+    },
+    {
+      "aliases": [
+        "giờ máy",
+        "ca máy"
+      ],
+      "default_unit": "h",
+      "label": "giờ máy",
+      "term": "machine_hours"
+    },
+    {
+      "aliases": [
+        "dự án",
+        "công trình"
+      ],
+      "label": "dự án",
+      "term": "project"
+    },
+    {
+      "aliases": [
+        "giá",
+        "đơn giá"
+      ],
+      "default_unit": "VND",
+      "label": "giá",
+      "term": "price"
+    },
+    {
+      "aliases": [
+        "dầu nhớt",
+        "nhớt",
+        "dầu thủy lực",
+        "dầu thuỷ lực",
+        "dầu hộp số",
+        "dầu bôi trơn",
+        "mỡ bôi trơn",
+        "dầu ăn",
+        "dầu gội",
+        "dầu gió",
+        "dầu thơm"
+      ],
+      "default_unit": "L",
+      "label": "dầu không phải nhiên liệu",
+      "term": "other_oil"
+    }
+  ],
+  "units": [
+    {
+      "aliases": [
+        "L",
+        "l",
+        "lít",
+        "lit",
+        "litre",
+        "liter"
+      ],
+      "dimension": "volume",
+      "kind": "quantity",
+      "to_base": "1",
+      "unit": "L"
+    },
+    {
+      "aliases": [
+        "m3",
+        "m³",
+        "khối",
+        "mét khối",
+        "m^3"
+      ],
+      "dimension": "volume",
+      "kind": "quantity",
+      "to_base": "1000",
+      "unit": "m3"
+    },
+    {
+      "aliases": [
+        "m",
+        "mét",
+        "met"
+      ],
+      "dimension": "length",
+      "kind": "quantity",
+      "to_base": "1",
+      "unit": "m"
+    },
+    {
+      "aliases": [
+        "km",
+        "cây số"
+      ],
+      "dimension": "length",
+      "kind": "quantity",
+      "to_base": "1000",
+      "unit": "km"
+    },
+    {
+      "aliases": [
+        "m2",
+        "m²",
+        "mét vuông"
+      ],
+      "dimension": "area",
+      "kind": "quantity",
+      "to_base": "1",
+      "unit": "m2"
+    },
+    {
+      "aliases": [
+        "h",
+        "giờ",
+        "tiếng"
+      ],
+      "dimension": "duration",
+      "kind": "quantity",
+      "to_base": "1",
+      "unit": "h"
+    },
+    {
+      "aliases": [
+        "ca"
+      ],
+      "dimension": "machine_shift",
+      "kind": "quantity",
+      "to_base": "1",
+      "unit": "shift"
+    },
+    {
+      "aliases": [
+        "người"
+      ],
+      "dimension": "headcount",
+      "kind": "quantity",
+      "to_base": "1",
+      "unit": "person"
+    },
+    {
+      "aliases": [
+        "công"
+      ],
+      "dimension": "labor",
+      "kind": "quantity",
+      "to_base": "1",
+      "unit": "manday"
+    },
+    {
+      "aliases": [
+        "kg",
+        "ký"
+      ],
+      "dimension": "mass",
+      "kind": "quantity",
+      "to_base": "1",
+      "unit": "kg"
+    },
+    {
+      "aliases": [
+        "tấn"
+      ],
+      "dimension": "mass",
+      "kind": "quantity",
+      "to_base": "1000",
+      "unit": "t"
+    },
+    {
+      "aliases": [
+        "%",
+        "phần trăm"
+      ],
+      "dimension": "ratio",
+      "kind": "quantity",
+      "to_base": "1",
+      "unit": "%"
+    },
+    {
+      "aliases": [
+        "đ",
+        "đồng",
+        "vnđ",
+        "vnd"
+      ],
+      "dimension": "currency",
+      "kind": "money",
+      "to_base": "1",
+      "unit": "VND"
+    },
+    {
+      "aliases": [
+        "usd",
+        "đô",
+        "đô la"
+      ],
+      "dimension": "currency_usd",
+      "kind": "money",
+      "to_base": "1",
+      "unit": "USD"
+    }
+  ]
+}
