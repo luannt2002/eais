@@ -1,0 +1,310 @@
+export interface ErrBody {
+  error: string
+  fault?: string
+  trace_id?: string
+  ingest_report?: IngestQualityReport
+}
+
+export interface HealthResponse {
+  status: string
+  reason?: string
+}
+
+export type MediaKind = 'image' | 'file' | 'audio' | 'video'
+export type OutputKind = 'text' | 'image' | 'file' | 'video'
+
+export interface BotCapabilities {
+  input: {
+    text: boolean
+    image: boolean
+    file: boolean
+    audio: boolean
+  }
+  output: {
+    text: boolean
+    image: boolean
+    file: boolean
+    video: boolean
+  }
+}
+
+export interface Attachment {
+  kind: MediaKind
+  name?: string
+  mime_type?: string
+  url?: string
+  data_uri?: string
+  text?: string
+}
+
+export interface MediaObservation {
+  kind: MediaKind
+  name?: string
+  model?: string
+  ocr_text?: string
+  visual_summary?: string
+  fields?: Record<string, string>
+  blocked?: boolean
+  block_reason?: string
+}
+
+export interface GeneratedArtifact {
+  kind: OutputKind
+  name?: string
+  mime_type?: string
+  url?: string
+}
+
+export interface AskRequest {
+  text: string
+  conversation_id: string
+  message_id: string
+  attachments?: Attachment[]
+  requested_output?: OutputKind
+}
+
+export interface SourceRef {
+  source_id?: string
+  source_type: string
+  name: string
+  document_id?: string
+  document_version?: number
+  uri?: string
+}
+
+export interface Citation {
+  evidence_id: string
+  source: SourceRef
+}
+
+export interface SourceValue {
+  source_type: string
+  number: string
+  unit: string
+  evidence_ids?: string[]
+}
+
+export interface Conflict {
+  key: string
+  evidence_ids: string[]
+  policy: string
+  chosen_id: string
+  needs_review: boolean
+  reason: string
+  others?: SourceValue[]
+}
+
+export interface EntityRef {
+  id: string
+  type: string
+  key: string
+  name: string
+  mention?: string
+  confidence?: number
+}
+
+export interface Clarification {
+  question: string
+  missing?: string[]
+  candidates?: EntityRef[]
+}
+
+export interface Violation {
+  validator: string
+  code: string
+  severity: string
+  detail: string
+}
+
+export interface Verdict {
+  pass: boolean
+  violations?: Violation[]
+  action: string
+}
+
+export interface AskResponse {
+  answer: string
+  outcome: string
+  route: string
+  intent: string
+  citations?: Citation[]
+  conflicts?: Conflict[]
+  clarification?: Clarification
+  observations?: MediaObservation[]
+  artifacts?: GeneratedArtifact[]
+  verdict: Verdict
+  pack_version: string
+  trace_id: string
+}
+
+export interface EvidenceItem {
+  id: string
+  kind: string
+  text: string
+  source: SourceRef
+  authority: number
+  observed_at: string
+  confidence: number
+  formula?: string
+  subject?: string
+  metric?: string
+  period?: string
+}
+
+export interface EvidenceRequest {
+  text: string
+  k: number
+}
+
+export interface EvidenceResponse {
+  evidence: EvidenceItem[]
+  report?: Record<string, unknown>
+}
+
+export interface IngestJob {
+  job_id: string
+  tenant_id: string
+  source: string
+  status: 'queued' | 'running' | 'completed' | 'failed'
+  document_id?: string
+  total_chunks?: number
+  error?: string
+  created_at: string
+  completed_at?: string
+}
+
+export interface IngestQualityReport {
+  status?: 'GREEN' | 'YELLOW' | 'RED' | string
+  total_chunks?: number
+  block_reasons?: string[]
+  warnings?: string[]
+  [key: string]: unknown
+}
+
+export interface UploadResponse {
+  job: IngestJob
+  markdown: string
+  reloaded: boolean
+  ingest_report: IngestQualityReport
+}
+
+export interface ReingestResponse {
+  load_id?: string
+  data_version?: string
+  pack_version?: string
+  observations?: number
+  quarantined?: number
+  new_quarantine?: number
+  held?: number
+  kept_published?: string[]
+  elapsed_ms?: number
+  [key: string]: unknown
+}
+
+export interface TraceResponse {
+  record: {
+    decision?: Record<string, unknown>
+    steps?: Array<Record<string, unknown>>
+    spans?: Array<Record<string, unknown>>
+    total_ms?: number
+    unaccounted_ms?: number
+    [key: string]: unknown
+  }
+}
+
+export interface DelegateRequest {
+  agent_id: string
+  scopes: string[]
+  ttl_seconds?: number
+}
+
+export interface DelegateResponse {
+  delegation_id?: string
+  access_token?: string
+  token?: string
+  expires_at?: string
+  [key: string]: unknown
+}
+
+export interface AuthMembership {
+  tenant_id: string
+  workspace_id?: string
+  roles: string[]
+  entity_scope?: string
+  active: boolean
+}
+
+export interface AuthMeResponse {
+  principal_id: string
+  kind: string
+  execution_mode: string
+  active_tenant: string
+  active_workspace?: string
+  roles: string[]
+  capabilities: string[]
+  scope_all: boolean
+  attributes?: Record<string, string>
+  delegated: boolean
+  memberships: AuthMembership[]
+}
+
+export type ApprovalStatus = 'pending' | 'approved' | 'rejected'
+
+export interface ApprovalRecord {
+  id: string
+  tenant_id: string
+  action: string
+  summary: string
+  payload?: Record<string, unknown>
+  requested_by: string
+  status: ApprovalStatus
+  decided_by?: string
+  reason?: string
+  created_at: string
+  decided_at?: string
+}
+
+export interface ApprovalsListResponse {
+  tenant_id: string
+  count: number
+  items: ApprovalRecord[]
+}
+
+export interface SubmitApprovalRequest {
+  action: string
+  summary: string
+  payload?: Record<string, unknown>
+}
+
+export interface DecideApprovalRequest {
+  decision: 'approve' | 'reject'
+  reason?: string
+}
+
+export interface AuditChainRow {
+  id: string
+  tenant_id: string
+  action: string
+  payload?: Record<string, unknown>
+  created_at: string
+  prev_hash: string
+  row_hash: string
+}
+
+export interface AuditChainResponse {
+  tenant_id: string
+  count: number
+  valid: boolean
+  head_hash: string
+  mismatches?: Array<Record<string, unknown>>
+  rows: AuditChainRow[]
+}
+
+export interface TenantMetricsSnapshot {
+  total_requests: number
+  error_count: number
+  error_rate: number
+  p50_latency_ms: number
+  p95_latency_ms: number
+  by_outcome: Record<string, number>
+}

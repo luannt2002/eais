@@ -1,0 +1,73 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    services:
+      postgres:
+        image: pgvector/pgvector:pg17
+        env:
+          POSTGRES_DB: eais
+          POSTGRES_HOST_AUTH_METHOD: trust
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d eais"
+          --health-interval 2s
+          --health-timeout 3s
+          --health-retries 30
+    env:
+      EAIS_PG_ADMIN_DSN: postgres://postgres@127.0.0.1:5432/eais?sslmode=disable
+      EAIS_PG_DSN: postgres://eais_app@127.0.0.1:5432/eais?sslmode=disable
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Install PDF tools and fonts
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends poppler-utils fonts-dejavu-core
+
+      - name: Check gofmt
+        run: |
+          unformatted=$(gofmt -l .)
+          if [ -n "$unformatted" ]; then
+            echo "Unformatted files:"
+            echo "$unformatted"
+            exit 1
+          fi
+
+      - name: Run go vet
+        run: go vet ./...
+
+      - name: Run repo-quality-gate self-tests & AST gatecheck
+        run: |
+          go test -count=1 ./.agents/skills/repo-quality-gate/scripts/gatecheck
+          go run ./.agents/skills/repo-quality-gate/scripts/gatecheck -config .repo-gates.json
+
+      - name: Run root gates
+        run: go test -count=1 ./internal/gates/...
+
+      - name: Run full test suite with PostgreSQL 17 and enforce no-SKIP gate
+        run: |
+          set -o pipefail
+          go test -race -json -count=1 ./... | tee test-events.json
+          go run ./.agents/skills/repo-quality-gate/scripts/gatecheck -skip-json test-events.json -allow-skip scripts/ci/allowed_skips.txt

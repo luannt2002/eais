@@ -1,0 +1,11 @@
+# Core packages, security boundaries, DB migrations, and architecture gates
+# require explicit human approval before merging (Agentic Codeowners).
+/core/policy/           @luannt2002
+/core/contracts/        @luannt2002
+/core/auth/             @luannt2002
+/platform/httpsec/      @luannt2002
+/platform/keyvault/     @luannt2002
+/platform/pgstore/      @luannt2002
+/db/migrations/         @luannt2002
+/.repo-gates.json       @luannt2002
+/internal/gates/        @luannt2002

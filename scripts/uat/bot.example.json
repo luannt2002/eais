@@ -1,0 +1,21 @@
+{
+  "tenant": "uat-bot",
+  "bot_mode": "docs_only",
+  "instructions": "You are an enterprise assistant. Answer only from verified, currently effective documents.",
+  "capabilities": {
+    "input": { "text": true, "image": false, "file": true, "audio": false },
+    "output": { "text": true, "image": false, "file": false, "video": false }
+  },
+  "documents": [
+    {
+      "name": "bot-knowledge-doc",
+      "url": "",
+      "file": "",
+      "valid_from": "2026-01-01",
+      "valid_to": "2027-12-31"
+    }
+  ],
+  "smoke_question": "",
+  "trap_question": "What is the price of QuantumCool Z99999 nonexistent item?",
+  "eval_cases": []
+}

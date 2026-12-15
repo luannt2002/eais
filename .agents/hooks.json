@@ -1,0 +1,29 @@
+{
+  "eais-session-open": {
+    "SessionStart": [
+      {
+        "type": "command",
+        "command": "./hooks/session-open.sh",
+        "timeout": 10
+      }
+    ]
+  },
+  "eais-session-budget-remind": {
+    "PreInvocation": [
+      {
+        "type": "command",
+        "command": "./hooks/session-budget.sh --mode=remind",
+        "timeout": 10
+      }
+    ]
+  },
+  "eais-session-budget-hard": {
+    "Stop": [
+      {
+        "type": "command",
+        "command": "./hooks/session-budget.sh --mode=stop",
+        "timeout": 10
+      }
+    ]
+  }
+}
