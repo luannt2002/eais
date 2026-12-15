@@ -1,0 +1,10 @@
+{
+  "roles": {
+    "ticket_only": {
+      "capabilities": [
+        "tickets.create"
+      ],
+      "scope": "all"
+    }
+  }
+}

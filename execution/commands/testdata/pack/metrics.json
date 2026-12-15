@@ -1,0 +1,41 @@
+{
+  "derived": [
+    {
+      "id": "issue_vs_measured",
+      "label": "Chênh lệch xuất và đo",
+      "left": "issued_amount",
+      "op": "subtract",
+      "right": "measured_amount"
+    }
+  ],
+  "metrics": [
+    {
+      "entity_types": [
+        "equipment"
+      ],
+      "id": "issued_amount",
+      "label": "Lượng xuất",
+      "sources": [
+        {
+          "authority": 1,
+          "type": "slip"
+        }
+      ],
+      "unit": "L"
+    },
+    {
+      "entity_types": [
+        "equipment"
+      ],
+      "id": "measured_amount",
+      "label": "Lượng đo được",
+      "sources": [
+        {
+          "authority": 1,
+          "type": "sensor"
+        }
+      ],
+      "unit": "L"
+    }
+  ]
+}

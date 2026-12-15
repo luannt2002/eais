@@ -1,0 +1,17 @@
+{
+  "roles": {
+    "creator": {
+      "capabilities": [
+        "tickets.create",
+        "metrics.read"
+      ],
+      "scope": "all"
+    },
+    "reader": {
+      "capabilities": [
+        "metrics.read"
+      ],
+      "scope": "attribute"
+    }
+  }
+}

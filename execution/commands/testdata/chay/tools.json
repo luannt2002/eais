@@ -1,0 +1,13 @@
+{
+  "tools": [
+    {
+      "capability": "tickets.create",
+      "metrics": [
+        "issue_vs_measured"
+      ],
+      "min_abs_diff": "0",
+      "name": "open_discrepancy_ticket",
+      "timeout": "20s"
+    }
+  ]
+}

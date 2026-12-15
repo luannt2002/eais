@@ -1,0 +1,38 @@
+{
+  "roles": {
+    "accountant": {
+      "capabilities": [
+        "metrics.read",
+        "tickets.create"
+      ],
+      "scope": "all"
+    },
+    "director": {
+      "capabilities": [
+        "metrics.read",
+        "documents.read",
+        "tickets.create"
+      ],
+      "scope": "all"
+    },
+    "driver": {
+      "capabilities": [],
+      "scope": "attribute"
+    },
+    "project_manager": {
+      "capabilities": [
+        "metrics.read",
+        "documents.read",
+        "tickets.create"
+      ],
+      "scope": "attribute"
+    },
+    "site_engineer": {
+      "capabilities": [
+        "metrics.read",
+        "documents.read"
+      ],
+      "scope": "attribute"
+    }
+  }
+}

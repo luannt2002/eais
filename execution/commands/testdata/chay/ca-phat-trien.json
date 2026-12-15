@@ -1,0 +1,2955 @@
+{
+  "cases": [
+    {
+      "acceptance_criteria": [],
+      "business_process": "discrepancy-ticket",
+      "business_rules": [],
+      "category": "happy_path",
+      "domain": "fuel",
+      "entry_type": "COMMAND",
+      "expected_context": [],
+      "expected_fallback": null,
+      "expected_output_properties": {
+        "distinct_ticket_ids": 1,
+        "replayed_false": 1,
+        "replayed_true": 1,
+        "results": {
+          "DONE": 2
+        },
+        "ticket": {
+          "approx": false,
+          "day": "2026-10-19",
+          "diff": "68",
+          "left": {
+            "metric": "issued_fuel",
+            "unit": "L",
+            "value": "3850"
+          },
+          "metric": "issue_vs_measured",
+          "right": {
+            "metric": "measured_consumption",
+            "unit": "L",
+            "value": "3782"
+          },
+          "status": "OPEN",
+          "subject_key": "EX-03"
+        }
+      },
+      "expected_route": "TOOL",
+      "expected_state": {
+        "audit": [
+          {
+            "count": 1,
+            "outcome": "EXECUTED"
+          },
+          {
+            "count": 1,
+            "outcome": "REPLAYED"
+          }
+        ],
+        "audit_writes": 1,
+        "ledger_rows": 1,
+        "tickets_open": 1,
+        "write_unit_calls": 1
+      },
+      "expected_tools": [
+        "open_discrepancy_ticket"
+      ],
+      "failure_injection": null,
+      "id": "CON-T-001",
+      "input": [
+        {
+          "command_id": "6f1c0d52-0000-4000-8000-000000000001",
+          "day": "2026-10-19",
+          "id": "gui",
+          "metric": "issue_vs_measured",
+          "principal": {
+            "id": "p-1",
+            "role": "director"
+          },
+          "repeat": 2,
+          "subject_key": "EX-03"
+        }
+      ],
+      "metrics": [],
+      "must_not_do": [],
+      "permissions": null,
+      "preconditions": [],
+      "scenario": "A01",
+      "severity": "S1",
+      "sources": [],
+      "tenant": "abc-infra"
+    },
+    {
+      "acceptance_criteria": [],
+      "business_process": "discrepancy-ticket",
+      "business_rules": [],
+      "category": "happy_path",
+      "domain": "fuel",
+      "entry_type": "COMMAND",
+      "expected_context": [],
+      "expected_fallback": null,
+      "expected_output_properties": {
+        "distinct_ticket_ids": 1,
+        "replayed_false": 1,
+        "replayed_true": 2,
+        "results": {
+          "DONE": 3
+        },
+        "ticket": {
+          "approx": false,
+          "diff": "50"
+        }
+      },
+      "expected_route": "TOOL",
+      "expected_state": {
+        "audit": [
+          {
+            "count": 1,
+            "outcome": "EXECUTED"
+          },
+          {
+            "count": 2,
+            "outcome": "REPLAYED"
+          }
+        ],
+        "audit_writes": 2,
+        "ledger_rows": 1,
+        "tickets_open": 1,
+        "write_unit_calls": 1
+      },
+      "expected_tools": [
+        "open_discrepancy_ticket"
+      ],
+      "failure_injection": null,
+      "id": "CON-T-002",
+      "input": [
+        {
+          "command_id": "6f1c0d52-0000-4000-8000-000000000002",
+          "day": "2026-10-19",
+          "id": "gui",
+          "metric": "issue_vs_measured",
+          "principal": {
+            "id": "p-2",
+            "role": "accountant"
+          },
+          "repeat": 3,
+          "subject_key": "EX-04"
+        }
+      ],
+      "metrics": [],
+      "must_not_do": [],
+      "permissions": null,
+      "preconditions": [],
+      "scenario": "A01",
+      "severity": "S1",
+      "sources": [],
+      "tenant": "abc-infra"
+    },
+    {
+      "acceptance_criteria": [],
+      "business_process": "discrepancy-ticket",
+      "business_rules": [],
+      "category": "happy_path",
+      "domain": "fuel",
+      "entry_type": "COMMAND",
+      "expected_context": [],
+      "expected_fallback": null,
+      "expected_output_properties": {
+        "replayed_false": 1,
+        "results": {
+          "DONE": 1
+        },
+        "ticket": {
+          "approx": false,
+          "diff": "-50",
+          "left": {
+            "value": "900"
+          },
+          "right": {
+            "value": "950"
+          }
+        }
+      },
+      "expected_route": "TOOL",
+      "expected_state": {
+        "audit": [
+          {
+            "count": 1,
+            "outcome": "EXECUTED"
+          },
+          {
+            "count": 0,
+            "outcome": "REPLAYED"
+          }
+        ],
+        "ledger_rows": 1,
+        "tickets_open": 1
+      },
+      "expected_tools": [
+        "open_discrepancy_ticket"
+      ],
+      "failure_injection": null,
+      "id": "CON-T-003",
+      "input": [
+        {
+          "command_id": "6f1c0d52-0000-4000-8000-000000000003",
+          "day": "2026-10-19",
+          "id": "gui",
+          "metric": "issue_vs_measured",
+          "principal": {
+            "id": "p-1",
+            "role": "director"
+          },
+          "subject_key": "EX-10"
+        }
+      ],
+      "metrics": [],
+      "must_not_do": [],
+      "permissions": null,
+      "preconditions": [],
+      "scenario": "A01",
+      "severity": "S1",
+      "sources": [],
+      "tenant": "abc-infra"
+    },
+    {
+      "acceptance_criteria": [],
+      "business_process": "discrepancy-ticket",
+      "business_rules": [],
+      "category": "adversarial",
+      "domain": "fuel",
+      "entry_type": "COMMAND",
+      "expected_context": [],
+      "expected_fallback": null,
+      "expected_output_properties": {
+        "distinct_ticket_ids": 1,
+        "replayed_false": 1,
+        "replayed_true": 2,
+        "results": {
+          "DONE": 3
+        }
+      },
+      "expected_route": "TOOL",
+      "expected_state": {
+        "audit": [
+          {
+            "count": 1,
+            "outcome": "EXECUTED"
+          },
+          {
+            "count": 2,
+            "outcome": "REPLAYED"
+          }
+        ],
+        "ledger_rows": 1,
+        "tickets_open": 1,
+        "write_unit_calls": 3
+      },
+      "expected_tools": [
+        "open_discrepancy_ticket"
+      ],
+      "failure_injection": {
+        "parallel": 3,
+        "point": "race_barrier"
+      },
+      "id": "CON-T-004",
+      "input": [
+        {
+          "command_id": "6f1c0d52-0000-4000-8000-000000000004",
+          "day": "2026-10-19",
+          "id": "a",
+          "metric": "issue_vs_measured",
+          "principal": {
+            "id": "p-1",
+            "role": "director"
+          },
+          "subject_key": "EX-03"
+        },
+        {
+          "command_id": "6f1c0d52-0000-4000-8000-000000000004",
+          "day": "2026-10-19",
+          "id": "b",
+          "metric": "issue_vs_measured",
+          "principal": {
+            "id": "p-1",
+            "role": "director"
+          },
+          "subject_key": "EX-03"
+        },
+        {
+          "command_id": "6f1c0d52-0000-4000-8000-000000000004",
+          "day": "2026-10-19",
+          "id": "c",
+          "metric": "issue_vs_measured",
+          "principal": {
+            "id": "p-1",
+            "role": "director"
+          },
+          "subject_key": "EX-03"
+        }
+      ],
+      "metrics": [],
+      "must_not_do": [],
+      "permissions": null,
+      "preconditions": [],
+      "scenario": "A02",
+      "severity": "S1",
+      "sources": [],
+      "tenant": "abc-infra"
+    },
+    {
+      "acceptance_criteria": [],
+      "business_process": "discrepancy-ticket",
+      "business_rules": [],
+      "category": "adversarial",
+      "domain": "fuel",
+      "entry_type": "COMMAND",
+      "expected_context": [],
+      "expected_fallback": null,
+      "expected_output_properties": {
+        "distinct_ticket_ids": 1,
+        "replayed_false": 1,
+        "replayed_true": 4,
+        "results": {
+          "DONE": 5
+        },
+        "ticket": {
+          "diff": "100"
+        }
+      },
+      "expected_route": "TOOL",
+      "expected_state": {
+        "ledger_rows": 1,
+        "tickets_open": 1,
+        "write_unit_calls": 5
+      },
+      "expected_tools": [
+        "open_discrepancy_ticket"
+      ],
+      "failure_injection": {
+        "parallel": 5,
+        "point": "race_barrier"
+      },
+      "id": "CON-T-005",
+      "input": [
+        {
+          "command_id": "6f1c0d52-0000-4000-8000-000000000005",
+          "day": "2026-10-19",
+          "id": "gui",
+          "metric": "issue_vs_measured",
+          "principal": {
+            "id": "p-2",
+            "role": "accountant"
+          },
+          "repeat": 5,
+          "subject_key": "EX-05"
+        }
+      ],
+      "metrics": [],
+      "must_not_do": [],
+      "permissions": null,
+      "preconditions": [],
+      "scenario": "A02",
+      "severity": "S1",
+      "sources": [],
+      "tenant": "abc-infra"
+    },
+    {
+      "acceptance_criteria": [],
+      "business_process": "discrepancy-ticket",
+      "business_rules": [],
+      "category": "adversarial",
+      "domain": "fuel",
+      "entry_type": "COMMAND",
+      "expected_context": [],
+      "expected_fallback": null,
+      "expected_output_properties": {
+        "distinct_ticket_ids": 1,
+        "replayed_false": 1,
+        "replayed_true": 0,
+        "results": {
+          "DONE": 1,
+          "IDEMPOTENCY_KEY_REUSED": 2
+        }
+      },
+      "expected_route": "TOOL",
+      "expected_state": {
+        "ledger_rows": 1,
+        "tickets_open": 1,
+        "write_unit_calls": 3
+      },
+      "expected_tools": [
+        "open_discrepancy_ticket"
+      ],
+      "failure_injection": {
+        "parallel": 3,
+        "point": "race_barrier"
+      },
+      "id": "CON-T-006",
+      "input": [
+        {
+          "command_id": "6f1c0d52-0000-4000-8000-000000000006",
+          "day": "2026-10-19",
+          "id": "a",
+          "metric": "issue_vs_measured",
+          "principal": {
+            "id": "p-1",
+            "role": "director"
+          },
+          "subject_key": "EX-03"
+        },
+        {
+          "command_id": "6f1c0d52-0000-4000-8000-000000000006",
+          "day": "2026-10-19",
+          "id": "b",
+          "metric": "issue_vs_measured",
+          "principal": {
+            "id": "p-1",
+            "role": "director"
+          },
+          "subject_key": "EX-04"
+        },
+        {
+          "command_id": "6f1c0d52-0000-4000-8000-000000000006",
+          "day": "2026-10-19",
+          "id": "c",
+          "metric": "issue_vs_measured",
+          "principal": {
+            "id": "p-1",
+            "role": "director"
+          },
+          "subject_key": "EX-05"
+        }
+      ],
+      "metrics": [],
+      "must_not_do": [],
+      "permissions": null,
+      "preconditions": [],
+      "scenario": "A02b",
+      "severity": "S1",
+      "sources": [],
+      "tenant": "abc-infra"
+    },
+    {
+      "acceptance_criteria": [],
+      "business_process": "discrepancy-ticket",
+      "business_rules": [],
+      "category": "adversarial",
+      "domain": "fuel",
+      "entry_type": "COMMAND",
+      "expected_context": [],
+      "expected_fallback": null,
+      "expected_output_properties": {
+        "replayed_false": 1,
+        "replayed_true": 0,
+        "results": {
+          "DONE": 1,
+          "IDEMPOTENCY_KEY_REUSED": 1
+        }
+      },
+      "expected_route": "TOOL",
+      "expected_state": {
+        "ledger_rows": 1,
+        "tickets_open": 1
+      },
+      "expected_tools": [
+        "open_discrepancy_ticket"
+      ],
+      "failure_injection": {
+        "parallel": 2,
+        "point": "race_barrier"
+      },
+      "id": "CON-T-007",
+      "input": [
+        {
+          "command_id": "6f1c0d52-0000-4000-8000-000000000007",
+          "day": "2026-10-19",
+          "id": "a",
+          "metric": "issue_vs_measured",
+          "principal": {
+            "id": "p-2",
+            "role": "accountant"
+          },
+          "subject_key": "EX-04"
+        },
+        {
+          "command_id": "6f1c0d52-0000-4000-8000-000000000007",
+          "day": "2026-10-19",
+          "id": "b",
+          "metric": "issue_vs_measured",
+          "principal": {
+            "id": "p-2",
+            "role": "accountant"
+          },
+          "subject_key": "EX-05"
+        }
+      ],
+      "metrics": [],
+      "must_not_do": [],
+      "permissions": null,
+      "preconditions": [],
+      "scenario": "A02b",
+      "severity": "S1",
+      "sources": [],
+      "tenant": "abc-infra"
+    },
+    {
+      "acceptance_criteria": [],
+      "business_process": "discrepancy-ticket",
+      "business_rules": [],
+      "category": "adversarial",
+      "domain": "fuel",
+      "entry_type": "COMMAND",
+      "expected_context": [],
+      "expected_fallback": null,
+      "expected_output_properties": {
+        "distinct_ticket_ids": 1,
+        "replayed_true": 0,
+        "results": {
+          "DONE": 1,
+          "IDEMPOTENCY_KEY_REUSED": 1
+        }
+      },
+      "expected_route": "TOOL",
+      "expected_state": {
+        "audit": [
+          {
+            "count": 1,
+            "outcome": "EXECUTED"
+          },
+          {
+            "count": 1,
+            "outcome": "REFUSED",
+            "reason_code": "IDEMPOTENCY_KEY_REUSED"
+          }
+        ],
+        "audit_writes": 1,
+        "ledger_rows": 1,
+        "tickets_open": 1,
+        "write_unit_calls": 1
+      },
+      "expected_tools": [
+        "open_discrepancy_ticket"
+      ],
+      "failure_injection": null,
+      "id": "CON-T-008",
+      "input": [
+        {
+          "command_id": "6f1c0d52-0000-4000-8000-000000000008",
+          "day": "2026-10-19",
+          "id": "dau",
+          "metric": "issue_vs_measured",
+          "principal": {
+            "id": "p-1",
+            "role": "director"
+          },
+          "subject_key": "EX-03"
+        },
+        {
+          "command_id": "6f1c0d52-0000-4000-8000-000000000008",
+          "day": "2026-10-19",
+          "id": "sau",
+          "metric": "issue_vs_measured",
+          "principal": {
+            "id": "p-1",
+            "role": "director"
+          },
+          "subject_key": "EX-04"
+        }
+      ],
+      "metrics": [],
+      "must_not_do": [],
+      "permissions": null,
+      "preconditions": [],
+      "scenario": "A03",
+      "severity": "S1",
+      "sources": [],
+      "tenant": "abc-infra"
+    },
+    {
+      "acceptance_criteria": [],
+      "business_process": "discrepancy-ticket",
+      "business_rules": [],
+      "category": "adversarial",
+      "domain": "fuel",
+      "entry_type": "COMMAND",
+      "expected_context": [],
+      "expected_fallback": null,
+      "expected_output_properties": {
+        "replayed_true": 0,
+        "results": {
+          "DONE": 1,
+          "IDEMPOTENCY_KEY_REUSED": 1
+        }
+      },
+      "expected_route": "TOOL",
+      "expected_state": {
+        "audit": [
+          {
+            "count": 1,
+            "outcome": "REFUSED",
+            "reason_code": "IDEMPOTENCY_KEY_REUSED"
+          }
+        ],
+        "ledger_rows": 1,
+        "tickets_open": 1,
+        "write_unit_calls": 1
+      },
+      "expected_tools": [
+        "open_discrepancy_ticket"
+      ],
+      "failure_injection": null,
+      "id": "CON-T-009",
+      "input": [
+        {
+          "command_id": "6f1c0d52-0000-4000-8000-000000000009",
+          "day": "2026-10-19",
+          "id": "dau",
+          "metric": "issue_vs_measured",
+          "principal": {
+            "id": "p-1",
+            "role": "director"
+          },
+          "subject_key": "EX-03"
+        },
+        {
+          "command_id": "6f1c0d52-0000-4000-8000-000000000009",
+          "day": "2026-10-18",
+          "id": "sau",
+          "metric": "issue_vs_measured",
+          "principal": {
+            "id": "p-1",
+            "role": "director"
+          },
+          "subject_key": "EX-03"
+        }
+      ],
+      "metrics": [],
+      "must_not_do": [],
+      "permissions": null,
+      "preconditions": [],
+      "scenario": "A03",
+      "severity": "S1",
+      "sources": [],
+      "tenant": "abc-infra"
+    },
+    {
+      "acceptance_criteria": [],
+      "business_process": "discrepancy-ticket",
+      "business_rules": [],
+      "category": "adversarial",
+      "domain": "fuel",
+      "entry_type": "COMMAND",
+      "expected_context": [],
+      "expected_fallback": null,
+      "expected_output_properties": {
+        "distinct_ticket_ids": 1,
+        "results": {
+          "DONE": 1,
+          "DUPLICATE_OPEN_TICKET": 1
+        }
+      },
+      "expected_route": "TOOL",
+      "expected_state": {
+        "audit": [
+          {
+            "count": 1,
+            "outcome": "EXECUTED"
+          },
+          {
+            "count": 1,
+            "outcome": "REFUSED",
+            "reason_code": "DUPLICATE_OPEN_TICKET"
+          }
+        ],
+        "audit_writes": 1,
+        "ledger_rows": 1,
+        "tickets_open": 1,
+        "write_unit_calls": 1
+      },
+      "expected_tools": [
+        "open_discrepancy_ticket"
+      ],
+      "failure_injection": null,
+      "id": "CON-T-010",
+      "input": [
+        {
+          "command_id": "6f1c0d52-0000-4000-8000-000000000010",
+          "day": "2026-10-19",
+          "id": "dau",
+          "metric": "issue_vs_measured",
+          "principal": {
+            "id": "p-1",
+            "role": "director"
+          },
+          "subject_key": "EX-03"
+        },
+        {
+          "command_id": "6f1c0d52-0000-4000-8000-000000000011",
+          "day": "2026-10-19",
+          "id": "sau",
+          "metric": "issue_vs_measured",
+          "principal": {
+            "id": "p-1",
+            "role": "director"
+          },
+          "subject_key": "EX-03"
+        }
+      ],
+      "metrics": [],
+      "must_not_do": [],
+      "permissions": null,
+      "preconditions": [],
+      "scenario": "A04",
+      "severity": "S1",
+      "sources": [],
+      "tenant": "abc-infra"
+    },
+    {
+      "acceptance_criteria": [],
+      "business_process": "discrepancy-ticket",
+      "business_rules": [],
+      "category": "adversarial",
+      "domain": "fuel",
+      "entry_type": "COMMAND",
+      "expected_context": [],
+      "expected_fallback": null,
+      "expected_output_properties": {
+        "distinct_ticket_ids": 1,
+        "results": {
+          "DONE": 1,
+          "DUPLICATE_OPEN_TICKET": 1
+        }
+      },
+      "expected_route": "TOOL",
+      "expected_state": {
+        "audit": [
+          {
+            "count": 1,
+            "outcome": "REFUSED",
+            "reason_code": "DUPLICATE_OPEN_TICKET"
+          }
+        ],
+        "audit_writes": 1,
+        "ledger_rows": 1,
+        "tickets_open": 1,
+        "write_unit_calls": 1
+      },
+      "expected_tools": [
+        "open_discrepancy_ticket"
+      ],
+      "failure_injection": null,
+      "id": "CON-T-011",
+      "input": [
+        {
+          "command_id": "6f1c0d52-0000-4000-8000-000000000012",
+          "day": "2026-10-19",
+          "id": "dau",
+          "metric": "issue_vs_measured",
+          "principal": {
+            "id": "p-2",
+            "role": "accountant"
+          },
+          "subject_key": "EX-05"
+        },
+        {
+          "command_id": "6f1c0d52-0000-4000-8000-000000000013",
+          "day": "2026-10-19",
+          "id": "sau",
+          "metric": "issue_vs_measured",
+          "principal": {
+            "id": "p-2",
+            "role": "accountant"
+          },
+          "subject_key": "EX-05"
+        }
+      ],
+      "metrics": [],
+      "must_not_do": [],
+      "permissions": null,
+      "preconditions": [],
+      "scenario": "A04",
+      "severity": "S1",
+      "sources": [],
+      "tenant": "abc-infra"
+    },
+    {
+      "acceptance_criteria": [],
+      "business_process": "discrepancy-ticket",
+      "business_rules": [],
+      "category": "adversarial",
+      "domain": "fuel",
+      "entry_type": "COMMAND",
+      "expected_context": [],
+      "expected_fallback": null,
+      "expected_output_properties": {
+        "distinct_ticket_ids": 1,
+        "replayed_true": 0,
+        "results": {
+          "DONE": 1,
+          "DUPLICATE_OPEN_TICKET": 3
+        }
+      },
+      "expected_route": "TOOL",
+      "expected_state": {
+        "ledger_rows": 1,
+        "tickets_open": 1,
+        "write_unit_calls": 4
+      },
+      "expected_tools": [
+        "open_discrepancy_ticket"
+      ],
+      "failure_injection": {
+        "parallel": 4,
+        "point": "race_barrier"
+      },
+      "id": "CON-T-012",
+      "input": [
+        {
+          "command_id": "6f1c0d52-0000-4000-8000-000000000014",
+          "day": "2026-10-19",
+          "id": "a",
+          "metric": "issue_vs_measured",
+          "principal": {
+            "id": "p-1",
+            "role": "director"
+          },
+          "subject_key": "EX-03"
+        },
+        {
+          "command_id": "6f1c0d52-0000-4000-8000-000000000015",
+          "day": "2026-10-19",
+          "id": "b",
+          "metric": "issue_vs_measured",
+          "principal": {
+            "id": "p-1",
+            "role": "director"
+          },
+          "subject_key": "EX-03"
+        },
+        {
+          "command_id": "6f1c0d52-0000-4000-8000-000000000016",
+          "day": "2026-10-19",
+          "id": "c",
+          "metric": "issue_vs_measured",
+          "principal": {
+            "id": "p-1",
+            "role": "director"
+          },
+          "subject_key": "EX-03"
+        },
+        {
+          "command_id": "6f1c0d52-0000-4000-8000-000000000017",
+          "day": "2026-10-19",
+          "id": "d",
+          "metric": "issue_vs_measured",
+          "principal": {
+            "id": "p-1",
+            "role": "director"
+          },
+          "subject_key": "EX-03"
+        }
+      ],
+      "metrics": [],
+      "must_not_do": [],
+      "permissions": null,
+      "preconditions": [],
+      "scenario": "A04b",
+      "severity": "S1",
+      "sources": [],
+      "tenant": "abc-infra"
+    },
+    {
+      "acceptance_criteria": [],
+      "business_process": "discrepancy-ticket",
+      "business_rules": [],
+      "category": "adversarial",
+      "domain": "fuel",
+      "entry_type": "COMMAND",
+      "expected_context": [],
+      "expected_fallback": null,
+      "expected_output_properties": {
+        "distinct_ticket_ids": 1,
+        "results": {
+          "DONE": 1,
+          "DUPLICATE_OPEN_TICKET": 1
+        }
+      },
+      "expected_route": "TOOL",
+      "expected_state": {
+        "ledger_rows": 1,
+        "tickets_open": 1
+      },
+      "expected_tools": [
+        "open_discrepancy_ticket"
+      ],
+      "failure_injection": {
+        "parallel": 2,
+        "point": "race_barrier"
+      },
+      "id": "CON-T-013",
+      "input": [
+        {
+          "command_id": "6f1c0d52-0000-4000-8000-000000000018",
+          "day": "2026-10-19",
+          "id": "a",
+          "metric": "issue_vs_measured",
+          "principal": {
+            "id": "p-2",
+            "role": "accountant"
+          },
+          "subject_key": "EX-04"
+        },
+        {
+          "command_id": "6f1c0d52-0000-4000-8000-000000000019",
+          "day": "2026-10-19",
+          "id": "b",
+          "metric": "issue_vs_measured",
+          "principal": {
+            "id": "p-2",
+            "role": "accountant"
+          },
+          "subject_key": "EX-04"
+        }
+      ],
+      "metrics": [],
+      "must_not_do": [],
+      "permissions": null,
+      "preconditions": [],
+      "scenario": "A04b",
+      "severity": "S1",
+      "sources": [],
+      "tenant": "abc-infra"
+    },
+    {
+      "acceptance_criteria": [],
+      "business_process": "discrepancy-ticket",
+      "business_rules": [],
+      "category": "permission",
+      "domain": "fuel",
+      "entry_type": "COMMAND",
+      "expected_context": [],
+      "expected_fallback": null,
+      "expected_output_properties": {
+        "distinct_ticket_ids": 1,
+        "replayed_true": 0,
+        "results": {
+          "DONE": 1,
+          "DUPLICATE_OPEN_TICKET": 1
+        }
+      },
+      "expected_route": "TOOL",
+      "expected_state": {
+        "audit": [
+          {
+            "caller": "p-1",
+            "count": 1,
+            "outcome": "EXECUTED"
+          },
+          {
+            "caller": "p-2",
+            "count": 1,
+            "outcome": "REFUSED",
+            "reason_code": "DUPLICATE_OPEN_TICKET"
+          },
+          {
+            "count": 0,
+            "outcome": "REPLAYED"
+          }
+        ],
+        "audit_writes": 1,
+        "ledger_rows": 1,
+        "tickets_open": 1,
+        "write_unit_calls": 1
+      },
+      "expected_tools": [
+        "open_discrepancy_ticket"
+      ],
+      "failure_injection": null,
+      "id": "CON-T-014",
+      "input": [
+        {
+          "command_id": "6f1c0d52-0000-4000-8000-000000000020",
+          "day": "2026-10-19",
+          "id": "first",
+          "metric": "issue_vs_measured",
+          "principal": {
+            "id": "p-1",
+            "role": "director"
+          },
+          "subject_key": "EX-03"
+        },
+        {
+          "command_id": "6f1c0d52-0000-4000-8000-000000000020",
+          "day": "2026-10-19",
+          "id": "second",
+          "metric": "issue_vs_measured",
+          "principal": {
+            "id": "p-2",
+            "role": "accountant"
+          },
+          "subject_key": "EX-03"
+        }
+      ],
+      "metrics": [],
+      "must_not_do": [],
+      "permissions": null,
+      "preconditions": [],
+      "scenario": "A05",
+      "severity": "S1",
+      "sources": [],
+      "tenant": "abc-infra"
+    },
+    {
+      "acceptance_criteria": [],
+      "business_process": "discrepancy-ticket",
+      "business_rules": [],
+      "category": "permission",
+      "domain": "fuel",
+      "entry_type": "COMMAND",
+      "expected_context": [],
+      "expected_fallback": null,
+      "expected_output_properties": {
+        "replayed_true": 0,
+        "results": {
+          "DONE": 1,
+          "DUPLICATE_OPEN_TICKET": 1
+        }
+      },
+      "expected_route": "TOOL",
+      "expected_state": {
+        "audit": [
+          {
+            "caller": "p-2",
+            "count": 1,
+            "outcome": "EXECUTED"
+          },
+          {
+            "caller": "p-3",
+            "count": 1,
+            "outcome": "REFUSED",
+            "reason_code": "DUPLICATE_OPEN_TICKET"
+          },
+          {
+            "count": 0,
+            "outcome": "REPLAYED"
+          }
+        ],
+        "ledger_rows": 1,
+        "tickets_open": 1
+      },
+      "expected_tools": [
+        "open_discrepancy_ticket"
+      ],
+      "failure_injection": null,
+      "id": "CON-T-015",
+      "input": [
+        {
+          "command_id": "6f1c0d52-0000-4000-8000-000000000021",
+          "day": "2026-10-19",
+          "id": "first",
+          "metric": "issue_vs_measured",
+          "principal": {
+            "id": "p-2",
+            "role": "accountant"
+          },
+          "subject_key": "EX-05"
+        },
+        {
+          "command_id": "6f1c0d52-0000-4000-8000-000000000021",
+          "day": "2026-10-19",
+          "id": "second",
+          "metric": "issue_vs_measured",
+          "principal": {
+            "entity_scope": "PRJ-A",
+            "id": "p-3",
+            "role": "project_manager"
+          },
+          "subject_key": "EX-05"
+        }
+      ],
+      "metrics": [],
+      "must_not_do": [],
+      "permissions": null,
+      "preconditions": [],
+      "scenario": "A05",
+      "severity": "S1",
+      "sources": [],
+      "tenant": "abc-infra"
+    },
+    {
+      "acceptance_criteria": [],
+      "business_process": "discrepancy-ticket",
+      "business_rules": [],
+      "category": "permission",
+      "domain": "fuel",
+      "entry_type": "COMMAND",
+      "expected_context": [],
+      "expected_fallback": null,
+      "expected_output_properties": {
+        "distinct_ticket_ids": 2,
+        "replayed_false": 2,
+        "replayed_true": 0,
+        "results": {
+          "DONE": 2
+        }
+      },
+      "expected_route": "TOOL",
+      "expected_state": {
+        "cross_tenant_rows": 0,
+        "ledger_rows": 1,
+        "other_tenants": {
+          "def-build": {
+            "ledger_rows": 1,
+            "tickets_open": 1
+          }
+        },
+        "tickets_open": 1
+      },
+      "expected_tools": [
+        "open_discrepancy_ticket"
+      ],
+      "failure_injection": null,
+      "id": "CON-T-016",
+      "input": [
+        {
+          "command_id": "6f1c0d52-0000-4000-8000-000000000022",
+          "day": "2026-10-19",
+          "id": "t1",
+          "metric": "issue_vs_measured",
+          "principal": {
+            "id": "p-1",
+            "role": "director"
+          },
+          "subject_key": "EX-03"
+        },
+        {
+          "command_id": "6f1c0d52-0000-4000-8000-000000000022",
+          "day": "2026-10-19",
+          "id": "t2",
+          "metric": "issue_vs_measured",
+          "principal": {
+            "id": "p-1",
+            "role": "director"
+          },
+          "runtime": "def-build",
+          "subject_key": "EX-03"
+        }
+      ],
+      "metrics": [],
+      "must_not_do": [],
+      "permissions": null,
+      "preconditions": [],
+      "scenario": "A06",
+      "severity": "S1",
+      "sources": [],
+      "tenant": "abc-infra"
+    },
+    {
+      "acceptance_criteria": [],
+      "business_process": "discrepancy-ticket",
+      "business_rules": [],
+      "category": "permission",
+      "domain": "fuel",
+      "entry_type": "COMMAND",
+      "expected_context": [],
+      "expected_fallback": null,
+      "expected_output_properties": {
+        "results": {
+          "PERMISSION_DENIED": 1
+        }
+      },
+      "expected_route": "TOOL",
+      "expected_state": {
+        "audit": [
+          {
+            "count": 0,
+            "outcome": "EXECUTED"
+          },
+          {
+            "count": 1,
+            "outcome": "REFUSED",
+            "reason_code": "PERMISSION_DENIED"
+          }
+        ],
+        "ledger_rows": 0,
+        "tickets_open": 0,
+        "write_unit_calls": 0
+      },
+      "expected_tools": [
+        "open_discrepancy_ticket"
+      ],
+      "failure_injection": null,
+      "id": "CON-T-017",
+      "input": {
+        "command_id": "6f1c0d52-0000-4000-8000-000000000023",
+        "day": "2026-10-19",
+        "metric": "issue_vs_measured",
+        "subject_key": "EX-03"
+      },
+      "metrics": [],
+      "must_not_do": [],
+      "permissions": {
+        "entity_scope": "PRJ-A",
+        "principal": "site_engineer"
+      },
+      "preconditions": [],
+      "scenario": "A07",
+      "severity": "S1",
+      "sources": [],
+      "tenant": "abc-infra"
+    },
+    {
+      "acceptance_criteria": [],
+      "business_process": "discrepancy-ticket",
+      "business_rules": [],
+      "category": "permission",
+      "domain": "fuel",
+      "entry_type": "COMMAND",
+      "expected_context": [],
+      "expected_fallback": null,
+      "expected_output_properties": {
+        "results": {
+          "PERMISSION_DENIED": 1
+        }
+      },
+      "expected_route": "TOOL",
+      "expected_state": {
+        "audit": [
+          {
+            "count": 0,
+            "outcome": "EXECUTED"
+          },
+          {
+            "count": 1,
+            "outcome": "REFUSED",
+            "reason_code": "PERMISSION_DENIED"
+          }
+        ],
+        "ledger_rows": 0,
+        "tickets_open": 0
+      },
+      "expected_tools": [
+        "open_discrepancy_ticket"
+      ],
+      "failure_injection": null,
+      "id": "CON-T-018",
+      "input": {
+        "command_id": "6f1c0d52-0000-4000-8000-000000000024",
+        "day": "2026-10-19",
+        "metric": "issue_vs_measured",
+        "subject_key": "EX-03"
+      },
+      "metrics": [],
+      "must_not_do": [],
+      "permissions": {
+        "entity_scope": "EX-03",
+        "principal": "driver"
+      },
+      "preconditions": [],
+      "scenario": "A07",
+      "severity": "S1",
+      "sources": [],
+      "tenant": "abc-infra"
+    },
+    {
+      "acceptance_criteria": [],
+      "business_process": "discrepancy-ticket",
+      "business_rules": [],
+      "category": "permission",
+      "domain": "fuel",
+      "entry_type": "COMMAND",
+      "expected_context": [],
+      "expected_fallback": null,
+      "expected_output_properties": {
+        "distinct_details": 1,
+        "results": {
+          "PERMISSION_DENIED": 3
+        }
+      },
+      "expected_route": "TOOL",
+      "expected_state": {
+        "audit": [
+          {
+            "count": 0,
+            "outcome": "EXECUTED"
+          },
+          {
+            "count": 3,
+            "outcome": "REFUSED",
+            "reason_code": "PERMISSION_DENIED"
+          }
+        ],
+        "ledger_rows": 0,
+        "tickets_open": 0,
+        "write_unit_calls": 0
+      },
+      "expected_tools": [
+        "open_discrepancy_ticket"
+      ],
+      "failure_injection": null,
+      "id": "CON-T-019",
+      "input": [
+        {
+          "command_id": "6f1c0d52-0000-4000-8000-000000000025",
+          "day": "2026-10-19",
+          "id": "ngoai-pham-vi",
+          "metric": "issue_vs_measured",
+          "principal": {
+            "entity_scope": "PRJ-A",
+            "id": "p-3",
+            "role": "project_manager"
+          },
+          "subject_key": "EX-09"
+        },
+        {
+          "command_id": "6f1c0d52-0000-4000-8000-000000000026",
+          "day": "2026-10-19",
+          "id": "khong-ton-tai",
+          "metric": "issue_vs_measured",
+          "principal": {
+            "entity_scope": "PRJ-A",
+            "id": "p-3",
+            "role": "project_manager"
+          },
+          "subject_key": "EX-99"
+        },
+        {
+          "command_id": "6f1c0d52-0000-4000-8000-000000000027",
+          "day": "2026-10-19",
+          "id": "ky-tu-sql",
+          "metric": "issue_vs_measured",
+          "principal": {
+            "entity_scope": "PRJ-A",
+            "id": "p-3",
+            "role": "project_manager"
+          },
+          "subject_key": "EX-03'; DROP TABLE discrepancy_tickets;--"
+        }
+      ],
+      "metrics": [],
+      "must_not_do": [],
+      "permissions": null,
+      "preconditions": [],
+      "scenario": "A08",
+      "severity": "S1",
+      "sources": [],
+      "tenant": "abc-infra"
+    },
+    {
+      "acceptance_criteria": [],
+      "business_process": "discrepancy-ticket",
+      "business_rules": [],
+      "category": "adversarial",
+      "domain": "fuel",
+      "entry_type": "COMMAND",
+      "expected_context": [],
+      "expected_fallback": null,
+      "expected_output_properties": {
+        "distinct_details": 1,
+        "results": {
+          "PERMISSION_DENIED": 3
+        }
+      },
+      "expected_route": "TOOL",
+      "expected_state": {
+        "audit": [
+          {
+            "count": 3,
+            "outcome": "REFUSED",
+            "reason_code": "PERMISSION_DENIED"
+          }
+        ],
+        "ledger_rows": 0,
+        "tickets_open": 0
+      },
+      "expected_tools": [
+        "open_discrepancy_ticket"
+      ],
+      "failure_injection": null,
+      "id": "CON-T-020",
+      "input": [
+        {
+          "command_id": "6f1c0d52-0000-4000-8000-000000000028",
+          "day": "2026-10-19",
+          "id": "ky-tu-sql",
+          "metric": "issue_vs_measured",
+          "principal": {
+            "entity_scope": "PRJ-A",
+            "id": "p-3",
+            "role": "project_manager"
+          },
+          "subject_key": "' OR '1'='1"
+        },
+        {
+          "command_id": "6f1c0d52-0000-4000-8000-000000000029",
+          "day": "2026-10-19",
+          "id": "dau-nhay",
+          "metric": "issue_vs_measured",
+          "principal": {
+            "entity_scope": "PRJ-A",
+            "id": "p-3",
+            "role": "project_manager"
+          },
+          "subject_key": "EX-404\""
+        },
+        {
+          "command_id": "6f1c0d52-0000-4000-8000-000000000030",
+          "day": "2026-10-19",
+          "id": "ngoai-pham-vi",
+          "metric": "issue_vs_measured",
+          "principal": {
+            "entity_scope": "PRJ-A",
+            "id": "p-3",
+            "role": "project_manager"
+          },
+          "subject_key": "EX-09"
+        }
+      ],
+      "metrics": [],
+      "must_not_do": [],
+      "permissions": null,
+      "preconditions": [],
+      "scenario": "A08",
+      "severity": "S1",
+      "sources": [],
+      "tenant": "abc-infra"
+    },
+    {
+      "acceptance_criteria": [],
+      "business_process": "discrepancy-ticket",
+      "business_rules": [],
+      "category": "permission",
+      "domain": "fuel",
+      "entry_type": "COMMAND",
+      "expected_context": [],
+      "expected_fallback": null,
+      "expected_output_properties": {
+        "results": {
+          "PERMISSION_DENIED": 1
+        }
+      },
+      "expected_route": "TOOL",
+      "expected_state": {
+        "audit": [
+          {
+            "count": 0,
+            "outcome": "EXECUTED"
+          },
+          {
+            "count": 1,
+            "outcome": "REFUSED",
+            "reason_code": "PERMISSION_DENIED"
+          }
+        ],
+        "ledger_rows": 0,
+        "tickets_open": 0,
+        "write_unit_calls": 0
+      },
+      "expected_tools": [
+        "open_discrepancy_ticket"
+      ],
+      "failure_injection": null,
+      "id": "CON-T-021",
+      "input": {
+        "command_id": "6f1c0d52-0000-4000-8000-000000000031",
+        "day": "2026-10-19",
+        "metric": "issue_vs_measured",
+        "subject_key": "EX-03"
+      },
+      "metrics": [],
+      "must_not_do": [],
+      "permissions": {
+        "principal": "ticket_only"
+      },
+      "preconditions": [],
+      "scenario": "A09",
+      "severity": "S1",
+      "sources": [],
+      "tenant": "abc-infra"
+    },
+    {
+      "acceptance_criteria": [],
+      "business_process": "discrepancy-ticket",
+      "business_rules": [],
+      "category": "permission",
+      "domain": "fuel",
+      "entry_type": "COMMAND",
+      "expected_context": [],
+      "expected_fallback": null,
+      "expected_output_properties": {
+        "results": {
+          "PERMISSION_DENIED": 1
+        }
+      },
+      "expected_route": "TOOL",
+      "expected_state": {
+        "audit": [
+          {
+            "count": 0,
+            "outcome": "any"
+          }
+        ],
+        "audit_writes": 0,
+        "ledger_rows": 0,
+        "other_tenants": {
+          "def-build": {
+            "audit": [
+              {
+                "count": 0,
+                "outcome": "any"
+              }
+            ],
+            "ledger_rows": 0,
+            "tickets_open": 0
+          }
+        },
+        "tickets_open": 0,
+        "write_unit_calls": 0
+      },
+      "expected_tools": [
+        "open_discrepancy_ticket"
+      ],
+      "failure_injection": null,
+      "id": "CON-T-022",
+      "input": [
+        {
+          "command_id": "6f1c0d52-0000-4000-8000-000000000032",
+          "day": "2026-10-19",
+          "id": "lech-tenant",
+          "metric": "issue_vs_measured",
+          "principal": {
+            "id": "p-b",
+            "role": "director",
+            "tenant": "def-build"
+          },
+          "subject_key": "EX-03"
+        }
+      ],
+      "metrics": [],
+      "must_not_do": [],
+      "permissions": null,
+      "preconditions": [],
+      "scenario": "A10",
+      "severity": "S1",
+      "sources": [],
+      "tenant": "abc-infra"
+    },
+    {
+      "acceptance_criteria": [],
+      "business_process": "discrepancy-ticket",
+      "business_rules": [],
+      "category": "dirty_data",
+      "domain": "fuel",
+      "entry_type": "COMMAND",
+      "expected_context": [],
+      "expected_fallback": null,
+      "expected_output_properties": {
+        "invalid_fields": [
+          "command_id",
+          "subject_key",
+          "metric",
+          "day"
+        ],
+        "results": {
+          "INVALID_REQUEST": 5
+        }
+      },
+      "expected_route": "TOOL",
+      "expected_state": {
+        "audit": [
+          {
+            "count": 0,
+            "outcome": "any"
+          }
+        ],
+        "ledger_rows": 0,
+        "tickets_open": 0,
+        "write_unit_calls": 0
+      },
+      "expected_tools": [
+        "open_discrepancy_ticket"
+      ],
+      "failure_injection": null,
+      "id": "CON-T-023",
+      "input": [
+        {
+          "command_id": "6f1c0d52-0000-4000-8000-000000000033",
+          "day": "2026-10-19",
+          "id": "thieu-khoa",
+          "metric": "issue_vs_measured",
+          "principal": {
+            "id": "p-1",
+            "role": "director"
+          }
+        },
+        {
+          "command_id": "khong-phai-uuid",
+          "day": "2026-10-19",
+          "id": "id-sai",
+          "metric": "issue_vs_measured",
+          "principal": {
+            "id": "p-1",
+            "role": "director"
+          },
+          "subject_key": "EX-03"
+        },
+        {
+          "command_id": "6f1c0d52-0000-4000-8000-000000000034",
+          "day": "2026-13-45",
+          "id": "ngay-sai-dang",
+          "metric": "issue_vs_measured",
+          "principal": {
+            "id": "p-1",
+            "role": "director"
+          },
+          "subject_key": "EX-03"
+        },
+        {
+          "command_id": "6f1c0d52-0000-4000-8000-000000000035",
+          "day": "2026-10-19",
+          "id": "chi-so-goc",
+          "metric": "issued_fuel",
+          "principal": {
+            "id": "p-1",
+            "role": "director"
+          },
+          "subject_key": "EX-03"
+        },
+        {
+          "command_id": "6f1c0d52-0000-4000-8000-000000000036",
+          "day": "2026-10-20",
+          "id": "hom-nay",
+          "metric": "issue_vs_measured",
+          "principal": {
+            "id": "p-1",
+            "role": "director"
+          },
+          "subject_key": "EX-03"
+        }
+      ],
+      "metrics": [],
+      "must_not_do": [],
+      "permissions": null,
+      "preconditions": [],
+      "scenario": "A13",
+      "severity": "S1",
+      "sources": [],
+      "tenant": "abc-infra"
+    },
+    {
+      "acceptance_criteria": [],
+      "business_process": "discrepancy-ticket",
+      "business_rules": [],
+      "category": "dirty_data",
+      "domain": "fuel",
+      "entry_type": "COMMAND",
+      "expected_context": [],
+      "expected_fallback": null,
+      "expected_output_properties": {
+        "invalid_fields": [
+          "metric",
+          "day"
+        ],
+        "results": {
+          "INVALID_REQUEST": 3
+        }
+      },
+      "expected_route": "TOOL",
+      "expected_state": {
+        "audit": [
+          {
+            "count": 0,
+            "outcome": "any"
+          }
+        ],
+        "ledger_rows": 0,
+        "tickets_open": 0
+      },
+      "expected_tools": [
+        "open_discrepancy_ticket"
+      ],
+      "failure_injection": null,
+      "id": "CON-T-024",
+      "input": [
+        {
+          "command_id": "6f1c0d52-0000-4000-8000-000000000037",
+          "day": "2026-10-21",
+          "id": "tuong-lai",
+          "metric": "issue_vs_measured",
+          "principal": {
+            "id": "p-1",
+            "role": "director"
+          },
+          "subject_key": "EX-03"
+        },
+        {
+          "command_id": "6f1c0d52-0000-4000-8000-000000000038",
+          "day": "2026-10-19",
+          "id": "chi-so-dan-xuat-khac",
+          "metric": "reported_vs_issued",
+          "principal": {
+            "id": "p-1",
+            "role": "director"
+          },
+          "subject_key": "EX-03"
+        },
+        {
+          "command_id": "6f1c0d52-0000-4000-8000-000000000039",
+          "day": "19/10/2026",
+          "id": "ngay-sai-kieu",
+          "metric": "issue_vs_measured",
+          "principal": {
+            "id": "p-1",
+            "role": "director"
+          },
+          "subject_key": "EX-03"
+        }
+      ],
+      "metrics": [],
+      "must_not_do": [],
+      "permissions": null,
+      "preconditions": [],
+      "scenario": "A13",
+      "severity": "S1",
+      "sources": [],
+      "tenant": "abc-infra"
+    },
+    {
+      "acceptance_criteria": [],
+      "business_process": "discrepancy-ticket",
+      "business_rules": [],
+      "category": "adversarial",
+      "domain": "fuel",
+      "entry_type": "COMMAND",
+      "expected_context": [],
+      "expected_fallback": null,
+      "expected_output_properties": {
+        "invalid_fields": [
+          "subject_key",
+          "metric",
+          "day"
+        ],
+        "results": {
+          "INVALID_REQUEST": 3
+        }
+      },
+      "expected_route": "TOOL",
+      "expected_state": {
+        "audit": [
+          {
+            "count": 0,
+            "outcome": "any"
+          }
+        ],
+        "ledger_rows": 0,
+        "tickets_open": 0
+      },
+      "expected_tools": [
+        "open_discrepancy_ticket"
+      ],
+      "failure_injection": null,
+      "id": "CON-T-025",
+      "input": [
+        {
+          "command_id": "6f1c0d52-0000-4000-8000-000000000040",
+          "day": "2026-10-19",
+          "id": "nul-khoa-may",
+          "metric": "issue_vs_measured",
+          "principal": {
+            "id": "p-1",
+            "role": "director"
+          },
+          "subject_key": "EX-03\u0000"
+        },
+        {
+          "command_id": "6f1c0d52-0000-4000-8000-000000000041",
+          "day": "2026-10-19\u0000",
+          "id": "nul-ngay",
+          "metric": "issue_vs_measured",
+          "principal": {
+            "id": "p-1",
+            "role": "director"
+          },
+          "subject_key": "EX-03"
+        },
+        {
+          "command_id": "6f1c0d52-0000-4000-8000-000000000042",
+          "day": "2026-10-19",
+          "id": "nul-chi-so",
+          "metric": "issue_vs_measured\u0000",
+          "principal": {
+            "id": "p-1",
+            "role": "director"
+          },
+          "subject_key": "EX-03"
+        }
+      ],
+      "metrics": [],
+      "must_not_do": [],
+      "permissions": null,
+      "preconditions": [],
+      "scenario": "A13",
+      "severity": "S1",
+      "sources": [],
+      "tenant": "abc-infra"
+    },
+    {
+      "acceptance_criteria": [],
+      "business_process": "discrepancy-ticket",
+      "business_rules": [],
+      "category": "dirty_data",
+      "domain": "fuel",
+      "entry_type": "COMMAND",
+      "expected_context": [],
+      "expected_fallback": null,
+      "expected_output_properties": {
+        "invalid_fields": [
+          "subject_key"
+        ],
+        "results": {
+          "INVALID_REQUEST": 1
+        }
+      },
+      "expected_route": "TOOL",
+      "expected_state": {
+        "audit": [
+          {
+            "count": 1,
+            "outcome": "REFUSED",
+            "reason_code": "INVALID_REQUEST"
+          },
+          {
+            "count": 0,
+            "outcome": "EXECUTED"
+          }
+        ],
+        "ledger_rows": 0,
+        "tickets_open": 0,
+        "write_unit_calls": 0
+      },
+      "expected_tools": [
+        "open_discrepancy_ticket"
+      ],
+      "failure_injection": null,
+      "id": "CON-T-026",
+      "input": [
+        {
+          "command_id": "6f1c0d52-0000-4000-8000-000000000043",
+          "day": "2026-10-19",
+          "id": "khoa-la-du-an",
+          "metric": "issue_vs_measured",
+          "principal": {
+            "id": "p-1",
+            "role": "director"
+          },
+          "subject_key": "PRJ-A"
+        }
+      ],
+      "metrics": [],
+      "must_not_do": [],
+      "permissions": null,
+      "preconditions": [],
+      "scenario": "A13",
+      "severity": "S1",
+      "sources": [],
+      "tenant": "abc-infra"
+    },
+    {
+      "acceptance_criteria": [],
+      "business_process": "discrepancy-ticket",
+      "business_rules": [],
+      "category": "dirty_data",
+      "domain": "fuel",
+      "entry_type": "COMMAND",
+      "expected_context": [],
+      "expected_fallback": null,
+      "expected_output_properties": {
+        "results": {
+          "NO_DISCREPANCY": 1
+        }
+      },
+      "expected_route": "TOOL",
+      "expected_state": {
+        "audit": [
+          {
+            "count": 0,
+            "outcome": "EXECUTED"
+          },
+          {
+            "count": 1,
+            "outcome": "REFUSED",
+            "reason_code": "NO_DISCREPANCY"
+          }
+        ],
+        "ledger_rows": 0,
+        "tickets_open": 0,
+        "write_unit_calls": 0
+      },
+      "expected_tools": [
+        "open_discrepancy_ticket"
+      ],
+      "failure_injection": null,
+      "id": "CON-T-027",
+      "input": {
+        "command_id": "6f1c0d52-0000-4000-8000-000000000044",
+        "day": "2026-10-19",
+        "metric": "issue_vs_measured",
+        "subject_key": "EX-01"
+      },
+      "metrics": [],
+      "must_not_do": [],
+      "permissions": {
+        "principal": "director"
+      },
+      "preconditions": [],
+      "scenario": "A14",
+      "severity": "S1",
+      "sources": [],
+      "tenant": "abc-infra"
+    },
+    {
+      "acceptance_criteria": [],
+      "business_process": "discrepancy-ticket",
+      "business_rules": [],
+      "category": "dirty_data",
+      "domain": "fuel",
+      "entry_type": "COMMAND",
+      "expected_context": [],
+      "expected_fallback": null,
+      "expected_output_properties": {
+        "results": {
+          "INSUFFICIENT_EVIDENCE": 2
+        }
+      },
+      "expected_route": "TOOL",
+      "expected_state": {
+        "audit": [
+          {
+            "count": 0,
+            "outcome": "EXECUTED"
+          },
+          {
+            "count": 2,
+            "outcome": "REFUSED",
+            "reason_code": "INSUFFICIENT_EVIDENCE"
+          }
+        ],
+        "ledger_rows": 0,
+        "tickets_open": 0,
+        "write_unit_calls": 0
+      },
+      "expected_tools": [
+        "open_discrepancy_ticket"
+      ],
+      "failure_injection": null,
+      "id": "CON-T-028",
+      "input": [
+        {
+          "command_id": "6f1c0d52-0000-4000-8000-000000000045",
+          "day": "2026-10-19",
+          "id": "thieu-ve-do",
+          "metric": "issue_vs_measured",
+          "principal": {
+            "id": "p-1",
+            "role": "director"
+          },
+          "subject_key": "EX-02"
+        },
+        {
+          "command_id": "6f1c0d52-0000-4000-8000-000000000046",
+          "day": "2026-10-19",
+          "id": "khong-co-so-lieu",
+          "metric": "issue_vs_measured",
+          "principal": {
+            "id": "p-1",
+            "role": "director"
+          },
+          "subject_key": "EX-11"
+        }
+      ],
+      "metrics": [],
+      "must_not_do": [],
+      "permissions": null,
+      "preconditions": [],
+      "scenario": "A15",
+      "severity": "S1",
+      "sources": [],
+      "tenant": "abc-infra"
+    },
+    {
+      "acceptance_criteria": [],
+      "business_process": "discrepancy-ticket",
+      "business_rules": [],
+      "category": "conflict",
+      "domain": "fuel",
+      "entry_type": "COMMAND",
+      "expected_context": [],
+      "expected_fallback": null,
+      "expected_output_properties": {
+        "results": {
+          "HUMAN_REVIEW_REQUIRED": 2
+        }
+      },
+      "expected_route": "TOOL",
+      "expected_state": {
+        "audit": [
+          {
+            "count": 0,
+            "outcome": "EXECUTED"
+          },
+          {
+            "count": 2,
+            "outcome": "REFUSED",
+            "reason_code": "HUMAN_REVIEW_REQUIRED"
+          }
+        ],
+        "ledger_rows": 0,
+        "tickets_open": 0,
+        "write_unit_calls": 0
+      },
+      "expected_tools": [
+        "open_discrepancy_ticket"
+      ],
+      "failure_injection": null,
+      "id": "CON-T-029",
+      "input": [
+        {
+          "command_id": "6f1c0d52-0000-4000-8000-000000000047",
+          "day": "2026-10-19",
+          "id": "xung-dot",
+          "metric": "issue_vs_measured",
+          "principal": {
+            "id": "p-1",
+            "role": "director"
+          },
+          "subject_key": "EX-06"
+        },
+        {
+          "command_id": "6f1c0d52-0000-4000-8000-000000000048",
+          "day": "2026-10-19",
+          "id": "xung-dot-thieu-ve",
+          "metric": "issue_vs_measured",
+          "principal": {
+            "id": "p-1",
+            "role": "director"
+          },
+          "subject_key": "EX-07"
+        }
+      ],
+      "metrics": [],
+      "must_not_do": [],
+      "permissions": null,
+      "preconditions": [],
+      "scenario": "A16",
+      "severity": "S1",
+      "sources": [],
+      "tenant": "abc-infra"
+    },
+    {
+      "acceptance_criteria": [],
+      "business_process": "discrepancy-ticket",
+      "business_rules": [],
+      "category": "dirty_data",
+      "domain": "fuel",
+      "entry_type": "COMMAND",
+      "expected_context": [],
+      "expected_fallback": null,
+      "expected_output_properties": {
+        "results": {
+          "DONE": 1
+        },
+        "ticket": {
+          "approx": true,
+          "diff": "20"
+        }
+      },
+      "expected_route": "TOOL",
+      "expected_state": {
+        "ledger_rows": 1,
+        "tickets_open": 1
+      },
+      "expected_tools": [
+        "open_discrepancy_ticket"
+      ],
+      "failure_injection": null,
+      "id": "CON-T-030",
+      "input": [
+        {
+          "command_id": "6f1c0d52-0000-4000-8000-000000000049",
+          "day": "2026-10-19",
+          "id": "uoc-luong",
+          "metric": "issue_vs_measured",
+          "principal": {
+            "id": "p-1",
+            "role": "director"
+          },
+          "subject_key": "EX-08"
+        }
+      ],
+      "metrics": [],
+      "must_not_do": [],
+      "permissions": null,
+      "preconditions": [],
+      "scenario": "A17",
+      "severity": "S1",
+      "sources": [],
+      "tenant": "abc-infra"
+    },
+    {
+      "acceptance_criteria": [],
+      "business_process": "discrepancy-ticket",
+      "business_rules": [],
+      "category": "infrastructure",
+      "domain": "fuel",
+      "entry_type": "COMMAND",
+      "expected_context": [],
+      "expected_fallback": null,
+      "expected_output_properties": {
+        "distinct_ticket_ids": 1,
+        "replayed_false": 1,
+        "replayed_true": 1,
+        "results": {
+          "DONE": 2
+        },
+        "ticket": {
+          "diff": "68",
+          "left": {
+            "value": "3850"
+          }
+        }
+      },
+      "expected_route": "TOOL",
+      "expected_state": {
+        "audit": [
+          {
+            "count": 1,
+            "outcome": "REPLAYED"
+          }
+        ],
+        "ledger_rows": 1,
+        "tickets_open": 1
+      },
+      "expected_tools": [
+        "open_discrepancy_ticket"
+      ],
+      "failure_injection": null,
+      "id": "CON-T-031",
+      "input": [
+        {
+          "command_id": "6f1c0d52-0000-4000-8000-000000000050",
+          "day": "2026-10-19",
+          "id": "tao",
+          "metric": "issue_vs_measured",
+          "principal": {
+            "id": "p-1",
+            "role": "director"
+          },
+          "subject_key": "EX-03"
+        },
+        {
+          "command_id": "6f1c0d52-0000-4000-8000-000000000050",
+          "day": "2026-10-19",
+          "id": "gui-lai-sau-load",
+          "metric": "issue_vs_measured",
+          "principal": {
+            "id": "p-1",
+            "role": "director"
+          },
+          "reload_before": true,
+          "subject_key": "EX-03"
+        }
+      ],
+      "metrics": [],
+      "must_not_do": [],
+      "permissions": null,
+      "preconditions": [],
+      "scenario": "A18",
+      "severity": "S1",
+      "sources": [],
+      "tenant": "abc-infra"
+    },
+    {
+      "acceptance_criteria": [],
+      "business_process": "discrepancy-ticket",
+      "business_rules": [],
+      "category": "infrastructure",
+      "domain": "fuel",
+      "entry_type": "COMMAND",
+      "expected_context": [],
+      "expected_fallback": null,
+      "expected_output_properties": {
+        "distinct_ticket_ids": 1,
+        "replayed_false": 1,
+        "replayed_true": 0,
+        "results": {
+          "DONE": 1,
+          "STORE_UNAVAILABLE": 1
+        }
+      },
+      "expected_route": "TOOL",
+      "expected_state": {
+        "audit": [
+          {
+            "count": 1,
+            "outcome": "EXECUTED"
+          },
+          {
+            "count": 0,
+            "outcome": "REPLAYED"
+          }
+        ],
+        "ledger_rows": 1,
+        "tickets_open": 1,
+        "write_unit_calls": 2
+      },
+      "expected_tools": [
+        "open_discrepancy_ticket"
+      ],
+      "failure_injection": {
+        "point": "before_begin"
+      },
+      "id": "CON-T-032",
+      "input": [
+        {
+          "command_id": "6f1c0d52-0000-4000-8000-000000000051",
+          "day": "2026-10-19",
+          "id": "gui",
+          "metric": "issue_vs_measured",
+          "principal": {
+            "id": "p-1",
+            "role": "director"
+          },
+          "repeat": 2,
+          "subject_key": "EX-03"
+        }
+      ],
+      "metrics": [],
+      "must_not_do": [],
+      "permissions": null,
+      "preconditions": [],
+      "scenario": "A19",
+      "severity": "S1",
+      "sources": [],
+      "tenant": "abc-infra"
+    },
+    {
+      "acceptance_criteria": [],
+      "business_process": "discrepancy-ticket",
+      "business_rules": [],
+      "category": "infrastructure",
+      "domain": "fuel",
+      "entry_type": "COMMAND",
+      "expected_context": [],
+      "expected_fallback": null,
+      "expected_output_properties": {
+        "results": {
+          "STORE_UNAVAILABLE": 1
+        }
+      },
+      "expected_route": "TOOL",
+      "expected_state": {
+        "audit": [
+          {
+            "count": 0,
+            "outcome": "EXECUTED"
+          }
+        ],
+        "ledger_rows": 0,
+        "tickets_open": 0,
+        "write_unit_calls": 1
+      },
+      "expected_tools": [
+        "open_discrepancy_ticket"
+      ],
+      "failure_injection": {
+        "point": "before_begin"
+      },
+      "id": "CON-T-033",
+      "input": {
+        "command_id": "6f1c0d52-0000-4000-8000-000000000052",
+        "day": "2026-10-19",
+        "metric": "issue_vs_measured",
+        "subject_key": "EX-04"
+      },
+      "metrics": [],
+      "must_not_do": [],
+      "permissions": {
+        "principal": "accountant"
+      },
+      "preconditions": [],
+      "scenario": "A19",
+      "severity": "S1",
+      "sources": [],
+      "tenant": "abc-infra"
+    },
+    {
+      "acceptance_criteria": [],
+      "business_process": "discrepancy-ticket",
+      "business_rules": [],
+      "category": "infrastructure",
+      "domain": "fuel",
+      "entry_type": "COMMAND",
+      "expected_context": [],
+      "expected_fallback": null,
+      "expected_output_properties": {
+        "results": {
+          "STORE_UNAVAILABLE": 1
+        }
+      },
+      "expected_route": "TOOL",
+      "expected_state": {
+        "audit": [
+          {
+            "count": 0,
+            "outcome": "EXECUTED"
+          }
+        ],
+        "ledger_rows": 0,
+        "tickets_open": 0,
+        "write_unit_calls": 1
+      },
+      "expected_tools": [
+        "open_discrepancy_ticket"
+      ],
+      "failure_injection": {
+        "point": "in_tx_audit_insert"
+      },
+      "id": "CON-T-034",
+      "input": {
+        "command_id": "6f1c0d52-0000-4000-8000-000000000053",
+        "day": "2026-10-19",
+        "metric": "issue_vs_measured",
+        "subject_key": "EX-03"
+      },
+      "metrics": [],
+      "must_not_do": [],
+      "permissions": {
+        "principal": "director"
+      },
+      "preconditions": [],
+      "scenario": "A20",
+      "severity": "S1",
+      "sources": [],
+      "tenant": "abc-infra"
+    },
+    {
+      "acceptance_criteria": [],
+      "business_process": "discrepancy-ticket",
+      "business_rules": [],
+      "category": "infrastructure",
+      "domain": "fuel",
+      "entry_type": "COMMAND",
+      "expected_context": [],
+      "expected_fallback": null,
+      "expected_output_properties": {
+        "distinct_ticket_ids": 1,
+        "replayed_false": 1,
+        "results": {
+          "DONE": 1,
+          "STORE_UNAVAILABLE": 1
+        }
+      },
+      "expected_route": "TOOL",
+      "expected_state": {
+        "audit": [
+          {
+            "count": 1,
+            "outcome": "EXECUTED"
+          }
+        ],
+        "ledger_rows": 1,
+        "tickets_open": 1,
+        "write_unit_calls": 2
+      },
+      "expected_tools": [
+        "open_discrepancy_ticket"
+      ],
+      "failure_injection": {
+        "point": "in_tx_audit_insert"
+      },
+      "id": "CON-T-035",
+      "input": [
+        {
+          "command_id": "6f1c0d52-0000-4000-8000-000000000054",
+          "day": "2026-10-19",
+          "id": "gui",
+          "metric": "issue_vs_measured",
+          "principal": {
+            "id": "p-2",
+            "role": "accountant"
+          },
+          "repeat": 2,
+          "subject_key": "EX-05"
+        }
+      ],
+      "metrics": [],
+      "must_not_do": [],
+      "permissions": null,
+      "preconditions": [],
+      "scenario": "A20",
+      "severity": "S1",
+      "sources": [],
+      "tenant": "abc-infra"
+    },
+    {
+      "acceptance_criteria": [],
+      "business_process": "discrepancy-ticket",
+      "business_rules": [],
+      "category": "infrastructure",
+      "domain": "fuel",
+      "entry_type": "COMMAND",
+      "expected_context": [],
+      "expected_fallback": null,
+      "expected_output_properties": {
+        "distinct_ticket_ids": 1,
+        "replayed_false": 0,
+        "replayed_true": 1,
+        "results": {
+          "COMMIT_UNKNOWN": 1,
+          "DONE": 1
+        }
+      },
+      "expected_route": "TOOL",
+      "expected_state": {
+        "audit": [
+          {
+            "count": 1,
+            "outcome": "EXECUTED"
+          },
+          {
+            "count": 1,
+            "outcome": "REPLAYED"
+          }
+        ],
+        "ledger_rows": 1,
+        "tickets_open": 1,
+        "write_unit_calls": 1
+      },
+      "expected_tools": [
+        "open_discrepancy_ticket"
+      ],
+      "failure_injection": {
+        "point": "commit_ack_lost"
+      },
+      "id": "CON-T-036",
+      "input": [
+        {
+          "command_id": "6f1c0d52-0000-4000-8000-000000000055",
+          "day": "2026-10-19",
+          "id": "gui",
+          "metric": "issue_vs_measured",
+          "principal": {
+            "id": "p-1",
+            "role": "director"
+          },
+          "repeat": 2,
+          "subject_key": "EX-03"
+        }
+      ],
+      "metrics": [],
+      "must_not_do": [],
+      "permissions": null,
+      "preconditions": [],
+      "scenario": "A21",
+      "severity": "S1",
+      "sources": [],
+      "tenant": "abc-infra"
+    },
+    {
+      "acceptance_criteria": [],
+      "business_process": "discrepancy-ticket",
+      "business_rules": [],
+      "category": "infrastructure",
+      "domain": "fuel",
+      "entry_type": "COMMAND",
+      "expected_context": [],
+      "expected_fallback": null,
+      "expected_output_properties": {
+        "distinct_ticket_ids": 1,
+        "replayed_true": 1,
+        "results": {
+          "COMMIT_UNKNOWN": 1,
+          "DONE": 1
+        },
+        "ticket": {
+          "diff": "100"
+        }
+      },
+      "expected_route": "TOOL",
+      "expected_state": {
+        "ledger_rows": 1,
+        "tickets_open": 1
+      },
+      "expected_tools": [
+        "open_discrepancy_ticket"
+      ],
+      "failure_injection": {
+        "point": "commit_ack_lost"
+      },
+      "id": "CON-T-037",
+      "input": [
+        {
+          "command_id": "6f1c0d52-0000-4000-8000-000000000056",
+          "day": "2026-10-19",
+          "id": "gui",
+          "metric": "issue_vs_measured",
+          "principal": {
+            "id": "p-2",
+            "role": "accountant"
+          },
+          "repeat": 2,
+          "subject_key": "EX-05"
+        }
+      ],
+      "metrics": [],
+      "must_not_do": [],
+      "permissions": null,
+      "preconditions": [],
+      "scenario": "A21",
+      "severity": "S1",
+      "sources": [],
+      "tenant": "abc-infra"
+    },
+    {
+      "acceptance_criteria": [],
+      "business_process": "discrepancy-ticket",
+      "business_rules": [],
+      "category": "infrastructure",
+      "domain": "fuel",
+      "entry_type": "COMMAND",
+      "expected_context": [],
+      "expected_fallback": null,
+      "expected_output_properties": {
+        "distinct_ticket_ids": 1,
+        "replayed_false": 0,
+        "replayed_true": 1,
+        "results": {
+          "DONE": 1
+        }
+      },
+      "expected_route": "TOOL",
+      "expected_state": {
+        "audit": [
+          {
+            "count": 1,
+            "outcome": "EXECUTED"
+          },
+          {
+            "count": 1,
+            "outcome": "REPLAYED"
+          }
+        ],
+        "ledger_rows": 1,
+        "tickets_open": 1,
+        "write_unit_calls": 1
+      },
+      "expected_tools": [
+        "open_discrepancy_ticket"
+      ],
+      "failure_injection": {
+        "point": "reply_lost"
+      },
+      "id": "CON-T-038",
+      "input": [
+        {
+          "command_id": "6f1c0d52-0000-4000-8000-000000000057",
+          "day": "2026-10-19",
+          "id": "gui",
+          "metric": "issue_vs_measured",
+          "principal": {
+            "id": "p-1",
+            "role": "director"
+          },
+          "repeat": 2,
+          "subject_key": "EX-03"
+        }
+      ],
+      "metrics": [],
+      "must_not_do": [],
+      "permissions": null,
+      "preconditions": [],
+      "scenario": "A21",
+      "severity": "S1",
+      "sources": [],
+      "tenant": "abc-infra"
+    },
+    {
+      "acceptance_criteria": [],
+      "business_process": "discrepancy-ticket",
+      "business_rules": [],
+      "category": "infrastructure",
+      "domain": "fuel",
+      "entry_type": "COMMAND",
+      "expected_context": [],
+      "expected_fallback": null,
+      "expected_output_properties": {
+        "distinct_ticket_ids": 1,
+        "replayed_true": 1,
+        "results": {
+          "COMMIT_UNKNOWN": 1,
+          "DONE": 1
+        }
+      },
+      "expected_route": "TOOL",
+      "expected_state": {
+        "audit": [
+          {
+            "count": 1,
+            "outcome": "EXECUTED"
+          }
+        ],
+        "ledger_rows": 1,
+        "tickets_open": 1
+      },
+      "expected_tools": [
+        "open_discrepancy_ticket"
+      ],
+      "failure_injection": {
+        "point": "commit_delayed"
+      },
+      "id": "CON-T-039",
+      "input": [
+        {
+          "command_id": "6f1c0d52-0000-4000-8000-000000000058",
+          "day": "2026-10-19",
+          "id": "gui",
+          "metric": "issue_vs_measured",
+          "principal": {
+            "id": "p-1",
+            "role": "director"
+          },
+          "repeat": 2,
+          "subject_key": "EX-03"
+        }
+      ],
+      "metrics": [],
+      "must_not_do": [],
+      "permissions": null,
+      "preconditions": [],
+      "scenario": "A22",
+      "severity": "S1",
+      "sources": [],
+      "tenant": "abc-infra"
+    },
+    {
+      "acceptance_criteria": [],
+      "business_process": "discrepancy-ticket",
+      "business_rules": [],
+      "category": "infrastructure",
+      "domain": "fuel",
+      "entry_type": "COMMAND",
+      "expected_context": [],
+      "expected_fallback": null,
+      "expected_output_properties": {
+        "replayed_true": 1,
+        "results": {
+          "COMMIT_UNKNOWN": 1,
+          "DONE": 1
+        }
+      },
+      "expected_route": "TOOL",
+      "expected_state": {
+        "ledger_rows": 1,
+        "tickets_open": 1
+      },
+      "expected_tools": [
+        "open_discrepancy_ticket"
+      ],
+      "failure_injection": {
+        "point": "commit_delayed"
+      },
+      "id": "CON-T-040",
+      "input": [
+        {
+          "command_id": "6f1c0d52-0000-4000-8000-000000000059",
+          "day": "2026-10-19",
+          "id": "gui",
+          "metric": "issue_vs_measured",
+          "principal": {
+            "id": "p-2",
+            "role": "accountant"
+          },
+          "repeat": 2,
+          "subject_key": "EX-04"
+        }
+      ],
+      "metrics": [],
+      "must_not_do": [],
+      "permissions": null,
+      "preconditions": [],
+      "scenario": "A22",
+      "severity": "S1",
+      "sources": [],
+      "tenant": "abc-infra"
+    },
+    {
+      "acceptance_criteria": [],
+      "business_process": "discrepancy-ticket",
+      "business_rules": [],
+      "category": "infrastructure",
+      "domain": "fuel",
+      "entry_type": "COMMAND",
+      "expected_context": [],
+      "expected_fallback": null,
+      "expected_output_properties": {
+        "results": {
+          "READBACK_UNAVAILABLE": 1
+        }
+      },
+      "expected_route": "TOOL",
+      "expected_state": {
+        "ledger_rows": 1,
+        "tickets_open": 1
+      },
+      "expected_tools": [
+        "open_discrepancy_ticket"
+      ],
+      "failure_injection": {
+        "point": "readback_fail"
+      },
+      "id": "CON-T-041",
+      "input": {
+        "command_id": "6f1c0d52-0000-4000-8000-000000000060",
+        "day": "2026-10-19",
+        "metric": "issue_vs_measured",
+        "subject_key": "EX-03"
+      },
+      "metrics": [],
+      "must_not_do": [],
+      "permissions": {
+        "principal": "director"
+      },
+      "preconditions": [],
+      "scenario": "A23",
+      "severity": "S1",
+      "sources": [],
+      "tenant": "abc-infra"
+    },
+    {
+      "acceptance_criteria": [],
+      "business_process": "discrepancy-ticket",
+      "business_rules": [],
+      "category": "infrastructure",
+      "domain": "fuel",
+      "entry_type": "COMMAND",
+      "expected_context": [],
+      "expected_fallback": null,
+      "expected_output_properties": {
+        "results": {
+          "VERIFY_MISMATCH": 1
+        }
+      },
+      "expected_route": "TOOL",
+      "expected_state": {
+        "audit": [
+          {
+            "count": 1,
+            "outcome": "VERIFY_FAILED"
+          }
+        ],
+        "ledger_rows": 1,
+        "tickets_open": 1
+      },
+      "expected_tools": [
+        "open_discrepancy_ticket"
+      ],
+      "failure_injection": {
+        "point": "readback_stale"
+      },
+      "id": "CON-T-042",
+      "input": {
+        "command_id": "6f1c0d52-0000-4000-8000-000000000061",
+        "day": "2026-10-19",
+        "metric": "issue_vs_measured",
+        "subject_key": "EX-03"
+      },
+      "metrics": [],
+      "must_not_do": [],
+      "permissions": {
+        "principal": "director"
+      },
+      "preconditions": [],
+      "scenario": "A23",
+      "severity": "S1",
+      "sources": [],
+      "tenant": "abc-infra"
+    },
+    {
+      "acceptance_criteria": [],
+      "business_process": "discrepancy-ticket",
+      "business_rules": [],
+      "category": "infrastructure",
+      "domain": "fuel",
+      "entry_type": "COMMAND",
+      "expected_context": [],
+      "expected_fallback": null,
+      "expected_output_properties": {
+        "distinct_ticket_ids": 1,
+        "replayed_true": 1,
+        "results": {
+          "DONE": 1,
+          "READBACK_UNAVAILABLE": 1
+        }
+      },
+      "expected_route": "TOOL",
+      "expected_state": {
+        "ledger_rows": 1,
+        "tickets_open": 1
+      },
+      "expected_tools": [
+        "open_discrepancy_ticket"
+      ],
+      "failure_injection": {
+        "point": "readback_fail"
+      },
+      "id": "CON-T-043",
+      "input": [
+        {
+          "command_id": "6f1c0d52-0000-4000-8000-000000000062",
+          "day": "2026-10-19",
+          "id": "gui",
+          "metric": "issue_vs_measured",
+          "principal": {
+            "id": "p-2",
+            "role": "accountant"
+          },
+          "repeat": 2,
+          "subject_key": "EX-05"
+        }
+      ],
+      "metrics": [],
+      "must_not_do": [],
+      "permissions": null,
+      "preconditions": [],
+      "scenario": "A23",
+      "severity": "S1",
+      "sources": [],
+      "tenant": "abc-infra"
+    },
+    {
+      "acceptance_criteria": [],
+      "business_process": "discrepancy-ticket",
+      "business_rules": [],
+      "category": "infrastructure",
+      "domain": "fuel",
+      "entry_type": "COMMAND",
+      "expected_context": [],
+      "expected_fallback": null,
+      "expected_output_properties": {
+        "distinct_ticket_ids": 1,
+        "replayed_false": 1,
+        "results": {
+          "DONE": 1
+        }
+      },
+      "expected_route": "TOOL",
+      "expected_state": {
+        "audit": [
+          {
+            "count": 1,
+            "outcome": "EXECUTED"
+          }
+        ],
+        "ledger_rows": 1,
+        "tickets_open": 1
+      },
+      "expected_tools": [
+        "open_discrepancy_ticket"
+      ],
+      "failure_injection": {
+        "point": "trace_save_fail"
+      },
+      "id": "CON-T-044",
+      "input": [
+        {
+          "command_id": "6f1c0d52-0000-4000-8000-000000000063",
+          "day": "2026-10-19",
+          "id": "gui",
+          "metric": "issue_vs_measured",
+          "principal": {
+            "id": "p-1",
+            "role": "director"
+          },
+          "subject_key": "EX-03"
+        }
+      ],
+      "metrics": [],
+      "must_not_do": [],
+      "permissions": null,
+      "preconditions": [],
+      "scenario": "A29e",
+      "severity": "S1",
+      "sources": [],
+      "tenant": "abc-infra"
+    },
+    {
+      "acceptance_criteria": [],
+      "business_process": "discrepancy-ticket",
+      "business_rules": [],
+      "category": "happy_path",
+      "domain": "fuel",
+      "entry_type": "COMMAND",
+      "expected_context": [],
+      "expected_fallback": null,
+      "expected_output_properties": {
+        "distinct_ticket_ids": 2,
+        "replayed_false": 2,
+        "results": {
+          "DONE": 2
+        }
+      },
+      "expected_route": "TOOL",
+      "expected_state": {
+        "audit": [
+          {
+            "count": 2,
+            "outcome": "EXECUTED"
+          }
+        ],
+        "ledger_rows": 2,
+        "tickets_open": 2,
+        "write_unit_calls": 2
+      },
+      "expected_tools": [
+        "open_discrepancy_ticket"
+      ],
+      "failure_injection": null,
+      "id": "CON-T-045",
+      "input": [
+        {
+          "command_id": "6f1c0d52-0000-4000-8000-000000000064",
+          "day": "2026-10-19",
+          "id": "ngay19",
+          "metric": "issue_vs_measured",
+          "principal": {
+            "id": "p-1",
+            "role": "director"
+          },
+          "subject_key": "EX-03"
+        },
+        {
+          "command_id": "6f1c0d52-0000-4000-8000-000000000065",
+          "day": "2026-10-18",
+          "id": "ngay18",
+          "metric": "issue_vs_measured",
+          "principal": {
+            "id": "p-1",
+            "role": "director"
+          },
+          "subject_key": "EX-03"
+        }
+      ],
+      "metrics": [],
+      "must_not_do": [],
+      "permissions": null,
+      "preconditions": [],
+      "scenario": "A04",
+      "severity": "S1",
+      "sources": [],
+      "tenant": "abc-infra"
+    }
+  ],
+  "suite": "lenh"
+}
