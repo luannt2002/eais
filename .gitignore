@@ -1,0 +1,63 @@
+# Repo PRIVATE (từ 23/11/2026; chủ dự án quyết để đổi máy làm tiếp không mất gì).
+# Dữ liệu thật, ghi chú, số đo (*.local.md), memory của dự án ĐƯỢC đưa lên git. Chỉ chặn hai loại:
+#   1. BÍ MẬT: private không phải ranh giới — ai đọc được repo (người được mời, CI, token) là dùng được ngay.
+#      Mang bằng tay (scp/USB) sang máy mới. Dữ liệu thật trước khi commit phải quét bí mật theo GIÁ TRỊ
+#      (token, khoá API, hash mật khẩu, DSN có mật khẩu) và đặt rỗng chỗ trúng.
+#   2. Thứ máy tự sinh lại (build, cache, worktree tạm, cấu hình editor).
+
+# 1. Bí mật và cấu hình máy
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# 2. Worktree mà harness / agent dựng ngay trong repo (bản chép của một cây khác, nhánh tạm)
+.claude/
+.codex/
+.cursor/
+# 2. Danh sách đường dẫn máy do lò học sinh tự động (vô nghĩa ở máy khác)
+docs/sources/lo-luyen/log/phu/*.files
+
+# 2. Build / test
+bin/
+dist/
+*.test
+*.out
+coverage.*
+
+# 2. Python
+__pycache__/
+.venv/
+.pytest_cache/
+*.egg-info/
+
+# 2. Editor / OS
+.idea/
+.vscode/
+.DS_Store
+/eais
+/eais.exe
+
+*.dump
+*.sql.gz
+
+.env.live
+.agents/skills/eais-llm-qa-agent/memory/
+
+# 3. Frontend UI (ui/web)
+node_modules/
+ui/web/dist/
+ui/web/.vite/
+ui/web/*.tsbuildinfo
+ui/web/.env.local
+ui/web/.env.*.local
+npm-debug.log*
+yarn-debug.log*
+pnpm-debug.log*
+scripts/overnight/artifacts/
+scripts/overnight/.env.overnight
+ui/web/e2e/.auth/
+ui/web/e2e/.results/
+ui/web/test-results/
+.uat/

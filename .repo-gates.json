@@ -1,0 +1,141 @@
+{
+  "roots": [
+    "core",
+    "data",
+    "intelligence",
+    "reliability",
+    "observability",
+    "execution",
+    "platform",
+    "cmd",
+    "internal",
+    "evals",
+    "ui"
+  ],
+  "skip_dirs": [
+    "testdata",
+    "vendor",
+    "node_modules",
+    "dist",
+    "docs/sources"
+  ],
+  "shared_skip_roots": [
+    "internal/testkit",
+    "case-studies"
+  ],
+  "max_prod_lines": 350,
+  "no_comment_slop": true,
+  "forbidden_filename_regex": "(^|_)(fix|fixes|hotfix|patch|phase[0-9]+|stage[0-9]+|tier[0-9]+|tier_fix|wave[0-9]+|v[0-9]+|0e|u[0-9]+|tmp|temp|kieu|hai_vai|bochay|phien_ban|ten_hang|du_phong|truy_hoi|tieng|so_lieu|ngay|chaythu|vet|nhom|che_do|chi_tai|danh_tu|cum_so|chu_dem|dau_xap|gop|sua_gop|tach_y|ti_le|ty_le|y_co_kieu|danh_tinh|thuc_the|nguon|tu_mien|khong|bao_cao|kiem|luot|lenh|doan|cau_tra|noi_dung|bang_chung|pham_vi|muc_do|chinh_sach|xep_lai|loai_so|nguong|giulai|hoi_vi|so_nap|cong|hop_dong|tham_do|chu_de|hoi_thoai|so_tinh|tham_khao|don_vector|nhung_ban_nhap|tai_lieu|ca_bang|cat_bang|chu_pdf|khoi_phuc_dau|muc_ton_tai|chong_trung|ghi_chu|luoc_do|thieu_rong|trung_khoa|du_hai_ve|hoi_quy|doi_tuong|nhieu_y|so_cau_hoi|thu_tu_khe|tra_loi_dung_y|viet_lai|viet_tat|chot_s8|nhan_cua_pack|chua_cai|giao_thuc|dang_viet|trang_tri|lo_hong|log_than|nap_ban|nap_thieu|nap_tom|sinh_cau|giu_lai|ha_tang|dong_co|quy_mo|quyet_dinh|so_sanh|audit_han|chenloi|dauvao|doclai|mot_vai|ranh_gioi|buoc2|nhung_tung_phan|ready_phieu|xoa_theo|giao_nhau|nghin_cach|bat_bien|soat|xac_nhan|cum_dai|khu_trung)(_|\\.)",
+  "forbidden_test_name_regex": "(DanhTinh|KhongTenHang|TenHang|BoChay|KieuCha|HaiVai|PhepTinh|HopLe|ChanPack|TriThuc|MacDinh|LuatDau|CungChieu|BanGhi|CungNguon|ThamQuyen|ChuaHoTro|BangChung|CauHoi|ThucThe|QuyetDinh|DoiTuong|KienThuc|CheDo|MoiY|NhieuY|LoaiSo|CaBang|XacNhan|GhiChu|LuocDo|ChongTrung|SoSanh|VietLai|VietTat|HoiQuy|BatBien|NghinCach|GiaoNhau|SinhCau|LoHong|TrangTri|DangViet|GiaoThuc|ChotS8|TraLoi|ThuTu|TruyXuat|TruyHoi|PhanCach|MatCot|ThuaO|SaiMau|ChenLoi|ChenLenh|AuditHan|XoaTheo|RanhGioi|GiuLai|HaTang|DongCo|QuyMo|HoiLai|BanNhap|MauCau|SoLieu|QuyTrinh|PhamVi|XungDot|TrichDan|PhatLai)",
+  "forbidden_string_literals": [
+    "abc-infra",
+    "xyz-sports",
+    "construction",
+    "sports",
+    "chat-commerce"
+  ],
+  "forbidden_domain_regex": "(?i)(?:^|[^\\p{L}\\p{M}\\p{N}])(projects?|equipment|fuel|nhiên liệu|dầu|lít|khối|thiết bị|dự án|chuyến|xe|prj-\\d+|ex-\\d+)(?:$|[^\\p{L}\\p{M}\\p{N}])",
+  "forbidden_domain_whole_words": [
+    "máy"
+  ],
+  "domain_allow_tsv": "testdata/allowed-domain-words.tsv",
+  "request_forbidden_fields": [
+    "tenant"
+  ],
+  "request_forbidden_types": [
+    "Principal"
+  ],
+  "pure_domain_prefixes": [
+    "core/contracts/",
+    "core/decimal/",
+    "core/policy/",
+    "intelligence/router/",
+    "intelligence/rag/",
+    "data/sourceoftruth/"
+  ],
+  "forbidden_domain_imports": [
+    "github.com/jackc/pgx",
+    "database/sql",
+    "github.com/xuri/excelize",
+    "archive/zip"
+  ],
+  "no_env_prefixes": [
+    "core/",
+    "data/",
+    "intelligence/intent/",
+    "intelligence/router/",
+    "intelligence/rag/",
+    "reliability/",
+    "execution/"
+  ],
+  "no_mode_branch_prefixes": [
+    "core/",
+    "data/",
+    "intelligence/intent/",
+    "intelligence/router/",
+    "intelligence/rag/",
+    "intelligence/models/",
+    "reliability/",
+    "execution/"
+  ],
+  "slice_map_pairs": [
+    {
+      "slice_file": "core/contracts/route.go",
+      "slice_var": "implementedRoutes",
+      "map_file": "core/pipeline/route_executors.go",
+      "map_var": "routeExecutors"
+    }
+  ],
+  "required_struct_fields": [
+    {
+      "prefixes": [
+        "core/pipeline/",
+        "cmd/eais/"
+      ],
+      "struct_name": "KnowledgeQuery",
+      "field_name": "EpochSignature"
+    }
+  ],
+  "vendor_sha256": [
+    "053ea4804ef1bb33d4a3d6fb024a614b6d257cebc2bc7cd915da9c9522f37ffc",
+    "0b79cf2de0ee6b8ee227d9ebfe69b91aa92b1d2509641c4b743518447dbc4c68",
+    "2a62945e88351cb2380621f1fef5a480a05ff933fe6c6b2fafac3ea06dee8291",
+    "3669ffb921cca6ee1edfe0f1e620fc2379771e9a8bd92659904540e984f3209e",
+    "45d780f82c9247fc1142f8b60c12b6c6cd3d9f23dd836cfa6e84c498d2f83292",
+    "4d6f3311104439e576b628d5bf82b00dbb7ea0affd3d14d17b727eec01372a5c",
+    "531e67a59846756e7b8c8ba5b7e33ae8991351b0c656f95171409fbda8115de8",
+    "5a5110ebe1544b31e6d4207a419bc1deb148735f89ae984ff0a2ab809b51f1df",
+    "5d72436256ada53828b51895a94bb8489e9f1ac4fe937a8024ef1594e7045ff6",
+    "665e05102ac943a0667937bcf276cde5beb523de08f59c03c2e4a487215a1cf5",
+    "67f2d22514622d1be30c14ee9f3cb104503a159a33a656ca91a1953aa9616429",
+    "6f7ac1823da81d2e52d1a1549ee69c85bbf8bb56d06682849e7c09da2785ce3b",
+    "72e8088a05b38ae3cffbc126c1c2095046c7700edab31ce35867ce8ee3ac8932",
+    "76e3c7bfe641ea125c0c2e1c5f89349e17b352ed128d528de2443794e7acf870",
+    "79f43c3b9c23fbdf293bdba80dab38ba194fc1da79187091b3d3760dad840bf8",
+    "7d3194f79e645c42e4396dda38be04766810ec6a00d00aced3ffc2a0a1f1a9ef",
+    "8bdc3c22e340202bfd1c2dd177012ba9ebc208a7437740eb8a835a225f41bcf2",
+    "920510199770f4d65cb8aaa2cd12bdb2b8c37f5b3907c50a734a0e3409da2823",
+    "b5d641b432cca81e57b5bb5b73c53e64c50d44dce93595a85d1d8885f48548e8",
+    "c70eca6b0f88f44d81a41311647e50fda1ac454ec04ffd442b0eb4743a993131",
+    "c9ad8f2cc1294afa0ef22fc2c019ff7243cdd272b2147ddca3f34c5036b05768",
+    "d203a277f19a8f7d78fe8e9a621534b2cbd8ef1f0d809908ffc481e778858872",
+    "e12ce8285efc67c6d93d3a122e2589ed95089bcbb775ba5634d94e2b8385db07",
+    "fb49d6d5dd712290f262eafa7238e32e6e645612e6fc8680e1ee4150e057cbf3",
+    "fc5a1047f5919892fcdf8aa79ea5d6bb6531b5c176939ef0110906cb225941c1"
+  ],
+  "vendor_scan_exts": [
+    ".go",
+    ".sh",
+    ".py",
+    ".yaml",
+    ".yml",
+    ".json"
+  ],
+  "vendor_skip_dirs": [
+    "docs",
+    "testdata",
+    "vendor",
+    "node_modules",
+    "dist"
+  ]
+}
