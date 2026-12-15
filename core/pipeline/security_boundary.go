@@ -1,0 +1,58 @@
+package pipeline
+
+import (
+	"github.com/luannt2002/eais/core/contracts"
+	"github.com/luannt2002/eais/reliability/validation"
+)
+
+func (a *Ask) knowledgeEpoch() string {
+	if a.Deps.DataVersion == "" {
+		return a.RT.PackVersion
+	}
+	return a.RT.PackVersion + "|" + a.Deps.DataVersion
+}
+
+func (a *Ask) scrubText(text string) string {
+	if a.Deps.DLP == nil || text == "" {
+		return text
+	}
+	scrubbed, _ := a.Deps.DLP.Scrub(text)
+	return scrubbed
+}
+
+func (a *Ask) checkPromptExtraction(text string) (contracts.Violation, bool) {
+	if validation.DetectExtractionAttempt(text) {
+		return contracts.Violation{
+			Validator: "prompt_extraction",
+			Code:      "PROMPT_EXTRACTION_ATTEMPT",
+			Severity:  contracts.SeverityS1,
+			Detail:    "prompt extraction pattern detected",
+		}, true
+	}
+	return contracts.Violation{}, false
+}
+
+func (a *Ask) checkOutputPromptLeak(reply string, extractionFlagged bool) []contracts.Violation {
+	if reply == "" {
+		return nil
+	}
+	if m, ok := validation.ContainsCanary(reply, nil); ok {
+		return []contracts.Violation{{
+			Validator: "prompt_leak",
+			Code:      "PROMPT_LEAK_CANARY",
+			Severity:  contracts.SeverityS1,
+			Detail:    "canary token leaked in output: " + m,
+		}}
+	}
+	if a.Deps.LeakBaseline != nil {
+		if lv := a.Deps.LeakBaseline.Check(reply, nil, extractionFlagged); lv.Leaked {
+			return []contracts.Violation{{
+				Validator: "prompt_leak",
+				Code:      "PROMPT_LEAK_" + string(lv.Reason),
+				Severity:  contracts.SeverityS1,
+				Detail:    "system instruction or secret value leaked in output",
+			}}
+		}
+	}
+	return nil
+}
