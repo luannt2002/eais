@@ -40,6 +40,47 @@ func (s *Store) SaveSQLPack(ctx context.Context, tenantID contracts.TenantID, ws
 	})
 }
 
+func (s *Store) SaveSQLPackWithTemplates(ctx context.Context, tenantID contracts.TenantID, ws contracts.WorkspaceID, pack sqlguard.SQLPack) error {
+	if s == nil || s.pool == nil {
+		return fmt.Errorf("pgstore: store is not initialized")
+	}
+	if err := pack.Validate(); err != nil {
+		return err
+	}
+	rawPack, err := json.Marshal(pack)
+	if err != nil {
+		return err
+	}
+	wsName := normWorkspace(ws)
+	return runTenantTx(ctx, s, tenantID, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO eais_sql_packs (tenant_id, workspace_id, pack, updated_at)
+			VALUES ($1, $2, $3::jsonb, now())
+			ON CONFLICT (tenant_id, workspace_id)
+			DO UPDATE SET pack = EXCLUDED.pack, updated_at = now()`,
+			string(tenantID), wsName, string(rawPack),
+		); err != nil {
+			return err
+		}
+		for _, tpl := range pack.SQLTemplates {
+			rawTpl, err := json.Marshal(tpl)
+			if err != nil {
+				return err
+			}
+			if _, err := tx.Exec(ctx, `
+				INSERT INTO eais_sql_templates (tenant_id, workspace_id, template_id, template, updated_at)
+				VALUES ($1, $2, $3, $4::jsonb, now())
+				ON CONFLICT (tenant_id, workspace_id, template_id)
+				DO UPDATE SET template = EXCLUDED.template, updated_at = now()`,
+				string(tenantID), wsName, tpl.ID, string(rawTpl),
+			); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+}
+
 func (s *Store) GetSQLPack(ctx context.Context, tenantID contracts.TenantID, ws contracts.WorkspaceID) (sqlguard.SQLPack, bool, error) {
 	if s == nil || s.pool == nil {
 		return sqlguard.SQLPack{}, false, fmt.Errorf("pgstore: store is not initialized")
@@ -186,4 +227,25 @@ func (s *Store) GetSQLSession(ctx context.Context, tenantID contracts.TenantID, 
 		return json.Unmarshal(raw, &st)
 	})
 	return st, found, err
+}
+
+func ExecApprovedWriteSQL(ctx context.Context, envName, rawSQL string, allowedTables []string, args ...any) (int64, error) {
+	if err := sqlguard.ValidateApprovedWriteSQL(rawSQL, allowedTables...); err != nil {
+		return 0, err
+	}
+	conn, err := connectSafeFromEnv(ctx, envName, false)
+	if err != nil {
+		return 0, err
+	}
+	defer conn.Close(ctx)
+	var affected int64
+	err = pgx.BeginTxFunc(ctx, conn, pgx.TxOptions{}, func(tx pgx.Tx) error {
+		tag, err := tx.Exec(ctx, rawSQL, args...)
+		if err != nil {
+			return err
+		}
+		affected = tag.RowsAffected()
+		return nil
+	})
+	return affected, err
 }

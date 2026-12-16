@@ -9,6 +9,7 @@ import (
 
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/execution/approvals"
+	"github.com/luannt2002/eais/execution/sqlguard"
 	"github.com/luannt2002/eais/platform/pgstore"
 )
 
@@ -110,6 +111,46 @@ func (s *server) approvalsDecide(w http.ResponseWriter, r *http.Request, pr cont
 			auditMeta["error"] = toolExecErr.Error()
 		}
 		s.recordAudit(r.Context(), pr.TenantID, "tool-exec-apr-"+rec.ID, "tool.execute_after_approval", auditMeta, time.Now().UTC())
+	} else if decision == "approve" && strings.HasPrefix(rec.Action, "sql.write:") {
+		renderedWrite, _ := rec.Payload["rendered_write"].(string)
+		dsnEnv, _ := rec.Payload["dsn_env"].(string)
+		var allowedTables []string
+		if rawTables, ok := rec.Payload["allowed_tables"].([]string); ok {
+			allowedTables = rawTables
+		} else if rawSlice, ok := rec.Payload["allowed_tables"].([]any); ok {
+			for _, item := range rawSlice {
+				if s, ok := item.(string); ok {
+					allowedTables = append(allowedTables, s)
+				}
+			}
+		}
+		var writeArgs []any
+		if rawArgs, ok := rec.Payload["write_args"].([]any); ok {
+			writeArgs = rawArgs
+		}
+		if strings.EqualFold(strings.TrimSpace(rec.RequestedBy), strings.TrimSpace(pr.ID)) {
+			toolExecErr = contracts.Errorf(contracts.FaultPolicy, "người tạo phiếu không thể tự duyệt lệnh ghi SQL")
+		} else if err := sqlguard.ValidateApprovedWriteSQL(renderedWrite, allowedTables...); err != nil {
+			toolExecErr = err
+		} else if strings.TrimSpace(dsnEnv) != "" {
+			affected, werr := pgstore.ExecApprovedWriteSQL(r.Context(), dsnEnv, renderedWrite, allowedTables, writeArgs...)
+			toolExecErr = werr
+			if werr == nil {
+				toolExecResult = map[string]any{"status": "executed", "rows_affected": affected}
+			}
+		} else {
+			toolExecResult = map[string]any{"status": "approved_dry_run", "sql": renderedWrite, "args": len(writeArgs)}
+		}
+		auditMeta := map[string]any{
+			"approval_id": rec.ID,
+			"action":      rec.Action,
+			"decided_by":  pr.ID,
+			"ok":          toolExecErr == nil,
+		}
+		if toolExecErr != nil {
+			auditMeta["error"] = toolExecErr.Error()
+		}
+		s.recordAudit(r.Context(), pr.TenantID, "sql-write-apr-"+rec.ID, "sql.write_after_approval", auditMeta, time.Now().UTC())
 	}
 	if ws, ok := any(s.st).(workflowRunStore); ok && ws != nil {
 		if run, found, werr := ws.GetWorkflowRunByApproval(r.Context(), pr.TenantID, rec.ID); werr != nil {

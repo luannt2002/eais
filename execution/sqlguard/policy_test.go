@@ -25,6 +25,17 @@ func TestValidateSQLWithPolicy(t *testing.T) {
 		}
 	})
 
+	t.Run("read_only_allows_cte_referencing_whitelisted_tables_only", func(t *testing.T) {
+		cteOK := "WITH recent_orders AS (SELECT id FROM orders) SELECT COUNT(*) FROM recent_orders"
+		if _, err := ValidateSQLWithPolicy(cteOK, WritePolicyReadOnly, allowed, 50); err != nil {
+			t.Fatalf("expected valid CTE to pass, got %v", err)
+		}
+		cteBad := "WITH leaked AS (SELECT id FROM audit_logs) SELECT COUNT(*) FROM leaked"
+		if _, err := ValidateSQLWithPolicy(cteBad, WritePolicyReadOnly, allowed, 50); !errors.Is(err, ErrTableNotAllowed) {
+			t.Fatalf("expected CTE referencing non-whitelisted table to fail, got %v", err)
+		}
+	})
+
 	t.Run("read_only_blocks_insert_update_delete", func(t *testing.T) {
 		cases := []string{
 			"INSERT INTO customers (name) VALUES ('a')",

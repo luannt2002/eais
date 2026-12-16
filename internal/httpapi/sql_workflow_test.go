@@ -12,6 +12,7 @@ import (
 	"github.com/luannt2002/eais/core/policy"
 	"github.com/luannt2002/eais/core/tenant"
 	"github.com/luannt2002/eais/core/tenant/meta"
+	"github.com/luannt2002/eais/execution/approvals"
 	"github.com/luannt2002/eais/execution/sqlguard"
 	"github.com/luannt2002/eais/internal/runtime"
 )
@@ -167,5 +168,98 @@ func TestToolSQLPackWorkspaceIsolationAndCustomSensitiveColumns(t *testing.T) {
 	s.toolSQLValidate(recAlias, reqAlias, staffWS1)
 	if recAlias.Code != http.StatusUnprocessableEntity {
 		t.Fatalf("expected custom sensitive column alias blocked with 422, got %d (%s)", recAlias.Code, recAlias.Body.String())
+	}
+}
+
+func TestToolSQLWritePreviewAndCache(t *testing.T) {
+	rt := &tenant.Runtime{Meta: meta.Meta{Tenant: "t1"}}
+	s := &server{
+		app:          &runtime.App{RT: rt},
+		sqlPlanCache: sqlguard.NewSQLPlanCache(5 * 60 * 1e9),
+	}
+	staff := contracts.Principal{ID: "u-staff", TenantID: "t1", Kind: contracts.PrincipalUser, Roles: []string{"staff"}}
+
+	badBody := `{
+		"write_policy":"templated_with_approval",
+		"template":{
+			"id":"del_order",
+			"name":"Delete order",
+			"preview_sql":"SELECT id FROM orders WHERE id = {{id}}",
+			"write_sql":"DELETE FROM orders WHERE id = {{id}}",
+			"allowed_tables":["orders"],
+			"parameters":[{"name":"id","type":"int","required":true}]
+		},
+		"params":{"id":"42"}
+	}`
+	recBad := httptest.NewRecorder()
+	s.toolSQLWritePreview(recBad, httptest.NewRequest(http.MethodPost, "/v1/tools/sql/write-preview", strings.NewReader(badBody)), staff)
+	if recBad.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("expected 422 on DELETE write-preview, got %d (%s)", recBad.Code, recBad.Body.String())
+	}
+
+	okBody := `{
+		"write_policy":"templated_with_approval",
+		"template":{
+			"id":"renew_order",
+			"name":"Renew order",
+			"preview_sql":"SELECT id FROM orders WHERE id = {{id}}",
+			"write_sql":"UPDATE orders SET status = 'active' WHERE id = {{id}}",
+			"allowed_tables":["orders"],
+			"parameters":[{"name":"id","type":"int","required":true}]
+		},
+		"params":{"id":"42"}
+	}`
+	recOK := httptest.NewRecorder()
+	s.toolSQLWritePreview(recOK, httptest.NewRequest(http.MethodPost, "/v1/tools/sql/write-preview", strings.NewReader(okBody)), staff)
+	if recOK.Code != http.StatusOK || !strings.Contains(recOK.Body.String(), "sql.write:renew_order") {
+		t.Fatalf("expected 200 write preview, got %d (%s)", recOK.Code, recOK.Body.String())
+	}
+
+	var pol policy.Policy
+	pol.SetRole("admin", policy.RoleDef{Capabilities: []string{"*"}, Scope: "all"})
+	s.app = &runtime.App{RT: &tenant.Runtime{Policy: pol, Meta: meta.Meta{Tenant: "t1"}}}
+	s.approvals = approvals.NewMemoryStore(16)
+	approver := contracts.Principal{ID: "u-approver", TenantID: "t1", Kind: contracts.PrincipalUser, Roles: []string{"admin"}}
+	submitBody := `{
+		"write_policy":"templated_with_approval",
+		"submit":true,
+		"template":{
+			"id":"renew_order",
+			"name":"Renew order",
+			"preview_sql":"SELECT id FROM orders WHERE id = {{id}}",
+			"write_sql":"UPDATE orders SET status = 'active' WHERE id = {{id}}",
+			"allowed_tables":["orders"],
+			"parameters":[{"name":"id","type":"int","required":true}]
+		},
+		"params":{"id":"42"}
+	}`
+	recSub := httptest.NewRecorder()
+	s.toolSQLWritePreview(recSub, httptest.NewRequest(http.MethodPost, "/v1/tools/sql/write-preview", strings.NewReader(submitBody)), staff)
+	if recSub.Code != http.StatusOK {
+		t.Fatalf("expected 200 on submit, got %d (%s)", recSub.Code, recSub.Body.String())
+	}
+	var subOut struct {
+		ApprovalID string `json:"approval_id"`
+	}
+	if err := json.Unmarshal(recSub.Body.Bytes(), &subOut); err != nil || subOut.ApprovalID == "" {
+		t.Fatalf("expected approval_id, got %s", recSub.Body.String())
+	}
+	selfApprover := contracts.Principal{ID: staff.ID, TenantID: "t1", Kind: contracts.PrincipalUser, Roles: []string{"admin"}}
+	recSelf := httptest.NewRecorder()
+	reqSelf := httptest.NewRequest(http.MethodPost, "/v1/approvals/"+subOut.ApprovalID+"/decide", strings.NewReader(`{"decision":"approve","reason":"self"}`))
+	reqSelf.Header.Set("Content-Type", "application/json")
+	reqSelf.SetPathValue("id", subOut.ApprovalID)
+	s.approvalsDecide(recSelf, reqSelf, selfApprover)
+	if recSelf.Code == http.StatusOK {
+		t.Fatalf("expected maker-checker to block self-approval, got %d (%s)", recSelf.Code, recSelf.Body.String())
+	}
+
+	recDec := httptest.NewRecorder()
+	reqDec := httptest.NewRequest(http.MethodPost, "/v1/approvals/"+subOut.ApprovalID+"/decide", strings.NewReader(`{"decision":"approve","reason":"ok"}`))
+	reqDec.Header.Set("Content-Type", "application/json")
+	reqDec.SetPathValue("id", subOut.ApprovalID)
+	s.approvalsDecide(recDec, reqDec, approver)
+	if recDec.Code != http.StatusOK || !strings.Contains(recDec.Body.String(), "approved_dry_run") {
+		t.Fatalf("expected approved_dry_run execution after approval, got %d (%s)", recDec.Code, recDec.Body.String())
 	}
 }

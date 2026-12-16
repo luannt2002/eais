@@ -54,13 +54,6 @@ type SQLWorkflowRequest struct {
 	DryRun              bool               `json:"dry_run"`
 }
 
-type SQLDiagnostic struct {
-	SelectedTables    []string `json:"selected_tables,omitempty"`
-	AppliedRulesCount int      `json:"applied_rules_count"`
-	Attempts          int      `json:"attempts"`
-	MatchedTemplateID string   `json:"matched_template_id,omitempty"`
-}
-
 type SQLWorkflowPlan struct {
 	SessionID      string                  `json:"session_id,omitempty"`
 	Status         string                  `json:"status"`
@@ -209,14 +202,42 @@ func PlanSQLWorkflow(ctx context.Context, req SQLWorkflowRequest, snap SchemaSna
 	}
 
 	dryRunForGen := req.DryRun || (req.RequireConfirmation && !req.Confirm)
+	var wrappedRunner ReadOnlyRunner
+	var tr *timedReadOnlyRunner
+	if runner != nil {
+		tr = &timedReadOnlyRunner{inner: runner}
+		wrappedRunner = tr
+	}
+	genStart := time.Now()
 	res, err := GenerateAndValidateSQL(ctx, NL2SQLRequest{
 		Question:      enrichedQ,
 		AllowedTables: tableNamesOf(linked),
 		MaxLimit:      req.MaxLimit,
-		DryRun:        dryRunForGen,
-	}, linked, gen, runner)
+		DryRun:        dryRunForGen || len(req.RowScopeFilters) > 0,
+	}, linked, gen, wrappedRunner)
 	if err != nil {
 		return SQLWorkflowPlan{}, err
+	}
+	if err := VerifyRowScope(res.SQL, req.RowScopeFilters); err != nil {
+		return SQLWorkflowPlan{}, err
+	}
+	if !dryRunForGen && len(req.RowScopeFilters) > 0 && wrappedRunner != nil {
+		cols, rows, qerr := wrappedRunner.QueryReadOnly(ctx, res.SQL)
+		if qerr != nil {
+			return SQLWorkflowPlan{}, qerr
+		}
+		res.Columns = cols
+		res.Rows = rows
+		res.RowCount = len(rows)
+		res.DryRun = false
+	}
+	var dbMs int64
+	if tr != nil {
+		dbMs = tr.dbMs
+	}
+	llmMs := time.Since(genStart).Milliseconds() - dbMs
+	if llmMs < 0 {
+		llmMs = 0
 	}
 
 	for i, row := range res.Rows {
@@ -230,6 +251,8 @@ func PlanSQLWorkflow(ctx context.Context, req SQLWorkflowRequest, snap SchemaSna
 			SelectedTables:    tableNamesOf(linked),
 			AppliedRulesCount: len(linked.BusinessRules),
 			Attempts:          res.Attempts,
+			LLMDurationMs:     llmMs,
+			DBDurationMs:      dbMs,
 		},
 		HumanLogic: strings.Join(logicParts, " | "),
 		SQL:        res.SQL,

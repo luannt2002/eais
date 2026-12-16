@@ -3,6 +3,7 @@ package sqlguard
 import (
 	"errors"
 	"fmt"
+	"regexp"
 	"strings"
 )
 
@@ -103,8 +104,12 @@ func validateCandidateSQL(candidate string, allowedSet map[string]struct{}, limi
 	if err != nil {
 		return PreparedQuery{}, err
 	}
+	cteNames := extractCTENames(prep.SQL)
 	for _, ref := range prep.Tables {
 		cleanRef := strings.ToLower(strings.Trim(ref, `"`))
+		if _, isCTE := cteNames[cleanRef]; isCTE {
+			continue
+		}
 		if idx := strings.LastIndexByte(cleanRef, '.'); idx >= 0 {
 			cleanRef = cleanRef[idx+1:]
 		}
@@ -113,4 +118,47 @@ func validateCandidateSQL(candidate string, allowedSet map[string]struct{}, limi
 		}
 	}
 	return prep, nil
+}
+
+var cteDeclRe = regexp.MustCompile(`(?i)(?:\bWITH\b(?:\s+\bRECURSIVE\b)?|,)\s*("?[A-Za-z_][A-Za-z0-9_]*"?)\s*(?:\([^)]*\)\s*)?\bAS\s*\(`)
+
+func extractCTENames(sqlText string) map[string]struct{} {
+	toks, err := tokenize(sqlText)
+	if err != nil {
+		return nil
+	}
+	var topCode strings.Builder
+	depth := 0
+	for _, tok := range toks {
+		if tok.kind == tokIdent && depth == 0 {
+			topCode.WriteByte(' ')
+			topCode.WriteString(tok.raw)
+			continue
+		}
+		if tok.kind != tokCode {
+			continue
+		}
+		for i := 0; i < len(tok.raw); i++ {
+			ch := tok.raw[i]
+			if depth == 0 {
+				topCode.WriteByte(ch)
+			}
+			if ch == '(' {
+				depth++
+			} else if ch == ')' && depth > 0 {
+				depth--
+			}
+		}
+	}
+	matches := cteDeclRe.FindAllStringSubmatch(topCode.String(), -1)
+	if len(matches) == 0 {
+		return nil
+	}
+	out := make(map[string]struct{}, len(matches))
+	for _, m := range matches {
+		if len(m) >= 2 {
+			out[strings.ToLower(strings.Trim(m[1], `"`))] = struct{}{}
+		}
+	}
+	return out
 }

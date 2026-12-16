@@ -133,3 +133,32 @@ func TestGenericSlotSpecsRowScopeAndExtraRedaction(t *testing.T) {
 		t.Fatalf("expected custom sensitive column zalo_sdt stripped, got: %+v", pScoped.Rows[0])
 	}
 }
+
+func TestSQLPlanCacheTeencodeAndWritePreview(t *testing.T) {
+	now := time.Date(2026, 12, 16, 10, 0, 0, 0, time.FixedZone("ICT", 7*3600))
+	if dr, ok := ResolveDateRange("dem don hnay", now); !ok || dr.Label != "hôm nay" {
+		t.Fatalf("expected teencode hnay resolved, got ok=%v dr=%+v", ok, dr)
+	}
+	cache := NewSQLPlanCache(time.Minute)
+	cache.Set("t1:ws1", "  Dem   User  ", SQLWorkflowPlan{Status: "ready", SQL: "SELECT 1"}, now)
+	if got, ok := cache.Get("t1:ws1", "dem user", now.Add(10*time.Second)); !ok || got.SQL != "SELECT 1" {
+		t.Fatalf("expected cache hit, got ok=%v plan=%+v", ok, got)
+	}
+	spec := WriteTemplateSpec{
+		ID:            "renew_sub",
+		Name:          "Renew subscription",
+		PreviewSQL:    "SELECT id, status FROM orders WHERE id = {{id}}",
+		WriteSQL:      "UPDATE orders SET status = 'active' WHERE id = {{id}}",
+		AllowedTables: []string{"orders"},
+		Parameters:    []SQLTemplateParam{{Name: "id", Type: "int", Required: true}},
+	}
+	prev, err := BuildWritePreview(context.Background(), WritePolicyTemplatedWithApproval, spec, map[string]string{"id": "42"}, nil)
+	if err != nil || prev.ApprovalAction != "sql.write:renew_sub" {
+		t.Fatalf("unexpected write preview: err=%v prev=%+v", err, prev)
+	}
+	delSpec := spec
+	delSpec.WriteSQL = "DELETE FROM orders WHERE id = {{id}}"
+	if _, err := BuildWritePreview(context.Background(), WritePolicyTemplatedWithApproval, delSpec, map[string]string{"id": "42"}, nil); err == nil {
+		t.Fatal("expected DELETE in WriteTemplateSpec to be forbidden")
+	}
+}

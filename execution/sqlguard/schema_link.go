@@ -52,6 +52,7 @@ func ResolveDateRange(text string, now time.Time) (DateRange, bool) {
 	}
 
 	low := strings.ToLower(strings.TrimSpace(text))
+	low = teencodeDateReplacer.Replace(low)
 	if m := relDaysRE.FindStringSubmatch(low); len(m) == 2 {
 		if n, err := strconv.Atoi(m[1]); err == nil && n > 0 && n <= 366 {
 			from := dayStart(t.AddDate(0, 0, -n))
@@ -135,6 +136,14 @@ func SelectRelevantTables(snap SchemaSnapshot, question string, maxTables int) S
 	slices.Sort(names)
 	return FilterSchema(snap, names)
 }
+
+var teencodeDateReplacer = strings.NewReplacer(
+	"hnay", "hôm nay",
+	"hqua", "hôm qua",
+	"ngay", "ngày",
+	"tuan nay", "7 ngày gần nhất",
+	"tuần này", "7 ngày gần nhất",
+)
 
 func tokenizeQuestion(q string) []string {
 	parts := strings.Fields(strings.ToLower(q))

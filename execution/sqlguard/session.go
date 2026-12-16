@@ -100,7 +100,7 @@ func BuildBreakdownClarification(spec *BreakdownSpec, question string, filters m
 		return nil
 	}
 	low := strings.ToLower(strings.TrimSpace(question))
-	for _, kw := range []string{"tất cả", "tìm hết", "toàn bộ", "phân nhóm", "chi tiết", "từng loại"} {
+	for _, kw := range []string{"tất cả", "tat ca", "tìm hết", "tim het", "toàn bộ", "toan bo", "phân nhóm", "phan nhom", "chi tiết", "chi tiet", "từng loại"} {
 		if strings.Contains(low, kw) {
 			return nil
 		}
@@ -197,4 +197,46 @@ func extractRowCount(r map[string]any) int64 {
 		}
 	}
 	return 0
+}
+
+type cachedSQLPlan struct {
+	plan      SQLWorkflowPlan
+	expiresAt time.Time
+}
+
+type SQLPlanCache struct {
+	mu    sync.RWMutex
+	ttl   time.Duration
+	items map[string]cachedSQLPlan
+}
+
+func NewSQLPlanCache(ttl time.Duration) *SQLPlanCache {
+	if ttl <= 0 {
+		ttl = 5 * time.Minute
+	}
+	return &SQLPlanCache{ttl: ttl, items: make(map[string]cachedSQLPlan)}
+}
+
+func (c *SQLPlanCache) Get(scope, question string, now time.Time) (SQLWorkflowPlan, bool) {
+	if c == nil {
+		return SQLWorkflowPlan{}, false
+	}
+	key := scope + "::" + strings.Join(strings.Fields(strings.ToLower(question)), " ")
+	c.mu.RLock()
+	entry, ok := c.items[key]
+	c.mu.RUnlock()
+	if !ok || now.After(entry.expiresAt) {
+		return SQLWorkflowPlan{}, false
+	}
+	return entry.plan, true
+}
+
+func (c *SQLPlanCache) Set(scope, question string, plan SQLWorkflowPlan, now time.Time) {
+	if c == nil || (plan.Status != "ready" && plan.Status != "executed") || strings.TrimSpace(plan.SQL) == "" {
+		return
+	}
+	key := scope + "::" + strings.Join(strings.Fields(strings.ToLower(question)), " ")
+	c.mu.Lock()
+	c.items[key] = cachedSQLPlan{plan: plan, expiresAt: now.Add(c.ttl)}
+	c.mu.Unlock()
 }
