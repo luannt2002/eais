@@ -261,9 +261,11 @@ func (s *server) roomContextReset(w http.ResponseWriter, r *http.Request, pr con
 			writeJSON(w, http.StatusInternalServerError, errBody{Error: "không reset được ngữ cảnh phòng trong PostgreSQL", Fault: contracts.FaultData})
 			return
 		}
+		s.resetSQLSession(r.Context(), pr, roomID)
 		writeJSON(w, http.StatusOK, row)
 		return
 	}
+	s.resetSQLSession(r.Context(), pr, roomID)
 	snap := s.roomContext.Reset(pr.TenantID, roomID, time.Now())
 	raw, _ := json.Marshal(snap)
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")

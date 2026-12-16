@@ -236,6 +236,11 @@ func TestChatGatewayProviderField(t *testing.T) {
 	if c := ServiceFromEnv("ANSWER"); c.GatewayProvider != "acc_b" {
 		t.Errorf("ServiceFromEnv không đọc EAIS_ANSWER_GATEWAY_PROVIDER: %q", c.GatewayProvider)
 	}
+	if got := gatewayProviderValue("https://openrouter.ai/api/v1", "inferact-vllm"); got == nil {
+		t.Fatalf("expected OpenRouter provider object, got nil")
+	} else if m, ok := got.(map[string]any); !ok || len(m["order"].([]string)) != 1 || m["order"].([]string)[0] != "inferact-vllm" {
+		t.Fatalf("unexpected OpenRouter provider object: %#v", got)
+	}
 }
 
 func TestChatRotatesAPIKeys(t *testing.T) {

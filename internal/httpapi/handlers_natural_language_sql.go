@@ -31,7 +31,8 @@ type sqlIntrospectHTTPRequest struct {
 }
 
 type modelSQLGenerator struct {
-	gw models.Gateway
+	gw        models.Gateway
+	maxTokens int
 }
 
 func (g modelSQLGenerator) GenerateSQL(ctx context.Context, systemPrompt, userPrompt string) (string, error) {
@@ -41,6 +42,7 @@ func (g modelSQLGenerator) GenerateSQL(ctx context.Context, systemPrompt, userPr
 		Role:        systemPrompt,
 		RawPrompt:   true,
 		Temperature: &temp,
+		MaxTokens:   g.maxTokens,
 	})
 	if err != nil {
 		return "", err
@@ -64,7 +66,17 @@ func (s *server) toolSQLIntrospect(w http.ResponseWriter, r *http.Request, pr co
 		writeJSON(w, http.StatusBadRequest, errBody{Error: "JSON introspect schema không hợp lệ", Fault: contracts.FaultInput})
 		return
 	}
-	snap, err := pgstore.IntrospectSchemaFromEnv(r.Context(), body.DSNEnv, body.AllowedTables)
+	var snap sqlguard.SchemaSnapshot
+	var err error
+	if pack, ok := s.loadSQLPack(r.Context(), pr); ok && strings.TrimSpace(body.DSNEnv) == "" {
+		if directDSN, hasVault, derr := decryptSQLPackDSN(pr, pack); derr == nil && hasVault {
+			snap, err = pgstore.IntrospectSchemaFromDSN(r.Context(), directDSN, body.AllowedTables)
+		} else {
+			snap, err = pgstore.IntrospectSchemaFromEnv(r.Context(), pack.DSNEnv, body.AllowedTables)
+		}
+	} else {
+		snap, err = pgstore.IntrospectSchemaFromEnv(r.Context(), body.DSNEnv, body.AllowedTables)
+	}
 	if err != nil {
 		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{
 			"ok":    false,

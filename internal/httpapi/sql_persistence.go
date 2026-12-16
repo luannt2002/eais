@@ -2,6 +2,8 @@ package httpapi
 
 import (
 	"context"
+	"strings"
+	"time"
 
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/execution/sqlguard"
@@ -44,8 +46,12 @@ func (s *server) saveSQLPack(ctx context.Context, pr contracts.Principal, pack s
 			return err
 		}
 	}
+	scope := sqlguard.ScopeKey(string(pr.TenantID), string(pr.WorkspaceID))
 	if s.sqlPacks != nil {
-		s.sqlPacks.Save(sqlguard.ScopeKey(string(pr.TenantID), string(pr.WorkspaceID)), pack)
+		s.sqlPacks.Save(scope, pack)
+	}
+	if s.sqlPlanCache != nil {
+		s.sqlPlanCache.InvalidateScope(scope)
 	}
 	return nil
 }
@@ -59,6 +65,9 @@ func (s *server) saveSQLPackWithTemplates(ctx context.Context, pr contracts.Prin
 	scope := sqlguard.ScopeKey(string(pr.TenantID), string(pr.WorkspaceID))
 	if s.sqlPacks != nil {
 		s.sqlPacks.Save(scope, pack)
+	}
+	if s.sqlPlanCache != nil {
+		s.sqlPlanCache.InvalidateScope(scope)
 	}
 	if s.sqlTemplates != nil {
 		for _, tpl := range pack.SQLTemplates {
@@ -92,6 +101,24 @@ func (s *server) saveSQLSession(ctx context.Context, pr contracts.Principal, st 
 		s.sqlSessions.Save(sqlguard.ScopeKey(string(pr.TenantID), string(pr.WorkspaceID)), st)
 	}
 	return nil
+}
+
+func (s *server) resetSQLSession(ctx context.Context, pr contracts.Principal, sid string) {
+	sid = strings.TrimSpace(sid)
+	if sid == "" {
+		return
+	}
+	scope := sqlguard.ScopeKey(string(pr.TenantID), string(pr.WorkspaceID))
+	if s.sqlSessions != nil {
+		s.sqlSessions.Delete(scope, sid)
+	}
+	if ps, ok := s.sqlPGStore(); ok {
+		_ = ps.SaveSQLSession(ctx, pr.TenantID, pr.WorkspaceID, sqlguard.SQLSessionState{
+			SessionID: sid,
+			TenantID:  scope,
+			UpdatedAt: time.Now().UTC(),
+		})
+	}
 }
 
 func (s *server) listSQLTemplates(ctx context.Context, pr contracts.Principal) []sqlguard.SQLReportTemplate {

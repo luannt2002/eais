@@ -90,9 +90,13 @@ func connectSafeFromEnv(ctx context.Context, envName string, readOnly bool) (*pg
 	if dsn == "" {
 		return nil, contracts.Errorf(contracts.FaultCode, fmt.Sprintf("biến môi trường %s trống hoặc chưa được cấu hình", name))
 	}
-	cfg, err := pgx.ParseConfig(dsn)
+	return connectSafeDSN(ctx, dsn, "biến "+name, readOnly)
+}
+
+func connectSafeDSN(ctx context.Context, dsn, label string, readOnly bool) (*pgx.Conn, error) {
+	cfg, err := pgx.ParseConfig(strings.TrimSpace(dsn))
 	if err != nil {
-		return nil, contracts.Errorf(contracts.FaultCode, fmt.Sprintf("biến %s: chuỗi kết nối không đọc được (chi tiết bị che)", name))
+		return nil, contracts.Errorf(contracts.FaultInput, fmt.Sprintf("%s: chuỗi kết nối không đọc được (chi tiết bị che)", label))
 	}
 	if readOnly {
 		cfg.DefaultQueryExecMode = pgx.QueryExecModeDescribeExec
@@ -100,7 +104,7 @@ func connectSafeFromEnv(ctx context.Context, envName string, readOnly bool) (*pg
 	cfg.RuntimeParams["statement_timeout"] = "10000"
 	conn, err := pgx.ConnectConfig(ctx, cfg)
 	if err != nil {
-		return nil, contracts.Label(contracts.Infra("postgres"), fmt.Errorf("không kết nối được database (%s): %s", name, pgCode(err)))
+		return nil, contracts.Label(contracts.Infra("postgres"), fmt.Errorf("không kết nối được database (%s): %s", label, pgCode(err)))
 	}
 	var super, bypass bool
 	if err := conn.QueryRow(ctx, "SELECT rolsuper, rolbypassrls FROM pg_catalog.pg_roles WHERE rolname = current_user").Scan(&super, &bypass); err != nil {
@@ -109,46 +113,73 @@ func connectSafeFromEnv(ctx context.Context, envName string, readOnly bool) (*pg
 	}
 	if super || (readOnly && bypass) {
 		_ = conn.Close(ctx)
-		return nil, contracts.Errorf(contracts.FaultPolicy, fmt.Sprintf("biến %s: vai superuser / BYPASSRLS bị từ chối", name))
+		return nil, contracts.Errorf(contracts.FaultPolicy, fmt.Sprintf("%s: vai superuser / BYPASSRLS bị từ chối", label))
 	}
 	return conn, nil
 }
 
-func IntrospectSchemaFromEnv(ctx context.Context, envName string, allowedTables []string) (sqlguard.SchemaSnapshot, error) {
-	if len(allowedTables) == 0 {
-		return sqlguard.SchemaSnapshot{}, sqlguard.ErrEmptyAllowedTable
+func TestReadOnlyDSN(ctx context.Context, dsn string) (string, string, error) {
+	cfg, err := pgx.ParseConfig(strings.TrimSpace(dsn))
+	if err != nil {
+		return "", "", contracts.Errorf(contracts.FaultInput, "chuỗi kết nối PostgreSQL không hợp lệ")
 	}
-	lowerTables := make([]string, 0, len(allowedTables))
-	allowedSet := make(map[string]struct{}, len(allowedTables))
-	for _, t := range allowedTables {
-		if k := strings.ToLower(strings.TrimSpace(t)); k != "" {
-			if _, ok := allowedSet[k]; !ok {
-				allowedSet[k] = struct{}{}
-				lowerTables = append(lowerTables, k)
-			}
-		}
+	conn, err := connectSafeDSN(ctx, dsn, "vault_dsn", true)
+	if err != nil {
+		return "", "", err
 	}
+	defer conn.Close(ctx)
+	return fmt.Sprintf("%s:%d/%s", cfg.Host, cfg.Port, cfg.Database), cfg.User, nil
+}
+
+func IntrospectSchemaFromDSN(ctx context.Context, dsn string, allowedTables []string) (sqlguard.SchemaSnapshot, error) {
+	lowerTables := normalizeAllowedTables(allowedTables)
 	if len(lowerTables) == 0 {
 		return sqlguard.SchemaSnapshot{}, sqlguard.ErrEmptyAllowedTable
 	}
-
-	sorted := slices.Clone(lowerTables)
-	slices.Sort(sorted)
-	cacheKey := strings.TrimSpace(envName) + "|" + strings.Join(sorted, ",")
-	return globalSchemaCache.getOrLoad(cacheKey, time.Now(), func() (sqlguard.SchemaSnapshot, error) {
-		return introspectSchemaLive(ctx, envName, lowerTables)
-	})
-}
-
-func introspectSchemaLive(ctx context.Context, envName string, lowerTables []string) (sqlguard.SchemaSnapshot, error) {
-	conn, err := connectSafeReadOnly(ctx, envName)
+	conn, err := connectSafeDSN(ctx, dsn, "vault_dsn", true)
 	if err != nil {
 		return sqlguard.SchemaSnapshot{}, err
 	}
 	defer conn.Close(ctx)
+	return introspectSchemaWithConn(ctx, conn, lowerTables)
+}
+
+func normalizeAllowedTables(allowedTables []string) []string {
+	lowerTables := make([]string, 0, len(allowedTables))
+	seen := make(map[string]struct{}, len(allowedTables))
+	for _, t := range allowedTables {
+		if k := strings.ToLower(strings.TrimSpace(t)); k != "" {
+			if _, ok := seen[k]; !ok {
+				seen[k] = struct{}{}
+				lowerTables = append(lowerTables, k)
+			}
+		}
+	}
+	return lowerTables
+}
+
+func IntrospectSchemaFromEnv(ctx context.Context, envName string, allowedTables []string) (sqlguard.SchemaSnapshot, error) {
+	lowerTables := normalizeAllowedTables(allowedTables)
+	if len(lowerTables) == 0 {
+		return sqlguard.SchemaSnapshot{}, sqlguard.ErrEmptyAllowedTable
+	}
+	sorted := slices.Clone(lowerTables)
+	slices.Sort(sorted)
+	cacheKey := strings.TrimSpace(envName) + "|" + strings.Join(sorted, ",")
+	return globalSchemaCache.getOrLoad(cacheKey, time.Now(), func() (sqlguard.SchemaSnapshot, error) {
+		conn, err := connectSafeReadOnly(ctx, envName)
+		if err != nil {
+			return sqlguard.SchemaSnapshot{}, err
+		}
+		defer conn.Close(ctx)
+		return introspectSchemaWithConn(ctx, conn, lowerTables)
+	})
+}
+
+func introspectSchemaWithConn(ctx context.Context, conn *pgx.Conn, lowerTables []string) (sqlguard.SchemaSnapshot, error) {
 
 	var snap sqlguard.SchemaSnapshot
-	err = pgx.BeginTxFunc(ctx, conn, pgx.TxOptions{AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+	err := pgx.BeginTxFunc(ctx, conn, pgx.TxOptions{AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
 		const colSQL = `
 			SELECT table_name, column_name, data_type
 			FROM information_schema.columns
@@ -228,7 +259,27 @@ func introspectSchemaLive(ctx context.Context, envName string, lowerTables []str
 }
 
 type ReadOnlySQLRunner struct {
-	DSNEnv string
+	DSNEnv    string
+	DirectDSN string
+}
+
+func (r ReadOnlySQLRunner) connect(ctx context.Context) (*pgx.Conn, error) {
+	if strings.TrimSpace(r.DirectDSN) != "" {
+		return connectSafeDSN(ctx, r.DirectDSN, "vault_dsn", true)
+	}
+	return connectSafeReadOnly(ctx, r.DSNEnv)
+}
+
+func (r ReadOnlySQLRunner) ExplainReadOnly(ctx context.Context, sql string) error {
+	conn, err := r.connect(ctx)
+	if err != nil {
+		return err
+	}
+	defer conn.Close(ctx)
+	return pgx.BeginTxFunc(ctx, conn, pgx.TxOptions{AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, "EXPLAIN (FORMAT JSON) "+sql)
+		return err
+	})
 }
 
 func (r ReadOnlySQLRunner) QueryReadOnly(ctx context.Context, sql string) ([]string, []map[string]any, error) {
@@ -236,7 +287,7 @@ func (r ReadOnlySQLRunner) QueryReadOnly(ctx context.Context, sql string) ([]str
 }
 
 func (r ReadOnlySQLRunner) QueryReadOnlyArgs(ctx context.Context, sql string, args ...any) ([]string, []map[string]any, error) {
-	conn, err := connectSafeReadOnly(ctx, r.DSNEnv)
+	conn, err := r.connect(ctx)
 	if err != nil {
 		return nil, nil, err
 	}

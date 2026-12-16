@@ -466,9 +466,52 @@ export interface SQLTemplateItem {
   parameters: Array<{ name: string; type: string; required: boolean }>
 }
 
+export interface SQLConnectionStatus {
+  configured: boolean
+  mode: 'vault' | 'env' | 'none'
+  db_target?: string
+  dsn_env?: string
+}
+
+export async function getSQLConnection(cfg: ClientConfig): Promise<SQLConnectionStatus> {
+  const res = await fetch(buildUrl(cfg.baseUrl, '/v1/tools/sql/connection'), {
+    headers: authHeaders(cfg),
+  })
+  return parseResponse<SQLConnectionStatus>(res)
+}
+
+export async function postSQLConnection(
+  cfg: ClientConfig,
+  body: {
+    dsn?: string
+    host?: string
+    port?: number
+    database?: string
+    user?: string
+    password?: string
+    sslmode?: string
+    test_only?: boolean
+  },
+): Promise<{ ok: boolean; configured?: boolean; tested?: boolean; mode?: string; db_target?: string; db_user?: string }> {
+  const res = await fetch(buildUrl(cfg.baseUrl, '/v1/tools/sql/connection'), {
+    method: 'POST',
+    headers: authHeaders(cfg, { 'Content-Type': 'application/json' }),
+    body: JSON.stringify(body),
+  })
+  return parseResponse<{ ok: boolean; configured?: boolean; tested?: boolean; mode?: string; db_target?: string; db_user?: string }>(res)
+}
+
+export async function deleteSQLConnection(cfg: ClientConfig): Promise<{ ok: boolean; configured: boolean; mode: string }> {
+  const res = await fetch(buildUrl(cfg.baseUrl, '/v1/tools/sql/connection'), {
+    method: 'DELETE',
+    headers: authHeaders(cfg),
+  })
+  return parseResponse<{ ok: boolean; configured: boolean; mode: string }>(res)
+}
+
 export async function postSQLIntrospect(
   cfg: ClientConfig,
-  body: { dsn_env: string; allowed_tables: string[] },
+  body: { dsn_env?: string; allowed_tables: string[] },
 ): Promise<{ ok: boolean; schema: SQLSchemaSnapshot }> {
   const res = await fetch(buildUrl(cfg.baseUrl, '/v1/tools/sql/introspect'), {
     method: 'POST',

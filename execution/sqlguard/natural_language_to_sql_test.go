@@ -125,10 +125,12 @@ func TestGenerateAndValidateSQLBlocksAdversarialLLMOutput(t *testing.T) {
 
 type seqSQLGen struct {
 	outs    []string
+	systems []string
 	prompts []string
 }
 
-func (g *seqSQLGen) GenerateSQL(_ context.Context, _, userPrompt string) (string, error) {
+func (g *seqSQLGen) GenerateSQL(_ context.Context, systemPrompt, userPrompt string) (string, error) {
+	g.systems = append(g.systems, systemPrompt)
 	g.prompts = append(g.prompts, userPrompt)
 	idx := len(g.prompts) - 1
 	if idx >= len(g.outs) {
@@ -177,11 +179,11 @@ func TestNL2SQLSemanticPromptAndOneStepRepair(t *testing.T) {
 	if res.Attempts != 2 {
 		t.Fatalf("expected 2 attempts (1 repair), got %d", res.Attempts)
 	}
-	if !strings.Contains(gen.prompts[0], "CATALOG_CONTEXT: Retail ERP") ||
-		!strings.Contains(gen.prompts[0], "[enum: 1=draft, 3=paid]") ||
-		!strings.Contains(gen.prompts[0], "orders.branch_id = branches.id") ||
-		strings.Contains(gen.prompts[0], "payroll") {
-		t.Fatalf("unexpected semantic prompt: %s", gen.prompts[0])
+	if !strings.Contains(gen.systems[0], "CATALOG: Retail ERP") ||
+		!strings.Contains(gen.systems[0], "enum:1=draft|3=paid") ||
+		!strings.Contains(gen.systems[0], "orders.branch_id=branches.id") ||
+		strings.Contains(gen.systems[0], "payroll") {
+		t.Fatalf("unexpected semantic system prompt: %s", gen.systems[0])
 	}
 	if !strings.Contains(gen.prompts[1], "PREVIOUS_SQL_REJECTED:") {
 		t.Fatalf("expected repair error feedback in 2nd prompt: %s", gen.prompts[1])

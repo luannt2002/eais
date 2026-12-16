@@ -279,6 +279,9 @@ func (s *server) applyLocalReload(tid contracts.TenantID, bundle overlay.ConfigB
 	if s.draftCache != nil {
 		s.draftCache.Invalidate(tid)
 	}
+	if s.sqlPlanCache != nil {
+		s.sqlPlanCache.InvalidateTenant(string(tid))
+	}
 	if len(bundle.PackFiles) == 0 || s.tenants == nil {
 		return
 	}
@@ -303,6 +306,9 @@ func (s *server) startCrossPodSync(ctx context.Context) {
 				}
 				if s.draftCache != nil {
 					s.draftCache.Invalidate(tid)
+				}
+				if s.sqlPlanCache != nil {
+					s.sqlPlanCache.InvalidateTenant(string(tid))
 				}
 				cs, ok := any(s.st).(tenant.ConfigSyncStore)
 				if !ok {

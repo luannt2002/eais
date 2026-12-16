@@ -8,8 +8,9 @@ import (
 )
 
 var (
-	sentinelRe = regexp.MustCompile(`\x{E000}(\d+)\x{E001}`)
-	identRe    = regexp.MustCompile(`[a-zA-Z_][a-zA-Z0-9_]*`)
+	sentinelRe       = regexp.MustCompile(`\x{E000}(\d+)\x{E001}`)
+	identRe          = regexp.MustCompile(`[a-zA-Z_][a-zA-Z0-9_]*`)
+	funcFromClauseRe = regexp.MustCompile(`(?i)\b(?:extract|substring|trim)\s*\([^()]*\)`)
 )
 
 func tokenize(s string) ([]token, error) {
@@ -253,9 +254,10 @@ func inspectCodeIdentifiers(code string, blockedTables map[string]struct{}) erro
 }
 
 func extractTables(code string) []string {
+	cleaned := funcFromClauseRe.ReplaceAllString(code, " ")
 	seen := map[string]struct{}{}
 	var out []string
-	for _, m := range tableRefRe.FindAllStringSubmatch(code, -1) {
+	for _, m := range tableRefRe.FindAllStringSubmatch(cleaned, -1) {
 		if len(m) < 2 || m[1] == "" {
 			continue
 		}

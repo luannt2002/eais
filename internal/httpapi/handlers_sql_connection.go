@@ -1,0 +1,175 @@
+package httpapi
+
+import (
+	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/url"
+	"strings"
+	"time"
+
+	"github.com/luannt2002/eais/core/contracts"
+	"github.com/luannt2002/eais/execution/sqlguard"
+	"github.com/luannt2002/eais/platform/keyvault"
+	"github.com/luannt2002/eais/platform/pgstore"
+)
+
+type sqlConnectionUpsertBody struct {
+	DSN      string `json:"dsn,omitempty"`
+	Host     string `json:"host,omitempty"`
+	Port     int    `json:"port,omitempty"`
+	Database string `json:"database,omitempty"`
+	User     string `json:"user,omitempty"`
+	Password string `json:"password,omitempty"`
+	SSLMode  string `json:"sslmode,omitempty"`
+	TestOnly bool   `json:"test_only,omitempty"`
+}
+
+func buildPostgresDSNFromBody(b sqlConnectionUpsertBody) (string, error) {
+	if raw := strings.TrimSpace(b.DSN); raw != "" {
+		return raw, nil
+	}
+	host := strings.TrimSpace(b.Host)
+	db := strings.TrimSpace(b.Database)
+	user := strings.TrimSpace(b.User)
+	if host == "" || db == "" || user == "" {
+		return "", contracts.Errorf(contracts.FaultInput, "cần nhập dsn hoặc đủ host, database, user")
+	}
+	port := b.Port
+	if port <= 0 {
+		port = 5432
+	}
+	ssl := strings.TrimSpace(b.SSLMode)
+	if ssl == "" {
+		ssl = "disable"
+	}
+	u := &url.URL{
+		Scheme:   "postgres",
+		User:     url.UserPassword(user, b.Password),
+		Host:     fmt.Sprintf("%s:%d", host, port),
+		Path:     "/" + db,
+		RawQuery: "sslmode=" + url.QueryEscape(ssl),
+	}
+	return u.String(), nil
+}
+
+func sqlConnectionAAD(pr contracts.Principal) string {
+	ws := string(pr.WorkspaceID)
+	if strings.TrimSpace(ws) == "" {
+		ws = "default"
+	}
+	return keyvault.BuildAAD(string(pr.TenantID), ws, "sql_dsn")
+}
+
+func decryptSQLPackDSN(pr contracts.Principal, pack sqlguard.SQLPack) (string, bool, error) {
+	ct := strings.TrimSpace(pack.EncryptedDSN)
+	if ct == "" {
+		return "", false, nil
+	}
+	ring, _, err := byokKeyRingFromEnv()
+	if err != nil {
+		return "", true, err
+	}
+	plain, err := ring.Decrypt(ct, sqlConnectionAAD(pr))
+	if err != nil {
+		return "", true, err
+	}
+	return strings.TrimSpace(plain), true, nil
+}
+
+func (s *server) toolSQLConnectionGet(w http.ResponseWriter, r *http.Request, pr contracts.Principal) {
+	if _, ok := s.appFor(pr); !ok {
+		writeJSON(w, http.StatusForbidden, errBody{Error: "tenant chưa được nạp trên máy chủ", Fault: contracts.FaultPolicy})
+		return
+	}
+	pack, ok := s.loadSQLPack(r.Context(), pr)
+	if !ok {
+		writeJSON(w, http.StatusOK, map[string]any{"configured": false, "mode": "none"})
+		return
+	}
+	if strings.TrimSpace(pack.EncryptedDSN) != "" {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"configured": true,
+			"mode":       "vault",
+			"db_target":  pack.DBTarget,
+			"dsn_env":    pack.DSNEnv,
+		})
+		return
+	}
+	if strings.TrimSpace(pack.DSNEnv) != "" {
+		writeJSON(w, http.StatusOK, map[string]any{
+			"configured": true,
+			"mode":       "env",
+			"dsn_env":    pack.DSNEnv,
+		})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"configured": false, "mode": "none"})
+}
+
+func (s *server) toolSQLConnectionSave(w http.ResponseWriter, r *http.Request, pr contracts.Principal) {
+	if _, ok := s.appFor(pr); !ok {
+		writeJSON(w, http.StatusForbidden, errBody{Error: "tenant chưa được nạp trên máy chủ", Fault: contracts.FaultPolicy})
+		return
+	}
+	var body sqlConnectionUpsertBody
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, errBody{Error: "JSON cấu hình kết nối DB không hợp lệ", Fault: contracts.FaultInput})
+		return
+	}
+	dsn, err := buildPostgresDSNFromBody(body)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, errBody{Error: err.Error(), Fault: contracts.FaultInput})
+		return
+	}
+	target, dbUser, err := pgstore.TestReadOnlyDSN(r.Context(), dsn)
+	if err != nil {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"ok": false, "error": err.Error(), "fault": contracts.FaultPolicy})
+		return
+	}
+	if body.TestOnly {
+		writeJSON(w, http.StatusOK, map[string]any{"ok": true, "tested": true, "db_target": target, "db_user": dbUser})
+		return
+	}
+	ring, _, err := byokKeyRingFromEnv()
+	if err != nil {
+		writeJSON(w, http.StatusServiceUnavailable, errBody{Error: "chưa cấu hình EAIS_BYOK_KEK để mã hóa kết nối DB", Fault: contracts.FaultCode})
+		return
+	}
+	ct, err := ring.Encrypt(dsn, sqlConnectionAAD(pr))
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, errBody{Error: "mã hóa chuỗi kết nối DB thất bại", Fault: contracts.FaultCode})
+		return
+	}
+	pack, _ := s.loadSQLPack(r.Context(), pr)
+	pack.Tenant = string(pr.TenantID)
+	pack.EncryptedDSN = ct
+	pack.DBTarget = target
+	if err := s.saveSQLPack(r.Context(), pr, pack); err != nil {
+		writeJSON(w, http.StatusInternalServerError, errBody{Error: err.Error(), Fault: contracts.FaultData})
+		return
+	}
+	s.recordAudit(r.Context(), pr.TenantID, "sql.connection.save", pr.ID, map[string]any{
+		"scope":     sqlguard.ScopeKey(string(pr.TenantID), string(pr.WorkspaceID)),
+		"db_target": target,
+		"db_user":   dbUser,
+	}, time.Now())
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "configured": true, "mode": "vault", "db_target": target, "db_user": dbUser})
+}
+
+func (s *server) toolSQLConnectionDelete(w http.ResponseWriter, r *http.Request, pr contracts.Principal) {
+	if _, ok := s.appFor(pr); !ok {
+		writeJSON(w, http.StatusForbidden, errBody{Error: "tenant chưa được nạp trên máy chủ", Fault: contracts.FaultPolicy})
+		return
+	}
+	pack, ok := s.loadSQLPack(r.Context(), pr)
+	if ok {
+		pack.EncryptedDSN = ""
+		pack.DBTarget = ""
+		_ = s.saveSQLPack(r.Context(), pr, pack)
+	}
+	s.recordAudit(r.Context(), pr.TenantID, "sql.connection.delete", pr.ID, map[string]any{
+		"scope": sqlguard.ScopeKey(string(pr.TenantID), string(pr.WorkspaceID)),
+	}, time.Now())
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "configured": false, "mode": "none"})
+}

@@ -3,7 +3,10 @@ import { BookmarkPlus, CheckCircle2, Database, Play, ShieldAlert, Upload } from 
 import { useState } from 'react'
 import { ApiError } from '../../api/client'
 import {
+  deleteSQLConnection,
+  getSQLConnection,
   getSQLTemplates,
+  postSQLConnection,
   postSQLIntrospect,
   postSQLPlan,
   postSQLTemplateSave,
@@ -17,6 +20,13 @@ export function ProjectAgentStudioCard() {
   const { baseUrl, token, tenantHint } = useSessionStore()
   const qc = useQueryClient()
   const [dsnEnv, setDsnEnv] = useState('EAIS_PROJECT_RO_DSN')
+  const [connMode, setConnMode] = useState<'vault' | 'env'>('vault')
+  const [dbHost, setDbHost] = useState('')
+  const [dbPort, setDbPort] = useState('5432')
+  const [dbName, setDbName] = useState('')
+  const [dbUser, setDbUser] = useState('')
+  const [dbPassword, setDbPassword] = useState('')
+  const [connNotice, setConnNotice] = useState<string | null>(null)
   const [tablesText, setTablesText] = useState('customers, orders')
   const [writePolicy, setWritePolicy] = useState<'read_only' | 'templated_with_approval'>('read_only')
   const [schema, setSchema] = useState<SQLSchemaSnapshot | null>(null)
@@ -62,14 +72,60 @@ export function ProjectAgentStudioCard() {
     enabled: token.trim().length > 0,
   })
 
+  const connQuery = useQuery({
+    queryKey: ['sql-connection', baseUrl, token, tenantHint],
+    queryFn: () => getSQLConnection({ baseUrl, token, tenantHint }),
+    enabled: token.trim().length > 0,
+  })
+
+  const saveConn = useMutation({
+    mutationFn: (testOnly: boolean) =>
+      postSQLConnection(
+        { baseUrl, token, tenantHint },
+        {
+          host: dbHost.trim(),
+          port: Number(dbPort) || 5432,
+          database: dbName.trim(),
+          user: dbUser.trim(),
+          password: dbPassword,
+          sslmode: 'disable',
+          test_only: testOnly,
+        },
+      ),
+    onSuccess: (res) => {
+      setErrMsg(null)
+      setConnNotice(res.tested ? `Kết nối Read-Only hợp lệ: ${res.db_target} (${res.db_user})` : `Đã mã hóa & lưu vào Vault: ${res.db_target}`)
+      if (!res.tested) {
+        setDbPassword('')
+        void qc.invalidateQueries({ queryKey: ['sql-connection'] })
+      }
+    },
+    onError: (e) => {
+      setConnNotice(null)
+      setErrMsg(e instanceof ApiError ? e.message : 'Kết nối DB thất bại')
+    },
+  })
+
+  const removeConn = useMutation({
+    mutationFn: () => deleteSQLConnection({ baseUrl, token, tenantHint }),
+    onSuccess: () => {
+      setConnNotice('Đã xóa kết nối DB khỏi Vault')
+      void qc.invalidateQueries({ queryKey: ['sql-connection'] })
+    },
+  })
+
   const introspect = useMutation({
-    mutationFn: () => postSQLIntrospect({ baseUrl, token, tenantHint }, { dsn_env: dsnEnv.trim(), allowed_tables: allowedTables }),
+    mutationFn: () =>
+      postSQLIntrospect(
+        { baseUrl, token, tenantHint },
+        { dsn_env: connMode === 'env' ? dsnEnv.trim() : undefined, allowed_tables: allowedTables },
+      ),
     onSuccess: (res) => {
       setErrMsg(null)
       setSchema(res.schema)
     },
     onError: (e) => {
-      setErrMsg(e instanceof ApiError ? e.message : 'Không kết nối được DB qua dsn_env')
+      setErrMsg(e instanceof ApiError ? e.message : 'Không kết nối được DB')
     },
   })
 
@@ -147,20 +203,83 @@ export function ProjectAgentStudioCard() {
         </label>
       </div>
 
+      <div className="rounded-control border border-line bg-slate-50/70 p-3 space-y-2 text-xs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setConnMode('vault')}
+              className={`rounded-control px-2.5 py-1 font-medium cursor-pointer ${connMode === 'vault' ? 'bg-slate-900 text-white' : 'border border-line bg-surface text-ink'}`}
+            >
+              Kết nối DB trực tiếp (Vault AES-256)
+            </button>
+            <button
+              type="button"
+              onClick={() => setConnMode('env')}
+              className={`rounded-control px-2.5 py-1 font-medium cursor-pointer ${connMode === 'env' ? 'bg-slate-900 text-white' : 'border border-line bg-surface text-ink'}`}
+            >
+              Biến môi trường (dsn_env)
+            </button>
+          </div>
+          {connQuery.data?.configured && (
+            <span className="inline-flex items-center gap-1.5 text-[11px] text-emerald-700 font-medium">
+              <CheckCircle2 className="h-3.5 w-3.5" />
+              {connQuery.data.mode === 'vault' ? `Vault: ${connQuery.data.db_target}` : `ENV: ${connQuery.data.dsn_env}`}
+              {connQuery.data.mode === 'vault' && (
+                <button type="button" onClick={() => removeConn.mutate()} className="ml-1 underline text-rose-600 cursor-pointer">
+                  Xóa
+                </button>
+              )}
+            </span>
+          )}
+        </div>
+
+        {connMode === 'vault' && (
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-2">
+            <input type="text" value={dbHost} onChange={(e) => setDbHost(e.target.value)} placeholder="Host (vd: 127.0.0.1)" className="md:col-span-3 rounded-control border border-line bg-surface px-2.5 py-1.5 font-mono" />
+            <input type="text" value={dbPort} onChange={(e) => setDbPort(e.target.value)} placeholder="Port (5432)" className="md:col-span-1 rounded-control border border-line bg-surface px-2 py-1.5 font-mono" />
+            <input type="text" value={dbName} onChange={(e) => setDbName(e.target.value)} placeholder="Database" className="md:col-span-2 rounded-control border border-line bg-surface px-2.5 py-1.5 font-mono" />
+            <input type="text" value={dbUser} onChange={(e) => setDbUser(e.target.value)} placeholder="User (read-only)" className="md:col-span-2 rounded-control border border-line bg-surface px-2.5 py-1.5 font-mono" />
+            <input type="password" value={dbPassword} onChange={(e) => setDbPassword(e.target.value)} placeholder="Password" className="md:col-span-2 rounded-control border border-line bg-surface px-2.5 py-1.5 font-mono" />
+            <div className="md:col-span-2 flex gap-1.5">
+              <button
+                type="button"
+                disabled={saveConn.isPending || !dbHost.trim() || !dbName.trim() || !dbUser.trim()}
+                onClick={() => saveConn.mutate(true)}
+                className="flex-1 rounded-control border border-line bg-surface px-2 py-1.5 font-medium hover:bg-slate-100 disabled:opacity-50 cursor-pointer"
+              >
+                Test
+              </button>
+              <button
+                type="button"
+                disabled={saveConn.isPending || !dbHost.trim() || !dbName.trim() || !dbUser.trim()}
+                onClick={() => saveConn.mutate(false)}
+                className="flex-1 rounded-control bg-slate-900 px-2 py-1.5 text-white font-medium hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
+              >
+                Lưu Vault
+              </button>
+            </div>
+          </div>
+        )}
+        {connNotice && <div className="text-[11px] text-emerald-700 font-medium">{connNotice}</div>}
+      </div>
+
       <div className="grid grid-cols-1 md:grid-cols-12 gap-2 text-xs">
-        <input
-          type="text"
-          value={dsnEnv}
-          onChange={(e) => setDsnEnv(e.target.value)}
-          placeholder="Tên biến ENV (vd: EAIS_WORKGPT_RO_DSN)"
-          className="md:col-span-4 rounded-control border border-line bg-surface px-2.5 py-1.5 font-mono"
-        />
+        {connMode === 'env' && (
+          <input
+            type="text"
+            value={dsnEnv}
+            onChange={(e) => setDsnEnv(e.target.value)}
+            placeholder="Tên biến ENV (vd: EAIS_PROJECT_RO_DSN)"
+            className="md:col-span-4 rounded-control border border-line bg-surface px-2.5 py-1.5 font-mono"
+          />
+        )}
         <input
           type="text"
           value={tablesText}
           onChange={(e) => setTablesText(e.target.value)}
           placeholder="allowed_tables (cách nhau dấu phẩy)"
-          className="md:col-span-4 rounded-control border border-line bg-surface px-2.5 py-1.5 font-mono"
+          className={`${connMode === 'env' ? 'md:col-span-4' : 'md:col-span-8'} rounded-control border border-line bg-surface px-2.5 py-1.5 font-mono`}
         />
         <select
           value={writePolicy}
@@ -172,11 +291,11 @@ export function ProjectAgentStudioCard() {
         </select>
         <button
           type="button"
-          disabled={introspect.isPending || !dsnEnv.trim() || allowedTables.length === 0}
+          disabled={introspect.isPending || (connMode === 'env' && !dsnEnv.trim()) || allowedTables.length === 0}
           onClick={() => introspect.mutate()}
           className="md:col-span-2 rounded-control bg-slate-900 px-3 py-1.5 text-white font-medium hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
         >
-          Kiểm tra DB
+          Introspect DB
         </button>
       </div>
 

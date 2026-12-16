@@ -184,7 +184,7 @@ func (f AnswerFallback) unusable(d contracts.Draft, err error, ev []contracts.Ev
 	return ""
 }
 
-const RewriteTurns = 3
+const RewriteTurns = 10
 
 type MeteredRewriter struct{ Inner pipeline.QueryRewriter }
 

@@ -189,6 +189,11 @@
 
 ### 4. Inverse Pyramid Gates (Prose → Deterministic Gate)
 - **Mở rộng `forbidden_test_name_regex` trong `.repo-gates.json`:** Thêm các từ khóa tiếng Việt không dấu vừa phát hiện ở `observability/traces/` (`Chang`, `Nhau`, `Thay`, `CatDongDai`, `LuotLoi`) cùng nhóm ở `core/pipeline/` & `reliability/validation/` để khóa vĩnh viễn.
+- **Khóa luồng Dynamic QA Harness (`eais-dynamic-qa-harness`):** Đã chuẩn hóa quy trình 3 chặng (Trước → Trong → Sau khi test) trong [SKILL.md](../.agents/skills/eais-dynamic-qa-harness/SKILL.md) và [dynamic_qa_harness.py](../scripts/uat/dynamic_qa_harness.py), cùng bản vá `nl2sqlSystemPrompt` (cấm `SELECT *` + chống over-join) và thứ tự `dryRun` trong `toolSQLPlan` — đạt `98/98 (100.0%)`, `0` semantic warnings, `UNIFIED /v1/ask: 3/3 PASS` với model free.
+- **Tối ưu Token & Chống Fake-Green (`Good & Cheap`):**
+  1. `SelectRelevantTables` (`schema_link.go:84`) trước đây bỏ qua việc lọc bảng khi `len(Tables) <= 8`, đẩy toàn bộ 5 bảng (~850 input tokens) vào mọi prompt. Đã tối ưu cắt tỉa theo `score > 0` + cầu nối FK khi có `>= 2` bảng khớp.
+  2. `modelSQLGenerator` (`handlers_natural_language_sql.go`) & `rawModelSQLGen` (`project_db_executor.go`) bổ sung giới hạn `MaxTokens` qua ENV (`EAIS_SQL_MAX_TOKENS`, mặc định `512`) cho JSON SQL ngắn gọn.
+  3. `dynamic_qa_harness.py` tự động trả lời vòng 2 khi gặp `needs_clarification` và bắt buộc đếm `SQL_GENERATED > 0` để chống báo xanh giả (`0` tokens). Kết quả đo thực tế sau tối ưu (`seed=1797412804`): `PASS=49/49 (100.0%)`, `SQL_GENERATED=41`, `TOKENS=40,280` (`avg=982.4/sql`), `COST=$0.007932` (`~$0.000193/sql`), `STAR_SELECT_USED=0`, `OVER_JOIN(4_joins)=0`, `UNIFIED /v1/ask=3/3 PASS`.
 
 ---
 
@@ -201,6 +206,27 @@
 | **P0** | **Atomic `SQLPack.Validate()` + Single TX & Nạp `EAIS_PROJECT_RO_DSN`:** Gom `pack.Validate()` (chống template/relation ngoài `allowed_tables`) và lưu pack + templates trong 1 TX; duyệt 3 file Core Codeowners + chạy `--execute-live-db`. | Step 1.2, 3.2 | Tránh lưu pack bán phần xuống PG và nghiệm thu số liệu thật trên DB `ops_bot`. |
 | **P1** | **Đưa đơn giá token ra ENV + Cleanup `BurstBuffer` + Tách helper `connectSafeFromEnv`:** Bỏ hardcode `"0.15"`, `"0.60"` trong `enrichSQLDiagnostic`; dọn key `BurstBuffer` khi hủy context; tách file sát trần 350 dòng (`docx_markdown.go`, `analytics_store.go`, `handlers_sso.go`) & chuyển `ParseDOCXFile` sang streaming `zip.OpenReader`. | Step 1.1, 2.1, 4.1, 4.3, 5.1 | Đúng chuẩn *Good & Cheap*, giảm áp lực RAM 50MB/file và giữ headroom dưới trần 350 dòng. |
 | **P2** | **Dọn sạch Slop & Mở rộng tính năng:** Đổi tên 12+ hàm `Test*` pha tiếng Việt sang tiếng Anh + khóa trong `.repo-gates.json`, xóa `type Meta = meta.Meta` (`pack.go:49`), triển khai `Step 4.2` (Typing/Ack >3s + Vision-to-DB) và onboard `>= 5` workspace bằng `eais pack apply`. | Step 1.2, 2.2, 4.2, 5.2 | Đạt sạch 100% chuẩn codebase và chứng minh North Star đa doanh nghiệp. |
+
+---
+
+## CẬP NHẬT NGHIỆM THU FULL-FLOW REWRITE & NỢ KỸ THUẬT CÒN LẠI (2026-12-16)
+
+### 1. Đã hoàn tất & kiểm chứng xanh 100%
+- **Unified SQL Session & Intent Policy (`execution/sqlguard/intent_policy.go`, `workflow.go`, `workflow_helpers.go`, `session.go`):**
+  - Chặn DML/DDL/hệ thống/`SensitiveColumns` từ Pack **trước** bước hỏi làm rõ; khóa cứng tối đa 1 lần hỏi clarification (`ClarificationAsked`).
+  - Đọc động `BreakdownSpec.Dimensions` (0 hardcode tên cột domain), gom vòng đời session vào Single Source of Truth (`ApplySessionToRequest` / `NextSessionState`) dùng chung cho cả `/v1/tools/sql/plan` và `/v1/ask` (`ProjectDBExecutor`).
+  - Bỏ hardcode `MaxTokens: 512` ở `ProjectDBExecutor`, tự fallback `DryRun` an toàn khi `DSNEnv` trống.
+- **SQL Guardrails, CTE Parser & Token Efficiency (`policy.go`, `column_guard.go`, `schema_link.go`, `natural_language_to_sql.go`):**
+  - CTE parser hỗ trợ multi-CTE trong subquery & `AS [NOT] MATERIALIZED (`; `SelectRelevantTables` luôn giữ đủ toàn bộ `exactMatches >= 2`; `nl2sqlRepairHint` dùng bảng sentinel error `errors.Is`; precompile `defaultTZ` và `joinKeywordRe`.
+  - Nén `FormatSchemaPrompt` (1 dòng/bảng) + cửa sổ history 4 lượt × 150 ký tự + gỡ vỏ `_eais_ro_query` khỏi `Last Assistant SQL` + trả `human_logic` thật từ JSON `{"sql","logic"}` + mở Turn-1 `SQLPlanCache`.
+  - **Bằng chứng đo thực tế (`room06_zero_activity`, DeepSeek):** `TECH_OK: 5/10 → 10/10`, `STRICT_PASS: 2/10 → 5/10` (T08–T10 đạt `PASS 10/10` liên tiếp), T01 giảm `-55.5%` tokens (`1,967 → 875`), T08–T10 giảm `-23%` tokens (`4,596–5,071 → 3,474–3,963`).
+- **QA Harness (`scripts/uat/agentic_conversation_qa.py`, `dynamic_qa_harness.py`):** Hỗ trợ `--room` (chạy nhanh 1 phòng ~90s) và `--concurrency` (chạy song song 10 phòng), retry Critic JSON, đồng bộ invariants read-only.
+
+### 2. Nợ kỹ thuật còn lại (Ưu tiên P0 → P2)
+- **P0 — Core Codeowner Approval:** `platform/pgstore/schema_introspect.go` cần human review + runtime proof trước khi merge.
+- **P1 — Live PostgreSQL `EXPLAIN` & DSN thật (`TD-01`, `TD-03`):** Cấu hình `EAIS_PROJECT_RO_DSN` thật trong `.env.live` để chạy `explainIfSupported` + `--execute-live-db` trên DB thật.
+- **P1 — Thống nhất lưu trữ hội thoại (`TD-02`):** Đồng bộ TTL/reset giữa `PGConversationHistory` (`/v1/ask` RAG) và `SQLSessionState` (DB Agent).
+- **P2 — Semantic Intent Flag (`TD-04`):** Thay dần regex phủ định tiếng Việt bằng structured slot-intent flag từ planner.
 
 
 

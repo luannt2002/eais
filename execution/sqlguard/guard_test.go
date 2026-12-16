@@ -111,4 +111,69 @@ func TestPrepareBlocksPostgresExfiltrationBypasses(t *testing.T) {
 	if err := CheckStarAgainstTables(pq.Tables, map[string][]string{"users": {"password_hash"}}); err == nil {
 		t.Fatalf("expected FROM ONLY users to extract table 'users' and block SELECT *, tables=%v", pq.Tables)
 	}
+
+	pqExtract, err := Prepare("SELECT EXTRACT(DAY FROM created_at) AS d, COUNT(id) FROM orders GROUP BY d", Options{})
+	if err != nil {
+		t.Fatalf("Prepare(EXTRACT): %v", err)
+	}
+	if len(pqExtract.Tables) != 1 || pqExtract.Tables[0] != "orders" {
+		t.Fatalf("expected only table 'orders' from EXTRACT query, got %v", pqExtract.Tables)
+	}
+}
+
+func TestColumnGuardFKExpandAndSessionHistory(t *testing.T) {
+	snap := SchemaSnapshot{
+		Tables: []TableSchema{
+			{Name: "bots", Columns: []ColumnSchema{{Name: "id", DataType: "bigint"}, {Name: "name", DataType: "text"}}},
+			{Name: "convs", Columns: []ColumnSchema{{Name: "id", DataType: "bigint"}, {Name: "bot_id", DataType: "bigint"}}},
+			{Name: "msgs", Columns: []ColumnSchema{{Name: "id", DataType: "bigint"}, {Name: "conv_id", DataType: "bigint"}, {Name: "deleted", DataType: "boolean"}}},
+		},
+		Relationships: []JoinRelation{
+			{FromTable: "convs", FromColumn: "bot_id", ToTable: "bots", ToColumn: "id", Kind: "MANY_TO_ONE"},
+			{FromTable: "msgs", FromColumn: "conv_id", ToTable: "convs", ToColumn: "id", Kind: "MANY_TO_ONE"},
+		},
+	}
+	if err := validateQualifiedColumns("SELECT b.id, m.missing_col FROM bots b JOIN msgs m ON m.conv_id = b.id", snap); err == nil {
+		t.Fatalf("expected error for unknown column m.missing_col")
+	}
+	if err := validateQualifiedColumns("SELECT b.id, b.name FROM bots b", snap); err != nil {
+		t.Fatalf("unexpected error for valid columns: %v", err)
+	}
+	expanded := expandFKPathForMissingAttrs(snap, "msgs", "top msgs theo name")
+	if len(expanded) != 3 {
+		t.Fatalf("expected 3 tables along FK path msgs->convs->bots, got %v", expanded)
+	}
+	var hist []SessionTurn
+	for i := 0; i < 12; i++ {
+		hist = AppendSessionTurn(hist, "q", "SELECT 1", "ready")
+	}
+	if len(hist) != MaxSessionTurns {
+		t.Fatalf("expected history capped at %d turns (20 msgs), got %d", MaxSessionTurns, len(hist))
+	}
+}
+
+func TestPrepareBlocksExtendedRowCastAndFormatBypasses(t *testing.T) {
+	blocked := []struct {
+		name string
+		sql  string
+	}{
+		{name: "character_varying_cast", sql: "SELECT t::character varying FROM orders t"},
+		{name: "bpchar_cast", sql: "SELECT t::bpchar FROM orders t"},
+		{name: "name_cast", sql: "SELECT t::name FROM orders t"},
+		{name: "ansi_cast_character_varying", sql: "SELECT CAST(t AS character varying) FROM orders t"},
+		{name: "format_row_leak", sql: "SELECT format('%s', t) FROM orders t"},
+		{name: "concat_row_leak", sql: "SELECT concat(t) FROM orders t"},
+		{name: "concat_ws_row_leak", sql: "SELECT concat_ws(',', t) FROM orders t"},
+		{name: "record_out_row_leak", sql: "SELECT record_out(t) FROM orders t"},
+	}
+	for _, tc := range blocked {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := Prepare(tc.sql, Options{}); err == nil {
+				t.Fatalf("expected %q to be blocked by sqlguard", tc.sql)
+			}
+		})
+	}
+	if _, err := Prepare("SELECT id, total FROM orders WHERE id = ${id}", Options{}); err != nil {
+		t.Fatalf("expected clean SELECT to pass, got %v", err)
+	}
 }

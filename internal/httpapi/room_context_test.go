@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/luannt2002/eais/core/contracts"
+	"github.com/luannt2002/eais/execution/sqlguard"
 )
 
 func TestRoomContextWindowAndResetIsolation(t *testing.T) {
@@ -38,7 +39,9 @@ func TestRoomContextWindowAndResetIsolation(t *testing.T) {
 
 func TestRoomContextHTTPEndpoints(t *testing.T) {
 	e := newEnv(t, newMemStore())
-	e.srv.roomContext.AppendTurn(contracts.TenantID(e.srv.app.RT.Meta.Tenant), "room-demo", "Hello", "Hi", "tr-1", time.Now())
+	tenant := e.srv.app.RT.Meta.Tenant
+	e.srv.roomContext.AppendTurn(contracts.TenantID(tenant), "room-demo", "Hello", "Hi", "tr-1", time.Now())
+	e.srv.sqlSessions.Save(sqlguard.ScopeKey(tenant, ""), sqlguard.SQLSessionState{SessionID: "room-demo", LastQuestion: "old", TimeText: "30 ngày"})
 
 	getRep := e.do(http.MethodGet, "/v1/rooms/room-demo/context", tokDirector, "", nil)
 	if getRep.status != http.StatusOK {
@@ -56,5 +59,8 @@ func TestRoomContextHTTPEndpoints(t *testing.T) {
 	after := decodeAs[RoomContextSnapshot](t, delRep)
 	if len(after.Messages) != 0 || after.ResetCount != 1 {
 		t.Fatalf("expected reset snapshot, got %+v", after)
+	}
+	if _, stillExists := e.srv.sqlSessions.Get(sqlguard.ScopeKey(tenant, ""), "room-demo"); stillExists {
+		t.Fatal("expected SQL session for room-demo to be cleared on room reset")
 	}
 }

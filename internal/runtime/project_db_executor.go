@@ -3,12 +3,14 @@ package runtime
 import (
 	"context"
 	"fmt"
+	"os"
 	"strings"
 	"time"
 
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/execution/sqlguard"
 	"github.com/luannt2002/eais/intelligence/models"
+	"github.com/luannt2002/eais/platform/keyvault"
 	"github.com/luannt2002/eais/platform/pgstore"
 )
 
@@ -73,8 +75,12 @@ func (e *ProjectDBExecutor) TryStructuredQuery(ctx context.Context, pr contracts
 	}
 	rowScope := sqlguard.ExtractRowScopeFilters(pack.RowScopeRules, pr.Attributes)
 	runner := e.runner
-	if runner == nil && strings.TrimSpace(pack.DSNEnv) != "" {
-		runner = pgstore.ReadOnlySQLRunner{DSNEnv: pack.DSNEnv}
+	if runner == nil {
+		if dsn := decryptPackVaultDSN(pr, pack.EncryptedDSN); dsn != "" {
+			runner = pgstore.ReadOnlySQLRunner{DirectDSN: dsn}
+		} else if dsnEnv := strings.TrimSpace(pack.DSNEnv); dsnEnv != "" && strings.TrimSpace(os.Getenv(dsnEnv)) != "" {
+			runner = pgstore.ReadOnlySQLRunner{DSNEnv: dsnEnv}
+		}
 	}
 	tpls, _ := e.st.ListSQLTemplates(ctx, pr.TenantID, pr.WorkspaceID)
 	if tpl, matched := sqlguard.MatchTemplateForQuestion(tpls, question); matched {
@@ -97,48 +103,34 @@ func (e *ProjectDBExecutor) TryStructuredQuery(ctx context.Context, pr contracts
 			return true, fmt.Sprintf("%s\nSQL: %s", logicStr, sqlStr), nil
 		}
 	}
-	var prevEntityID, prevEntityQuery, prevTimeText string
-	prevBreakdown := pack.Breakdown
-	if strings.TrimSpace(sessionID) != "" {
-		if prev, found, serr := e.st.GetSQLSession(ctx, pr.TenantID, pr.WorkspaceID, sessionID); serr == nil && found {
-			prevEntityID = prev.EntityID
-			prevEntityQuery = prev.EntityQuery
-			prevTimeText = prev.TimeText
-			if prev.Breakdown != nil {
-				prevBreakdown = prev.Breakdown
-			}
-		}
-	}
-	plan, err := sqlguard.PlanSQLWorkflow(ctx, sqlguard.SQLWorkflowRequest{
+	wfReq := sqlguard.SQLWorkflowRequest{
 		SessionID:        sessionID,
 		Question:         question,
 		AllowedTables:    pack.AllowedTables,
 		RequiredSlots:    pack.RequiredSlots,
 		SlotSpecs:        pack.SlotSpecs,
-		EntityID:         prevEntityID,
-		EntityQuery:      prevEntityQuery,
-		TimeText:         prevTimeText,
 		EntityLookups:    pack.EntityLookups,
 		RowScopeFilters:  rowScope,
 		SensitiveColumns: pack.SensitiveColumns,
-		Breakdown:        prevBreakdown,
+		Breakdown:        pack.Breakdown,
 		DryRun:           runner == nil,
-	}, pack.SchemaSnapshot(), rawModelSQLGen{gw: e.model}, runner, time.Now())
+	}
+	var prevState sqlguard.SQLSessionState
+	if sid := strings.TrimSpace(sessionID); sid != "" {
+		if prev, found, serr := e.st.GetSQLSession(ctx, pr.TenantID, pr.WorkspaceID, sid); serr == nil && found {
+			prevState = prev
+			sqlguard.ApplySessionToRequest(prev, &wfReq)
+		}
+	}
+	now := time.Now()
+	plan, err := sqlguard.PlanSQLWorkflow(ctx, wfReq, pack.SchemaSnapshot(), rawModelSQLGen{gw: e.model}, runner, now)
 	if err != nil {
 		e.logBlocked(ctx, pr, question, err)
 		return true, fmt.Sprintf("Truy vấn bị từ chối bởi chính sách bảo mật: %v", err), nil
 	}
-	if strings.TrimSpace(sessionID) != "" {
-		_ = e.st.SaveSQLSession(ctx, pr.TenantID, pr.WorkspaceID, sqlguard.SQLSessionState{
-			SessionID:    sessionID,
-			TenantID:     sqlguard.ScopeKey(string(pr.TenantID), string(pr.WorkspaceID)),
-			LastQuestion: question,
-			EntityID:     prevEntityID,
-			EntityQuery:  prevEntityQuery,
-			TimeText:     prevTimeText,
-			Breakdown:    prevBreakdown,
-			UpdatedAt:    time.Now().UTC(),
-		})
+	if sid := strings.TrimSpace(sessionID); sid != "" {
+		scope := sqlguard.ScopeKey(string(pr.TenantID), string(pr.WorkspaceID))
+		_ = e.st.SaveSQLSession(ctx, pr.TenantID, pr.WorkspaceID, sqlguard.NextSessionState(prevState, scope, sid, question, wfReq, plan, now))
 	}
 	switch plan.Status {
 	case "needs_clarification":
@@ -153,10 +145,32 @@ func (e *ProjectDBExecutor) TryStructuredQuery(ctx context.Context, pr contracts
 		if plan.SummaryText != "" {
 			return true, plan.SummaryText, nil
 		}
+		return true, fmt.Sprintf("%s (rows=%d)\nSQL: %s", plan.HumanLogic, plan.RowCount, plan.SQL), nil
 	case "ready":
 		return true, fmt.Sprintf("%s\nSQL: %s", plan.HumanLogic, plan.SQL), nil
 	}
 	return false, "", nil
+}
+
+func decryptPackVaultDSN(pr contracts.Principal, ct string) string {
+	ct = strings.TrimSpace(ct)
+	kek := strings.TrimSpace(os.Getenv("EAIS_BYOK_KEK"))
+	if ct == "" || kek == "" {
+		return ""
+	}
+	ring, err := keyvault.NewKeyRing(1, map[int]string{1: kek})
+	if err != nil {
+		return ""
+	}
+	ws := string(pr.WorkspaceID)
+	if strings.TrimSpace(ws) == "" {
+		ws = "default"
+	}
+	plain, err := ring.Decrypt(ct, keyvault.BuildAAD(string(pr.TenantID), ws, "sql_dsn"))
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(plain)
 }
 
 func (e *ProjectDBExecutor) logBlocked(ctx context.Context, pr contracts.Principal, question string, err error) {

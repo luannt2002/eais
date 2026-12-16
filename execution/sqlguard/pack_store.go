@@ -5,27 +5,31 @@ import (
 )
 
 type SQLPack struct {
-	Tenant           string              `json:"tenant"`
-	DSNEnv           string              `json:"dsn_env,omitempty"`
-	WritePolicy      WritePolicy         `json:"write_policy,omitempty"`
-	AllowedTables    []string            `json:"allowed_tables"`
-	RequiredSlots    []string            `json:"required_slots,omitempty"`
-	SlotSpecs        []SlotSpec          `json:"slot_specs,omitempty"`
-	EntityLookups    []EntityLookupSpec  `json:"entity_lookups,omitempty"`
-	RowScopeRules    []RowScopeRule      `json:"row_scope_rules,omitempty"`
-	SensitiveColumns []string            `json:"sensitive_columns,omitempty"`
-	TablesSemantic   []TableSchema       `json:"tables_semantic,omitempty"`
-	Relationships    []JoinRelation      `json:"relationships,omitempty"`
-	BusinessRules    []string            `json:"business_rules,omitempty"`
-	Breakdown        *BreakdownSpec      `json:"breakdown,omitempty"`
-	SQLTemplates     []SQLReportTemplate `json:"sql_templates,omitempty"`
+	Tenant           string               `json:"tenant"`
+	DSNEnv           string               `json:"dsn_env,omitempty"`
+	EncryptedDSN     string               `json:"encrypted_dsn,omitempty"`
+	DBTarget         string               `json:"db_target,omitempty"`
+	WritePolicy      WritePolicy          `json:"write_policy,omitempty"`
+	AllowedTables    []string             `json:"allowed_tables"`
+	RequiredSlots    []string             `json:"required_slots,omitempty"`
+	SlotSpecs        []SlotSpec           `json:"slot_specs,omitempty"`
+	EntityLookups    []EntityLookupSpec   `json:"entity_lookups,omitempty"`
+	RowScopeRules    []RowScopeRule       `json:"row_scope_rules,omitempty"`
+	SensitiveColumns []string             `json:"sensitive_columns,omitempty"`
+	TablesSemantic   []TableSchema        `json:"tables_semantic,omitempty"`
+	Relationships    []JoinRelation       `json:"relationships,omitempty"`
+	BusinessRules    []string             `json:"business_rules,omitempty"`
+	VerifiedExamples []VerifiedSQLExample `json:"verified_examples,omitempty"`
+	Breakdown        *BreakdownSpec       `json:"breakdown,omitempty"`
+	SQLTemplates     []SQLReportTemplate  `json:"sql_templates,omitempty"`
 }
 
 func (p SQLPack) SchemaSnapshot() SchemaSnapshot {
 	return SchemaSnapshot{
-		Tables:        p.TablesSemantic,
-		Relationships: p.Relationships,
-		BusinessRules: p.BusinessRules,
+		Tables:           p.TablesSemantic,
+		Relationships:    p.Relationships,
+		BusinessRules:    p.BusinessRules,
+		VerifiedExamples: p.VerifiedExamples,
 	}
 }
 

@@ -32,6 +32,7 @@ func (s *server) toolSQLPlan(w http.ResponseWriter, r *http.Request, pr contract
 	var entityLookups []sqlguard.EntityLookupSpec
 	var sensitiveCols []string
 	var rowScopeFilters map[string]string
+	var vaultDSN string
 	if pack, ok := s.loadSQLPack(r.Context(), pr); ok {
 		if len(body.AllowedTables) == 0 {
 			body.AllowedTables = pack.AllowedTables
@@ -47,15 +48,30 @@ func (s *server) toolSQLPlan(w http.ResponseWriter, r *http.Request, pr contract
 		}
 		if strings.TrimSpace(body.DSNEnv) == "" {
 			body.DSNEnv = pack.DSNEnv
+			if d, hasVault, derr := decryptSQLPackDSN(pr, pack); derr == nil && hasVault {
+				vaultDSN = d
+			}
 		}
 		slotSpecs = pack.SlotSpecs
 		entityLookups = pack.EntityLookups
 		sensitiveCols = pack.SensitiveColumns
 		rowScopeFilters = sqlguard.ExtractRowScopeFilters(pack.RowScopeRules, pr.Attributes)
 	}
+	dryRun := true
+	if body.DryRun != nil {
+		dryRun = *body.DryRun
+	}
 	snap := body.Schema
 	var runner sqlguard.ReadOnlyRunner
-	if dsnEnv := strings.TrimSpace(body.DSNEnv); dsnEnv != "" {
+	if vaultDSN != "" && (!dryRun || len(body.Schema.Tables) == 0) {
+		liveSnap, err := pgstore.IntrospectSchemaFromDSN(r.Context(), vaultDSN, body.AllowedTables)
+		if err != nil {
+			writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"ok": false, "error": err.Error(), "fault": contracts.FaultPolicy})
+			return
+		}
+		snap = sqlguard.MergeSchemaSemantic(liveSnap, body.Schema)
+		runner = pgstore.ReadOnlySQLRunner{DirectDSN: vaultDSN}
+	} else if dsnEnv := strings.TrimSpace(body.DSNEnv); dsnEnv != "" && (!dryRun || len(body.Schema.Tables) == 0) {
 		liveSnap, err := pgstore.IntrospectSchemaFromEnv(r.Context(), dsnEnv, body.AllowedTables)
 		if err != nil {
 			writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"ok": false, "error": err.Error(), "fault": contracts.FaultPolicy})
@@ -64,34 +80,28 @@ func (s *server) toolSQLPlan(w http.ResponseWriter, r *http.Request, pr contract
 		snap = sqlguard.MergeSchemaSemantic(liveSnap, body.Schema)
 		runner = pgstore.ReadOnlySQLRunner{DSNEnv: dsnEnv}
 	}
-	dryRun := true
-	if body.DryRun != nil {
-		dryRun = *body.DryRun
-	}
 	sid := strings.TrimSpace(body.SessionID)
-	if sid == "" && !body.RequireConfirmation && dryRun && s.sqlPlanCache != nil {
+	var prevState sqlguard.SQLSessionState
+	hasPrevHistory := false
+	if sid != "" {
+		if prev, ok := s.loadSQLSession(r.Context(), pr, sid); ok {
+			prevState = prev
+			hasPrevHistory = len(prev.History) > 0
+		}
+	}
+	cacheable := !hasPrevHistory && !body.RequireConfirmation && dryRun && s.sqlPlanCache != nil && len(body.Filters) == 0 && strings.TrimSpace(body.EntityID) == "" && strings.TrimSpace(body.EntityQuery) == ""
+	if cacheable {
 		if cached, ok := s.sqlPlanCache.Get(scope, body.Question, time.Now()); ok {
+			cached.SessionID = sid
+			if sid != "" {
+				_ = s.saveSQLSession(r.Context(), pr, sqlguard.NextSessionState(prevState, scope, sid, body.Question, sqlguard.SQLWorkflowRequest{Breakdown: body.Breakdown}, cached, time.Now()))
+			}
 			s.recordAudit(r.Context(), pr.TenantID, "sql.plan.cached", pr.ID, map[string]any{"scope": scope, "tables": cached.Tables}, time.Now())
 			writeJSON(w, http.StatusOK, map[string]any{"ok": true, "plan": cached, "cached": true})
 			return
 		}
 	}
-	if sid != "" {
-		if prev, ok := s.loadSQLSession(r.Context(), pr, sid); ok {
-			if strings.TrimSpace(body.EntityID) == "" && strings.TrimSpace(body.EntityQuery) == "" {
-				body.EntityID = prev.EntityID
-				body.EntityQuery = prev.EntityQuery
-			}
-			if strings.TrimSpace(body.TimeText) == "" {
-				body.TimeText = prev.TimeText
-			}
-			if body.Breakdown == nil {
-				body.Breakdown = prev.Breakdown
-			}
-		}
-	}
-	usageCtx, usageAcc := runtime.WithUsage(r.Context())
-	plan, err := sqlguard.PlanSQLWorkflow(usageCtx, sqlguard.SQLWorkflowRequest{
+	wfReq := sqlguard.SQLWorkflowRequest{
 		SessionID:           sid,
 		Question:            body.Question,
 		AllowedTables:       body.AllowedTables,
@@ -110,12 +120,18 @@ func (s *server) toolSQLPlan(w http.ResponseWriter, r *http.Request, pr contract
 		Confirm:             body.Confirm,
 		MaxLimit:            body.MaxLimit,
 		DryRun:              dryRun,
-	}, snap, modelSQLGenerator{gw: app.Model}, runner, time.Now())
+	}
+	if hasPrevHistory || prevState.SessionID != "" {
+		sqlguard.ApplySessionToRequest(prevState, &wfReq)
+	}
+	usageCtx, usageAcc := runtime.WithUsage(r.Context())
+	now := time.Now()
+	plan, err := sqlguard.PlanSQLWorkflow(usageCtx, wfReq, snap, modelSQLGenerator{gw: app.Model}, runner, now)
 	if err != nil {
 		s.recordAudit(r.Context(), pr.TenantID, "sql.plan.blocked", pr.ID, map[string]any{
 			"scope": scope,
 			"error": err.Error(),
-		}, time.Now())
+		}, now)
 		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"ok": false, "error": err.Error(), "fault": contracts.FaultPolicy})
 		return
 	}
@@ -127,20 +143,10 @@ func (s *server) toolSQLPlan(w http.ResponseWriter, r *http.Request, pr contract
 		enrichSQLDiagnostic(plan.Diagnostic, usageRec.Tokens, s.sqlPricing)
 	}
 	if sid != "" {
-		_ = s.saveSQLSession(r.Context(), pr, sqlguard.SQLSessionState{
-			SessionID:    sid,
-			TenantID:     scope,
-			LastQuestion: body.Question,
-			EntityID:     body.EntityID,
-			EntityQuery:  body.EntityQuery,
-			TimeText:     body.TimeText,
-			Filters:      body.Filters,
-			Breakdown:    body.Breakdown,
-			UpdatedAt:    time.Now().UTC(),
-		})
+		_ = s.saveSQLSession(r.Context(), pr, sqlguard.NextSessionState(prevState, scope, sid, body.Question, wfReq, plan, now))
 	}
-	if sid == "" && !body.RequireConfirmation && dryRun && s.sqlPlanCache != nil {
-		s.sqlPlanCache.Set(scope, body.Question, plan, time.Now())
+	if cacheable {
+		s.sqlPlanCache.Set(scope, body.Question, plan, now)
 	}
 	s.recordAudit(r.Context(), pr.TenantID, "sql.plan", pr.ID, map[string]any{
 		"scope":      scope,
@@ -251,6 +257,10 @@ func (s *server) toolSQLPackSave(w http.ResponseWriter, r *http.Request, pr cont
 	if err := pack.Validate(); err != nil {
 		writeJSON(w, http.StatusUnprocessableEntity, errBody{Error: err.Error(), Fault: contracts.FaultInput})
 		return
+	}
+	if prev, ok := s.loadSQLPack(r.Context(), pr); ok && strings.TrimSpace(pack.EncryptedDSN) == "" {
+		pack.EncryptedDSN = prev.EncryptedDSN
+		pack.DBTarget = prev.DBTarget
 	}
 	scope := sqlguard.ScopeKey(string(pr.TenantID), string(pr.WorkspaceID))
 	if err := s.saveSQLPackWithTemplates(r.Context(), pr, pack); err != nil {

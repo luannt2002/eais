@@ -167,13 +167,15 @@ Khi các mô hình nền tảng (OpenAI, Anthropic, Google) ngày càng thông m
    - Lệnh verify: `go test -count=1 ./internal/httpapi/... -run "TestToolSQL"`
 4. **Điểm cắm Debug cho người mới:** Mở [execution/sqlguard/diagnostic.go](../execution/sqlguard/diagnostic.go) và [internal/httpapi/handlers_sql_workflow.go](../internal/httpapi/handlers_sql_workflow.go).
 
-#### Step 5.2: Bộ Kiểm Chứng Tự Động Toàn Diện (Golden 40 + RAG Evals + Red-Team) — `[ACTIVE]`
-1. **Câu chuyện luồng nghiệp vụ:** Trước khi bàn giao cho một doanh nghiệp mới hoặc sau mỗi lần chỉnh prompt/pack, đội vận hành chạy bộ kiểm chứng tự động gồm 40 câu hỏi Golden Oracle (`ops_bot_golden_40.json` phủ đủ 5 nhóm nghiệp vụ & đối kháng) và bộ đánh giá RAG/Red-Team ([evals/](../evals/)). Hệ thống xuất báo cáo định lượng `GOLDEN_40 SUMMARY` (`Match Rate` & `False Refusal Rate`) kèm transcript từng câu hỏi.
-2. **Định nghĩa Kết quả & Tiêu chí Đạt:** `Golden Match Rate >= 95%` (hiện đạt `40/40 = 100.0%`), `False Refusal Rate <= 5%` (hiện đạt `0.0%`), `evals` pass 100%.
+#### Step 5.2: Bộ Kiểm Chứng Tự Động Toàn Diện (Golden 40 + Dynamic QA Harness 100–200 Câu + RAG Evals) — `[ACTIVE]`
+1. **Câu chuyện luồng nghiệp vụ:** Trước khi bàn giao cho một doanh nghiệp mới hoặc sau mỗi lần chỉnh prompt/pack, đội vận hành chạy song song:
+   - **Bộ kiểm chứng tĩnh (`Golden 40` + `evals/` Sealed Oracle)** để khóa các ca bất biến nền.
+   - **Bộ kiểm chứng sinh động (`eais-dynamic-qa-harness` / [scripts/uat/dynamic_qa_harness.py](../scripts/uat/dynamic_qa_harness.py))** tự đọc schema/pack của bất kỳ bot nào, sinh ngẫu nhiên **100–200 câu mới mỗi lượt** (tránh cache bias) trên cả `/v1/tools/sql/plan` lẫn `/v1/ask`, tự động soi lỗi ngữ nghĩa (`STAR_SELECT_USED`, `OVER_JOIN`, `MISSING_COUNT_DISTINCT`, `MISSING_SOFT_DELETE_FILTER`, `TIMEZONE_MISSING`) và ghi trace từng bước (`selected_tables`, `llm_ms`, `db_ms`, `tokens`, `cost_usd`).
+2. **Định nghĩa Kết quả & Tiêu chí Đạt:** `Golden Match Rate >= 95%` (`40/40 = 100.0%`), `False Refusal Rate <= 5%` (`0.0%`), `Dynamic QA >= 95%` (`98/98 = 100.0%`, `0` semantic warnings), `UNIFIED /v1/ask` `3/3 PASS`, `evals` pass 100%.
 3. **Feature Map Kỹ Thuật:**
-   - Files: [scripts/uat/ops_bot_golden_40.json](../scripts/uat/ops_bot_golden_40.json), [scripts/uat/project_owner_audit.py](../scripts/uat/project_owner_audit.py), [evals/](../evals/).
-   - Lệnh verify: `python3 scripts/uat/project_owner_audit.py --pack .uat/ops_bot_project_pack.json --use-token-tenant --golden-file scripts/uat/ops_bot_golden_40.json`
-4. **Điểm cắm Debug cho người mới:** Mở [scripts/uat/project_owner_audit.py](../scripts/uat/project_owner_audit.py) và [scripts/uat/ops_bot_golden_40.json](../scripts/uat/ops_bot_golden_40.json).
+   - Files: [scripts/uat/dynamic_qa_harness.py](../scripts/uat/dynamic_qa_harness.py), [.agents/skills/eais-dynamic-qa-harness/SKILL.md](../.agents/skills/eais-dynamic-qa-harness/SKILL.md), [scripts/uat/project_owner_audit.py](../scripts/uat/project_owner_audit.py), [evals/](../evals/).
+   - Lệnh verify: `python3 scripts/uat/dynamic_qa_harness.py --pack .uat/<project>_project_pack.json --use-token-tenant --count 100 --pace-ms 550 --test-unified-ask`
+4. **Điểm cắm Debug cho người mới:** Mở [scripts/uat/dynamic_qa_harness.py](../scripts/uat/dynamic_qa_harness.py) và [scripts/uat/project_owner_audit.py](../scripts/uat/project_owner_audit.py).
 
 ---
 

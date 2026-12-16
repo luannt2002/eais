@@ -44,6 +44,9 @@ type SQLWorkflowRequest struct {
 	EntityLookup        *EntityLookupSpec  `json:"entity_lookup,omitempty"`
 	EntityLookups       []EntityLookupSpec `json:"entity_lookups,omitempty"`
 	TimeText            string             `json:"time_text,omitempty"`
+	TimeCleared         bool               `json:"time_cleared,omitempty"`
+	Overrides           SessionOverrides   `json:"overrides,omitempty"`
+	HasSessionHistory   bool               `json:"has_session_history,omitempty"`
 	Filters             map[string]string  `json:"filters,omitempty"`
 	RowScopeFilters     map[string]string  `json:"row_scope_filters,omitempty"`
 	SensitiveColumns    []string           `json:"sensitive_columns,omitempty"`
@@ -61,6 +64,8 @@ type SQLWorkflowPlan struct {
 	Candidates     []EntityCandidate       `json:"candidates,omitempty"`
 	ResolvedEntity *EntityCandidate        `json:"resolved_entity,omitempty"`
 	ResolvedDates  *DateRange              `json:"resolved_dates,omitempty"`
+	TimeCleared    bool                    `json:"time_cleared,omitempty"`
+	Overrides      SessionOverrides        `json:"overrides,omitempty"`
 	Confirmation   *SQLConfirmation        `json:"confirmation,omitempty"`
 	Diagnostic     *SQLDiagnostic          `json:"diagnostic,omitempty"`
 	HumanLogic     string                  `json:"human_logic,omitempty"`
@@ -73,134 +78,64 @@ type SQLWorkflowPlan struct {
 	DryRun         bool                    `json:"dry_run"`
 }
 
+func latestUserUtterance(q string) string {
+	if idx := strings.LastIndex(q, "CURRENT_USER_REQUEST:"); idx >= 0 {
+		return q[idx:]
+	}
+	return q
+}
+
 func PlanSQLWorkflow(ctx context.Context, req SQLWorkflowRequest, snap SchemaSnapshot, gen SQLGenerator, runner ReadOnlyRunner, now time.Time) (SQLWorkflowPlan, error) {
 	q := strings.TrimSpace(req.Question)
 	if q == "" {
 		return SQLWorkflowPlan{}, ErrEmptyQuestion
 	}
-	timeInput := strings.TrimSpace(req.TimeText)
-	if timeInput == "" {
-		timeInput = q
-	}
-	dr, hasDate := ResolveDateRange(timeInput, now)
-
-	slotByName := make(map[string]SlotSpec, len(req.SlotSpecs))
-	for _, sp := range req.SlotSpecs {
-		if k := strings.ToLower(strings.TrimSpace(sp.Slot)); k != "" {
-			slotByName[k] = sp
-		}
-	}
-	var clarifications []ClarificationQuestion
-	for _, slot := range req.RequiredSlots {
-		lowSlot := strings.ToLower(strings.TrimSpace(slot))
-		if sp, ok := slotByName[lowSlot]; ok {
-			if strings.TrimSpace(req.Filters[slot]) == "" && strings.TrimSpace(req.Filters[lowSlot]) == "" {
-				clarifications = append(clarifications, ClarificationQuestion(sp))
-			}
-			continue
-		}
-		switch lowSlot {
-		case "time_range", "date_range":
-			if !hasDate {
-				clarifications = append(clarifications, ClarificationQuestion{
-					Slot:     "time_range",
-					Question: "Bạn muốn thống kê trong khoảng thời gian nào?",
-					Options:  []string{"hôm nay", "7 ngày gần nhất", "30 ngày gần nhất", "tháng này", "tháng trước"},
-				})
-			}
-		case "entity", "target":
-			if strings.TrimSpace(req.EntityID) == "" && strings.TrimSpace(req.EntityQuery) == "" {
-				clarifications = append(clarifications, ClarificationQuestion{
-					Slot:     "entity",
-					Question: "Bạn muốn áp dụng cho đối tượng nào? (nhập tên, mã định danh hoặc ID)",
-				})
-			}
-		default:
-			if strings.TrimSpace(req.Filters[slot]) == "" && strings.TrimSpace(req.Filters[lowSlot]) == "" && strings.TrimSpace(req.EntityID) == "" {
-				clarifications = append(clarifications, ClarificationQuestion{
-					Slot:     slot,
-					Question: fmt.Sprintf("Vui lòng cung cấp thông tin cho %s.", slot),
-				})
-			}
-		}
-	}
-	if bc := BuildBreakdownClarification(req.Breakdown, q, req.Filters); bc != nil {
-		clarifications = append(clarifications, *bc)
-	}
-	if len(clarifications) > 0 {
-		return SQLWorkflowPlan{SessionID: req.SessionID, Status: "needs_clarification", Clarifications: clarifications, DryRun: true}, nil
+	cur := latestUserUtterance(q)
+	intent := ClassifyTurnIntent(cur, req.SensitiveColumns, req.Breakdown)
+	if intent.BlockedReason != nil {
+		return SQLWorkflowPlan{}, intent.BlockedReason
 	}
 
-	lookups := req.EntityLookups
-	if req.EntityLookup != nil {
-		lookups = append([]EntityLookupSpec{*req.EntityLookup}, lookups...)
-	}
-	var resolvedEnt *EntityCandidate
-	if strings.TrimSpace(req.EntityID) != "" {
-		resolvedEnt = &EntityCandidate{ID: strings.TrimSpace(req.EntityID), Label: strings.TrimSpace(req.EntityQuery)}
-	} else if len(lookups) > 0 && strings.TrimSpace(req.EntityQuery) != "" && runner != nil {
-		var cands []EntityCandidate
-		for _, spec := range lookups {
-			found, err := lookupEntityCandidates(ctx, spec, req.EntityQuery, runner)
-			if err != nil {
-				return SQLWorkflowPlan{}, err
-			}
-			cands = append(cands, found...)
-		}
-		switch len(cands) {
-		case 0:
-			return SQLWorkflowPlan{
-				Status: "needs_clarification",
-				Clarifications: []ClarificationQuestion{{
-					Slot:     "entity",
-					Question: fmt.Sprintf("Không tìm thấy bản ghi khớp %q. Vui lòng nhập chính xác tên hoặc ID.", req.EntityQuery),
-				}},
-				DryRun: true,
-			}, nil
-		case 1:
-			resolvedEnt = &cands[0]
-		default:
-			return SQLWorkflowPlan{Status: "needs_disambiguation", Candidates: cands, DryRun: true}, nil
-		}
+	ov, dr, hasDate, linked := resolveTurnContext(req, q, cur, snap, intent, now)
+	if clarifs := collectClarifications(req, q, cur, snap, linked, hasDate, ov); len(clarifs) > 0 {
+		ov.ClarificationAsked = true
+		return SQLWorkflowPlan{
+			SessionID: req.SessionID, Status: "needs_clarification",
+			Clarifications: clarifs, TimeCleared: ov.TimeCleared, Overrides: ov, DryRun: true,
+		}, nil
 	}
 
-	linked := SelectRelevantTables(FilterSchema(snap, req.AllowedTables), q, 8)
-	enrichedQ := q
-	var logicParts []string
-	logicParts = append(logicParts, fmt.Sprintf("Phạm vi bảng đã kiểm duyệt: [%s]", strings.Join(tableNamesOf(linked), ", ")))
-	if resolvedEnt != nil {
-		enrichedQ += fmt.Sprintf("\nFILTER_ENTITY: id=%s (%s)", resolvedEnt.ID, resolvedEnt.Label)
-		logicParts = append(logicParts, fmt.Sprintf("Đối tượng: %s (ID=%s)", cmpLabel(resolvedEnt), resolvedEnt.ID))
+	resolvedEnt, earlyPlan, err := resolveEntityCandidate(ctx, req, ov, runner)
+	if err != nil {
+		return SQLWorkflowPlan{}, err
 	}
-	if hasDate {
-		enrichedQ += fmt.Sprintf("\nFILTER_DATE_RANGE: from=%s to=%s (%s)", dr.From, dr.To, dr.Label)
-		logicParts = append(logicParts, fmt.Sprintf("Mốc thời gian: %s (%s -> %s)", dr.Label, dr.From, dr.To))
+	if earlyPlan != nil {
+		earlyPlan.SessionID, earlyPlan.Overrides, earlyPlan.TimeCleared = req.SessionID, ov, ov.TimeCleared
+		return *earlyPlan, nil
 	}
-	if len(linked.BusinessRules) > 0 {
-		logicParts = append(logicParts, "Luật nghiệp vụ: "+strings.Join(linked.BusinessRules, "; "))
-	}
+	return executeAndBuildPlan(ctx, req, q, cur, linked, resolvedEnt, dr, hasDate, ov, gen, runner)
+}
 
-	for k, v := range req.RowScopeFilters {
-		if strings.TrimSpace(k) != "" && strings.TrimSpace(v) != "" {
-			enrichedQ += fmt.Sprintf("\nMANDATORY_ROW_SCOPE: %s = '%s'", strings.TrimSpace(k), strings.ReplaceAll(strings.TrimSpace(v), "'", ""))
-			logicParts = append(logicParts, fmt.Sprintf("Phạm vi dữ liệu: %s=%s", k, v))
-		}
+func resolveTurnContext(req SQLWorkflowRequest, q, cur string, snap SchemaSnapshot, intent TurnIntent, now time.Time) (SessionOverrides, DateRange, bool, SchemaSnapshot) {
+	prevOv := req.Overrides
+	if req.TimeCleared {
+		prevOv.TimeCleared = true
 	}
-	for k, v := range req.Filters {
-		if strings.TrimSpace(k) != "" && strings.TrimSpace(v) != "" {
-			enrichedQ += fmt.Sprintf("\nFILTER_%s: %s", strings.ToUpper(strings.TrimSpace(k)), strings.TrimSpace(v))
-			logicParts = append(logicParts, fmt.Sprintf("Lọc %s=%s", k, v))
-		}
-	}
-	if req.Breakdown != nil && len(req.Breakdown.Dimensions) > 0 && len(req.Filters) == 0 {
-		var dimCols []string
-		for _, d := range req.Breakdown.Dimensions {
-			dimCols = append(dimCols, d.Column)
-		}
-		enrichedQ += fmt.Sprintf("\nGROUP_BY_DIMENSIONS: %s (include COUNT(*) AS cnt)", strings.Join(dimCols, ", "))
-		logicParts = append(logicParts, "Phân nhóm theo: "+strings.Join(dimCols, ", "))
-	}
+	_, curHasDate := ResolveDateRange(cur, now)
+	ov := ResolveSessionOverrides(prevOv, intent, curHasDate)
+	dr, hasDate, timeCleared := resolveTurnTimeRange(cur, req.TimeText, ov.TimeCleared, now)
+	ov.TimeCleared = timeCleared
 
+	allowedSnap := FilterSchema(snap, req.AllowedTables)
+	linkQuery := q
+	if cur != q && mentionsAnySchemaTable(cur, allowedSnap) {
+		linkQuery = cur
+	}
+	return ov, dr, hasDate, SelectRelevantTables(allowedSnap, linkQuery, 8)
+}
+
+func executeAndBuildPlan(ctx context.Context, req SQLWorkflowRequest, q, cur string, linked SchemaSnapshot, resolvedEnt *EntityCandidate, dr DateRange, hasDate bool, ov SessionOverrides, gen SQLGenerator, runner ReadOnlyRunner) (SQLWorkflowPlan, error) {
+	enrichedQ, logicParts := buildEnrichedPrompt(req, q, cur, linked, resolvedEnt, dr, hasDate, ov)
 	dryRunForGen := req.DryRun || (req.RequireConfirmation && !req.Confirm)
 	var wrappedRunner ReadOnlyRunner
 	var tr *timedReadOnlyRunner
@@ -226,53 +161,35 @@ func PlanSQLWorkflow(ctx context.Context, req SQLWorkflowRequest, snap SchemaSna
 		if qerr != nil {
 			return SQLWorkflowPlan{}, qerr
 		}
-		res.Columns = cols
-		res.Rows = rows
-		res.RowCount = len(rows)
-		res.DryRun = false
+		res.Columns, res.Rows, res.RowCount, res.DryRun = cols, rows, len(rows), false
 	}
 	var dbMs int64
 	if tr != nil {
 		dbMs = tr.dbMs
 	}
-	llmMs := time.Since(genStart).Milliseconds() - dbMs
-	if llmMs < 0 {
-		llmMs = 0
-	}
-
+	llmMs := max(time.Since(genStart).Milliseconds()-dbMs, 0)
 	for i, row := range res.Rows {
 		res.Rows[i] = StripSensitiveRowWithExtra(row, req.SensitiveColumns)
 	}
+	humanLogic := strings.TrimSpace(res.Logic)
+	if humanLogic == "" {
+		humanLogic = strings.Join(logicParts, " | ")
+	}
 	plan := SQLWorkflowPlan{
-		SessionID:      req.SessionID,
-		Status:         "ready",
-		ResolvedEntity: resolvedEnt,
+		SessionID: req.SessionID, Status: "ready", ResolvedEntity: resolvedEnt,
+		TimeCleared: ov.TimeCleared, Overrides: ov, HumanLogic: humanLogic,
+		SQL: res.SQL, Tables: res.Tables, Columns: res.Columns, Rows: res.Rows, RowCount: res.RowCount, DryRun: res.DryRun,
 		Diagnostic: &SQLDiagnostic{
-			SelectedTables:    tableNamesOf(linked),
-			AppliedRulesCount: len(linked.BusinessRules),
-			Attempts:          res.Attempts,
-			LLMDurationMs:     llmMs,
-			DBDurationMs:      dbMs,
+			SelectedTables: tableNamesOf(linked), AppliedRulesCount: len(linked.BusinessRules),
+			Attempts: res.Attempts, LLMDurationMs: llmMs, DBDurationMs: dbMs,
 		},
-		HumanLogic: strings.Join(logicParts, " | "),
-		SQL:        res.SQL,
-		Tables:     res.Tables,
-		Columns:    res.Columns,
-		Rows:       res.Rows,
-		RowCount:   res.RowCount,
-		DryRun:     res.DryRun,
 	}
 	if hasDate {
 		plan.ResolvedDates = &dr
 	}
 	if req.RequireConfirmation && !req.Confirm {
-		plan.Status = "needs_confirmation"
-		plan.DryRun = true
-		plan.Confirmation = &SQLConfirmation{
-			Tables:  res.Tables,
-			Filters: req.Filters,
-			Summary: plan.HumanLogic,
-		}
+		plan.Status, plan.DryRun = "needs_confirmation", true
+		plan.Confirmation = &SQLConfirmation{Tables: res.Tables, Filters: req.Filters, Summary: plan.HumanLogic}
 		return plan, nil
 	}
 	if !res.DryRun {
@@ -282,56 +199,40 @@ func PlanSQLWorkflow(ctx context.Context, req SQLWorkflowRequest, snap SchemaSna
 	return plan, nil
 }
 
-func cmpLabel(c *EntityCandidate) string {
-	if c.Label != "" {
-		return c.Label
+func buildEnrichedPrompt(req SQLWorkflowRequest, q, cur string, linked SchemaSnapshot, resolvedEnt *EntityCandidate, dr DateRange, hasDate bool, ov SessionOverrides) (string, []string) {
+	enrichedQ := q
+	logicParts := []string{fmt.Sprintf("Phạm vi bảng đã kiểm duyệt: [%s]", strings.Join(tableNamesOf(linked), ", "))}
+	if resolvedEnt != nil {
+		enrichedQ += fmt.Sprintf("\nFILTER_ENTITY: id=%s (%s)", resolvedEnt.ID, resolvedEnt.Label)
+		logicParts = append(logicParts, fmt.Sprintf("Đối tượng: %s (ID=%s)", cmpLabel(resolvedEnt), resolvedEnt.ID))
 	}
-	return c.ID
-}
-
-func tableNamesOf(s SchemaSnapshot) []string {
-	out := make([]string, 0, len(s.Tables))
-	for _, t := range s.Tables {
-		out = append(out, t.Name)
+	if hasDate {
+		enrichedQ += fmt.Sprintf("\nFILTER_DATE_RANGE: from=%s to=%s (%s)", dr.From, dr.To, dr.Label)
+		logicParts = append(logicParts, fmt.Sprintf("Mốc thời gian: %s (%s -> %s)", dr.Label, dr.From, dr.To))
 	}
-	return out
-}
-
-func lookupEntityCandidates(ctx context.Context, spec EntityLookupSpec, query string, runner ReadOnlyRunner) ([]EntityCandidate, error) {
-	if !identColRE.MatchString(spec.Table) || !identColRE.MatchString(spec.IDColumn) || !identColRE.MatchString(spec.NameColumn) {
-		return nil, ErrInvalidParamCtx
+	if ovTxt := FormatActiveOverrides(ov, req.Breakdown); ovTxt != "" && !strings.Contains(enrichedQ, "ACTIVE_OVERRIDES:") {
+		enrichedQ += "\n" + strings.TrimSpace(ovTxt)
 	}
-	cols := []string{spec.IDColumn, spec.NameColumn}
-	for _, mc := range spec.MetaColumns {
-		if !identColRE.MatchString(mc) || IsSensitiveColumn(mc) {
-			continue
+	if len(linked.BusinessRules) > 0 {
+		logicParts = append(logicParts, "Luật nghiệp vụ: "+strings.Join(linked.BusinessRules, "; "))
+	}
+	for k, v := range req.RowScopeFilters {
+		if strings.TrimSpace(k) != "" && strings.TrimSpace(v) != "" {
+			enrichedQ += fmt.Sprintf("\nMANDATORY_ROW_SCOPE: %s = '%s'", strings.TrimSpace(k), strings.ReplaceAll(strings.TrimSpace(v), "'", ""))
+			logicParts = append(logicParts, fmt.Sprintf("Phạm vi dữ liệu: %s=%s", k, v))
 		}
-		cols = append(cols, mc)
 	}
-	safeTerm := strings.ReplaceAll(strings.TrimSpace(query), "'", "")
-	safeTerm = strings.ReplaceAll(safeTerm, ";", "")
-	rawSQL := fmt.Sprintf("SELECT %s FROM %s WHERE %s ILIKE '%%%s%%' LIMIT 10",
-		strings.Join(cols, ", "), spec.Table, spec.NameColumn, safeTerm)
-	prep, err := Prepare(rawSQL, Options{DefaultLimit: 10, MaxLimit: 10})
-	if err != nil {
-		return nil, err
-	}
-	_, rows, err := runner.QueryReadOnly(ctx, WrapReadOnlyLimit(prep.SQL, 10, 10))
-	if err != nil {
-		return nil, err
-	}
-	out := make([]EntityCandidate, 0, len(rows))
-	for _, r := range rows {
-		clean := StripSensitiveRow(r)
-		id := fmt.Sprint(clean[spec.IDColumn])
-		label := fmt.Sprint(clean[spec.NameColumn])
-		meta := make(map[string]string)
-		for _, mc := range spec.MetaColumns {
-			if v, ok := clean[mc]; ok && v != nil {
-				meta[mc] = fmt.Sprint(v)
-			}
+	for k, v := range req.Filters {
+		if strings.TrimSpace(k) != "" && strings.TrimSpace(v) != "" {
+			enrichedQ += fmt.Sprintf("\nFILTER_%s: %s", strings.ToUpper(strings.TrimSpace(k)), strings.TrimSpace(v))
+			logicParts = append(logicParts, fmt.Sprintf("Lọc %s=%s", k, v))
 		}
-		out = append(out, EntityCandidate{ID: id, Label: label, Meta: meta})
 	}
-	return out, nil
+	if !ov.BreakdownCleared && !req.HasSessionHistory && len(req.Filters) == 0 && len(linked.Tables) == 1 {
+		if dimCols := matchingBreakdownDims(req.Breakdown, cur, linked); len(dimCols) > 0 {
+			enrichedQ += fmt.Sprintf("\nGROUP_BY_DIMENSIONS: %s", strings.Join(dimCols, ", "))
+			logicParts = append(logicParts, "Phân nhóm theo: "+strings.Join(dimCols, ", "))
+		}
+	}
+	return enrichedQ, logicParts
 }

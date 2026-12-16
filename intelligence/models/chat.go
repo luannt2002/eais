@@ -131,6 +131,28 @@ func (m *Chat) complete(ctx context.Context, system, user string) (string, contr
 	return m.completeWith(ctx, system, user, nil, 0)
 }
 
+func gatewayProviderValue(baseURL, raw string) any {
+	s := strings.TrimSpace(raw)
+	if s == "" {
+		return nil
+	}
+	if strings.HasPrefix(s, "{") && json.Valid([]byte(s)) {
+		return json.RawMessage(s)
+	}
+	if strings.Contains(strings.ToLower(baseURL), "openrouter.ai") {
+		var order []string
+		for _, part := range strings.Split(s, ",") {
+			if p := strings.TrimSpace(part); p != "" {
+				order = append(order, p)
+			}
+		}
+		if len(order) > 0 {
+			return map[string]any{"order": order}
+		}
+	}
+	return s
+}
+
 func buildChatMessages(system, user string) []chatMessage {
 	staticPart, dynamicPart := SplitSystemPrompt(system)
 	if dynamicPart == "" {
@@ -167,13 +189,13 @@ func (m *Chat) completeWith(ctx context.Context, system, user string, tempOverri
 	msgs := buildChatMessages(system, user)
 	in := struct {
 		Model          string              `json:"model"`
-		Provider       string              `json:"provider,omitempty"`
+		Provider       any                 `json:"provider,omitempty"`
 		MaxTokens      int                 `json:"max_tokens"`
 		Temperature    *float64            `json:"temperature,omitempty"`
 		Reasoning      *chatReasoning      `json:"reasoning,omitempty"`
 		ResponseFormat *chatResponseFormat `json:"response_format,omitempty"`
 		Messages       []chatMessage       `json:"messages"`
-	}{m.Model, m.GatewayProvider, maxTokens, temp, reasoning, respFmt, msgs}
+	}{m.Model, gatewayProviderValue(m.BaseURL, m.GatewayProvider), maxTokens, temp, reasoning, respFmt, msgs}
 	var out struct {
 		Choices []struct {
 			Message struct {

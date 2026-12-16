@@ -274,6 +274,9 @@ func (s *server) documentDelete(w http.ResponseWriter, r *http.Request, pr contr
 		writeJSON(w, http.StatusNotFound, errBody{Error: "không tìm thấy tài liệu với mã này", Fault: contracts.FaultInput})
 		return
 	}
+	if s.answerCache != nil {
+		s.answerCache.InvalidateTenant(pr.TenantID)
+	}
 	s.recordAudit(r.Context(), pr.TenantID, "doc-delete:"+docID, "document.delete", map[string]any{
 		"principal":   pr.ID,
 		"document_id": docID,

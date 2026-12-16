@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"regexp"
 	"strconv"
 	"strings"
 )
@@ -14,7 +13,9 @@ var (
 	ErrUpdateMissingWhere    = errors.New("sqlguard: UPDATE without top-level WHERE clause is forbidden")
 )
 
-var forbiddenWriteWordRe = regexp.MustCompile(`(?i)\b(delete|drop|truncate|alter|grant|revoke)\b`)
+var forbiddenWriteWords = map[string]struct{}{
+	"delete": {}, "drop": {}, "truncate": {}, "alter": {}, "grant": {}, "revoke": {},
+}
 
 type ParameterizedReadOnlyRunner interface {
 	QueryReadOnlyArgs(ctx context.Context, sql string, args ...any) ([]string, []map[string]any, error)
@@ -198,8 +199,11 @@ func ValidateApprovedWriteSQL(rawSQL string, allowedTables ...string) error {
 			flatBuf.WriteByte(' ')
 		}
 	}
-	if m := forbiddenWriteWordRe.FindString(codeBuf.String()); m != "" {
-		return fmt.Errorf("%w: %s", ErrDeleteAlwaysForbidden, strings.ToLower(m))
+	for _, w := range strings.Fields(strings.ToLower(codeBuf.String())) {
+		clean := strings.Trim(w, "(),;.")
+		if _, banned := forbiddenWriteWords[clean]; banned {
+			return fmt.Errorf("%w: %s", ErrDeleteAlwaysForbidden, clean)
+		}
 	}
 	flat := strings.TrimSpace(flatBuf.String())
 	target, isUpdate, ok := parseWriteTarget(flat)

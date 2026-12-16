@@ -120,37 +120,25 @@ func validateCandidateSQL(candidate string, allowedSet map[string]struct{}, limi
 	return prep, nil
 }
 
-var cteDeclRe = regexp.MustCompile(`(?i)(?:\bWITH\b(?:\s+\bRECURSIVE\b)?|,)\s*("?[A-Za-z_][A-Za-z0-9_]*"?)\s*(?:\([^)]*\)\s*)?\bAS\s*\(`)
+var cteDeclRe = regexp.MustCompile(`(?i)(?:\bWITH\b(?:\s+\bRECURSIVE\b)?|,)\s*("?[A-Za-z_][A-Za-z0-9_]*"?)\s*(?:\([^)]*\)\s*)?\bAS\s+(?:(?:NOT\s+)?MATERIALIZED\s+)?\(`)
 
 func extractCTENames(sqlText string) map[string]struct{} {
 	toks, err := tokenize(sqlText)
 	if err != nil {
 		return nil
 	}
-	var topCode strings.Builder
-	depth := 0
+	var code strings.Builder
 	for _, tok := range toks {
-		if tok.kind == tokIdent && depth == 0 {
-			topCode.WriteByte(' ')
-			topCode.WriteString(tok.raw)
+		if tok.kind == tokIdent {
+			code.WriteByte(' ')
+			code.WriteString(tok.raw)
 			continue
 		}
-		if tok.kind != tokCode {
-			continue
-		}
-		for i := 0; i < len(tok.raw); i++ {
-			ch := tok.raw[i]
-			if depth == 0 {
-				topCode.WriteByte(ch)
-			}
-			if ch == '(' {
-				depth++
-			} else if ch == ')' && depth > 0 {
-				depth--
-			}
+		if tok.kind == tokCode {
+			code.WriteString(tok.raw)
 		}
 	}
-	matches := cteDeclRe.FindAllStringSubmatch(topCode.String(), -1)
+	matches := cteDeclRe.FindAllStringSubmatch(code.String(), -1)
 	if len(matches) == 0 {
 		return nil
 	}

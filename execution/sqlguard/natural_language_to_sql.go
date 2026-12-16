@@ -2,7 +2,6 @@ package sqlguard
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -10,18 +9,25 @@ import (
 )
 
 var (
-	ErrEmptyQuestion     = errors.New("sqlguard: question is required for SQL generation")
-	ErrEmptyAllowedTable = errors.New("sqlguard: at least one allowed table is required")
-	ErrSchemaEmpty       = errors.New("sqlguard: no whitelisted tables found in schema")
-	ErrTableNotAllowed   = errors.New("sqlguard: generated SQL references table outside whitelist")
-	ErrNoGenerator       = errors.New("sqlguard: SQL generator is not configured")
+	ErrEmptyQuestion       = errors.New("sqlguard: question is required for SQL generation")
+	ErrEmptyAllowedTable   = errors.New("sqlguard: at least one allowed table is required")
+	ErrSchemaEmpty         = errors.New("sqlguard: no whitelisted tables found in schema")
+	ErrTableNotAllowed     = errors.New("sqlguard: generated SQL references table outside whitelist")
+	ErrNoGenerator         = errors.New("sqlguard: SQL generator is not configured")
+	ErrStarSelectForbidden = errors.New("sqlguard: SELECT * is forbidden; list explicit non-sensitive columns")
 )
 
 const nl2sqlSystemPrompt = `You are a strict PostgreSQL read-only SQL generator.
 Generate ONLY ONE safe PostgreSQL SELECT (or WITH ... SELECT) query using ONLY the tables, columns, joins, enum values, and business rules listed in the provided Semantic Model.
+Use the MINIMUM number of tables needed; NEVER join extra tables if the question can be answered from a single table.
+NEVER use SELECT *; ALWAYS list explicit non-sensitive column names and accurate aliases matching the counted entity.
 When counting distinct entities across 1-to-many joins, ALWAYS use COUNT(DISTINCT <entity_alias>.id) to prevent row fan-out.
-NEVER generate INSERT, UPDATE, DELETE, DROP, ALTER, TRUNCATE, GRANT, REVOKE, semicolons, or pg_catalog/system function calls.
-Return ONLY a JSON object: {"sql":"SELECT ..."}`
+NEVER chain two FILTER (...) clauses on the same aggregate; combine conditions into ONE FILTER (WHERE cond1 AND cond2).
+When using CTEs, ensure the final SELECT actually returns every requested metric/row from the CTEs rather than leaving CTEs unused.
+For relative dates, ALWAYS use Asia/Ho_Chi_Minh (+07:00) bounds; for tables with a deleted column, ALWAYS filter (deleted = false OR deleted IS NULL).
+NEVER use $1 or $2 parameters; ALWAYS inline concrete literal values (e.g. WHERE status = 'active').
+NEVER generate INSERT, UPDATE, DELETE, DROP, ALTER, TRUNCATE, GRANT, REVOKE, semicolons, or pg_catalog/system functions.
+Return ONLY a JSON object with no prose: {"sql":"SELECT ...","logic":"1-2 concise Vietnamese sentences explaining exact joins, filters, date bounds, and edge cases used in this query"}`
 
 type ColumnSchema struct {
 	Name        string            `json:"name"`
@@ -75,6 +81,7 @@ type NL2SQLRequest struct {
 
 type NL2SQLResult struct {
 	SQL      string           `json:"sql"`
+	Logic    string           `json:"logic,omitempty"`
 	Tables   []string         `json:"tables"`
 	Columns  []string         `json:"columns,omitempty"`
 	Rows     []map[string]any `json:"rows,omitempty"`
@@ -92,8 +99,8 @@ func FilterSchema(snap SchemaSnapshot, allowedTables []string) SchemaSnapshot {
 	}
 	out := SchemaSnapshot{
 		CatalogName:      strings.TrimSpace(snap.CatalogName),
-		BusinessRules:    snap.BusinessRules,
-		VerifiedExamples: snap.VerifiedExamples,
+		BusinessRules:    filterBusinessRules(snap.BusinessRules, snap.Tables, allowed),
+		VerifiedExamples: filterVerifiedExamples(snap.VerifiedExamples, allowed),
 	}
 	for _, tbl := range snap.Tables {
 		if _, ok := allowed[strings.ToLower(strings.TrimSpace(tbl.Name))]; !ok {
@@ -119,7 +126,6 @@ func FilterSchema(snap SchemaSnapshot, allowedTables []string) SchemaSnapshot {
 	}
 	return out
 }
-
 func MergeSchemaSemantic(base, overlay SchemaSnapshot) SchemaSnapshot {
 	if len(base.Tables) == 0 {
 		return overlay
@@ -168,26 +174,25 @@ func MergeSchemaSemantic(base, overlay SchemaSnapshot) SchemaSnapshot {
 	merged.Relationships = append(merged.Relationships, overlay.Relationships...)
 	return merged
 }
-
 func FormatSchemaPrompt(snap SchemaSnapshot) string {
 	var sb strings.Builder
 	if snap.CatalogName != "" {
-		fmt.Fprintf(&sb, "CATALOG_CONTEXT: %s\n", snap.CatalogName)
+		fmt.Fprintf(&sb, "CATALOG: %s\n", snap.CatalogName)
 	}
 	sb.WriteString("ALLOWED_DATABASE_SCHEMA:\n")
 	for _, tbl := range snap.Tables {
-		fmt.Fprintf(&sb, "- TABLE %s", tbl.Name)
+		fmt.Fprintf(&sb, "- %s", tbl.Name)
 		if tbl.Description != "" {
 			fmt.Fprintf(&sb, " (%s)", tbl.Description)
 		}
-		sb.WriteString(":\n")
-		for _, col := range tbl.Columns {
-			fmt.Fprintf(&sb, "    * %s %s", col.Name, col.DataType)
-			if col.Unit != "" {
-				fmt.Fprintf(&sb, " [unit=%s]", col.Unit)
+		sb.WriteString(": ")
+		for idx, col := range tbl.Columns {
+			if idx > 0 {
+				sb.WriteString(", ")
 			}
-			if col.Description != "" {
-				fmt.Fprintf(&sb, " — %s", col.Description)
+			fmt.Fprintf(&sb, "%s(%s", col.Name, col.DataType)
+			if col.Unit != "" {
+				fmt.Fprintf(&sb, ",%s", col.Unit)
 			}
 			if len(col.EnumValues) > 0 {
 				keys := make([]string, 0, len(col.EnumValues))
@@ -195,27 +200,30 @@ func FormatSchemaPrompt(snap SchemaSnapshot) string {
 					keys = append(keys, k)
 				}
 				slices.Sort(keys)
-				sb.WriteString(" [enum: ")
+				sb.WriteString(" enum:")
 				for i, k := range keys {
 					if i > 0 {
-						sb.WriteString(", ")
+						sb.WriteByte('|')
 					}
 					fmt.Fprintf(&sb, "%s=%s", k, col.EnumValues[k])
 				}
-				sb.WriteByte(']')
 			}
-			sb.WriteByte('\n')
+			sb.WriteByte(')')
 		}
+		sb.WriteByte('\n')
 	}
 	if len(snap.Relationships) > 0 {
-		sb.WriteString("ALLOWED_JOIN_PATHS:\n")
-		for _, r := range snap.Relationships {
-			fmt.Fprintf(&sb, "- %s.%s = %s.%s", r.FromTable, r.FromColumn, r.ToTable, r.ToColumn)
-			if r.Kind != "" {
-				fmt.Fprintf(&sb, " (%s)", r.Kind)
+		sb.WriteString("ALLOWED_JOIN_PATHS: ")
+		for i, r := range snap.Relationships {
+			if i > 0 {
+				sb.WriteString("; ")
 			}
-			sb.WriteByte('\n')
+			fmt.Fprintf(&sb, "%s.%s=%s.%s", r.FromTable, r.FromColumn, r.ToTable, r.ToColumn)
+			if r.Kind != "" {
+				fmt.Fprintf(&sb, "(%s)", r.Kind)
+			}
 		}
+		sb.WriteByte('\n')
 	}
 	if len(snap.BusinessRules) > 0 {
 		sb.WriteString("BUSINESS_RULES:\n")
@@ -227,37 +235,13 @@ func FormatSchemaPrompt(snap SchemaSnapshot) string {
 	}
 	if len(snap.VerifiedExamples) > 0 {
 		sb.WriteString("VERIFIED_SQL_EXAMPLES:\n")
-		limit := min(len(snap.VerifiedExamples), 6)
+		limit := min(len(snap.VerifiedExamples), 4)
 		for _, ex := range snap.VerifiedExamples[:limit] {
-			fmt.Fprintf(&sb, "- Q: %s => SQL: %s\n", strings.TrimSpace(ex.Question), strings.TrimSpace(ex.SQL))
+			fmt.Fprintf(&sb, "- Q: %s => %s\n", strings.TrimSpace(ex.Question), strings.TrimSpace(ex.SQL))
 		}
 	}
 	return sb.String()
 }
-
-func ExtractGeneratedSQL(raw string) string {
-	s := strings.TrimSpace(raw)
-	s = strings.TrimPrefix(s, "```json")
-	s = strings.TrimPrefix(s, "```sql")
-	s = strings.TrimPrefix(s, "```")
-	s = strings.TrimSuffix(s, "```")
-	s = strings.TrimSpace(s)
-	var obj struct {
-		SQL string `json:"sql"`
-	}
-	if err := json.Unmarshal([]byte(s), &obj); err == nil && strings.TrimSpace(obj.SQL) != "" {
-		return strings.TrimSpace(obj.SQL)
-	}
-	if first := strings.IndexByte(s, '{'); first >= 0 {
-		if last := strings.LastIndexByte(s, '}'); last > first {
-			if err := json.Unmarshal([]byte(s[first:last+1]), &obj); err == nil && strings.TrimSpace(obj.SQL) != "" {
-				return strings.TrimSpace(obj.SQL)
-			}
-		}
-	}
-	return s
-}
-
 func GenerateAndValidateSQL(ctx context.Context, req NL2SQLRequest, snap SchemaSnapshot, gen SQLGenerator, runner ReadOnlyRunner) (NL2SQLResult, error) {
 	q := strings.TrimSpace(req.Question)
 	if q == "" {
@@ -281,30 +265,44 @@ func GenerateAndValidateSQL(ctx context.Context, req NL2SQLRequest, snap SchemaS
 	if limit <= 0 || limit > MaxLimit {
 		limit = DefaultLimit
 	}
-
 	sensitiveByTable := collectSensitiveColumns(snap)
-	basePrompt := FormatSchemaPrompt(filtered) + "\nUSER_QUESTION: " + q
+	sysPrompt := nl2sqlSystemPrompt + "\n\n" + FormatSchemaPrompt(filtered)
+	basePrompt := "USER_QUESTION: " + q
 	var prep PreparedQuery
 	var lastErr error
+	var lastSQL string
+	var lastLogic string
 	attempts := 0
-	for attempt := 1; attempt <= 2; attempt++ {
+	for attempt := 1; attempt <= 3; attempt++ {
 		attempts = attempt
 		prompt := basePrompt
 		if lastErr != nil {
-			prompt += fmt.Sprintf("\nPREVIOUS_SQL_REJECTED: %s\nFix the query using ONLY allowed tables and valid read-only PostgreSQL SELECT syntax.", lastErr.Error())
+			if lastSQL != "" {
+				prompt += "\nPREVIOUS_REJECTED_SQL: " + lastSQL
+			}
+			prompt += fmt.Sprintf("\nPREVIOUS_SQL_REJECTED: %s\n%s", lastErr.Error(), nl2sqlRepairHint(lastErr))
 		}
-		rawOut, err := gen.GenerateSQL(ctx, nl2sqlSystemPrompt, prompt)
+		rawOut, err := gen.GenerateSQL(ctx, sysPrompt, prompt)
 		if err != nil {
 			return NL2SQLResult{}, err
 		}
-		prep, lastErr = validateCandidateSQL(ExtractGeneratedSQL(rawOut), allowedSet, limit)
+		lastSQL, lastLogic = ExtractGeneratedPlan(rawOut)
+		prep, lastErr = validateCandidateSQL(lastSQL, allowedSet, limit)
 		if lastErr == nil && prep.HasStar {
 			lastErr = CheckStarAgainstTables(prep.Tables, sensitiveByTable)
+		}
+		if lastErr == nil && hasSelectWildcard(prep.SQL) {
+			lastErr = ErrStarSelectForbidden
+		}
+		if lastErr == nil {
+			if lastErr = checkSemanticGuardrails(prep.SQL, prep.Tables, filtered); lastErr == nil {
+				lastErr = explainIfSupported(ctx, runner, WrapReadOnlyLimit(prep.SQL, limit, MaxLimit))
+			}
 		}
 		if lastErr == nil {
 			break
 		}
-		if errors.Is(lastErr, ErrNonReadOnly) || errors.Is(lastErr, ErrForbiddenKeyword) || errors.Is(lastErr, ErrMultipleStmt) {
+		if errors.Is(lastErr, ErrForbiddenKeyword) || errors.Is(lastErr, ErrMultipleStmt) {
 			break
 		}
 	}
@@ -313,12 +311,7 @@ func GenerateAndValidateSQL(ctx context.Context, req NL2SQLRequest, snap SchemaS
 	}
 
 	safeSQL := WrapReadOnlyLimit(prep.SQL, limit, MaxLimit)
-	res := NL2SQLResult{
-		SQL:      safeSQL,
-		Tables:   prep.Tables,
-		Attempts: attempts,
-		DryRun:   req.DryRun || runner == nil,
-	}
+	res := NL2SQLResult{SQL: safeSQL, Logic: lastLogic, Tables: prep.Tables, Attempts: attempts, DryRun: req.DryRun || runner == nil}
 	if res.DryRun {
 		return res, nil
 	}
@@ -330,8 +323,6 @@ func GenerateAndValidateSQL(ctx context.Context, req NL2SQLRequest, snap SchemaS
 	for _, row := range rows {
 		scrubbed = append(scrubbed, StripSensitiveRow(row))
 	}
-	res.Columns = cols
-	res.Rows = scrubbed
-	res.RowCount = len(scrubbed)
+	res.Columns, res.Rows, res.RowCount = cols, scrubbed, len(scrubbed)
 	return res, nil
 }
