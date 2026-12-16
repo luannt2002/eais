@@ -411,7 +411,7 @@ func TestReadyNumberIngest(t *testing.T) {
 		if _, err := conn.Exec(ctx, "REVOKE "+priv+" ON eais_load_records FROM eais_app"); err != nil {
 			t.Fatal(err)
 		}
-		if err := s.Ready(ctx); err == nil || !strings.Contains(err.Error(), "thiếu quyền "+priv+" trên load_records") {
+		if err := s.Ready(ctx); err == nil || !strings.Contains(err.Error(), "thiếu quyền "+priv+" trên eais_load_records") {
 			t.Errorf("thu %s: muốn lỗi nêu quyền thiếu, được %v", priv, err)
 		}
 		if _, err := conn.Exec(ctx, "GRANT "+priv+" ON eais_load_records TO eais_app"); err != nil {
@@ -424,7 +424,7 @@ func TestReadyNumberIngest(t *testing.T) {
 	if _, err := conn.Exec(ctx, "DROP TABLE eais_load_records"); err != nil {
 		t.Fatal(err)
 	}
-	if err := s.Ready(ctx); err == nil || !strings.Contains(err.Error(), "bảng load_records chưa có") || !strings.Contains(err.Error(), "eais migrate") {
+	if err := s.Ready(ctx); err == nil || !strings.Contains(err.Error(), "bảng eais_load_records chưa có") || !strings.Contains(err.Error(), "eais migrate") {
 		t.Errorf("chưa có bảng sổ nạp: muốn lỗi nêu bảng và lệnh migrate, được %v", err)
 	}
 }

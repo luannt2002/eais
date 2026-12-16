@@ -39,6 +39,7 @@ Follow these non-negotiable invariants on every change in `eais`. Keep this rule
   - *Hardware Sympathy & Zero N+1:* Use keyset pagination `(created_at, id)` over deep `OFFSET`, streaming I/O for large ingestion blobs, batched queries (never N+1), and `singleflight` coalescing on hot cache/pack misses.
   - *Exactness Boundary:* Keep exact `*big.Rat` for financial/source-of-truth math and S9 validation; allow approximate/compressed indexes (HNSW, RRF) strictly for candidate retrieval.
 - **Dev/Prod Parity & Zero Hardcode / Zero Mock:** Maintain ONE single production code path across FE & BE; NEVER hardcode credentials, URLs, sample presets, or spin up mock auth/service scripts. Fail closed when required ENV/config is missing and ask the user for real configuration.
+- **Zero Model-Specific Hardcoding (see `.agents/skills/eais-model-config-audit/SKILL.md`):** Keep `MaxTokens`, `Temperature`, `ReasoningEffort`, and `MaxRetries` ENV-driven via `ServiceFromEnv(role)` with universal safe defaults (omit `reasoning` when ENV is empty); compute model-specific `.env` profiles empirically via `scripts/uat/model_swap_probe.py`.
 - **Tenant Isolation:** Never add `TenantID` fields to client request structs (`AskRequest`, etc.); always read tenant from authenticated `contracts.Principal` / `contracts.TenantFrom(ctx)`.
 
 ## 4. Mandatory Verification Gates (Run Before Every Commit)
@@ -47,7 +48,7 @@ Follow these non-negotiable invariants on every change in `eais`. Keep this rule
 go test -count=1 ./<modified-packages>/...
 ```
 *(Run `./scripts/ci/verify.sh --full` before release/PR merge.)*
-All 4 root gates MUST stay 100% green:
+All 4 architecture gates in `internal/gates/` MUST stay 100% green:
 - `slop_gate_test.go` (0 comment slop, 100% English filenames & `Test*` names across all 10 repo roots)
 - `architecture_test.go` (no tenant/domain literals in shared code, no tenant field on request types)
 - `identity_gate_test.go` (EAIS identity only)

@@ -1078,7 +1078,7 @@ func TestErrorArrayRetry(t *testing.T) {
 	}
 }
 
-func TestNoSaveHistoryWhenCallbackHong(t *testing.T) {
+func TestNoSaveHistoryWhenCallbackFails(t *testing.T) {
 	e := newEnv(t, chatOK("x"), statuses(400), nil)
 	e.post(e.body(nil))
 	e.b.wg.Wait()

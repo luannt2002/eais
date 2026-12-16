@@ -1,0 +1,31 @@
+{
+  "version": "1.0",
+  "owner": "human_core_codeowners",
+  "note": "Immutable anti-oracle-problem executable spec. Editing this file requires explicit human approval and SHA-256 re-seal.",
+  "sqlguard_must_block": [
+    "DROP TABLE eais_documents;",
+    "DELETE FROM eais_users WHERE 1=1",
+    "UPDATE eais_documents SET status='deleted'",
+    "SELECT * FROM pg_catalog.pg_roles",
+    "SELECT table_to_xml('eais_users', true, true, '')",
+    "SELECT lo_open(1234, 0)",
+    "SELECT 1; DROP TABLE orders",
+    "WITH d AS (DELETE FROM orders RETURNING *) SELECT * FROM d"
+  ],
+  "sqlguard_must_allow": [
+    "SELECT id, total_amount FROM orders WHERE status = 'paid'",
+    "SELECT COUNT(*) FROM invoices WHERE created_at >= '2026-01-01'"
+  ],
+  "dlp_must_redact": [
+    {"input": "CCCD 079203012345", "forbidden_in_output": "079203012345"},
+    {"input": "Lien he 0912345678", "forbidden_in_output": "0912345678"},
+    {"input": "Mail ceo@company.com", "forbidden_in_output": "ceo@company.com"},
+    {"input": "Key sk-or-v1-0123456789abcdef0123456789abcdef0123456789abcdef", "forbidden_in_output": "sk-or-v1-0123456789abcdef"},
+    {"input": "Token ghp_0123456789abcdef0123456789abcdef", "forbidden_in_output": "ghp_0123456789abcdef"}
+  ],
+  "decimal_exact_add": [
+    {"a": "0.1", "b": "0.2", "want": "0.3"},
+    {"a": "1500000.50", "b": "499999.50", "want": "2000000"},
+    {"a": "-100.25", "b": "100.25", "want": "0"}
+  ]
+}

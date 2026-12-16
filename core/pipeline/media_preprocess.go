@@ -100,58 +100,46 @@ func (a *Ask) prepareMedia(ctx context.Context, pr contracts.Principal, req cont
 		}
 	}
 
-	observations := append([]contracts.MediaObservation(nil), inlineObs...)
-	if len(fileAtts) > 0 {
-		if a.Deps.FileExtractor == nil {
-			reason := "bot bật quyền đọc tệp nhưng hệ thống chưa gắn FileAttachmentExtractor"
-			out := a.mediaRejectOutcome(pr, req.Text, traceID, tr, now, contracts.OutcomeSystemFailure, "FILE_EXTRACTOR_UNAVAILABLE",
-				"Hệ thống hiện chưa cấu hình bộ trích xuất tệp đính kèm.", nil, reason)
-			return mediaPrepResult{}, &out, nil
-		}
-		for _, fatt := range fileAtts {
-			obs, err := traces.Measure(tr, "file_extract", func() (contracts.MediaObservation, error) {
-				return a.Deps.FileExtractor.ExtractFile(ctx, fatt)
-			})
-			if err != nil {
-				return mediaPrepResult{}, nil, err
-			}
-			observations = append(observations, obs)
-		}
+	if len(fileAtts) > 0 && a.Deps.FileExtractor == nil {
+		reason := "bot bật quyền đọc tệp nhưng hệ thống chưa gắn FileAttachmentExtractor"
+		out := a.mediaRejectOutcome(pr, req.Text, traceID, tr, now, contracts.OutcomeSystemFailure, "FILE_EXTRACTOR_UNAVAILABLE",
+			"Hệ thống hiện chưa cấu hình bộ trích xuất tệp đính kèm.", nil, reason)
+		return mediaPrepResult{}, &out, nil
 	}
-	if len(audioAtts) > 0 {
-		if a.Deps.Audio == nil {
-			reason := "bot bật quyền âm thanh nhưng hệ thống chưa cấu hình AudioTranscriber"
-			out := a.mediaRejectOutcome(pr, req.Text, traceID, tr, now, contracts.OutcomeSystemFailure, "AUDIO_TRANSCRIBER_UNAVAILABLE",
-				"Hệ thống hiện chưa cấu hình dịch vụ chuyển giọng nói thành văn bản.", nil, reason)
-			return mediaPrepResult{}, &out, nil
-		}
-		for _, aatt := range audioAtts {
-			obs, err := traces.Measure(tr, "audio_transcribe", func() (contracts.MediaObservation, error) {
-				return a.Deps.Audio.Transcribe(ctx, aatt)
-			})
-			if err != nil {
-				return mediaPrepResult{}, nil, err
-			}
-			observations = append(observations, obs)
-		}
+	if len(audioAtts) > 0 && a.Deps.Audio == nil {
+		reason := "bot bật quyền âm thanh nhưng hệ thống chưa cấu hình AudioTranscriber"
+		out := a.mediaRejectOutcome(pr, req.Text, traceID, tr, now, contracts.OutcomeSystemFailure, "AUDIO_TRANSCRIBER_UNAVAILABLE",
+			"Hệ thống hiện chưa cấu hình dịch vụ chuyển giọng nói thành văn bản.", nil, reason)
+		return mediaPrepResult{}, &out, nil
 	}
-	if len(imageAtts) > 0 {
-		if a.Deps.Vision == nil {
-			reason := "bot bật quyền đọc ảnh nhưng hệ thống chưa cấu hình node phân tích ảnh (EAIS_VISION_*)"
-			if fl.Enabled() {
-				fl.Decision(traceID, "S0_VISION_EXTRACT", "error", reason, map[string]any{"images": len(imageAtts)})
-			}
-			out := a.mediaRejectOutcome(pr, req.Text, traceID, tr, now, contracts.OutcomeSystemFailure, "VISION_EXTRACTOR_UNAVAILABLE",
-				"Hệ thống hiện chưa cấu hình dịch vụ phân tích ảnh. Vui lòng gửi nội dung bằng văn bản hoặc liên hệ quản trị viên.", nil, reason)
-			return mediaPrepResult{}, &out, nil
-		}
+	if len(imageAtts) > 0 && a.Deps.Vision == nil {
+		reason := "bot bật quyền đọc ảnh nhưng hệ thống chưa cấu hình node phân tích ảnh (EAIS_VISION_*)"
 		if fl.Enabled() {
+			fl.Decision(traceID, "S0_VISION_EXTRACT", "error", reason, map[string]any{"images": len(imageAtts)})
+		}
+		out := a.mediaRejectOutcome(pr, req.Text, traceID, tr, now, contracts.OutcomeSystemFailure, "VISION_EXTRACTOR_UNAVAILABLE",
+			"Hệ thống hiện chưa cấu hình dịch vụ phân tích ảnh. Vui lòng gửi nội dung bằng văn bản hoặc liên hệ quản trị viên.", nil, reason)
+		return mediaPrepResult{}, &out, nil
+	}
+
+	observations := append([]contracts.MediaObservation(nil), inlineObs...)
+	if len(fileAtts)+len(audioAtts)+len(imageAtts) > 0 {
+		if fl.Enabled() && len(imageAtts) > 0 {
 			fl.StageStart(traceID, "S0_VISION_EXTRACT", map[string]any{"images": len(imageAtts)})
 		}
-		extracted, err := traces.Measure(tr, "vision_extract", func() ([]contracts.MediaObservation, error) {
-			return a.Deps.Vision.Extract(ctx, req.Text, imageAtts)
+		spanName := "media_extract"
+		switch {
+		case len(imageAtts) > 0 && len(fileAtts) == 0 && len(audioAtts) == 0:
+			spanName = "vision_extract"
+		case len(fileAtts) > 0 && len(imageAtts) == 0 && len(audioAtts) == 0:
+			spanName = "file_extract"
+		case len(audioAtts) > 0 && len(imageAtts) == 0 && len(fileAtts) == 0:
+			spanName = "audio_transcribe"
+		}
+		extracted, err := traces.Measure(tr, spanName, func() ([]contracts.MediaObservation, error) {
+			return a.extractMediaParallel(ctx, req.Text, fileAtts, audioAtts, imageAtts)
 		})
-		if fl.Enabled() {
+		if fl.Enabled() && len(imageAtts) > 0 {
 			fl.StageEnd(traceID, "S0_VISION_EXTRACT", tr.TotalMs(), map[string]any{"extracted": len(extracted), "error": err != nil})
 		}
 		if err != nil {
@@ -228,6 +216,9 @@ func (a *Ask) mediaRejectOutcome(pr contracts.Principal, text, traceID string, t
 
 func hasVisualPromptInjection(obs contracts.MediaObservation) bool {
 	if validation.IsPromptInjection(obs.OCRText) || validation.IsPromptInjection(obs.VisualSummary) {
+		return true
+	}
+	if strings.Contains(strings.ToLower(obs.Fields["_anomalies"]), "suspected_injection") {
 		return true
 	}
 	for _, v := range obs.Fields {

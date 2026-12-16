@@ -559,7 +559,7 @@ func cleanupPGRows() {
 		return
 	}
 	defer conn.Close(ctx)
-	for _, table := range []string{"usage_records", "quarantine_records", "decision_records", "load_records", "entity_aliases", "facts", "documents", "entities"} {
+	for _, table := range []string{"eais_usage_records", "eais_quarantine_records", "eais_decision_records", "eais_load_records", "eais_entity_aliases", "eais_facts", "eais_documents", "eais_entities"} {
 		if _, err := conn.Exec(ctx, "DELETE FROM "+table+" WHERE tenant_id = ANY($1)", tenants); err != nil {
 			fmt.Fprintln(os.Stderr, "dọn dòng test:", table, err)
 		}

@@ -250,6 +250,13 @@ func TestTraceChangeSharedRoleExceedRLSThayDataMask(t *testing.T) {
 			}
 		}
 	})
+	var curSchema string
+	if err := adminConn.QueryRow(ctx, "SELECT current_schema()").Scan(&curSchema); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := adminConn.Exec(ctx, "GRANT USAGE ON SCHEMA "+curSchema+" TO "+role); err != nil {
+		t.Fatal(err)
+	}
 	for _, table := range vetTables {
 		if _, err := adminConn.Exec(ctx, "GRANT SELECT ON "+table+" TO "+role); err != nil {
 			t.Fatal(err)

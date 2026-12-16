@@ -15,7 +15,7 @@
 | **Phase 4 — Truy Hồi Lai BiTemporal (Hybrid RAG) & Cổng LLM BYOK** | Chạy chuỗi 1 chiều `parse → chunk → retrieve → audit ← rag` (BM25 + Vector `pgvector` + RRF + Rerank + MMR + CRAG + BiTemporal lọc bản hết hạn), gọi LLM vendor-agnostic với khóa BYOK AES-256-GCM giải mã runtime (`v1/v2` KEK). | `intelligence/rag/{,parse,chunk,retrieve,audit}`, `intelligence/models/`, `platform/keyvault/` | `EvidencePage.tsx` (`/evidence`) | `go test -count=1 ./intelligence/rag/... ./intelligence/models ./platform/keyvault` |
 | **Phase 5 — Kiểm Định S9, Vết Kiểm Toán, Compliance & Eval** | Mọi câu trả lời đi qua cổng S9 (*Exact Fidelity*, DLP, chống rò prompt), ghi chuỗi kiểm toán SHA-256 (`VALID CHAIN`), Block Monitor, xuất 1-click **Gói ISO/NĐ13** (`bundle_sha256`), bảng giá model động (`eais_model_pricing`) và Analytics chi phí VND. | `reliability/validation/`, `observability/traces/`, `evals/{,baseline,mcnemar,rag,redteam}` | `EvidencePage.tsx`, `AnalyticsPage.tsx` (`/analytics`), `GovernancePage.tsx` (`/governance?tab=audit&metrics`) | `go test -count=1 ./reliability/... ./observability/... ./evals/...` |
 | **Phase 6 — Hành Động Có Kiểm Soát, HITL 4 Mắt, Durable Workflow & MCP** | Thực thi lệnh C0–C7, SQLGuard 4 lớp, MCP JSON-RPC `/v1/mcp`, Tool Catalog sandboxed qua `safenet` SSRF Guard (`dry_run: true/false`), duyệt 4 mắt HITL (`/v1/approvals`) tự động đánh thức Durable Workflow (`eais_workflow_runs` → `resumed`), và kênh chat `chatbridge` fail-closed. | `execution/{approvals,commands,mcp,quota,reports,sqlguard,workflow}`, `internal/chatbridge/`, `internal/runtime/tool_executor.go` | `OperationsPage.tsx` (`/operations`), `GovernancePage.tsx` (`/governance?tab=approvals`) | `go test -count=1 ./execution/... ./internal/chatbridge` |
-| **Phase 7 — Hạ Tầng Đa Tenant, Multi-Replica & PostgreSQL FORCE RLS** | 100% DB-First trên PostgreSQL 16+ `FORCE RLS` (40/40 bảng `eais_*` trong `db/migrations/0001_schema.sql` + `db/seeds/001_seed.sql`), đồng bộ đa pod qua `PG LISTEN/NOTIFY`, rate limit phân tán (`eais_rate_limits`), bảo vệ HTTP/SSRF (`httpsec`, `safenet`). | `platform/{pgstore,httpsec,safenet}`, `db/{migrations,seeds}`, `cmd/{eais,chatbridge}`, `internal/{cli,httpapi,runtime}` | `GovernancePage.tsx` (`/governance?tab=config`) | `go test -count=1 ./platform/... ./internal/... ./cmd/...` |
+| **Phase 7 — Hạ Tầng Đa Tenant, Multi-Replica & PostgreSQL FORCE RLS** | 100% DB-First trên PostgreSQL 17 `FORCE RLS` (41 bảng `eais_*`: 38 bảng tenant-scoped `FORCE RLS` + 3 bảng toàn cục `eais_model_pricing`, `eais_rate_limits`, `eais_tool_templates` trong `db/migrations/0001_schema.sql` + `db/seeds/001_seed.sql`), đồng bộ đa pod qua `PG LISTEN/NOTIFY`, rate limit phân tán (`eais_rate_limits`), bảo vệ HTTP/SSRF (`httpsec`, `safenet`). | `platform/{pgstore,httpsec,safenet}`, `db/{migrations,seeds}`, `cmd/{eais,chatbridge}`, `internal/{cli,httpapi,runtime}` | `GovernancePage.tsx` (`/governance?tab=config`) | `go test -count=1 ./platform/... ./internal/... ./cmd/...` |
 
 ---
 
@@ -42,7 +42,7 @@
    └─────────────────────────────────────────────────────────────────────────────────────────────┘
                                 │
                                 ▼
-  platform/{pgstore,httpsec,keyvault,safenet} + db/{migrations (34), seeds (3), CHANGELOG.md}
+  platform/{pgstore,httpsec,keyvault,safenet} + db/{migrations/0001_schema.sql, seeds/001_seed.sql}
   (PostgreSQL 17 FORCE RLS + PG LISTEN/NOTIFY Multi-Replica + Distributed Rate Limits)
 ```
 
@@ -56,7 +56,7 @@
 
 ## Phần 3 — Kiểm Kê Package Thực Tế Khớp 100% Đĩa Thật
 
-> **Tổng toàn repo (đo trên đĩa):** `0` file Go prod `> 350` dòng · `1` SQL schema (`db/migrations/0001_schema.sql`, 40/40 bảng `eais_*`) · `1` SQL seed (`db/seeds/001_seed.sql`) · `0` vi phạm AST qua `gatecheck`.
+> **Tổng toàn repo (đo trên đĩa):** `0` file Go prod `> 350` dòng · `1` SQL schema (`db/migrations/0001_schema.sql` — 41 bảng `eais_*`: 38 `FORCE RLS` + 3 toàn cục) · `1` SQL seed (`db/seeds/001_seed.sql`) · `0` vi phạm AST qua `gatecheck`.
 
 | Tầng / Package | Prod / Test | Max Lines | Trách Nhiệm Duy Nhất (Single Responsibility) | Core Codeowner |
 | :--- | :---: | :---: | :--- | :---: |
@@ -79,12 +79,12 @@
 | `data/sourceoftruth` | 3 / 5 | 250 | Danh mục sự thật gốc, tính toán suy dẫn (`derive`) & truy vấn chính xác | No |
 | `intelligence/intent` | 8 / 7 | 341 | Phân loại ý định tất định, tín hiệu câu & trích xuất khe tham số | No |
 | `intelligence/router` | 2 / 4 | 278 | Định tuyến câu hỏi tới đúng 8 `RouteKind` & thu hẹp phạm vi | No |
-| `intelligence/models` | 15 / 13 | 313 | Cổng LLM vendor-agnostic: chat (`SetAPIKey` BYOK), vision, audio, embed, failover, hedged, prompt cache, adaptive router | No |
-| `intelligence/rag/{,parse,chunk,retrieve,audit}` | 37 / 40 | 345 | Facade + lõi RAG BiTemporal: BM25, semantic, RRF fusion, visibility, scoring, CRAG, table calc + 4 subpackages 1 chiều | No |
-| `reliability/validation` | 19 / 14 | 303 | Cổng S9: kiểm định số liệu, typed claims, DLP, chống rò prompt, step verifier | No |
+| `intelligence/models` | 16 / 14 | 313 | Cổng LLM vendor-agnostic: chat (`SetAPIKey` BYOK), `TieredGateway` (`Fast` → `Strong` FrugalGPT cascade), vision, audio, embed, failover, hedged, prompt cache, adaptive router | No |
+| `intelligence/rag/{,parse,chunk,retrieve,audit}` | 37 / 40 | 345 | Facade + lõi RAG BiTemporal: BM25, semantic, unified RRF (`DefaultRRFK`), visibility, scoring, CRAG, table calc + 4 subpackages 1 chiều | No |
+| `reliability/validation` | 21 / 16 | 303 | Cổng S9: kiểm định số liệu `*big.Rat`, `TableRowBinding` (chống tráo dòng), `InspectToolOutput` (chặn Indirect Prompt Injection), typed claims, DLP, chống rò prompt, step verifier | No |
 | `observability/traces` | 17 / 23 | 265 | Chuỗi kiểm toán SHA-256, `RedactDeep`, metrics Prometheus, Block Monitor & truy vết S0–S10 | No |
 | `execution/{approvals,commands,reports,mcp,quota,sqlguard,workflow}` | 34 / 37 | 316 | State machine HITL 4 mắt, lệnh C0–C7, Tool Catalog, MCP JSON-RPC, quota, SQLGuard, DAG workflow (0 `pgx`) | No |
-| `platform/pgstore` + `db/` | 39 / 22 | 347 | Adapter PostgreSQL 17 `FORCE RLS`, `LISTEN/NOTIFY`, `eais_workflow_runs`, `eais_model_pricing`, `eais_rate_limits`, `eais_subject_revocations` + 34 migrations & 3 seeds | **YES** |
+| `platform/pgstore` + `db/` | 39 / 22 | 347 | Adapter PostgreSQL 17 `FORCE RLS`, `LISTEN/NOTIFY`, `eais_workflow_runs`, `eais_model_pricing`, `eais_rate_limits`, `eais_subject_revocations`, `eais_document_vectors_pgv` + 1 unified schema & 1 seed | **YES** |
 | `platform/{httpsec,keyvault,safenet}` | 9 / 6 | 213 | Security headers, rate limit fail-closed, BYOK AES-256-GCM multi-version KEK (`v1/v2`), bảo vệ SSRF outbound | **YES** *(httpsec, keyvault)* |
 | `evals/{,baseline,mcnemar,rag,redteam}` | 16 / 23 | 310 | Đánh giá hồi quy, kiểm định thống kê McNemar, bộ redteam 6/6, baseline compare & release gate | No |
 | `ui/web/` | 10 Pages | — | React + Vite + TS Console: `Home`, `Query`, `Ingest`, `Evidence`, `Operations`, `Governance` (gồm `WorkflowRunsCard` & `ModelPricingCard`), `Analytics`, `Access`, `Login`, `AuthCallback` | No |

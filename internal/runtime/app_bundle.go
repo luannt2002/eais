@@ -164,6 +164,9 @@ func newAppFromFS(cfg Config, fsys fs.FS, bundle *overlay.ConfigBundle, label st
 }
 
 func (a *App) configureAnswerAndKnowledge(cfg Config, label string) error {
+	if ConfigureDevWireTap() {
+		a.Log.Warn("BẬT Dev-Only External Egress Wire-Tap (EAIS_ENV=dev + EAIS_DEV_WIRETAP=true)")
+	}
 	switch answer := os.Getenv("EAIS_ANSWER_PROVIDER") != ""; {
 	case !cfg.Answer:
 	case answer != a.RT.Meta.AnswerModel:
@@ -191,6 +194,13 @@ func (a *App) configureAnswerAndKnowledge(cfg Config, label string) error {
 				models.ProviderBackend{Provider: g.Name(), Gateway: g},
 				models.ProviderBackend{Provider: fb.Name(), Gateway: fb},
 			)
+		}
+		if os.Getenv("EAIS_ANSWER_FAST_PROVIDER") != "" {
+			fast, fastErr := models.NewAnswerer(models.ServiceFromEnv("ANSWER_FAST"))
+			if fastErr != nil {
+				return fmt.Errorf("cấu hình model nhánh nhanh (EAIS_ANSWER_FAST_*): %w", fastErr)
+			}
+			gw = &models.TieredGateway{Fast: fast, Strong: gw}
 		}
 		a.Model = &MeteredModel{Inner: AnswerFallback{Model: gw, Budget: AnswerBudget, Log: a.Log}, Name: g.Name()}
 		a.Log.Warn("BẬT model sinh câu S8: câu hỏi + các đoạn bằng chứng người hỏi được đọc gửi ra dịch vụ ngoài")

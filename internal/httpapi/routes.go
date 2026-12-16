@@ -25,6 +25,8 @@ func (s *server) handler() http.Handler {
 
 func (s *server) registerAuthRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/auth/me", s.authed(s.authMe))
+	mux.HandleFunc("POST /v1/auth/session-cookie", s.authed(s.authSessionCookieSet))
+	mux.HandleFunc("POST /v1/auth/logout", s.authSessionCookieClear)
 	if s.delegation != nil {
 		mux.HandleFunc("POST /v1/auth/delegate", s.authed(s.authDelegate))
 		mux.HandleFunc("POST /v1/auth/delegate/revoke", s.authed(s.authRevokeDelegation))
@@ -128,11 +130,19 @@ func (s *server) registerCommandRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("DELETE /v1/tools/bindings/{tool_name}", s.adminOnly(s.toolBindingsDelete))
 	mux.HandleFunc("POST /v1/tools/execute/{tool_name}", s.adminOnly(s.toolBindingExecute))
 	mux.HandleFunc("POST /v1/tools/sql/validate", s.authed(s.toolSQLValidate))
+	mux.HandleFunc("POST /v1/tools/sql/introspect", s.adminOnly(s.limitPrincipal(s.askLimiter, s.toolSQLIntrospect)))
+	mux.HandleFunc("POST /v1/tools/sql/generate", s.adminOnly(s.limitPrincipal(s.askLimiter, s.toolSQLGenerate)))
+	mux.HandleFunc("POST /v1/tools/sql/plan", s.authed(s.limitPrincipal(s.askLimiter, s.toolSQLPlan)))
+	mux.HandleFunc("GET /v1/tools/sql/templates", s.authed(s.toolSQLTemplatesList))
+	mux.HandleFunc("POST /v1/tools/sql/templates", s.adminOnly(s.toolSQLTemplatesSave))
+	mux.HandleFunc("POST /v1/tools/sql/templates/{id}/run", s.authed(s.limitPrincipal(s.askLimiter, s.toolSQLTemplatesRun)))
+	mux.HandleFunc("POST /v1/tools/sql/pack", s.adminOnly(s.toolSQLPackSave))
 	mux.HandleFunc("GET /v1/reports/records", s.authed(s.reportsRecordsList))
 	mux.HandleFunc("POST /v1/reports/records/{unit_key}/decide", s.adminOnly(s.reportsRecordDecide))
 	mux.HandleFunc("GET /v1/reports/tickets", s.authed(s.reportsTicketsList))
 	mux.HandleFunc("POST /v1/reports/tickets/{id}/resolve", s.adminOnly(s.reportsTicketResolve))
 	mux.HandleFunc("POST /v1/reports/reconcile", s.adminOnly(s.reportsReconcileRun))
+	mux.HandleFunc("POST /v1/reports/reconcile/batch", s.adminOnly(s.reportsReconcileBatchRun))
 	for _, name := range s.app.Tools.Names() {
 		if p := s.app.Cmds[name]; p != nil {
 			mux.HandleFunc("POST /v1/commands/"+name, s.authed(s.command(p)))

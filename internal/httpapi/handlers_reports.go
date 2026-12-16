@@ -63,7 +63,7 @@ func (s *server) reportsTicketsList(w http.ResponseWriter, r *http.Request, pr c
 		writeJSON(w, contracts.HTTPStatus(err), errBody{Error: msg, Fault: publicFault(fault)})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"tickets": items})
+	writeJSON(w, http.StatusOK, map[string]any{"items": items, "tickets": items})
 }
 
 type readinessCheck struct {

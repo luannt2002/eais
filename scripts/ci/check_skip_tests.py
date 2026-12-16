@@ -11,8 +11,8 @@ cho một luồng mà chính nó cho thấy có test hỏng. Gói không dịch 
 
 Dùng:
     go test -count=1 -json ./... > test.json            # thoát khác 0 nếu có test đỏ
-    python3 -I scripts/kiem-skip-test.py test.json      # thoát 1 nếu có test SKIP hoặc FAIL
-    python3 -I scripts/kiem-skip-test.py --cho-phep scripts/skip-cho-phep.txt test.json
+    python3 -I scripts/ci/check_skip_tests.py test.json
+    python3 -I scripts/ci/check_skip_tests.py --cho-phep scripts/ci/allowed_skips.txt test.json
 
 Danh sách cho phép (tuỳ chọn): mỗi dòng "<gói> <TênTest> # lý do"; dòng trống và dòng bắt đầu bằng # bị bỏ qua. Mục không còn
 khớp test nào bị SKIP cũng làm cổng đỏ (danh sách thừa che lỗi sau này). Chỉ test có tên (Test != "") được tính là test bị bỏ qua;

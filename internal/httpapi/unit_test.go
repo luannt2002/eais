@@ -170,13 +170,13 @@ func TestWithoutDuongGoiModelThat(t *testing.T) {
 	allowed := map[string]bool{
 		"Extractive": true, "Gateway": true, "Request": true,
 		"NewRewriter": true, "NewAnswerer": true, "NewEmbedder": true, "NewReranker": true, "NewVision": true, "NewAudio": true, "ServiceFromEnv": true,
-		"ProviderBackend": true, "FailoverGateway": true, "HedgedGateway": true,
-		"NewProviderCircuitBreaker": true, "NewAdaptiveLatencyRouter": true,
+		"ProviderBackend": true, "FailoverGateway": true, "HedgedGateway": true, "TieredGateway": true,
+		"NewProviderCircuitBreaker": true, "NewAdaptiveLatencyRouter": true, "SetEgressTransportWrapper": true,
 	}
 
 	rolesOf := map[string]map[string]bool{
 		"NewRewriter": {`"REWRITE"`: true},
-		"NewAnswerer": {`"ANSWER"`: true, `"ANSWER_FALLBACK"`: true},
+		"NewAnswerer": {`"ANSWER"`: true, `"ANSWER_FALLBACK"`: true, `"ANSWER_FAST"`: true},
 		"NewEmbedder": {`"EMBED"`: true},
 		"NewReranker": {`"RERANK"`: true},
 		"NewVision":   {`"VISION"`: true},

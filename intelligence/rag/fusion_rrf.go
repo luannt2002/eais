@@ -15,9 +15,18 @@ type RankedChunk struct {
 	Vector    []float32
 }
 
+const DefaultRRFK = 60
+
+func RRFScore(rank, k int) float64 {
+	if k <= 0 {
+		k = DefaultRRFK
+	}
+	return 1.0 / float64(k+rank+1)
+}
+
 func RRFRoundRobin(lists [][]RankedChunk, rrfK, topK, perEntityQuota int) []RankedChunk {
 	if rrfK <= 0 {
-		rrfK = 60
+		rrfK = DefaultRRFK
 	}
 	if topK <= 0 {
 		return nil
@@ -33,7 +42,7 @@ func RRFRoundRobin(lists [][]RankedChunk, rrfK, topK, perEntityQuota int) []Rank
 				cur = item
 				cur.Score = 0
 			}
-			cur.Score += 1.0 / float64(rrfK+rank+1)
+			cur.Score += RRFScore(rank, rrfK)
 			fused[item.ID] = cur
 		}
 	}

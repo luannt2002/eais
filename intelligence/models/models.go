@@ -25,6 +25,10 @@ type Request struct {
 	Temperature *float64
 
 	MaxTokens int
+
+	ForceStrong bool
+
+	RawPrompt bool
 }
 
 type Gateway interface {

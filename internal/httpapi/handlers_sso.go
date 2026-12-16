@@ -16,6 +16,7 @@ import (
 
 	"github.com/luannt2002/eais/core/auth"
 	"github.com/luannt2002/eais/core/contracts"
+	"github.com/luannt2002/eais/observability/traces"
 	"github.com/luannt2002/eais/platform/keyvault"
 	"github.com/luannt2002/eais/platform/safenet"
 )
@@ -221,7 +222,8 @@ func (s *server) authRevokeSubjectSessions(w http.ResponseWriter, r *http.Reques
 	}
 	at, err := st.RevokeSubjectSessions(r.Context(), pr.TenantID, sub, pr.ID)
 	if err != nil {
-		writeJSON(w, contracts.HTTPStatus(err), errBody{Error: err.Error(), Fault: contracts.FaultData})
+		fault, msg := traces.SanitizeError(err)
+		writeJSON(w, contracts.HTTPStatus(err), errBody{Error: msg, Fault: publicFault(fault)})
 		return
 	}
 	s.revokedBefore.Store(string(pr.TenantID)+"\x00"+sub, at)
@@ -231,6 +233,37 @@ func (s *server) authRevokeSubjectSessions(w http.ResponseWriter, r *http.Reques
 		"revoked_at": at.Format(time.RFC3339),
 	}, at)
 	writeJSON(w, http.StatusOK, map[string]any{"subject": sub, "revoked_at": at.Format(time.RFC3339), "enforced": true})
+}
+
+func (s *server) authSessionCookieSet(w http.ResponseWriter, r *http.Request, pr contracts.Principal) {
+	tok, ok := extractAuthToken(r)
+	if !ok {
+		writeJSON(w, http.StatusUnauthorized, errBody{Error: "thiếu token phiên", Fault: contracts.FaultPolicy})
+		return
+	}
+	http.SetCookie(w, &http.Cookie{
+		Name:     sessionCookieName,
+		Value:    tok,
+		Path:     "/",
+		HttpOnly: true,
+		Secure:   r.TLS != nil,
+		SameSite: http.SameSiteLaxMode,
+		MaxAge:   8 * 3600,
+	})
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "tenant_id": pr.TenantID, "cookie": sessionCookieName})
+}
+
+func (s *server) authSessionCookieClear(w http.ResponseWriter, r *http.Request) {
+	http.SetCookie(w, &http.Cookie{
+		Name:     sessionCookieName,
+		Value:    "",
+		Path:     "/",
+		HttpOnly: true,
+		Secure:   r.TLS != nil,
+		SameSite: http.SameSiteLaxMode,
+		MaxAge:   -1,
+	})
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
 }
 
 func (s *server) authKeyVaultStatus(w http.ResponseWriter, r *http.Request, pr contracts.Principal) {
@@ -268,24 +301,24 @@ func (s *server) authKeyVaultRotateCheck(w http.ResponseWriter, r *http.Request,
 	b1, b2 := base64.StdEncoding.EncodeToString(k1), base64.StdEncoding.EncodeToString(k2)
 	ringV1, err := keyvault.NewKeyRing(1, map[int]string{1: b1})
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, errBody{Error: err.Error(), Fault: contracts.FaultCode})
+		writeJSON(w, http.StatusInternalServerError, errBody{Error: "khởi tạo keyring v1 thất bại", Fault: contracts.FaultCode})
 		return
 	}
 	aad := string(pr.TenantID) + ":byok-probe"
 	ctV1, err := ringV1.Encrypt("eais-byok-rotation-probe", aad)
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, errBody{Error: err.Error(), Fault: contracts.FaultCode})
+		writeJSON(w, http.StatusInternalServerError, errBody{Error: "mã hóa kiểm thử v1 thất bại", Fault: contracts.FaultCode})
 		return
 	}
 	vBefore, _ := keyvault.CiphertextVersion(ctV1)
 	ringV2, err := keyvault.NewKeyRing(2, map[int]string{1: b1, 2: b2})
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, errBody{Error: err.Error(), Fault: contracts.FaultCode})
+		writeJSON(w, http.StatusInternalServerError, errBody{Error: "khởi tạo keyring v2 thất bại", Fault: contracts.FaultCode})
 		return
 	}
 	ctV2, rotated, err := ringV2.ReEncrypt(ctV1, aad)
 	if err != nil {
-		writeJSON(w, http.StatusInternalServerError, errBody{Error: err.Error(), Fault: contracts.FaultCode})
+		writeJSON(w, http.StatusInternalServerError, errBody{Error: "xoay khóa v1 sang v2 thất bại", Fault: contracts.FaultCode})
 		return
 	}
 	vAfter, _ := keyvault.CiphertextVersion(ctV2)

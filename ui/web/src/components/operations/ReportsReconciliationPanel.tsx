@@ -6,6 +6,7 @@ import { postDecideReportRecord, postReconcileRun, postResolveTicket } from '../
 import { useSessionStore } from '../../store/session'
 import { StatusBadge } from '../StatusBadge'
 import { StatCard } from '../ui/StatCard'
+import { BatchReconcileCard } from './BatchReconcileCard'
 
 function dispositionTone(d: string): 'success' | 'warning' | 'danger' | 'neutral' {
   if (d === 'ACCEPTED') return 'success'
@@ -118,6 +119,8 @@ export function ReportsReconciliationPanel() {
           )}
         </div>
       </section>
+
+      <BatchReconcileCard />
 
       <section className="rounded-card border border-line bg-surface shadow-card overflow-hidden">
         <div className="px-4 py-3 border-b border-line flex flex-wrap items-center justify-between gap-2">

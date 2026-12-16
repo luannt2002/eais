@@ -1,0 +1,285 @@
+package httpapi
+
+import (
+	"encoding/json"
+	"net/http"
+	"strings"
+	"time"
+
+	"github.com/luannt2002/eais/core/contracts"
+	"github.com/luannt2002/eais/execution/sqlguard"
+	"github.com/luannt2002/eais/internal/runtime"
+	"github.com/luannt2002/eais/platform/pgstore"
+)
+
+type sqlPlanHTTPRequest struct {
+	SessionID           string                     `json:"session_id,omitempty"`
+	Question            string                     `json:"question"`
+	DSNEnv              string                     `json:"dsn_env,omitempty"`
+	Schema              sqlguard.SchemaSnapshot    `json:"schema"`
+	AllowedTables       []string                   `json:"allowed_tables"`
+	RequiredSlots       []string                   `json:"required_slots,omitempty"`
+	EntityQuery         string                     `json:"entity_query,omitempty"`
+	EntityID            string                     `json:"entity_id,omitempty"`
+	EntityLookup        *sqlguard.EntityLookupSpec `json:"entity_lookup,omitempty"`
+	TimeText            string                     `json:"time_text,omitempty"`
+	Filters             map[string]string          `json:"filters,omitempty"`
+	Breakdown           *sqlguard.BreakdownSpec    `json:"breakdown,omitempty"`
+	RequireConfirmation bool                       `json:"require_confirmation,omitempty"`
+	Confirm             bool                       `json:"confirm,omitempty"`
+	MaxLimit            int                        `json:"max_limit,omitempty"`
+	DryRun              *bool                      `json:"dry_run,omitempty"`
+}
+
+type sqlTemplateRunBody struct {
+	DSNEnv string            `json:"dsn_env,omitempty"`
+	Params map[string]string `json:"params"`
+	DryRun *bool             `json:"dry_run,omitempty"`
+}
+
+func (s *server) toolSQLPlan(w http.ResponseWriter, r *http.Request, pr contracts.Principal) {
+	app, ok := s.appFor(pr)
+	if !ok {
+		writeJSON(w, http.StatusForbidden, errBody{Error: "tenant chưa được nạp trên máy chủ", Fault: contracts.FaultPolicy})
+		return
+	}
+	var body sqlPlanHTTPRequest
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 128<<10)).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, errBody{Error: "JSON lập kế hoạch SQL không hợp lệ", Fault: contracts.FaultInput})
+		return
+	}
+	if app.Model == nil {
+		writeJSON(w, http.StatusServiceUnavailable, errBody{Error: "chưa cấu hình model LLM (EAIS_ANSWER_*) để lập kế hoạch SQL", Fault: contracts.FaultCode})
+		return
+	}
+	scope := sqlguard.ScopeKey(string(pr.TenantID), string(pr.WorkspaceID))
+	var slotSpecs []sqlguard.SlotSpec
+	var entityLookups []sqlguard.EntityLookupSpec
+	var sensitiveCols []string
+	var rowScopeFilters map[string]string
+	if pack, ok := s.loadSQLPack(r.Context(), pr); ok {
+		if len(body.AllowedTables) == 0 {
+			body.AllowedTables = pack.AllowedTables
+		}
+		if len(body.Schema.Tables) == 0 {
+			body.Schema = pack.SchemaSnapshot()
+		}
+		if len(body.RequiredSlots) == 0 {
+			body.RequiredSlots = pack.RequiredSlots
+		}
+		if body.Breakdown == nil {
+			body.Breakdown = pack.Breakdown
+		}
+		if strings.TrimSpace(body.DSNEnv) == "" {
+			body.DSNEnv = pack.DSNEnv
+		}
+		slotSpecs = pack.SlotSpecs
+		entityLookups = pack.EntityLookups
+		sensitiveCols = pack.SensitiveColumns
+		for _, rule := range pack.RowScopeRules {
+			if val := strings.TrimSpace(pr.Attributes[rule.Claim]); val != "" && strings.TrimSpace(rule.Column) != "" {
+				if rowScopeFilters == nil {
+					rowScopeFilters = make(map[string]string)
+				}
+				rowScopeFilters[rule.Column] = val
+			}
+		}
+	}
+	snap := body.Schema
+	var runner sqlguard.ReadOnlyRunner
+	if dsnEnv := strings.TrimSpace(body.DSNEnv); dsnEnv != "" {
+		liveSnap, err := pgstore.IntrospectSchemaFromEnv(r.Context(), dsnEnv, body.AllowedTables)
+		if err != nil {
+			writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"ok": false, "error": err.Error(), "fault": contracts.FaultPolicy})
+			return
+		}
+		snap = sqlguard.MergeSchemaSemantic(liveSnap, body.Schema)
+		runner = pgstore.ReadOnlySQLRunner{DSNEnv: dsnEnv}
+	}
+	dryRun := true
+	if body.DryRun != nil {
+		dryRun = *body.DryRun
+	}
+	sid := strings.TrimSpace(body.SessionID)
+	if sid != "" {
+		if prev, ok := s.loadSQLSession(r.Context(), pr, sid); ok {
+			if strings.TrimSpace(body.EntityID) == "" && strings.TrimSpace(body.EntityQuery) == "" {
+				body.EntityID = prev.EntityID
+				body.EntityQuery = prev.EntityQuery
+			}
+			if strings.TrimSpace(body.TimeText) == "" {
+				body.TimeText = prev.TimeText
+			}
+			if body.Breakdown == nil {
+				body.Breakdown = prev.Breakdown
+			}
+		}
+	}
+	usageCtx, usageAcc := runtime.WithUsage(r.Context())
+	plan, err := sqlguard.PlanSQLWorkflow(usageCtx, sqlguard.SQLWorkflowRequest{
+		SessionID:           sid,
+		Question:            body.Question,
+		AllowedTables:       body.AllowedTables,
+		RequiredSlots:       body.RequiredSlots,
+		SlotSpecs:           slotSpecs,
+		EntityQuery:         body.EntityQuery,
+		EntityID:            body.EntityID,
+		EntityLookup:        body.EntityLookup,
+		EntityLookups:       entityLookups,
+		TimeText:            body.TimeText,
+		Filters:             body.Filters,
+		RowScopeFilters:     rowScopeFilters,
+		SensitiveColumns:    sensitiveCols,
+		Breakdown:           body.Breakdown,
+		RequireConfirmation: body.RequireConfirmation,
+		Confirm:             body.Confirm,
+		MaxLimit:            body.MaxLimit,
+		DryRun:              dryRun,
+	}, snap, modelSQLGenerator{gw: app.Model}, runner, time.Now())
+	if err != nil {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"ok": false, "error": err.Error(), "fault": contracts.FaultPolicy})
+		return
+	}
+	if plan.Diagnostic != nil {
+		if tpl, matched := sqlguard.MatchTemplateForQuestion(s.listSQLTemplates(r.Context(), pr), body.Question); matched {
+			plan.Diagnostic.MatchedTemplateID = tpl.ID
+		}
+	}
+	if sid != "" {
+		_ = s.saveSQLSession(r.Context(), pr, sqlguard.SQLSessionState{
+			SessionID:    sid,
+			TenantID:     scope,
+			LastQuestion: body.Question,
+			EntityID:     body.EntityID,
+			EntityQuery:  body.EntityQuery,
+			TimeText:     body.TimeText,
+			Filters:      body.Filters,
+			Breakdown:    body.Breakdown,
+			UpdatedAt:    time.Now().UTC(),
+		})
+	}
+	usageRec := usageAcc.Record("", "")
+	s.recordAudit(r.Context(), pr.TenantID, "sql.plan", pr.ID, map[string]any{
+		"scope":      scope,
+		"session_id": sid,
+		"status":     plan.Status,
+		"tables":     plan.Tables,
+		"dry_run":    plan.DryRun,
+		"tokens":     usageRec.Tokens.InputTokens + usageRec.Tokens.OutputTokens,
+	}, time.Now())
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "plan": plan, "usage": usageRec.Tokens})
+}
+
+func (s *server) toolSQLTemplatesList(w http.ResponseWriter, r *http.Request, pr contracts.Principal) {
+	if _, ok := s.appFor(pr); !ok {
+		writeJSON(w, http.StatusForbidden, errBody{Error: "tenant chưa được nạp trên máy chủ", Fault: contracts.FaultPolicy})
+		return
+	}
+	items := s.listSQLTemplates(r.Context(), pr)
+	writeJSON(w, http.StatusOK, map[string]any{"items": items})
+}
+
+func (s *server) toolSQLTemplatesSave(w http.ResponseWriter, r *http.Request, pr contracts.Principal) {
+	if _, ok := s.appFor(pr); !ok {
+		writeJSON(w, http.StatusForbidden, errBody{Error: "tenant chưa được nạp trên máy chủ", Fault: contracts.FaultPolicy})
+		return
+	}
+	var tpl sqlguard.SQLReportTemplate
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&tpl); err != nil {
+		writeJSON(w, http.StatusBadRequest, errBody{Error: "JSON template SQL không hợp lệ", Fault: contracts.FaultInput})
+		return
+	}
+	scope := sqlguard.ScopeKey(string(pr.TenantID), string(pr.WorkspaceID))
+	if err := s.saveSQLTemplate(r.Context(), pr, tpl); err != nil {
+		writeJSON(w, http.StatusUnprocessableEntity, errBody{Error: err.Error(), Fault: contracts.FaultInput})
+		return
+	}
+	s.recordAudit(r.Context(), pr.TenantID, "sql.template.save", pr.ID, map[string]any{"scope": scope, "template_id": tpl.ID}, time.Now())
+	writeJSON(w, http.StatusCreated, map[string]any{"ok": true, "template": tpl})
+}
+
+func (s *server) toolSQLTemplatesRun(w http.ResponseWriter, r *http.Request, pr contracts.Principal) {
+	if _, ok := s.appFor(pr); !ok {
+		writeJSON(w, http.StatusForbidden, errBody{Error: "tenant chưa được nạp trên máy chủ", Fault: contracts.FaultPolicy})
+		return
+	}
+	id := strings.TrimSpace(r.PathValue("id"))
+	tpl, ok := s.getSQLTemplate(r.Context(), pr, id)
+	if !ok {
+		writeJSON(w, http.StatusNotFound, errBody{Error: "không tìm thấy template SQL", Fault: contracts.FaultInput})
+		return
+	}
+	var body sqlTemplateRunBody
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 32<<10)).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, errBody{Error: "JSON tham số chạy template không hợp lệ", Fault: contracts.FaultInput})
+		return
+	}
+	sqlStr, logicStr, err := sqlguard.RenderTemplateSQL(tpl, body.Params, time.Now())
+	if err != nil {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"ok": false, "error": err.Error(), "fault": contracts.FaultPolicy})
+		return
+	}
+	dryRun := true
+	if body.DryRun != nil {
+		dryRun = *body.DryRun
+	}
+	var cols []string
+	var rows []map[string]any
+	if !dryRun && strings.TrimSpace(body.DSNEnv) != "" {
+		runner := pgstore.ReadOnlySQLRunner{DSNEnv: strings.TrimSpace(body.DSNEnv)}
+		cols, rows, err = runner.QueryReadOnly(r.Context(), sqlStr)
+		if err != nil {
+			writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"ok": false, "error": err.Error(), "fault": contracts.FaultPolicy})
+			return
+		}
+		var extraSens []string
+		if pack, ok := s.loadSQLPack(r.Context(), pr); ok {
+			extraSens = pack.SensitiveColumns
+		}
+		for i, row := range rows {
+			rows[i] = sqlguard.StripSensitiveRowWithExtra(row, extraSens)
+		}
+	} else {
+		dryRun = true
+	}
+	s.recordAudit(r.Context(), pr.TenantID, "sql.template.run", pr.ID, map[string]any{"template_id": id, "dry_run": dryRun, "row_count": len(rows)}, time.Now())
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":          true,
+		"template_id": id,
+		"human_logic": logicStr,
+		"sql":         sqlStr,
+		"dry_run":     dryRun,
+		"columns":     cols,
+		"rows":        rows,
+		"row_count":   len(rows),
+	})
+}
+
+func (s *server) toolSQLPackSave(w http.ResponseWriter, r *http.Request, pr contracts.Principal) {
+	if _, ok := s.appFor(pr); !ok {
+		writeJSON(w, http.StatusForbidden, errBody{Error: "tenant chưa được nạp trên máy chủ", Fault: contracts.FaultPolicy})
+		return
+	}
+	var pack sqlguard.SQLPack
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 256<<10)).Decode(&pack); err != nil {
+		writeJSON(w, http.StatusBadRequest, errBody{Error: "JSON gói cấu hình SQL không hợp lệ", Fault: contracts.FaultInput})
+		return
+	}
+	if _, err := sqlguard.ParseWritePolicy(string(pack.WritePolicy)); err != nil {
+		writeJSON(w, http.StatusUnprocessableEntity, errBody{Error: err.Error(), Fault: contracts.FaultInput})
+		return
+	}
+	scope := sqlguard.ScopeKey(string(pr.TenantID), string(pr.WorkspaceID))
+	if err := s.saveSQLPack(r.Context(), pr, pack); err != nil {
+		writeJSON(w, http.StatusInternalServerError, errBody{Error: err.Error(), Fault: contracts.FaultCode})
+		return
+	}
+	for _, tpl := range pack.SQLTemplates {
+		if err := s.saveSQLTemplate(r.Context(), pr, tpl); err != nil {
+			writeJSON(w, http.StatusUnprocessableEntity, errBody{Error: err.Error(), Fault: contracts.FaultInput})
+			return
+		}
+	}
+	s.recordAudit(r.Context(), pr.TenantID, "sql.pack.save", pr.ID, map[string]any{"scope": scope, "tables": len(pack.AllowedTables), "templates": len(pack.SQLTemplates)}, time.Now())
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "scope": scope, "tables": len(pack.AllowedTables), "templates": len(pack.SQLTemplates)})
+}

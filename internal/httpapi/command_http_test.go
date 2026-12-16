@@ -541,7 +541,7 @@ func dropTicketRows(t *testing.T, admin string, tenants ...string) {
 			return
 		}
 		defer conn.Close(ctx)
-		for _, table := range []string{"commands", "audit_log", "discrepancy_tickets"} {
+		for _, table := range []string{"eais_commands", "eais_audit_log", "eais_discrepancy_tickets"} {
 			if _, err := conn.Exec(ctx, "DELETE FROM "+table+" WHERE tenant_id = ANY($1)", tenants); err != nil {
 				t.Logf("dọn dòng %s: %v", table, err)
 			}
@@ -559,10 +559,10 @@ func TestCommandPGStartEnd(t *testing.T) {
 	if done.Ticket == nil || done.Ticket.Diff != "68" {
 		t.Fatalf("DONE trên PG: %+v", done.Ticket)
 	}
-	if n := count("discrepancy_tickets", "status = 'OPEN'"); n != 1 {
+	if n := count("eais_discrepancy_tickets", "status = 'OPEN'"); n != 1 {
 		t.Fatalf("phiếu OPEN = %d, muốn 1", n)
 	}
-	if n, m := count("commands", ""), count("audit_log", "outcome = 'EXECUTED' AND trace_id = '"+done.TraceID+"'"); n != 1 || m != 1 {
+	if n, m := count("eais_commands", ""), count("eais_audit_log", "outcome = 'EXECUTED' AND trace_id = '"+done.TraceID+"'"); n != 1 || m != 1 {
 		t.Fatalf("sổ lệnh %d (muốn 1), EXECUTED mang trace_id của lượt %d (muốn 1)", n, m)
 	}
 
@@ -572,11 +572,11 @@ func TestCommandPGStartEnd(t *testing.T) {
 	if !replay.Replayed || replay.Ticket.ID != done.Ticket.ID || dup.Ticket.ID != done.Ticket.ID {
 		t.Errorf("phát lại và trùng phiếu phải cùng mã phiếu: %v %v %v", done.Ticket.ID, replay.Ticket.ID, dup.Ticket.ID)
 	}
-	if n := count("discrepancy_tickets", "status = 'OPEN'"); n != 1 {
+	if n := count("eais_discrepancy_tickets", "status = 'OPEN'"); n != 1 {
 		t.Errorf("sau mọi tổ hợp gửi: phiếu OPEN = %d, muốn 1", n)
 	}
 	for outcome, want := range map[string]int{"EXECUTED": 1, "REPLAYED": 1, "REFUSED": 2} {
-		if n := count("audit_log", "outcome = '"+outcome+"'"); n != want {
+		if n := count("eais_audit_log", "outcome = '"+outcome+"'"); n != want {
 			t.Errorf("audit %s = %d, muốn %d", outcome, n, want)
 		}
 	}

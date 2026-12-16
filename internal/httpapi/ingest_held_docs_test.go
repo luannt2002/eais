@@ -66,7 +66,7 @@ func TestIngestAgainNoHaVersionAlreadyGateDrop(t *testing.T) {
 	trangThai := func() string {
 		t.Helper()
 		for _, s := range []string{"approved", "needs_review"} {
-			if countRows(t, admin, "documents", tn, "id = 'BANG-02' AND version = 3 AND status = $2", s) == 1 {
+			if countRows(t, admin, "eais_documents", tn, "id = 'BANG-02' AND version = 3 AND status = $2", s) == 1 {
 				return s
 			}
 		}

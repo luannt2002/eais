@@ -1,10 +1,10 @@
-# Test được phép SKIP ở cổng có PG (CI và scripts/cong/cong.sh) — đọc bởi scripts/kiem-skip-test.py --cho-phep.
-# Mỗi dòng "<gói> <TênTest> # lý do". Mục không còn SKIP cũng làm cổng đỏ (THỪA): test bỏ đi hay bắt đầu chạy được thì xoá mục.
-# Chỉ HAI loại được vào đây:
-#   1. test ĐO cần thứ CI cố ý không có (bên thứ ba có trả tiền, gửi dữ liệu ra ngoài, tệp cấu hình riêng);
-#   2. "nợ đã khoá có mã ADR" — test giữ kỳ vọng ĐÚNG, Skip tới khi sửa; chủ dự án quyết (thêm / bỏ mục). Lý do ghi tên loại và mã ADR.
-# Test cần PG hay công cụ cài được thì không bao giờ vào đây.
-github.com/luannt2002/eais/evals/rag TestCaseStudy # bộ đo case study: cần EAIS_RAG_CASE trỏ tệp cấu hình riêng, không có trong repo
-github.com/luannt2002/eais/evals/rag TestDongCoThat # đo với động cơ thật: cần EAIS_RAG_DONG_CO=1 + nhà cung cấp, gửi dữ liệu ra ngoài
-github.com/luannt2002/eais/evals/rag TestChamDoan # đo bộ chấm đoạn với model thật: cần EAIS_DECIDE_*, gửi dữ liệu ra ngoài
-github.com/luannt2002/eais/internal/testkit TestS4CS02NoN8LaDongVeDieuKien # nợ đã khoá có mã ADR (ADR-0010; nợ S4CS-02-N8, chiều LỌT; chủ dự án quyết): kỳ vọng đúng giữ nguyên, Skip tới khi "là" đóng vế điều kiện được làm lại mà không phá hệ từ của vế hỏi — xoá mục khi bỏ Skip
+# Tests allowed to SKIP in CI / PostgreSQL gate — read by gatecheck (-allow-skip scripts/ci/allowed_skips.txt) and scripts/ci/check_skip_tests.py.
+# Format: "<package> <TestName> # reason". Any entry that no longer skips fails the gate as stale.
+# Only TWO categories are permitted:
+#   1. Live benchmark / external-provider eval tests requiring credentials intentionally absent in CI;
+#   2. Tracked ADR technical-debt tests explicitly approved by project owners.
+# Tests requiring PostgreSQL or installable local tools (e.g. poppler) must NEVER be listed here.
+github.com/luannt2002/eais/evals/rag TestCaseStudy # case study eval: requires private EAIS_RAG_CASE config file not in repo
+github.com/luannt2002/eais/evals/rag TestRealEngine # live engine eval: requires EAIS_RAG_DONG_CO=1 + external LLM provider
+github.com/luannt2002/eais/evals/rag TestSlowChunk # live chunk scorer eval: requires EAIS_DECIDE_* + external LLM provider
+github.com/luannt2002/eais/internal/testkit TestS4CS02NoN8IsLineSideCondition # tracked ADR debt (ADR-0010 / S4CS-02-N8): keep expected behavior until condition-close marker rework

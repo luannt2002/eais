@@ -3,7 +3,7 @@
 Cheap path first: run the API flow, then spend browser-agent tokens only on UI-specific checks.
 
 ```bash
-cp .env.example .env # fill *_API_KEY; models are pre-set in .env.example
+cp .env.example .env # fill *_API_KEY & *_MODEL (use scripts/uat/model_swap_probe.py to calibrate any new model)
 # copy scripts/uat/bot.example.json -> bot.json with tenant, capabilities, and document URL
 ./scripts/uat/live_up.sh --config bot.json
 python3 scripts/uat/api_flow.py --config bot.json   # add --skip-ask to skip LLM calls
@@ -63,3 +63,35 @@ The browser agent uses the SSO quick-login buttons; no passwords are needed.
 - Stale red lint banner remains after a valid draft save until publish.
 - A room link opened in a new tab shows the stored message count but renders an empty turn list.
 - Short follow-up answers can omit the price (L3 `loai do pin bao nhieu`).
+
+---
+
+## Enterprise Launch, High-Trust Verification & 3-Minute Executive Demo
+
+### 1. Pre-Release High-Trust Gate (Anti-Oracle Verification)
+```bash
+# 5-step fast gate (gofmt, AST, Core Codeowners, internal/gates, fe_gate, agents_gate, sealed oracle spec, model-config ENV)
+./scripts/ci/verify.sh --fast
+
+# Full release gate (+ go vet, go test -race + skip-gate, isolated Mutation Testing >= 85% on sqlguard/policy/dlp, FE build)
+./scripts/ci/verify.sh --full
+
+# Native Go Fuzzing on security & exact-math boundaries
+go test -fuzz=FuzzSQLGuardReadOnlyInvariants -fuzztime=5s ./execution/sqlguard
+go test -fuzz=FuzzDLPScrubIdempotenceAndSecretMask -fuzztime=5s ./reliability/validation
+go test -fuzz=FuzzDecimalExactArithmeticProperties -fuzztime=5s ./core/decimal
+go test -fuzz=FuzzInspectRawImageBytesAndRecoverModelJSON -fuzztime=5s ./intelligence/models
+
+# Universal Multi-Tenant Workflow + RAGAS + Load SLO
+python3 scripts/uat/prod_suite.py --all-tenants --suite all --auto-golden 30 --eval-workers 6 --pass-k 3 --concurrency 30
+```
+
+### 2. Onboarding Any New Real Tenant (7-Day Dogfooding Protocol)
+1. **Freeze core architecture** for 7 days; focus strictly on real user friction.
+2. **Collect 30–50 real customer questions** from the last 30 days of support/sales chat (human-authored answers, NOT AI-invented) and save to `.uat/<tenant>.golden.json`.
+3. **Run daily 15-minute triage** on `/evidence` (**Block Monitor**) + `TraceXRayDrawer`: fix only real `SUSPECTED_FALSE_BLOCK`, multi-turn clarification misses, and UX friction, then lock each fixed question into `.uat/<tenant>.golden.json`.
+
+### 3. 3-Minute Executive Demo Script (Proving All 4 Enterprise Value Pillars)
+1. **Minute 1 — Zero Wrong Price / Stale Policy:** Ask the same fee question at two effective dates (`2025` vs `2026`), then upload two CSVs in `/operations` (**Batch Reconcile `*big.Rat`**) to surface exact discrepancies down to `1 VND`.
+2. **Minute 2 — Zero Secret / PII Leak:** Paste CCCD + API key (`sk-or-v1-...`) + Prompt Injection into `/query` → blocked/redacted in `< 50ms` with `0` LLM tokens.
+3. **Minute 3 — Zero Cross-Tenant Leak & Rogue Action:** Switch between `staff` and `admin` → `staff` cannot access admin screens (`403`), self-approval returns `403`, second reviewer approves (`200`) → sandboxed execution + durable workflow resumes → export **ISO/NĐ13 Compliance Bundle** (`audit_chain.valid = true`).

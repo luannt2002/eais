@@ -1,10 +1,22 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Check, Copy, KeyRound, ShieldOff } from 'lucide-react'
+import { Check, Copy, Database, FileText, KeyRound, ShieldOff } from 'lucide-react'
 import { useState } from 'react'
 import { ApiError, deleteAgentKey, getAgentKeys, postCreateAgentKey } from '../api/client'
 import { useIsAdmin } from '../hooks/useIsAdmin'
 import { useSessionStore } from '../store/session'
 import { StatusBadge } from './StatusBadge'
+
+const ONBOARDING_MD_TEMPLATE = `# Phỏng vấn kết nối Project Agent (EAIS)
+1. Tenant / Workspace slug: ...
+2. Tên biến ENV chứa chuỗi kết nối DB chỉ đọc (SELECT-only, không dùng superuser): ...
+3. Danh sách bảng lõi được phép đọc (tối đa ~15 bảng): ...
+4. Đối tượng chính & cột phân biệt trùng tên (ID, tên, SĐT/kênh): ...
+5. Ý nghĩa từng bảng & cột quan trọng (tables_semantic, enum_values): ...
+6. Đường nối (JOIN) chuẩn giữa các bảng (relationships): ...
+7. Định nghĩa nghiệp vụ cố định (business_rules, soft-delete, trạng thái hợp lệ): ...
+8. 3-5 báo cáo hay hỏi nhất kèm SQL mẫu đã duyệt (sql_templates): ...
+9. Cột nhạy cảm cần che/loại bỏ (mật khẩu, token, CCCD, SĐT): ...
+10. Chính sách ghi: read_only (chỉ đọc) hay templated_with_approval (duyệt 4 mắt); DELETE luôn bị cấm.`
 
 export function AgentKeysPanel() {
   const { baseUrl, token, tenantHint } = useSessionStore()
@@ -14,6 +26,7 @@ export function AgentKeysPanel() {
   const [scopesText, setScopesText] = useState('')
   const [createdKey, setCreatedKey] = useState('')
   const [copied, setCopied] = useState(false)
+  const [copiedTemplate, setCopiedTemplate] = useState(false)
 
   const keysQuery = useQuery({
     queryKey: ['agent-keys', baseUrl, token, tenantHint],
@@ -58,6 +71,16 @@ export function AgentKeysPanel() {
     }
   }
 
+  const handleCopyTemplate = async () => {
+    try {
+      await navigator.clipboard.writeText(ONBOARDING_MD_TEMPLATE)
+      setCopiedTemplate(true)
+      setTimeout(() => setCopiedTemplate(false), 1800)
+    } catch {
+      // ignore
+    }
+  }
+
   if (!isAdmin) {
     return (
       <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">
@@ -80,7 +103,17 @@ export function AgentKeysPanel() {
             </p>
           </div>
         </div>
-        <StatusBadge tone="info">{keysQuery.data?.keys.length ?? 0} khóa</StatusBadge>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => void handleCopyTemplate()}
+            className="inline-flex items-center gap-1.5 rounded border border-slate-200 bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-100 cursor-pointer"
+          >
+            {copiedTemplate ? <Check className="h-3 w-3 text-emerald-600" /> : <FileText className="h-3 w-3" />}
+            {copiedTemplate ? 'Đã copy .md' : 'Copy Template .md phỏng vấn'}
+          </button>
+          <StatusBadge tone="info">{keysQuery.data?.keys.length ?? 0} khóa</StatusBadge>
+        </div>
       </div>
 
       {createdKey && (
@@ -149,6 +182,12 @@ export function AgentKeysPanel() {
                   <code className="font-mono text-[11px] text-slate-600">{k.key_prefix}…</code>
                   <StatusBadge tone={revoked ? 'danger' : 'success'}>
                     {revoked ? 'Đã thu hồi' : 'Đang hoạt động'}
+                  </StatusBadge>
+                  <StatusBadge tone={k.scopes.some((s) => s.includes('sql') || s.includes('db')) ? 'info' : 'neutral'}>
+                    <span className="inline-flex items-center gap-1">
+                      <Database className="h-3 w-3" />
+                      {k.scopes.some((s) => s.includes('sql') || s.includes('db')) ? 'DB Read-Only (qua dsn_env)' : 'Không chạm DB'}
+                    </span>
                   </StatusBadge>
                   <span className="font-mono text-[11px] text-slate-500">[{k.scopes.join(', ')}]</span>
                 </div>

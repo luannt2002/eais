@@ -27,9 +27,16 @@ type provisionTenantBody struct {
 }
 
 func isPlatformAdminAllowed(pr contracts.Principal) bool {
+	if pr.IsDelegated() {
+		return false
+	}
+	if pr.HasRole("platform_super_admin") {
+		return true
+	}
 	raw := strings.TrimSpace(os.Getenv("EAIS_PLATFORM_ADMINS"))
 	if raw == "" {
-		return true
+		env := strings.ToLower(strings.TrimSpace(os.Getenv("EAIS_ENV")))
+		return env != "prod" && env != "production" && env != "staging"
 	}
 	for _, item := range strings.Split(raw, ",") {
 		if strings.TrimSpace(item) == pr.ID {

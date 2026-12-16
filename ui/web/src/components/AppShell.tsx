@@ -24,7 +24,7 @@ import { StatusBadge } from './StatusBadge'
 import { ThemeToggle } from './ThemeToggle'
 import { CommandPalette, type PaletteNavItem } from './ui/CommandPalette'
 
-const NAV_GROUPS: { label: string; items: (PaletteNavItem & { end: boolean })[] }[] = [
+const NAV_GROUPS: { label: string; items: (PaletteNavItem & { end: boolean; adminOnly?: boolean })[] }[] = [
   {
     label: 'Tổng quan',
     items: [
@@ -38,14 +38,14 @@ const NAV_GROUPS: { label: string; items: (PaletteNavItem & { end: boolean })[] 
       { to: '/query', label: 'Hỏi đáp AI', desc: 'Trả lời có kiểm soát', group: 'Vận hành', icon: MessageSquareText, end: false },
       { to: '/ingest', label: 'Kho tài liệu', desc: 'Tải lên & kiểm định', group: 'Vận hành', icon: Database, end: false },
       { to: '/evidence', label: 'Bằng chứng', desc: 'Nguồn trích & Lab', group: 'Vận hành', icon: FileSearch, end: false },
-      { to: '/operations', label: 'Đối soát & Kết nối', desc: 'Báo cáo, Connectors & Gate', group: 'Vận hành', icon: Layers, end: false },
+      { to: '/operations', label: 'Đối soát & Kết nối', desc: 'Báo cáo, Connectors & Gate', group: 'Vận hành', icon: Layers, end: false, adminOnly: true },
     ],
   },
   {
     label: 'Quản trị',
     items: [
-      { to: '/governance', label: 'Duyệt & Kiểm toán', desc: 'Cấu hình, 4 mắt & C0–C7', group: 'Quản trị', icon: Scale, end: false },
-      { to: '/access', label: 'Quyền & Ủy quyền', desc: 'Thành viên & Agent', group: 'Quản trị', icon: KeyRound, end: false },
+      { to: '/governance', label: 'Duyệt & Kiểm toán', desc: 'Cấu hình, 4 mắt & C0–C7', group: 'Quản trị', icon: Scale, end: false, adminOnly: true },
+      { to: '/access', label: 'Quyền & Ủy quyền', desc: 'Thành viên & Agent', group: 'Quản trị', icon: KeyRound, end: false, adminOnly: true },
     ],
   },
 ]
@@ -221,7 +221,22 @@ export function AppShell() {
     }
   }, [activeMemberships, meQuery.data, qc, setSearchParams, setTenantHint, tenantHint, urlTenantParam])
 
-  const flatNavItems = useMemo(() => NAV_GROUPS.flatMap((g) => g.items), [])
+  const isPrivileged = useMemo(() => {
+    const roles = meQuery.data?.roles ?? claims?.roles ?? []
+    if (roles.length === 0) return true
+    return roles.some((r) => ['admin', 'director', 'reviewer', 'approver', 'auditor', 'platform_super_admin'].includes(String(r).toLowerCase()))
+  }, [claims?.roles, meQuery.data?.roles])
+
+  const visibleNavGroups = useMemo(
+    () =>
+      NAV_GROUPS.map((g) => ({
+        ...g,
+        items: g.items.filter((it) => !it.adminOnly || isPrivileged),
+      })).filter((g) => g.items.length > 0),
+    [isPrivileged],
+  )
+
+  const flatNavItems = useMemo(() => visibleNavGroups.flatMap((g) => g.items), [visibleNavGroups])
   const paletteTenants = useMemo(
     () =>
       activeMemberships.map((m) => ({
@@ -273,7 +288,7 @@ export function AppShell() {
       </div>
 
       <nav className="p-3 flex-1 space-y-4 overflow-y-auto" aria-label="Điều hướng chính">
-        {NAV_GROUPS.map((group) => (
+        {visibleNavGroups.map((group) => (
           <div key={group.label} className="space-y-1">
             <div className="px-2.5 pb-1 text-[11px] font-medium uppercase tracking-wider text-ink-subtle">
               {group.label}

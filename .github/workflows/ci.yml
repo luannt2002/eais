@@ -71,3 +71,28 @@ jobs:
           set -o pipefail
           go test -race -json -count=1 ./... | tee test-events.json
           go run ./.agents/skills/repo-quality-gate/scripts/gatecheck -skip-json test-events.json -allow-skip scripts/ci/allowed_skips.txt
+
+  frontend:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+        working-directory: ui/web
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: latest
+
+      - name: Install frontend dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Run TypeScript typecheck (app & e2e)
+        run: |
+          bun run typecheck
+          bun run typecheck:e2e
+
+      - name: Build production bundle
+        run: bun run build

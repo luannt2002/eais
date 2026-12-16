@@ -17,7 +17,10 @@ import (
 	"github.com/luannt2002/eais/execution/workflow"
 	"github.com/luannt2002/eais/observability/traces"
 	"github.com/luannt2002/eais/platform/safenet"
+	"github.com/luannt2002/eais/reliability/validation"
 )
+
+var defaultToolDLP, _ = validation.NewDLPGuard("vn_standard", nil)
 
 type toolExecuteBody struct {
 	Arguments        string `json:"arguments"`
@@ -118,15 +121,75 @@ func (s *server) toolBindingExecute(w http.ResponseWriter, r *http.Request, pr c
 	if argsRaw == "" {
 		argsRaw = "{}"
 	}
+	out, execErr, feedback, fault := s.dispatchBoundTool(r.Context(), toolName, tpl.Kind, targetURL, argsRaw, body.DryRun)
+	if execErr != nil {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{
+			"error":               execErr.Error(),
+			"fault":               fault,
+			"correction_feedback": feedback,
+		})
+		return
+	}
+	s.recordAudit(r.Context(), pr.TenantID, "tool-exec-"+toolName, "tool.execute", map[string]any{
+		"principal": pr.ID,
+		"tool_name": toolName,
+		"dry_run":   body.DryRun,
+	}, time.Now().UTC())
+	writeJSON(w, http.StatusOK, map[string]any{
+		"status": "EXECUTED",
+		"result": out,
+	})
+}
+
+func (s *server) executeApprovedTool(ctx context.Context, tenantID contracts.TenantID, toolName, argsRaw string) (any, error) {
+	st, ok := any(s.st).(toolCatalogStore)
+	if !ok {
+		return nil, fmt.Errorf("kho lưu trữ chưa hỗ trợ Tool Catalog")
+	}
+	bindings, err := st.ListTenantToolBindings(ctx, tenantID)
+	if err != nil {
+		return nil, err
+	}
+	var bound catalog.Binding
+	foundBind := false
+	for _, b := range bindings {
+		if b.ToolName == toolName {
+			bound = b
+			foundBind = true
+			break
+		}
+	}
+	if !foundBind || !bound.Enabled {
+		return nil, fmt.Errorf("công cụ %s không tồn tại hoặc đang tạm tắt", toolName)
+	}
+	tpl, foundTpl, err := st.GetToolTemplate(ctx, bound.TemplateName)
+	if err != nil || !foundTpl {
+		return nil, fmt.Errorf("không tìm thấy template gốc của công cụ %s", toolName)
+	}
+	merged := catalog.MergeConfig(tpl.Config, bound.OverrideConfig)
+	targetURL := extractConnectorURL(merged)
+	if targetURL != "" {
+		if _, uErr := safenet.ValidatePublicURL(targetURL, false); uErr != nil {
+			return nil, fmt.Errorf("bị chặn bởi chính sách SSRF: %w", uErr)
+		}
+	}
+	if strings.TrimSpace(argsRaw) == "" {
+		argsRaw = "{}"
+	}
+	out, execErr, _, _ := s.dispatchBoundTool(ctx, toolName, tpl.Kind, targetURL, argsRaw, false)
+	return out, execErr
+}
+
+func (s *server) dispatchBoundTool(ctx context.Context, toolName string, kind catalog.ToolKind, targetURL, argsRaw string, dryRun bool) (any, error, string, string) {
 	dispatcher := workflow.NewParallelToolDispatcher(1)
 	dispatcher.Register(toolName, workflow.RegisteredTool{
 		Handler: func(hctx context.Context, args map[string]any) (any, error) {
-			if body.DryRun || targetURL == "" {
+			if dryRun || targetURL == "" {
 				return map[string]any{
 					"executed":     true,
-					"dry_run":      body.DryRun,
+					"dry_run":      dryRun,
 					"tool_name":    toolName,
-					"kind":         tpl.Kind,
+					"kind":         kind,
 					"resolved_url": targetURL,
 					"args":         args,
 				}, nil
@@ -150,18 +213,22 @@ func (s *server) toolBindingExecute(w http.ResponseWriter, r *http.Request, pr c
 			}
 			defer httpResp.Body.Close()
 			respBytes, _ := io.ReadAll(io.LimitReader(httpResp.Body, 64<<10))
+			checked := validation.InspectToolOutput(string(respBytes), defaultToolDLP)
+			if checked.Blocked {
+				return nil, fmt.Errorf("policy: phản hồi công cụ chứa prompt injection ẩn (%s)", checked.Reason)
+			}
 			return map[string]any{
 				"executed":      true,
 				"dry_run":       false,
 				"tool_name":     toolName,
-				"kind":          tpl.Kind,
+				"kind":          kind,
 				"resolved_url":  targetURL,
 				"status_code":   httpResp.StatusCode,
-				"response_body": string(respBytes),
+				"response_body": checked.Clean,
 			}, nil
 		},
 	})
-	res := dispatcher.Dispatch(r.Context(), []workflow.ToolCallRequest{
+	res := dispatcher.Dispatch(ctx, []workflow.ToolCallRequest{
 		{CallID: "exec-" + toolName, ToolName: toolName, Arguments: argsRaw},
 	}, 0)
 	if len(res) == 0 || res[0].Err != nil {
@@ -175,29 +242,22 @@ func (s *server) toolBindingExecute(w http.ResponseWriter, r *http.Request, pr c
 				if strings.Contains(errText, "safenet:") {
 					errText = "bị chặn bởi chính sách SSRF"
 					fault = contracts.FaultPolicy
+				} else if strings.Contains(errText, "TOOL_OUTPUT_PROMPT_INJECTION") {
+					errText = "phản hồi công cụ bị chặn do chứa prompt injection ẩn"
+					fault = contracts.FaultPolicy
 				}
 			}
 		}
-		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{
-			"error":               errText,
-			"fault":               fault,
-			"correction_feedback": feedback,
-		})
-		return
+		return nil, fmt.Errorf("%s", errText), feedback, fault
 	}
-	s.recordAudit(r.Context(), pr.TenantID, "tool-exec-"+toolName, "tool.execute", map[string]any{
-		"principal": pr.ID,
-		"tool_name": toolName,
-		"dry_run":   body.DryRun,
-	}, time.Now().UTC())
-	writeJSON(w, http.StatusOK, map[string]any{
-		"status": "EXECUTED",
-		"result": res[0].Output,
-	})
+	return res[0].Output, nil, "", ""
 }
 
 type sqlValidateBody struct {
-	SQL string `json:"sql"`
+	SQL              string   `json:"sql"`
+	AllowedTables    []string `json:"allowed_tables,omitempty"`
+	WritePolicy      string   `json:"write_policy,omitempty"`
+	SensitiveColumns []string `json:"sensitive_columns,omitempty"`
 }
 
 func (s *server) toolSQLValidate(w http.ResponseWriter, r *http.Request, pr contracts.Principal) {
@@ -210,8 +270,21 @@ func (s *server) toolSQLValidate(w http.ResponseWriter, r *http.Request, pr cont
 		writeJSON(w, http.StatusBadRequest, errBody{Error: "JSON kiểm tra SQL không hợp lệ", Fault: contracts.FaultInput})
 		return
 	}
-	prep, err := sqlguard.Prepare(body.SQL, sqlguard.Options{})
+	extraSens := body.SensitiveColumns
+	if len(extraSens) == 0 {
+		if pack, ok := s.loadSQLPack(r.Context(), pr); ok {
+			extraSens = pack.SensitiveColumns
+			if len(body.AllowedTables) == 0 {
+				body.AllowedTables = pack.AllowedTables
+			}
+			if strings.TrimSpace(body.WritePolicy) == "" {
+				body.WritePolicy = string(pack.WritePolicy)
+			}
+		}
+	}
+	wp, err := sqlguard.ParseWritePolicy(body.WritePolicy)
 	if err != nil {
+		s.recordAudit(r.Context(), pr.TenantID, "sql.validate.blocked", pr.ID, map[string]any{"reason": err.Error()}, time.Now())
 		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{
 			"ok":    false,
 			"error": err.Error(),
@@ -219,8 +292,23 @@ func (s *server) toolSQLValidate(w http.ResponseWriter, r *http.Request, pr cont
 		})
 		return
 	}
+	prep, err := sqlguard.ValidateSQLWithPolicy(body.SQL, wp, body.AllowedTables, sqlguard.DefaultLimit, extraSens...)
+	if err != nil {
+		s.recordAudit(r.Context(), pr.TenantID, "sql.validate.blocked", pr.ID, map[string]any{"write_policy": string(wp), "reason": err.Error()}, time.Now())
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{
+			"ok":    false,
+			"error": err.Error(),
+			"fault": contracts.FaultPolicy,
+		})
+		return
+	}
+	s.recordAudit(r.Context(), pr.TenantID, "sql.validate", pr.ID, map[string]any{
+		"write_policy": string(wp),
+		"tables":       prep.Tables,
+	}, time.Now())
 	writeJSON(w, http.StatusOK, map[string]any{
 		"ok":           true,
+		"write_policy": string(wp),
 		"prepared_sql": sqlguard.WrapReadOnlyLimit(prep.SQL, sqlguard.DefaultLimit, sqlguard.MaxLimit),
 		"tables":       prep.Tables,
 		"has_star":     prep.HasStar,

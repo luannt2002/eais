@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io/fs"
 	"net/url"
 	"reflect"
 	"strconv"
@@ -173,7 +172,7 @@ func mustRecords(t *testing.T, ctx context.Context, st reports.Store) []reports.
 	return rs
 }
 
-var reportTables = []string{"report_records", "report_versions", "report_history", "delivery_ledger"}
+var reportTables = []string{"eais_report_records", "eais_report_versions", "eais_report_history", "eais_delivery_ledger"}
 
 func schemaProblems(ctx context.Context, admin *pgxpool.Pool) []string {
 	var bad []string
@@ -210,16 +209,16 @@ func schemaProblems(ctx context.Context, admin *pgxpool.Pool) []string {
 			}
 		}
 		anyUpd := scalar(`SELECT has_any_column_privilege('eais_app', $1::regclass, 'UPDATE')`, tb)
-		if tb == "report_records" && !anyUpd {
+		if tb == "eais_report_records" && !anyUpd {
 			bad = append(bad, tb+": eais_app thiếu UPDATE theo cột (trạng thái bản ghi đổi theo quyết định)")
 		}
-		if tb != "report_records" && anyUpd {
+		if tb != "eais_report_records" && anyUpd {
 			bad = append(bad, tb+": chỉ-thêm mà eais_app có UPDATE một cột")
 		}
 	}
 	for _, col := range []string{"tenant_id", "unit_key"} {
-		if scalar(`SELECT has_column_privilege('eais_app', 'report_records', $1, 'UPDATE')`, col) {
-			bad = append(bad, "report_records."+col+": eais_app sửa được cột khoá")
+		if scalar(`SELECT has_column_privilege('eais_app', 'eais_report_records', $1, 'UPDATE')`, col) {
+			bad = append(bad, "eais_report_records."+col+": eais_app sửa được cột khoá")
 		}
 	}
 	if scalar(`SELECT rolsuper OR rolbypassrls FROM pg_roles WHERE rolname = 'eais_app'`) {
@@ -237,11 +236,7 @@ func TestPGSchema_RLSAndPermissionOnlyAdd(t *testing.T) {
 
 func migrationSQL(t *testing.T) string {
 	t.Helper()
-	names, err := fs.Glob(db.Migrations, "migrations/*kho_bao_cao_ngay.sql")
-	if err != nil || len(names) != 1 {
-		t.Fatalf("muốn đúng một migration *kho_bao_cao_ngay.sql, được %v (lỗi %v)", names, err)
-	}
-	b, err := db.Migrations.ReadFile(names[0])
+	b, err := db.Migrations.ReadFile("migrations/0001_schema.sql")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -506,7 +501,7 @@ func TestPG_LC67_LC64_ErrorMidGiaoDich_NoNuaWrite_RunAgainHoiFrom(t *testing.T) 
 	}
 	for _, tb := range reportTables {
 		want := 2
-		if tb == "report_history" || tb == "report_versions" || tb == "report_records" || tb == "delivery_ledger" {
+		if tb == "eais_report_history" || tb == "eais_report_versions" || tb == "eais_report_records" || tb == "eais_delivery_ledger" {
 			want = 2
 		}
 		if n := adminCount(t, admin, tb, ten2); n != want {

@@ -94,12 +94,36 @@ func (s *server) approvalsDecide(w http.ResponseWriter, r *http.Request, pr cont
 		"decided_by": pr.ID,
 		"status":     string(rec.Status),
 	}, time.Now().UTC())
+	var toolExecResult any
+	var toolExecErr error
+	if decision == "approve" && strings.HasPrefix(rec.Action, "tool.execute:") {
+		toolName := strings.TrimPrefix(rec.Action, "tool.execute:")
+		argsRaw, _ := rec.Payload["arguments"].(string)
+		toolExecResult, toolExecErr = s.executeApprovedTool(r.Context(), pr.TenantID, toolName, argsRaw)
+		auditMeta := map[string]any{
+			"approval_id": rec.ID,
+			"tool_name":   toolName,
+			"decided_by":  pr.ID,
+			"ok":          toolExecErr == nil,
+		}
+		if toolExecErr != nil {
+			auditMeta["error"] = toolExecErr.Error()
+		}
+		s.recordAudit(r.Context(), pr.TenantID, "tool-exec-apr-"+rec.ID, "tool.execute_after_approval", auditMeta, time.Now().UTC())
+	}
 	if ws, ok := any(s.st).(workflowRunStore); ok && ws != nil {
 		if run, found, werr := ws.GetWorkflowRunByApproval(r.Context(), pr.TenantID, rec.ID); werr != nil {
 			s.log.Warn("không đọc được workflow run gắn approval", "tenant", pr.TenantID, "approval_id", rec.ID, "err", werr)
 		} else if found {
 			if decision == "approve" {
-				run.Status = string(pgstore.WorkflowResumed)
+				if toolExecErr != nil {
+					run.Status = string(pgstore.WorkflowFailed)
+					run.ErrorText = toolExecErr.Error()
+				} else if toolExecResult != nil {
+					run.Status = string(pgstore.WorkflowCompleted)
+				} else {
+					run.Status = string(pgstore.WorkflowResumed)
+				}
 			} else {
 				run.Status = string(pgstore.WorkflowRejected)
 				run.ErrorText = strings.TrimSpace(req.Reason)
@@ -116,6 +140,16 @@ func (s *server) approvalsDecide(w http.ResponseWriter, r *http.Request, pr cont
 				}, time.Now().UTC())
 			}
 		}
+	}
+	if toolExecResult != nil || toolExecErr != nil {
+		resp := map[string]any{"approval": rec, "id": rec.ID, "status": rec.Status}
+		if toolExecErr != nil {
+			resp["execution_error"] = toolExecErr.Error()
+		} else {
+			resp["execution"] = toolExecResult
+		}
+		writeJSON(w, http.StatusOK, resp)
+		return
 	}
 	writeJSON(w, http.StatusOK, rec)
 }

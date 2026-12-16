@@ -32,8 +32,15 @@ func TestPgVectorLiteralRoundTripAndValidation(t *testing.T) {
 
 func TestPgVectorBackendValidatesTableAndNonFiniteVectors(t *testing.T) {
 	sql, err := (PgVectorBackend{}).SchemaSQL()
-	if err != nil || !strings.Contains(sql, "document_vectors_pgv") || !strings.Contains(sql, "FORCE ROW LEVEL SECURITY") {
+	if err != nil || !strings.Contains(sql, "eais_document_vectors_pgv") || !strings.Contains(sql, "FORCE ROW LEVEL SECURITY") {
 		t.Fatalf("unexpected default schema SQL: err=%v sql=%q", err, sql)
+	}
+	hnswSQL, err := (PgVectorBackend{Dim: 1536}).SchemaSQL()
+	if err != nil || !strings.Contains(hnswSQL, "vector(1536)") || !strings.Contains(hnswSQL, "USING hnsw (vec vector_cosine_ops)") {
+		t.Fatalf("expected fixed-dim HNSW schema SQL: err=%v sql=%q", err, hnswSQL)
+	}
+	if _, err := (PgVectorBackend{Dim: -1}).SchemaSQL(); err == nil {
+		t.Fatal("expected error for negative dimension")
 	}
 	if _, err := (PgVectorBackend{Table: "bad; DROP TABLE users"}).SchemaSQL(); err == nil {
 		t.Fatal("expected error for SQL injection table name")

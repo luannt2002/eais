@@ -12,6 +12,7 @@ import (
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/core/tenant/overlay"
 	"github.com/luannt2002/eais/execution/quota"
+	"github.com/luannt2002/eais/intelligence/rag"
 )
 
 type IngestJobRecord struct {
@@ -303,4 +304,32 @@ func (s *Store) SearchVectorsTopK(ctx context.Context, tenantID contracts.Tenant
 		return err
 	})
 	return hits, err
+}
+
+type pgVectorSearcher struct {
+	store    *Store
+	tenantID contracts.TenantID
+	space    string
+}
+
+func (p pgVectorSearcher) SearchTopK(ctx context.Context, queryVec []float32, k int) (map[string]float64, error) {
+	hits, err := p.store.SearchVectorsTopK(ctx, p.tenantID, p.space, queryVec, k)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]float64, len(hits))
+	for _, h := range hits {
+		out[h.TextHash] = h.Score
+	}
+	return out, nil
+}
+
+func (s *Store) NewVectorSearcher(tenantID contracts.TenantID, space string) rag.VectorSearcher {
+	if s == nil {
+		return nil
+	}
+	if _, ok := s.VectorBackend.(PgVectorBackend); !ok {
+		return nil
+	}
+	return pgVectorSearcher{store: s, tenantID: tenantID, space: space}
 }

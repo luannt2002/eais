@@ -49,3 +49,31 @@ func TestAnswerCacheKeyIsolatesScopeAndWorkspace(t *testing.T) {
 		t.Fatal("cache key collided across different workspaces")
 	}
 }
+
+func TestPlatformAdminFailClosedInProd(t *testing.T) {
+	t.Setenv("EAIS_PLATFORM_ADMINS", "")
+	t.Setenv("EAIS_ENV", "prod")
+	tenantAdmin := contracts.Principal{ID: "u-tenant-admin", TenantID: "t1", Roles: []string{"admin"}}
+	if isPlatformAdminAllowed(tenantAdmin) {
+		t.Fatal("prod with empty EAIS_PLATFORM_ADMINS must fail-closed for tenant admins")
+	}
+	superAdmin := contracts.Principal{ID: "u-super", TenantID: "t1", Roles: []string{"platform_super_admin"}}
+	if !isPlatformAdminAllowed(superAdmin) {
+		t.Fatal("platform_super_admin role must be allowed")
+	}
+	delegatedSuper := contracts.Principal{
+		ID: "u-super", TenantID: "t1", Roles: []string{"platform_super_admin"},
+		ActedBy: &contracts.Actor{ID: "ak-1", Kind: contracts.PrincipalAgent},
+	}
+	if isPlatformAdminAllowed(delegatedSuper) {
+		t.Fatal("delegated principal must never pass platform admin check")
+	}
+	t.Setenv("EAIS_PLATFORM_ADMINS", "u-root, u-tenant-admin")
+	if !isPlatformAdminAllowed(tenantAdmin) {
+		t.Fatal("listed platform admin must be allowed")
+	}
+	otherAdmin := contracts.Principal{ID: "u-other", TenantID: "t2", Roles: []string{"admin"}}
+	if isPlatformAdminAllowed(otherAdmin) {
+		t.Fatal("unlisted tenant admin must be denied when EAIS_PLATFORM_ADMINS is set")
+	}
+}

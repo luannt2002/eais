@@ -128,7 +128,7 @@ func TestGatePhanQuyetPatternNoPhanQuyet(t *testing.T) {
 	}
 }
 
-func TestCongPhanQuyetChieuChuaGiai(t *testing.T) {
+func TestVerdictGateUnresolvedDimension(t *testing.T) {
 	a := newAsk(t)
 	for _, q := range []string{
 		"EX-03 hôm nay tổng 3850 L dầu đúng không?",

@@ -21,12 +21,13 @@ type VectorHit struct {
 
 type PgVectorBackend struct {
 	Table string
+	Dim   int
 }
 
 func (b PgVectorBackend) validatedTable() (string, error) {
 	name := strings.TrimSpace(b.Table)
 	if name == "" {
-		return "document_vectors_pgv", nil
+		return "eais_document_vectors_pgv", nil
 	}
 	if !validPGIdent.MatchString(name) {
 		return "", fmt.Errorf("pgvector: invalid table identifier %q", b.Table)
@@ -39,21 +40,30 @@ func (b PgVectorBackend) SchemaSQL() (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if b.Dim < 0 || b.Dim > 16000 {
+		return "", fmt.Errorf("pgvector: invalid vector dimension %d", b.Dim)
+	}
+	vecType := "vector"
+	indexSQL := ""
+	if b.Dim > 0 {
+		vecType = fmt.Sprintf("vector(%d)", b.Dim)
+		indexSQL = fmt.Sprintf("\nCREATE INDEX IF NOT EXISTS idx_%s_hnsw ON %s USING hnsw (vec vector_cosine_ops);", tbl, tbl)
+	}
 	return fmt.Sprintf(`CREATE EXTENSION IF NOT EXISTS vector;
 CREATE TABLE IF NOT EXISTS %s (
   tenant_id text   NOT NULL CHECK (tenant_id <> ''),
   space     text   NOT NULL CHECK (space <> ''),
   text_hash text   NOT NULL CHECK (text_hash ~ '^[0-9a-f]{64}$'),
-  vec       vector NOT NULL,
+  vec       %s NOT NULL,
   PRIMARY KEY (tenant_id, space, text_hash)
-);
+);%s
 ALTER TABLE %s ENABLE ROW LEVEL SECURITY;
 ALTER TABLE %s FORCE ROW LEVEL SECURITY;
 DROP POLICY IF EXISTS tenant_isolation ON %s;
 CREATE POLICY tenant_isolation ON %s
   USING (tenant_id = current_setting('eais.tenant_id', true))
   WITH CHECK (tenant_id = current_setting('eais.tenant_id', true));
-GRANT SELECT, INSERT, DELETE ON %s TO eais_app;`, tbl, tbl, tbl, tbl, tbl, tbl), nil
+GRANT SELECT, INSERT, DELETE ON %s TO eais_app;`, tbl, vecType, indexSQL, tbl, tbl, tbl, tbl, tbl), nil
 }
 
 func FormatVectorLiteralChecked(vec []float32) (string, error) {

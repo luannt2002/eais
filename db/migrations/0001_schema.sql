@@ -1,4 +1,4 @@
--- EAIS Consolidated Database Schema (PostgreSQL 16+ / pgvector / FORCE RLS)
+-- EAIS Consolidated Database Schema (PostgreSQL 17 / pgvector / FORCE RLS)
 CREATE EXTENSION IF NOT EXISTS vector;
 DO $$
 BEGIN
@@ -193,6 +193,20 @@ CREATE TABLE IF NOT EXISTS eais_document_vectors (
     CONSTRAINT eais_document_vectors_text_hash_check CHECK (text_hash ~ '^[0-9a-f]{64}$'::text),
     CONSTRAINT eais_document_vectors_vec_check CHECK (cardinality(vec) > 0)
 );
+
+CREATE TABLE IF NOT EXISTS eais_document_vectors_pgv (
+    tenant_id text NOT NULL,
+    space text NOT NULL,
+    text_hash text NOT NULL,
+    vec vector NOT NULL,
+    CONSTRAINT eais_document_vectors_pgv_pkey PRIMARY KEY (tenant_id, space, text_hash),
+    CONSTRAINT eais_document_vectors_pgv_space_check CHECK (space <> ''::text),
+    CONSTRAINT eais_document_vectors_pgv_tenant_non_empty CHECK (tenant_id <> ''::text),
+    CONSTRAINT eais_document_vectors_pgv_text_hash_check CHECK (text_hash ~ '^[0-9a-f]{64}$'::text)
+);
+
+CREATE INDEX IF NOT EXISTS idx_eais_document_vectors_pgv_tenant_space
+    ON public.eais_document_vectors_pgv USING btree (tenant_id, space);
 
 CREATE TABLE IF NOT EXISTS eais_documents (
     tenant_id text NOT NULL,
@@ -875,6 +889,8 @@ ALTER TABLE eais_discrepancy_tickets ENABLE ROW LEVEL SECURITY;
 ALTER TABLE eais_discrepancy_tickets FORCE ROW LEVEL SECURITY;
 ALTER TABLE eais_document_vectors ENABLE ROW LEVEL SECURITY;
 ALTER TABLE eais_document_vectors FORCE ROW LEVEL SECURITY;
+ALTER TABLE eais_document_vectors_pgv ENABLE ROW LEVEL SECURITY;
+ALTER TABLE eais_document_vectors_pgv FORCE ROW LEVEL SECURITY;
 ALTER TABLE eais_documents ENABLE ROW LEVEL SECURITY;
 ALTER TABLE eais_documents FORCE ROW LEVEL SECURITY;
 ALTER TABLE eais_agent_keys ENABLE ROW LEVEL SECURITY;
@@ -950,6 +966,8 @@ DROP POLICY IF EXISTS tenant_isolation ON eais_discrepancy_tickets;
 CREATE POLICY tenant_isolation ON eais_discrepancy_tickets AS PERMISSIVE FOR ALL TO public USING ((tenant_id = current_setting('eais.tenant_id'::text, true))) WITH CHECK ((tenant_id = current_setting('eais.tenant_id'::text, true)));
 DROP POLICY IF EXISTS tenant_isolation ON eais_document_vectors;
 CREATE POLICY tenant_isolation ON eais_document_vectors AS PERMISSIVE FOR ALL TO public USING ((tenant_id = current_setting('eais.tenant_id'::text, true))) WITH CHECK ((tenant_id = current_setting('eais.tenant_id'::text, true)));
+DROP POLICY IF EXISTS tenant_isolation ON eais_document_vectors_pgv;
+CREATE POLICY tenant_isolation ON eais_document_vectors_pgv AS PERMISSIVE FOR ALL TO public USING ((tenant_id = current_setting('eais.tenant_id'::text, true))) WITH CHECK ((tenant_id = current_setting('eais.tenant_id'::text, true)));
 DROP POLICY IF EXISTS tenant_isolation ON eais_documents;
 CREATE POLICY tenant_isolation ON eais_documents AS PERMISSIVE FOR ALL TO public USING ((tenant_id = current_setting('eais.tenant_id'::text, true))) WITH CHECK ((tenant_id = current_setting('eais.tenant_id'::text, true)));
 DROP POLICY IF EXISTS p_eais_agent_keys_rls ON eais_agent_keys;
@@ -1039,6 +1057,9 @@ GRANT INSERT, SELECT ON TABLE eais_delivery_ledger TO eais_app;
 REVOKE ALL ON TABLE eais_document_vectors FROM PUBLIC;
 REVOKE ALL ON TABLE eais_document_vectors FROM eais_app;
 GRANT DELETE, INSERT, SELECT ON TABLE eais_document_vectors TO eais_app;
+REVOKE ALL ON TABLE eais_document_vectors_pgv FROM PUBLIC;
+REVOKE ALL ON TABLE eais_document_vectors_pgv FROM eais_app;
+GRANT DELETE, INSERT, SELECT ON TABLE eais_document_vectors_pgv TO eais_app;
 REVOKE ALL ON TABLE eais_documents FROM PUBLIC;
 REVOKE ALL ON TABLE eais_documents FROM eais_app;
 GRANT DELETE, INSERT, SELECT ON TABLE eais_documents TO eais_app;
@@ -1147,9 +1168,9 @@ GRANT USAGE, SELECT ON SEQUENCE eais_load_records_id_seq TO eais_app;
 ALTER TABLE eais_facts ADD COLUMN IF NOT EXISTS note text NOT NULL DEFAULT '';
 ALTER TABLE eais_documents ADD COLUMN IF NOT EXISTS version integer NOT NULL DEFAULT 0;
 ALTER TABLE eais_documents ADD COLUMN IF NOT EXISTS status text NOT NULL DEFAULT 'approved';
-ALTER TABLE eais_documents ADD COLUMN IF NOT EXISTS effective_from date;
-ALTER TABLE eais_documents ADD COLUMN IF NOT EXISTS effective_to date;
-ALTER TABLE eais_documents ADD COLUMN IF NOT EXISTS scope jsonb NOT NULL DEFAULT '[]'::jsonb;
+ALTER TABLE eais_documents ADD COLUMN IF NOT EXISTS effective_from text NOT NULL DEFAULT '';
+ALTER TABLE eais_documents ADD COLUMN IF NOT EXISTS effective_to text NOT NULL DEFAULT '';
+ALTER TABLE eais_documents ADD COLUMN IF NOT EXISTS scope text[] NOT NULL DEFAULT '{}'::text[];
 ALTER TABLE eais_documents ADD COLUMN IF NOT EXISTS hold text NOT NULL DEFAULT '';
 DO $$
 DECLARE
@@ -1163,11 +1184,11 @@ BEGIN
         cname := tbl || '_tenant_khong_rong';
         IF NOT EXISTS (
             SELECT 1 FROM pg_constraint
-            WHERE conrelid = format('public.%I', tbl)::regclass
+            WHERE conrelid = format('%I.%I', current_schema(), tbl)::regclass
               AND contype = 'c'
-              AND (conname = cname OR pg_get_constraintdef(oid) LIKE '%btrim(tenant_id)%')
+              AND (conname = cname OR pg_get_constraintdef(oid) LIKE '%tenant_id <> ''''%')
         ) THEN
-            EXECUTE format('ALTER TABLE public.%I ADD CONSTRAINT %I CHECK (btrim(tenant_id) <> '''')', tbl, cname);
+            EXECUTE format('ALTER TABLE %I.%I ADD CONSTRAINT %I CHECK (tenant_id <> '''')', current_schema(), tbl, cname);
         END IF;
     END LOOP;
 END $$;

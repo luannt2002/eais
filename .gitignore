@@ -43,6 +43,7 @@ __pycache__/
 *.sql.gz
 
 .env.live
+.traces/
 .agents/skills/eais-llm-qa-agent/memory/
 
 # 3. Frontend UI (ui/web)

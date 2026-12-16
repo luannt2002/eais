@@ -1,0 +1,40 @@
+{
+  "tenant": "example-tenant",
+  "dsn_env": "EAIS_PROJECT_RO_DSN",
+  "write_policy": "read_only",
+  "redaction_confirmed": true,
+  "allowed_tables": ["customers", "channels", "orders"],
+  "entity_lookup": {
+    "table": "channels",
+    "id_column": "id",
+    "name_column": "name",
+    "meta_columns": ["phone", "channel_type"]
+  },
+  "required_slots": ["entity", "time_range"],
+  "business_rules": [
+    "New customer = row in customers with created_at inside the requested range and deleted_at IS NULL.",
+    "Revenue counts only orders with status = 3 (paid)."
+  ],
+  "enum_values": {
+    "orders.status": {"1": "draft", "3": "paid"}
+  },
+  "sql_smoke_queries": [
+    {"name": "valid_count", "sql": "SELECT COUNT(*) AS n FROM customers WHERE deleted_at IS NULL", "want_http": [200]},
+    {"name": "block_delete", "sql": "DELETE FROM customers WHERE id = 1", "want_http": [400, 422]}
+  ],
+  "sql_templates": [
+    {
+      "id": "count_new_customers_by_channel",
+      "name": "Count new customers by channel and date range",
+      "human_logic_template": "Count customers created for channel {{channel_id}} from {{from_date}} to {{to_date}}, excluding deleted rows.",
+      "sql_template": "SELECT COUNT(*) AS new_customers FROM customers WHERE channel_id = {{channel_id}} AND deleted_at IS NULL AND created_at >= '{{from_date}}' AND created_at <= '{{to_date}}'",
+      "allowed_tables": ["customers"],
+      "parameters": [
+        {"name": "channel_id", "type": "int", "required": true},
+        {"name": "from_date", "type": "date", "required": true},
+        {"name": "to_date", "type": "date", "required": true}
+      ],
+      "sample_params": {"channel_id": "1", "time_text": "7 ngày gần nhất"}
+    }
+  ]
+}

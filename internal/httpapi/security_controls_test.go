@@ -292,6 +292,8 @@ func TestMutatingRoutesEnforceRBACMiddleware(t *testing.T) {
 	nonAdminAllowed := map[string]bool{
 		"POST /v1/auth/delegate":             true,
 		"POST /v1/auth/delegate/revoke":      true,
+		"POST /v1/auth/session-cookie":       true,
+		"POST /v1/auth/logout":               true,
 		"POST /v1/ask":                       true,
 		"POST /v1/ask/stream":                true,
 		"POST /v1/evidence":                  true,
@@ -337,8 +339,12 @@ func TestMutatingRoutesEnforceRBACMiddleware(t *testing.T) {
 			return true
 		}
 		mwCall, ok := call.Args[1].(*ast.CallExpr)
+		if !ok {
+			t.Errorf("routes.go: mutating route %q must be wrapped in s.adminOnly or s.humanAdminOnly (or explicitly allowlisted)", route)
+			return true
+		}
 		mwSel, ok2 := mwCall.Fun.(*ast.SelectorExpr)
-		if !ok || !ok2 || (mwSel.Sel.Name != "adminOnly" && mwSel.Sel.Name != "humanAdminOnly") {
+		if !ok2 || (mwSel.Sel.Name != "adminOnly" && mwSel.Sel.Name != "humanAdminOnly") {
 			t.Errorf("routes.go: mutating route %q must be wrapped in s.adminOnly or s.humanAdminOnly (or explicitly allowlisted)", route)
 		}
 		return true

@@ -85,10 +85,24 @@ func (s *server) guardHost(next http.Handler) http.Handler {
 	})
 }
 
+const sessionCookieName = "eais_session"
+
+func extractAuthToken(r *http.Request) (string, bool) {
+	if tok, ok := auth.BearerToken(r.Header.Get("Authorization")); ok {
+		return tok, true
+	}
+	if c, err := r.Cookie(sessionCookieName); err == nil {
+		if tok := strings.TrimSpace(c.Value); tok != "" {
+			return tok, true
+		}
+	}
+	return "", false
+}
+
 func (s *server) authed(h func(http.ResponseWriter, *http.Request, contracts.Principal)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		reason := "thiếu hoặc sai dạng tiêu đề Authorization"
-		if tok, ok := auth.BearerToken(r.Header.Get("Authorization")); ok {
+		if tok, ok := extractAuthToken(r); ok {
 			if s.authenticator != nil {
 				authCtx := auth.WithTenantHint(r.Context(), contracts.TenantID(r.Header.Get("X-Tenant-Hint")))
 				if pr, err := s.authenticator.Authenticate(authCtx, tok); err == nil {

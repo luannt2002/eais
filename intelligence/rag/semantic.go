@@ -23,17 +23,20 @@ type Reranker interface {
 	Rerank(ctx context.Context, query string, docs []string) ([]float64, error)
 }
 
+type VectorSearcher interface {
+	SearchTopK(ctx context.Context, queryVec []float32, k int) (map[string]float64, error)
+}
+
 type Semantic struct {
 	Embedder             Embedder
 	Vectors              map[string][]float32
+	Searcher             VectorSearcher
 	Reranker             Reranker
 	Calibrator           ScoreCalibrator
 	Pool                 int
 	MinScore             float64
 	ChunkFloor, MinRatio float64
 }
-
-const rrfK = 60
 
 func EmbedKey(text string) string {
 	h := sha256.Sum256([]byte(text))
@@ -200,6 +203,26 @@ func (ix *MemoryIndex) hybrid(ctx context.Context, pr contracts.Principal, query
 }
 
 func scoreCosine(ctx context.Context, sem *Semantic, query string, cs []*hybridCand) ([]float32, error) {
+	if sem.Searcher != nil && len(sem.Vectors) == 0 {
+		qv, err := sem.Embedder.Embed(ctx, []string{query}, true)
+		if err != nil {
+			return nil, err
+		}
+		if len(qv) != 1 {
+			return nil, contracts.Errorf(contracts.FaultCode, fmt.Sprintf("embedder trả %d vector cho một câu hỏi", len(qv)))
+		}
+		topK := max(sem.Pool*2, 50)
+		hits, err := sem.Searcher.SearchTopK(ctx, qv[0], topK)
+		if err != nil {
+			return nil, err
+		}
+		for _, x := range cs {
+			if sc, ok := hits[x.c.key]; ok {
+				x.cos = sc
+			}
+		}
+		return qv[0], nil
+	}
 	missing := 0
 	for _, x := range cs {
 		if _, ok := sem.Vectors[x.c.key]; !ok {
@@ -230,12 +253,12 @@ func (ix *MemoryIndex) fuseAndRerank(ctx context.Context, sem *Semantic, query s
 	byKw := slices.DeleteFunc(slices.Clone(cs), func(x *hybridCand) bool { return x.kw == 0 || x.kw < ix.MinScore })
 	slices.SortFunc(byKw, candOrder(func(x *hybridCand) float64 { return x.kw }))
 	for r, x := range byKw {
-		x.rrf += 1 / float64(rrfK+r+1)
+		x.rrf += RRFScore(r, DefaultRRFK)
 	}
 	slices.SortFunc(cs, candOrder(func(x *hybridCand) float64 { return x.cos }))
 	gate := cs[0].cos
 	for r, x := range cs {
-		x.rrf += 1 / float64(rrfK+r+1)
+		x.rrf += RRFScore(r, DefaultRRFK)
 		x.score = x.cos
 	}
 	slices.SortFunc(cs, candOrder(func(x *hybridCand) float64 { return x.rrf }))

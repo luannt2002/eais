@@ -20,7 +20,7 @@ func TestReadyKhoSanSang(t *testing.T) {
 	}
 	defer s.Close()
 	err = s.Ready(ctx)
-	if err == nil || !strings.Contains(err.Error(), "bảng decision_records chưa có") || !strings.Contains(err.Error(), "eais migrate") {
+	if err == nil || !strings.Contains(err.Error(), "bảng eais_decision_records chưa có") || !strings.Contains(err.Error(), "eais migrate") {
 		t.Fatalf("DB chưa migrate: muốn lỗi nêu bảng thiếu và lệnh migrate, được %v", err)
 	}
 	if got := contracts.FaultOf(err); got != contracts.Infra("postgres") {
@@ -39,7 +39,7 @@ func TestReadyKhoSanSang(t *testing.T) {
 		t.Fatal(err)
 	}
 	err = s.Ready(ctx)
-	if err == nil || !strings.Contains(err.Error(), "thiếu quyền INSERT trên decision_records") {
+	if err == nil || !strings.Contains(err.Error(), "thiếu quyền INSERT trên eais_decision_records") {
 		t.Fatalf("thu INSERT: muốn lỗi nêu quyền thiếu, được %v", err)
 	}
 	if _, err := conn.Exec(ctx, "GRANT INSERT ON eais_decision_records TO eais_app"); err != nil {
@@ -87,13 +87,13 @@ func TestReadyLineWhenRLSOff(t *testing.T) {
 		}
 	}
 	const tenantPolicy = "tenant_id = current_setting('eais.tenant_id', true)"
-	check("ALTER TABLE eais_facts DISABLE ROW LEVEL SECURITY", "ALTER TABLE eais_facts ENABLE ROW LEVEL SECURITY", "RLS trên facts đang tắt")
-	check("ALTER TABLE eais_facts NO FORCE ROW LEVEL SECURITY", "ALTER TABLE eais_facts FORCE ROW LEVEL SECURITY", "RLS trên facts không FORCE")
+	check("ALTER TABLE eais_facts DISABLE ROW LEVEL SECURITY", "ALTER TABLE eais_facts ENABLE ROW LEVEL SECURITY", "RLS trên eais_facts đang tắt")
+	check("ALTER TABLE eais_facts NO FORCE ROW LEVEL SECURITY", "ALTER TABLE eais_facts FORCE ROW LEVEL SECURITY", "RLS trên eais_facts không FORCE")
 	check("DROP POLICY tenant_isolation ON eais_facts", "CREATE POLICY tenant_isolation ON eais_facts USING ("+tenantPolicy+") WITH CHECK ("+tenantPolicy+")",
-		"facts không có chính sách tenant")
-	check("CREATE POLICY mo_toang ON eais_facts USING (true)", "DROP POLICY mo_toang ON eais_facts", "facts có chính sách không lọc tenant: mo_toang")
+		"eais_facts không có chính sách tenant")
+	check("CREATE POLICY mo_toang ON eais_facts USING (true)", "DROP POLICY mo_toang ON eais_facts", "eais_facts có chính sách không lọc tenant: mo_toang")
 	check("ALTER POLICY tenant_isolation ON eais_facts WITH CHECK (true)", "ALTER POLICY tenant_isolation ON eais_facts WITH CHECK ("+tenantPolicy+")",
-		"facts có chính sách không lọc tenant: tenant_isolation")
+		"eais_facts có chính sách không lọc tenant: tenant_isolation")
 
 	for _, table := range []string{"eais_entities", "eais_entity_aliases", "eais_facts", "eais_documents", "eais_decision_records", "eais_quarantine_records", "eais_usage_records",
 		"eais_discrepancy_tickets", "eais_commands", "eais_audit_log", "eais_load_records"} {

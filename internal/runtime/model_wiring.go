@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"os"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -142,6 +143,9 @@ func (f AnswerFallback) Generate(ctx context.Context, req models.Request) (contr
 		d, err := f.Model.Generate(mctx, req)
 		cancel()
 		countUsage(ctx, d.Usage)
+		if req.RawPrompt && err == nil && strings.TrimSpace(d.Text) != "" {
+			return d, nil
+		}
 		if reason = f.unusable(d, err, req.Evidence); reason == "" {
 			return d, nil
 		}

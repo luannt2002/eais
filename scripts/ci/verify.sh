@@ -11,7 +11,7 @@ if [[ $# -gt 0 ]]; then
 Usage: ./scripts/ci/verify.sh [--fast | --full]
 
 Modes:
-  --fast  gofmt check, go vet (root + scripts), gatecheck AST, verify_diff Core Codeowners, root gate tests
+  --fast  gofmt check, gatecheck AST, verify_diff Core Codeowners, internal/gates, fe_gate, agents/docs hygiene, model-config ENV contract
   --full  --fast + full go vet ./..., go test -race -count=1 ./... with skip-gate, and ui/web typecheck + build
 EOF
       exit 0
@@ -23,7 +23,7 @@ EOF
   esac
 fi
 
-echo "==> [1/4] gofmt check"
+echo "==> [1/5] gofmt check"
 UNFORMATTED="$(gofmt -l core data intelligence reliability execution platform observability cmd internal evals .agents/skills/eais-verify/scripts .agents/skills/repo-quality-gate/scripts 2>/dev/null || true)"
 if [[ -n "$UNFORMATTED" ]]; then
   echo "FAIL: unformatted Go files (run 'gofmt -w' on these):" >&2
@@ -31,28 +31,39 @@ if [[ -n "$UNFORMATTED" ]]; then
   exit 1
 fi
 
-echo "==> [2/4] deterministic AST gatecheck"
+echo "==> [2/5] deterministic AST gatecheck"
 go run ./.agents/skills/repo-quality-gate/scripts/gatecheck -config .repo-gates.json
 
-echo "==> [3/4] diff & Core Codeowners check"
+echo "==> [3/5] diff & Core Codeowners check"
 go run ./.agents/skills/eais-verify/scripts/verify_diff.go check
 
-echo "==> [4/4] architecture & identity gates (internal/gates)"
+echo "==> [4/5] architecture & identity gates (internal/gates + fe_gate)"
 go test -count=1 ./internal/gates/...
 ./scripts/ci/fe_gate.sh
 
+echo "==> [5/5] agents/docs hygiene, sealed oracle spec & model-config ENV gates"
+python3 ./scripts/ci/agents_gate.py
+python3 ./scripts/uat/project_pack_lint.py --pack scripts/uat/project_pack.example.json
+go test -count=1 -run "TestSealedOracleInvariantsContract" ./evals
+go test -count=1 -run "TestServiceFromEnv|TestServiceConfigFailClosed|TestVisionOmitsReasoning" ./intelligence/models
+
 if [[ "$MODE" == "full" ]]; then
-  echo "==> [full 1/3] go vet ./..."
+  echo "==> [full 1/4] go vet ./..."
   go vet ./...
 
-  echo "==> [full 2/3] go test -race -json -count=1 ./... + skip gate"
+  echo "==> [full 2/4] go test -race -json -count=1 ./... + skip gate"
   TMP_EVENTS="$(mktemp)"
   trap 'rm -f "$TMP_EVENTS"' EXIT
   go test -race -json -count=1 ./... > "$TMP_EVENTS"
   go run ./.agents/skills/repo-quality-gate/scripts/gatecheck -skip-json "$TMP_EVENTS"
 
+  echo "==> [full 3/4] isolated mutation testing on security core"
+  python3 ./scripts/ci/mutation_check.py --pkg ./execution/sqlguard --file execution/sqlguard/guard.go --max-mutants 15 --min-kill-rate 0.85
+  python3 ./scripts/ci/mutation_check.py --pkg ./core/policy --file core/policy/policy.go --max-mutants 15 --min-kill-rate 0.85
+  python3 ./scripts/ci/mutation_check.py --pkg ./reliability/validation --file reliability/validation/dlp.go --max-mutants 15 --min-kill-rate 0.85
+
   if [[ -d ui/web ]]; then
-    echo "==> [full 3/3] ui/web typecheck & build"
+    echo "==> [full 4/4] ui/web typecheck & build"
     (cd ui/web && bun run typecheck && bun run build)
   fi
 fi

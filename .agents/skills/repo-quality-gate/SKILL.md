@@ -11,7 +11,7 @@ Skill này tách hoàn toàn **quy trình dọn dẹp git, review và cổng ki�
 
 - **Skill này sở hữu (tái sử dụng cho mọi dự án Go):**
   1. Vệ sinh Git trước commit (chặn binary, dump, file bí mật, kiểm `gofmt`).
-  2. Kiểm tra tất định bằng Go AST (`scripts/gatecheck.go` — chỉ dùng thư viện chuẩn Go, chạy mượt trên Windows/macOS/Linux, không cần `bash` hay `python3`):
+  2. Kiểm tra tất định bằng Go AST (`scripts/gatecheck/` — chỉ dùng thư viện chuẩn Go, chạy mượt trên Windows/macOS/Linux, không cần `bash` hay `python3`):
      - Trần số dòng file production (`max_prod_lines`).
      - Chặn comment thừa (`no_comment_slop`, chỉ giữ chỉ thị `//go:`).
      - Chuẩn hóa tên tệp & tên hàm `Test*` (`forbidden_filename_regex`, `forbidden_test_name_regex`): cấm tuyệt đối tên tệp kiểu phiên bản/đợt làm/vá tạm (`*_v1*`, `*_v2*`, `*_tier1*`, `*_tier2*`, `*_phase*`, `*_wave*`, `*_fix*`, `*_patch*`, `*_0e*`, `*_u1*`) — luôn đặt tên theo đúng trách nhiệm domain.
@@ -54,10 +54,10 @@ Nếu Bước 3 báo lỗi, sửa đúng nguyên nhân gốc rồi chạy lại 
 - **Rò tên hãng:** Chỉ biết giao thức trong code; URL/model/key đặt trong `.env`.
 
 ### Bước 5 — Bất Biến Riêng, Runtime Proof & Core Codeowners
-1. Chạy `go test -count=1 .` (các bất biến riêng ở gốc dự án).
+1. Chạy `go test -count=1 ./internal/gates/...` (4 cổng bất biến kiến trúc, slop, identity, vendor).
 2. Chạy `go test -count=1 ./<modified-packages>/...` (hoặc `go test -race -count=1 ./...` trước release).
 3. **Runtime Proof (Tests alone are not sufficient):** Với thay đổi ảnh hưởng hành vi API/CLI/UI, đính kèm bằng chứng chạy thực tế (output/trace/response hoặc screenshot trước-sau) cùng kết quả test.
-4. **Core Codeowners:** Nếu diff chạm `core/policy/`, `core/contracts/`, `core/auth/`, `platform/httpsec/`, `platform/keyvault/`, `platform/pgstore/`, `db/migrations/`, `.repo-gates.json` hoặc root `*_gate_test.go`, đánh dấu rõ để người dùng duyệt tay trước khi merge.
+4. **Core Codeowners:** Nếu diff chạm `core/policy/`, `core/contracts/`, `core/auth/`, `platform/httpsec/`, `platform/keyvault/`, `platform/pgstore/`, `db/migrations/`, `.repo-gates.json` hoặc `internal/gates/`, đánh dấu rõ để người dùng duyệt tay trước khi merge.
 5. Chỉ kết luận sẵn sàng commit khi **cả 5 bước đều xanh**.
 
 ## 3. Mang Sang Dự Án Go Khác (Tái Sử Dụng Trong 2 Phút)

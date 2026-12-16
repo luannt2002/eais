@@ -31,7 +31,7 @@ func TestTraceBenViaKhoiLineAgain(t *testing.T) {
 	if before.status != 200 {
 		t.Fatalf("đọc vết trước khi khởi động lại: %d", before.status)
 	}
-	rowsBefore := countRows(t, admin, "decision_records", e.tenantA, "")
+	rowsBefore := countRows(t, admin, "eais_decision_records", e.tenantA, "")
 	e.ts.Close()
 
 	_, dsn := pgstore.EnvDSN()
@@ -60,14 +60,14 @@ func TestTraceBenViaKhoiLineAgain(t *testing.T) {
 	if again.Answer != resp.Answer || again.TraceID == resp.TraceID {
 		t.Errorf("sau khởi động lại: câu trả lời %q (muốn %q), trace id %q (muốn mã mới)", again.Answer, resp.Answer, again.TraceID)
 	}
-	if got := countRows(t, admin, "decision_records", e.tenantA, ""); got != rowsBefore+1 {
+	if got := countRows(t, admin, "eais_decision_records", e.tenantA, ""); got != rowsBefore+1 {
 		t.Errorf("số dòng vết %d → %d, muốn thêm đúng 1", rowsBefore, got)
 	}
 	rep, err := app2.Ingest(context.Background())
 	if err != nil || rep.LoadID != e.load.LoadID || rep.NewQuarantine != 0 {
 		t.Errorf("nạp lại sau khởi động lại: %+v, %v — muốn cùng mã %s, 0 cách ly mới", rep, err, e.load.LoadID)
 	}
-	if got := countRows(t, admin, "quarantine_records", e.tenantA, "load_id = $2", e.load.LoadID); got != e.load.Quarantined {
+	if got := countRows(t, admin, "eais_quarantine_records", e.tenantA, "load_id = $2", e.load.LoadID); got != e.load.Quarantined {
 		t.Errorf("bản ghi cách ly sau nạp lại: %d, muốn %d", got, e.load.Quarantined)
 	}
 
@@ -294,7 +294,7 @@ func TestCorpusNotYetMigrateRejectKhoiLine(t *testing.T) {
 	packDir, dataRoot := tenantFixtures(t, tn)
 
 	code, _, errs := runCLI("ingest", "-pack", packDir, "-data", dataRoot)
-	if code != 1 || !strings.Contains(errs, "eais migrate") || !strings.Contains(errs, "bảng decision_records chưa có") {
+	if code != 1 || !strings.Contains(errs, "eais migrate") || !strings.Contains(errs, "bảng eais_decision_records chưa có") {
 		t.Errorf("ingest trên DB chưa migrate = %d %q, muốn 1 và lời nhắc chạy eais migrate", code, errs)
 	}
 	t.Setenv("EAIS_SSO_SIGNING_KEY", "0123456789abcdef0123456789abcdef")

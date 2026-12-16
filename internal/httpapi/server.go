@@ -6,6 +6,7 @@ import (
 	"github.com/luannt2002/eais/data/ingestion"
 	"github.com/luannt2002/eais/execution/approvals"
 	"github.com/luannt2002/eais/execution/quota"
+	"github.com/luannt2002/eais/execution/sqlguard"
 	"github.com/luannt2002/eais/internal/runtime"
 	"github.com/luannt2002/eais/observability/traces"
 	"github.com/luannt2002/eais/platform/httpsec"
@@ -67,6 +68,9 @@ type server struct {
 	revokedBefore    sync.Map
 	tenantLockMu     sync.Mutex
 	tenantIngestMu   map[contracts.TenantID]*sync.Mutex
+	sqlTemplates     *sqlguard.SQLTemplateRegistry
+	sqlSessions      *sqlguard.SQLSessionStore
+	sqlPacks         *sqlguard.SQLPackStore
 }
 
 func coalescerFromEnv() *quota.MessageCoalescer {
@@ -103,6 +107,9 @@ func newServer(a *runtime.App, principals map[string]contracts.Principal, log *s
 		loginLimiter:   httpsec.NewSlidingRateLimiter(httpsec.EnvRPM("EAIS_LOGIN_RPM", 20), time.Minute, 4096),
 		trustedProxies: httpsec.ParseTrustedProxies(os.Getenv("EAIS_TRUSTED_PROXIES")),
 		enterpriseCfg:  ecfg,
+		sqlTemplates:   sqlguard.NewSQLTemplateRegistry(),
+		sqlSessions:    sqlguard.NewSQLSessionStore(),
+		sqlPacks:       sqlguard.NewSQLPackStore(),
 		failures:       stores.failures,
 		blockMonitor:   traces.NewPersistentBlockMonitor(os.Getenv("EAIS_BLOCK_MONITOR_PATH"), 500),
 		answerCache:    newVerifiedAnswerCache(1024),

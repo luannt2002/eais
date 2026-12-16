@@ -17,7 +17,7 @@
 | **Intent** | `intelligence/intent/` | Phân loại ý định & khe tham số | `go test -count=1 ./intelligence/intent/...` | No |
 | **Router** | `intelligence/router/` | Định tuyến câu hỏi tới đúng route | `go test -count=1 ./intelligence/router/...` | No |
 | **RAG** | `intelligence/rag/` | Visibility, scoring, expansion truy hồi | `go test -count=1 ./intelligence/rag/...` | No |
-| **Models** | `intelligence/models/` | Cổng gọi LLM vendor-agnostic | `go test -count=1 ./intelligence/models/...` | No |
+| **Models & Vision Harness** | `intelligence/models/` | Cổng gọi LLM/Vision/Audio/Embed vendor-agnostic, 3-Tier Vision & Image-Gen Harness, ENV config loader | `go test -count=1 ./intelligence/models/...` | No |
 | **Validation (S9)** | `reliability/validation/` | Kiểm định câu trả lời & số liệu trước khi trả | `go test -count=1 ./reliability/validation/...` | No |
 | **Approvals** | `execution/approvals/` | State machine HITL duyệt hành động | `go test -count=1 ./execution/approvals/...` | No |
 | **Commands** | `execution/commands/` | Pipeline lệnh, idempotency, executor | `go test -count=1 ./execution/commands/...` | No |
@@ -30,4 +30,5 @@
 | **Composition Root** | `cmd/eais/`, `cmd/chatbridge/` | Wiring DI, parse ENV/flags, HTTP/CLI thin adapters | `go test -count=1 ./cmd/...` | No |
 | **Evals** | `evals/{baseline,mcnemar,rag,redteam}/` | Đánh giá hồi quy, thống kê McNemar, redteam | `go test -count=1 ./evals/...` | No |
 | **Frontend Console** | `ui/web/` | React + Vite + TypeScript console | `cd ui/web && bun run typecheck && bun run build` | No |
-| **Root Gates** | `*_gate_test.go`, `.repo-gates.json` | 4 cổng kiến trúc, slop, identity, vendor | `go test -count=1 .` | **YES** |
+| **Universal QA & Model Probe** | `scripts/uat/` | All-tenants RAGAS QA (`prod_suite.py`), Vision/Distill Harness, Model-Swap Probe (`model_swap_probe.py`) | `python3 -m py_compile scripts/uat/*.py` | No |
+| **Internal Gates** | `internal/gates/`, `.repo-gates.json` | 4 cổng kiến trúc, slop, identity, vendor | `go test -count=1 ./internal/gates/...` | **YES** |

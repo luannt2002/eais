@@ -17,6 +17,7 @@ import { StatusBadge } from '../StatusBadge'
 import { ChannelsBridgeCard } from './ChannelsBridgeCard'
 import { MCPInspectorCard } from './MCPInspectorCard'
 import { SQLGuardTesterCard } from './SQLGuardTesterCard'
+import { ProjectAgentStudioCard } from './ProjectAgentStudioCard'
 
 export function ConnectorsCatalogPanel() {
   const { baseUrl, token, tenantHint } = useSessionStore()
@@ -341,6 +342,7 @@ export function ConnectorsCatalogPanel() {
         </div>
       )}
       <SQLGuardTesterCard />
+      <ProjectAgentStudioCard />
       <MCPInspectorCard />
       <ChannelsBridgeCard />
     </div>

@@ -304,6 +304,44 @@ export async function postReconcileRun(
   return parseResponse<ReconcileResp>(res)
 }
 
+export interface BatchEntry {
+  ref_id: string
+  date?: string
+  amount: string
+  note?: string
+}
+
+export interface BatchMismatch {
+  ref_id: string
+  left_amount: string
+  right_amount: string
+  diff: string
+  kind: 'amount_mismatch' | 'missing_in_left' | 'missing_in_right'
+}
+
+export interface BatchReconcileResp {
+  total_left: number
+  total_right: number
+  matched: number
+  mismatches: BatchMismatch[]
+  total_left_sum: string
+  total_right_sum: string
+  total_abs_diff: string
+  balanced: boolean
+}
+
+export async function postReconcileBatch(
+  cfg: ClientConfig,
+  body: { left: BatchEntry[]; right: BatchEntry[]; tolerance?: string; unit?: string },
+): Promise<BatchReconcileResp> {
+  const res = await fetch(buildUrl(cfg.baseUrl, '/v1/reports/reconcile/batch'), {
+    method: 'POST',
+    headers: authHeaders(cfg, { 'Content-Type': 'application/json' }),
+    body: JSON.stringify(body),
+  })
+  return parseResponse<BatchReconcileResp>(res)
+}
+
 export async function postResolveTicket(cfg: ClientConfig, ticketId: string): Promise<{ id: string; status: string }> {
   const res = await fetch(buildUrl(cfg.baseUrl, `/v1/reports/tickets/${encodeURIComponent(ticketId)}/resolve`), {
     method: 'POST',
@@ -382,4 +420,114 @@ export async function postEvalCompare(cfg: ClientConfig, question: string): Prom
 export async function getEvalReadiness(cfg: ClientConfig): Promise<EvalReadinessResp> {
   const res = await fetch(buildUrl(cfg.baseUrl, '/v1/eval/readiness'), { headers: authHeaders(cfg) })
   return parseResponse<EvalReadinessResp>(res)
+}
+
+export interface SQLSchemaSnapshot {
+  tables: Array<{
+    name: string
+    description?: string
+    columns: Array<{ name: string; data_type: string; description?: string; enum_values?: Record<string, string> }>
+  }>
+  relationships?: Array<{ from_table: string; from_column: string; to_table: string; to_column: string; kind?: string }>
+  business_rules?: string[]
+}
+
+export interface SQLBreakdownSpec {
+  table: string
+  label?: string
+  dimensions: Array<{ column: string; label?: string; values?: Record<string, string> }>
+}
+
+export interface SQLPlanResp {
+  ok: boolean
+  plan: {
+    session_id?: string
+    status: 'needs_clarification' | 'needs_disambiguation' | 'needs_confirmation' | 'ready' | 'executed'
+    clarifications?: Array<{ slot: string; question: string; options?: string[] }>
+    candidates?: Array<{ id: string; label: string; meta?: Record<string, string> }>
+    confirmation?: { tables: string[]; filters?: Record<string, string>; summary: string }
+    diagnostic?: { selected_tables?: string[]; applied_rules_count: number; attempts: number; matched_template_id?: string }
+    human_logic?: string
+    summary_text?: string
+    sql?: string
+    tables?: string[]
+    rows?: Array<Record<string, unknown>>
+    row_count: number
+    dry_run: boolean
+  }
+}
+
+export interface SQLTemplateItem {
+  id: string
+  name: string
+  human_logic_template: string
+  sql_template: string
+  allowed_tables: string[]
+  parameters: Array<{ name: string; type: string; required: boolean }>
+}
+
+export async function postSQLIntrospect(
+  cfg: ClientConfig,
+  body: { dsn_env: string; allowed_tables: string[] },
+): Promise<{ ok: boolean; schema: SQLSchemaSnapshot }> {
+  const res = await fetch(buildUrl(cfg.baseUrl, '/v1/tools/sql/introspect'), {
+    method: 'POST',
+    headers: authHeaders(cfg, { 'Content-Type': 'application/json' }),
+    body: JSON.stringify(body),
+  })
+  return parseResponse<{ ok: boolean; schema: SQLSchemaSnapshot }>(res)
+}
+
+export async function postSQLPlan(
+  cfg: ClientConfig,
+  body: {
+    session_id?: string
+    question: string
+    dsn_env?: string
+    schema?: SQLSchemaSnapshot
+    allowed_tables: string[]
+    required_slots?: string[]
+    entity_id?: string
+    entity_query?: string
+    time_text?: string
+    filters?: Record<string, string>
+    breakdown?: SQLBreakdownSpec
+    require_confirmation?: boolean
+    confirm?: boolean
+    dry_run?: boolean
+  },
+): Promise<SQLPlanResp> {
+  const res = await fetch(buildUrl(cfg.baseUrl, '/v1/tools/sql/plan'), {
+    method: 'POST',
+    headers: authHeaders(cfg, { 'Content-Type': 'application/json' }),
+    body: JSON.stringify(body),
+  })
+  return parseResponse<SQLPlanResp>(res)
+}
+
+export async function getSQLTemplates(cfg: ClientConfig): Promise<{ items: SQLTemplateItem[] }> {
+  const res = await fetch(buildUrl(cfg.baseUrl, '/v1/tools/sql/templates'), { headers: authHeaders(cfg) })
+  return parseResponse<{ items: SQLTemplateItem[] }>(res)
+}
+
+export async function postSQLTemplateSave(cfg: ClientConfig, tpl: SQLTemplateItem): Promise<{ ok: boolean; template: SQLTemplateItem }> {
+  const res = await fetch(buildUrl(cfg.baseUrl, '/v1/tools/sql/templates'), {
+    method: 'POST',
+    headers: authHeaders(cfg, { 'Content-Type': 'application/json' }),
+    body: JSON.stringify(tpl),
+  })
+  return parseResponse<{ ok: boolean; template: SQLTemplateItem }>(res)
+}
+
+export async function postSQLTemplateRun(
+  cfg: ClientConfig,
+  id: string,
+  body: { dsn_env?: string; params: Record<string, string>; dry_run?: boolean },
+): Promise<{ ok: boolean; human_logic: string; sql: string; dry_run: boolean; row_count: number; rows?: Array<Record<string, unknown>> }> {
+  const res = await fetch(buildUrl(cfg.baseUrl, `/v1/tools/sql/templates/${encodeURIComponent(id)}/run`), {
+    method: 'POST',
+    headers: authHeaders(cfg, { 'Content-Type': 'application/json' }),
+    body: JSON.stringify(body),
+  })
+  return parseResponse(res)
 }

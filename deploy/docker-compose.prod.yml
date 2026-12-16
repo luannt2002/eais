@@ -40,6 +40,7 @@ services:
         condition: service_completed_successfully
     environment:
       EAIS_ENV: "prod"
+      EAIS_PLATFORM_ADMINS: ${EAIS_PLATFORM_ADMINS:?set EAIS_PLATFORM_ADMINS}
       EAIS_LISTEN: ":8080"
       EAIS_PACK: ${EAIS_PACK:?set EAIS_PACK}
       EAIS_DATA: ${EAIS_DATA:?set EAIS_DATA}

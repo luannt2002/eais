@@ -88,7 +88,7 @@ func (k khoGhiCau) Retrieve(_ context.Context, _ contracts.Principal, q string, 
 	return nil, nil
 }
 
-func TestMergeReturnTableCodeChuan(t *testing.T) {
+func TestMergeReturnCanonicalTableCode(t *testing.T) {
 	rt, err := tenant.Load("../../internal/testkit/pack")
 	if err != nil {
 		t.Fatal(err)

@@ -40,7 +40,7 @@ func NewAudio(c ServiceConfig) (*Audio, error) {
 		BaseURL:         base,
 		APIKey:          c.APIKey,
 		Model:           c.Model,
-		MaxTokens:       2048,
+		MaxTokens:       c.effectiveMaxTokens(2048),
 		GatewayProvider: c.GatewayProvider,
 		keys:            keys,
 	}, nil

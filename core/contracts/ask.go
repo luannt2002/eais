@@ -50,6 +50,7 @@ type Draft struct {
 	FromTemplate bool    `json:"from_template"`
 	Refused      bool    `json:"refused,omitempty"`
 	Verbatim     bool    `json:"verbatim,omitempty"`
+	FastTier     bool    `json:"fast_tier,omitempty"`
 }
 
 type Severity string

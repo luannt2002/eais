@@ -180,7 +180,8 @@ func (s *server) channelsConfigPut(w http.ResponseWriter, r *http.Request, pr co
 		nextBundle = saved.Bundle
 		return nil
 	}); err != nil {
-		writeJSON(w, contracts.HTTPStatus(err), errBody{Error: err.Error(), Fault: contracts.FaultData})
+		fault, msg := traces.SanitizeError(err)
+		writeJSON(w, contracts.HTTPStatus(err), errBody{Error: msg, Fault: publicFault(fault)})
 		return
 	}
 	s.hotReloadTenant(pr.TenantID, nextBundle)

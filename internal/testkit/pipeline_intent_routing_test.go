@@ -291,7 +291,7 @@ func TestS4CS02CumBaoMeaningNoIsMienTruOan(t *testing.T) {
 	}
 }
 
-func TestS4CS02LuatViTriPhuDinhDieuKien(t *testing.T) {
+func TestS4CS02NegationPositionConditionRule(t *testing.T) {
 
 	askBack(t, "EX-03 hôm nay không nghỉ, dùng 3782 L dầu", notWrite)
 

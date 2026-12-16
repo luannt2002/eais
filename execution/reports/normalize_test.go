@@ -8,7 +8,7 @@ import (
 
 func r(cp rune) string { return string(cp) }
 
-func TestChuanHoaChu_5_2(t *testing.T) {
+func TestNormalizeText_5_2(t *testing.T) {
 	eq := map[string][2]string{
 		"NFC: é tổ hợp bằng é dựng sẵn":      {"cafe" + r(0x301), "caf" + r(0xe9)},
 		"bỏ khoảng trắng đầu cuối":           {"  máy 03 3k \n", "máy 03 3k"},

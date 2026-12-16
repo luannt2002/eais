@@ -21,18 +21,18 @@ func TestSourceKnowledgePostgres(t *testing.T) {
 	}
 	defer conn.Close(ctx)
 	tbl := fmt.Sprintf("kb_thu_%d", time.Now().UnixNano())
-	if _, err := conn.Exec(ctx, `CREATE TABLE `+tbl+` (id text, title text, body text, acl text[], version int, status text, effective_from date);
-		INSERT INTO `+tbl+` VALUES
+	if _, err := conn.Exec(ctx, `CREATE TABLE public.`+tbl+` (id text, title text, body text, acl text[], version int, status text, effective_from date);
+		INSERT INTO public.`+tbl+` VALUES
 		  ('QT', 'Quy trình nghiệm thu', '1. Biên bản do tư vấn giám sát lập.', '{ks}', 2, 'approved', '2026-03-01'),
 		  ('FAQ', 'Hỏi đáp kho', '1. Phiếu xuất ghi sổ rồi không được xoá.', NULL, NULL, NULL, NULL)`); err != nil {
 		t.Fatal(err)
 	}
 	vai := tbl + "_doc"
-	if _, err := conn.Exec(ctx, "CREATE ROLE "+vai+" LOGIN; GRANT SELECT, DELETE ON "+tbl+" TO "+vai); err != nil {
+	if _, err := conn.Exec(ctx, "CREATE ROLE "+vai+" LOGIN; GRANT USAGE ON SCHEMA public TO "+vai+"; GRANT SELECT, DELETE ON public."+tbl+" TO "+vai); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
-		_, _ = conn.Exec(context.Background(), "DROP TABLE IF EXISTS "+tbl)
+		_, _ = conn.Exec(context.Background(), "DROP TABLE IF EXISTS public."+tbl)
 		_, _ = conn.Exec(context.Background(), "DROP ROLE IF EXISTS "+vai)
 	})
 	cfg, err := pgx.ParseConfig(admin)
@@ -46,7 +46,7 @@ func TestSourceKnowledgePostgres(t *testing.T) {
 	t.Setenv("EAIS_KB_SAI_DSN", "host=127.0.0.1 password = MATKHAU_THU_123 sslmode=bogus")
 	kinds := rag.SourceKinds{"postgres": pgstore.KnowledgeSQL}
 	spec := rag.SourceSpec{Kind: "postgres", DSNEnv: "EAIS_KB_THU_DSN", ACL: []string{"thu_kho"},
-		Query: "SELECT id, title, body, acl, version, status, effective_from::text AS effective_from FROM " + tbl + " ORDER BY id"}
+		Query: "SELECT id, title, body, acl, version, status, effective_from::text AS effective_from FROM public." + tbl + " ORDER BY id"}
 	docs, err := rag.Collect(ctx, []rag.SourceSpec{spec}, kinds, "t", "")
 	if err != nil {
 		t.Fatal(err)
@@ -61,7 +61,7 @@ func TestSourceKnowledgePostgres(t *testing.T) {
 		want string
 	}{
 		"truy vấn ghi (READ ONLY)": {func(s *rag.SourceSpec) {
-			s.Query = "WITH x AS (DELETE FROM " + tbl + " RETURNING id, title, body) SELECT * FROM x"
+			s.Query = "WITH x AS (DELETE FROM public." + tbl + " RETURNING id, title, body) SELECT * FROM x"
 		}, "read-only"},
 		"cột lạ":              {func(s *rag.SourceSpec) { s.Query = "SELECT id, title, body, 1 AS mat_khau FROM " + tbl }, "lạ"},
 		"tieu_de chưa hỗ trợ": {func(s *rag.SourceSpec) { s.Headings = []rag.HeadingRule{{Pattern: `^Điều \d+\.`, Level: 3}} }, "tieu_de"},

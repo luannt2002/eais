@@ -12,6 +12,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/luannt2002/eais/core/contracts"
@@ -34,12 +35,21 @@ const (
 )
 
 var (
-	retryDelayRe          = regexp.MustCompile(`"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"`)
-	sharedPlainClient     = newHTTPClient(60*time.Second, false)
-	sharedSafeClient      = newHTTPClient(60*time.Second, true)
-	sharedPlainLongClient = newHTTPClient(600*time.Second, false)
-	sharedSafeLongClient  = newHTTPClient(600*time.Second, true)
+	retryDelayRe           = regexp.MustCompile(`"retryDelay"\s*:\s*"(\d+(?:\.\d+)?)s"`)
+	sharedPlainClient      = newHTTPClient(60*time.Second, false)
+	sharedSafeClient       = newHTTPClient(60*time.Second, true)
+	sharedPlainLongClient  = newHTTPClient(600*time.Second, false)
+	sharedSafeLongClient   = newHTTPClient(600*time.Second, true)
+	egressTransportWrapper atomic.Pointer[func(http.RoundTripper) http.RoundTripper]
 )
+
+func SetEgressTransportWrapper(fn func(http.RoundTripper) http.RoundTripper) {
+	if fn == nil {
+		egressTransportWrapper.Store(nil)
+		return
+	}
+	egressTransportWrapper.Store(&fn)
+}
 
 func newHTTPClient(timeout time.Duration, ssrfGuard bool) *http.Client {
 	if ssrfGuard {
@@ -60,6 +70,15 @@ func ssrfGuardEnabled() bool {
 
 func defaultEgressClient(timeout time.Duration) *http.Client {
 	guard := ssrfGuardEnabled()
+	if wrap := egressTransportWrapper.Load(); wrap != nil && *wrap != nil {
+		c := newHTTPClient(timeout, guard)
+		base := c.Transport
+		if base == nil {
+			base = http.DefaultTransport
+		}
+		c.Transport = (*wrap)(base)
+		return c
+	}
 	switch timeout {
 	case 60 * time.Second:
 		if guard {

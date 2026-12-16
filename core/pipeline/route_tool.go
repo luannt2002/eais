@@ -6,6 +6,7 @@ import (
 
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/observability/traces"
+	"github.com/luannt2002/eais/reliability/validation"
 )
 
 type ToolExecutor interface {
@@ -59,7 +60,24 @@ func (a *Ask) execTool(ctx context.Context, rc *routeExecContext) error {
 			return nil
 		}
 	}
-	rc.resp.Answer = strings.TrimSpace(res.draft.Text)
+	checked := validation.InspectToolOutput(strings.TrimSpace(res.draft.Text), a.Deps.DLP)
+	if checked.Blocked {
+		rc.resp.Outcome = contracts.OutcomeOutOfScope
+		rc.resp.Answer = a.render("out_of_scope", nil)
+		rc.resp.Verdict = contracts.Verdict{
+			Pass:   false,
+			Action: contracts.ActionFallback,
+			Violations: []contracts.Violation{{
+				Validator: "tool_output_guard",
+				Code:      checked.Reason,
+				Severity:  contracts.SeverityS1,
+				Detail:    "phản hồi từ công cụ chứa dấu hiệu prompt injection ẩn",
+			}},
+		}
+		rc.why.Execute.Reject("chặn đầu ra công cụ do phát hiện indirect prompt injection")
+		return nil
+	}
+	rc.resp.Answer = checked.Clean
 	rc.resp.Artifacts = res.artifacts
 	rc.resp.Outcome = contracts.OutcomeResolved
 	rc.resp.Verdict = contracts.Verdict{Pass: true, Action: contracts.ActionAccept}

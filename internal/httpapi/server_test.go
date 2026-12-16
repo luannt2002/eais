@@ -41,7 +41,7 @@ func TestServer(t *testing.T) {
 		st, admin := openPG(t)
 		serverSuite(t, func(t *testing.T) *env {
 			e := newEnv(t, st)
-			e.decisionRows = func(tenant string) int { return countRows(t, admin, "decision_records", tenant, "") }
+			e.decisionRows = func(tenant string) int { return countRows(t, admin, "eais_decision_records", tenant, "") }
 			return e
 		})
 	})
@@ -616,7 +616,7 @@ func infraErr() error {
 	return contracts.Label(contracts.Infra("postgres"), errors.New("dial postgres://eais_app:s3cretpw@db:5432/x: connection refused"))
 }
 
-func TestSaveTraceThatBaiLineDefault(t *testing.T) {
+func TestSaveTraceFailedDefaultLine(t *testing.T) {
 	e, ms := memEnv(t)
 	ms.saveDecisionErrs = []error{infraErr(), infraErr(), infraErr()}
 	r := e.ask(tokDirector, qSQL)

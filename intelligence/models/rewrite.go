@@ -54,7 +54,7 @@ func NewRewriter(c ServiceConfig) (*Rewriter, error) {
 		return nil, err
 	}
 	client := defaultEgressClient(decideTimeout)
-	return &Rewriter{chat: &Chat{caller: caller{Provider: c.Provider, MaxRetries: c.MaxRetries, Client: client}, BaseURL: base, APIKey: c.APIKey, Model: c.Model, MaxTokens: 1024, GatewayProvider: c.GatewayProvider}}, nil
+	return &Rewriter{chat: &Chat{caller: caller{Provider: c.Provider, MaxRetries: c.MaxRetries, Client: client}, BaseURL: base, APIKey: c.APIKey, Model: c.Model, MaxTokens: c.effectiveMaxTokens(1024), Temperature: c.Temperature, GatewayProvider: c.GatewayProvider}}, nil
 }
 
 type Rewriter struct{ chat *Chat }

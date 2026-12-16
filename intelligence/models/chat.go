@@ -44,7 +44,7 @@ func NewAnswerer(c ServiceConfig) (*Answerer, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Answerer{chat: &Chat{caller: caller{Provider: c.Provider, MaxRetries: c.MaxRetries}, BaseURL: base, APIKey: c.APIKey, Model: c.Model, MaxTokens: 4096, GatewayProvider: c.GatewayProvider, ReasoningEffort: c.ReasoningEffort, keys: keys}}, nil
+	return &Answerer{chat: &Chat{caller: caller{Provider: c.Provider, MaxRetries: c.MaxRetries}, BaseURL: base, APIKey: c.APIKey, Model: c.Model, MaxTokens: c.effectiveMaxTokens(4096), Temperature: c.Temperature, GatewayProvider: c.GatewayProvider, ReasoningEffort: c.ReasoningEffort, keys: keys}}, nil
 }
 
 type Answerer struct{ chat *Chat }
@@ -90,6 +90,13 @@ func packEvidence(req Request) string {
 }
 
 func (m *Chat) Generate(ctx context.Context, req Request) (contracts.Draft, error) {
+	if req.RawPrompt {
+		text, usage, err := m.completeWith(ctx, req.Role, req.Question, req.Temperature, req.MaxTokens)
+		if err != nil {
+			return contracts.Draft{Usage: usage}, err
+		}
+		return contracts.Draft{Text: strings.TrimSpace(text), Model: m.Model, Usage: usage}, nil
+	}
 	text, usage, err := m.completeWith(ctx, systemFor(chatSystem, chatTags, req), packEvidence(req), req.Temperature, req.MaxTokens)
 	if err != nil {
 		return contracts.Draft{Usage: usage}, err

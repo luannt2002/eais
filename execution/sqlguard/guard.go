@@ -211,7 +211,20 @@ func IsSensitiveColumn(name string) bool {
 }
 
 func StripSensitiveRow(row map[string]any) map[string]any {
-	return stripMap(row, 0)
+	return stripMap(row, 0, nil)
+}
+
+func StripSensitiveRowWithExtra(row map[string]any, extraCols []string) map[string]any {
+	if len(extraCols) == 0 {
+		return stripMap(row, 0, nil)
+	}
+	extra := make(map[string]struct{}, len(extraCols))
+	for _, c := range extraCols {
+		if k := strings.ToLower(strings.Trim(strings.TrimSpace(c), `"`)); k != "" {
+			extra[k] = struct{}{}
+		}
+	}
+	return stripMap(row, 0, extra)
 }
 
 func appendCodeToken(sb *strings.Builder, s string) {
@@ -229,7 +242,7 @@ func appendCodeToken(sb *strings.Builder, s string) {
 	sb.WriteString(s)
 }
 
-func stripMap(m map[string]any, depth int) map[string]any {
+func stripMap(m map[string]any, depth int, extra map[string]struct{}) map[string]any {
 	if m == nil {
 		return nil
 	}
@@ -241,22 +254,25 @@ func stripMap(m map[string]any, depth int) map[string]any {
 		if IsSensitiveColumn(k) {
 			continue
 		}
-		out[k] = stripAny(v, depth+1)
+		if _, ok := extra[strings.ToLower(strings.Trim(strings.TrimSpace(k), `"`))]; ok {
+			continue
+		}
+		out[k] = stripAny(v, depth+1, extra)
 	}
 	return out
 }
 
-func stripAny(v any, depth int) any {
+func stripAny(v any, depth int, extra map[string]struct{}) any {
 	if depth >= maxStripDepth {
 		return nil
 	}
 	switch x := v.(type) {
 	case map[string]any:
-		return stripMap(x, depth)
+		return stripMap(x, depth, extra)
 	case []any:
 		out := make([]any, len(x))
 		for i, item := range x {
-			out[i] = stripAny(item, depth+1)
+			out[i] = stripAny(item, depth+1, extra)
 		}
 		return out
 	default:

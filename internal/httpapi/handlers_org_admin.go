@@ -185,7 +185,7 @@ func (s *server) byokKeysUpsert(w http.ResponseWriter, r *http.Request, pr contr
 	}
 	ring, pepper, err := byokKeyRingFromEnv()
 	if err != nil {
-		writeJSON(w, http.StatusServiceUnavailable, errBody{Error: err.Error(), Fault: contracts.FaultCode})
+		writeJSON(w, http.StatusServiceUnavailable, errBody{Error: "dịch vụ mã hóa khóa BYOK chưa sẵn sàng (kiểm tra cấu hình KEK)", Fault: contracts.FaultCode})
 		return
 	}
 	var req struct {

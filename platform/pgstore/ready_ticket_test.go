@@ -65,7 +65,7 @@ func TestReadyThreeTableTicket(t *testing.T) {
 		if _, err := conn.Exec(ctx, "REVOKE SELECT ("+col+") ON eais_audit_log FROM eais_app"); err != nil {
 			t.Fatal(err)
 		}
-		if err := s.Ready(ctx); err == nil || !strings.Contains(err.Error(), "thiếu quyền SELECT trên audit_log."+col) {
+		if err := s.Ready(ctx); err == nil || !strings.Contains(err.Error(), "thiếu quyền SELECT trên eais_audit_log."+col) {
 			t.Errorf("thu SELECT (%s) trên audit_log: muốn lỗi nêu cột đó, được %v", col, err)
 		}
 		if _, err := conn.Exec(ctx, "GRANT SELECT ("+col+") ON eais_audit_log TO eais_app"); err != nil {
@@ -94,7 +94,7 @@ func TestReadyThreeTableTicket(t *testing.T) {
 		}
 	}
 
-	if _, err := conn.Exec(ctx, "DROP TABLE eais_commands, discrepancy_tickets, audit_log"); err != nil {
+	if _, err := conn.Exec(ctx, "DROP TABLE eais_commands, eais_discrepancy_tickets, eais_audit_log"); err != nil {
 		t.Fatal(err)
 	}
 	err = s.Ready(ctx)

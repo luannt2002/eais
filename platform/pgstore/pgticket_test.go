@@ -818,9 +818,9 @@ func TestPGTicketSchemaTypeAndRangStep(t *testing.T) {
 	}
 	rows.Close()
 	for col, want := range map[string]string{
-		"discrepancy_tickets.left_value": "numeric", "discrepancy_tickets.right_value": "numeric", "discrepancy_tickets.diff": "numeric",
-		"eais_discrepancy_tickets.day": "date", "eais_audit_log.day": "date", "discrepancy_tickets.approx": "boolean",
-		"discrepancy_tickets.evidence": "jsonb", "discrepancy_tickets.created_at": "timestamp with time zone",
+		"eais_discrepancy_tickets.left_value": "numeric", "eais_discrepancy_tickets.right_value": "numeric", "eais_discrepancy_tickets.diff": "numeric",
+		"eais_discrepancy_tickets.day": "date", "eais_audit_log.day": "date", "eais_discrepancy_tickets.approx": "boolean",
+		"eais_discrepancy_tickets.evidence": "jsonb", "eais_discrepancy_tickets.created_at": "timestamp with time zone",
 	} {
 		if types[col] != want {
 			t.Errorf("%s: kiểu %q, muốn %q", col, types[col], want)

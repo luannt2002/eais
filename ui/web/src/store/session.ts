@@ -98,7 +98,7 @@ function loadPersisted(): PersistedSession {
         ssoPortalUrl: DEFAULT_SSO_PORTAL,
         token: '',
         tenantHint: '',
-        rememberMe: true,
+        rememberMe: false,
       }
     }
     const parsed = JSON.parse(raw) as Partial<PersistedSession>
@@ -110,7 +110,7 @@ function loadPersisted(): PersistedSession {
       rememberMe: typeof parsed.rememberMe === 'boolean' ? parsed.rememberMe : Boolean(fromLocal),
     }
   } catch {
-    return { baseUrl: '', ssoPortalUrl: DEFAULT_SSO_PORTAL, token: '', tenantHint: '', rememberMe: true }
+    return { baseUrl: '', ssoPortalUrl: DEFAULT_SSO_PORTAL, token: '', tenantHint: '', rememberMe: false }
   }
 }
 
@@ -289,10 +289,12 @@ export const useSessionStore = create<SessionState>((set, get) => ({
     persist({ baseUrl: get().baseUrl, ssoPortalUrl: get().ssoPortalUrl, token: get().token, tenantHint: get().tenantHint, rememberMe })
   },
   logout: () => {
+    const apiBase = get().baseUrl.trim().replace(/\/+$/, '')
     set({ token: '', tenantHint: '', askHistory: [], recentJobs: [] })
     try {
       localStorage.removeItem(STORAGE_KEY)
       sessionStorage.removeItem(STORAGE_KEY)
+      void fetch(`${apiBase}/v1/auth/logout`, { method: 'POST', credentials: 'include' }).catch(() => {})
     } catch {
       // ignore
     }

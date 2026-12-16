@@ -124,7 +124,8 @@ func (s *server) uploadDocument(w http.ResponseWriter, r *http.Request, pr contr
 
 	job, err := s.jobs.Create(pr.TenantID, hdr.Filename)
 	if err != nil {
-		writeJSON(w, contracts.HTTPStatus(err), errBody{Error: err.Error(), Fault: contracts.FaultOf(err)})
+		fault, msg := traces.SanitizeError(err)
+		writeJSON(w, contracts.HTTPStatus(err), errBody{Error: msg, Fault: publicFault(fault)})
 		return
 	}
 	s.jobs.MarkRunning(pr.TenantID, job.ID)
@@ -172,35 +173,31 @@ func (s *server) uploadDocument(w http.ResponseWriter, r *http.Request, pr contr
 		md = withFM
 	}
 	docStem := sanitizeDocStem(hdr.Filename)
+	if strings.EqualFold(strings.TrimSpace(r.URL.Query().Get("async")), "true") {
+		go func() {
+			bgCtx, bgCancel := context.WithTimeout(context.Background(), ingestTimeout)
+			defer bgCancel()
+			if err := persistUploadedMarkdown(bgCtx, targetApp, docStem, md); err != nil {
+				_, msg := traces.SanitizeError(err)
+				s.jobs.MarkFailed(pr.TenantID, job.ID, msg)
+				return
+			}
+			_, _ = s.jobs.MarkCompleted(pr.TenantID, job.ID, docStem, dryRunRep.TotalChunks)
+		}()
+		writeJSON(w, http.StatusAccepted, map[string]any{
+			"job":           job,
+			"async":         true,
+			"ingest_report": ingestReportView(dryRunRep),
+		})
+		return
+	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), ingestTimeout)
 	defer cancel()
-	if strings.TrimSpace(targetApp.DataRoot) == "" {
-		if _, err := targetApp.IngestUploadedDocument(ctx, docStem, md); err != nil {
-			_, msg := traces.SanitizeError(err)
-			s.jobs.MarkFailed(pr.TenantID, job.ID, msg)
-			writeJSON(w, contracts.HTTPStatus(err), errBody{Error: msg, Fault: publicFault(contracts.FaultOf(err))})
-			return
-		}
-	} else {
-		docsDir := filepath.Join(targetApp.TenantDir(), "docs")
-		targetPath := filepath.Join(docsDir, docStem+".md")
-		prevData, prevErr := os.ReadFile(targetPath)
-		if err := writeFileAtomic(docsDir, docStem+".md", []byte(md)); err != nil {
-			s.jobs.MarkFailed(pr.TenantID, job.ID, err.Error())
-			writeJSON(w, http.StatusInternalServerError, errBody{Error: "không ghi được tệp Markdown đã chuyển đổi", Fault: contracts.FaultCode})
-			return
-		}
-		if _, err := targetApp.Ingest(ctx); err != nil {
-			if prevErr == nil {
-				_ = writeFileAtomic(docsDir, docStem+".md", prevData)
-			} else {
-				_ = os.Remove(targetPath)
-			}
-			_, msg := traces.SanitizeError(err)
-			s.jobs.MarkFailed(pr.TenantID, job.ID, msg)
-			writeJSON(w, contracts.HTTPStatus(err), errBody{Error: msg, Fault: publicFault(contracts.FaultOf(err))})
-			return
-		}
+	if err := persistUploadedMarkdown(ctx, targetApp, docStem, md); err != nil {
+		_, msg := traces.SanitizeError(err)
+		s.jobs.MarkFailed(pr.TenantID, job.ID, msg)
+		writeJSON(w, contracts.HTTPStatus(err), errBody{Error: msg, Fault: publicFault(contracts.FaultOf(err))})
+		return
 	}
 
 	doneJob, _ := s.jobs.MarkCompleted(pr.TenantID, job.ID, docStem, dryRunRep.TotalChunks)
@@ -210,6 +207,28 @@ func (s *server) uploadDocument(w http.ResponseWriter, r *http.Request, pr contr
 		"reloaded":      true,
 		"ingest_report": ingestReportView(dryRunRep),
 	})
+}
+
+func persistUploadedMarkdown(ctx context.Context, targetApp *runtime.App, docStem, md string) error {
+	if strings.TrimSpace(targetApp.DataRoot) == "" {
+		_, err := targetApp.IngestUploadedDocument(ctx, docStem, md)
+		return err
+	}
+	docsDir := filepath.Join(targetApp.TenantDir(), "docs")
+	targetPath := filepath.Join(docsDir, docStem+".md")
+	prevData, prevErr := os.ReadFile(targetPath)
+	if err := writeFileAtomic(docsDir, docStem+".md", []byte(md)); err != nil {
+		return contracts.Errorf(contracts.FaultCode, "không ghi được tệp Markdown đã chuyển đổi")
+	}
+	if _, err := targetApp.Ingest(ctx); err != nil {
+		if prevErr == nil {
+			_ = writeFileAtomic(docsDir, docStem+".md", prevData)
+		} else {
+			_ = os.Remove(targetPath)
+		}
+		return err
+	}
+	return nil
 }
 
 func (s *server) jobGet(w http.ResponseWriter, r *http.Request, pr contracts.Principal) {

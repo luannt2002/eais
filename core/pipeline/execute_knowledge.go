@@ -2,17 +2,13 @@ package pipeline
 
 import (
 	"context"
-	"errors"
-	"fmt"
+	"time"
+
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/core/pipeline/evidence"
-	"github.com/luannt2002/eais/data/normalization"
 	"github.com/luannt2002/eais/intelligence/models"
 	"github.com/luannt2002/eais/observability/traces"
 	"github.com/luannt2002/eais/reliability/validation"
-	"slices"
-	"strings"
-	"time"
 )
 
 func (a *Ask) answerKnowledge(ctx context.Context, tr *traces.Trace, now time.Time, pr contracts.Principal,
@@ -45,125 +41,27 @@ func (a *Ask) answerKnowledge(ctx context.Context, tr *traces.Trace, now time.Ti
 		return contracts.Errorf(contracts.FaultCode, "route tri thức cần chỉ mục tài liệu và gateway model")
 	}
 
-	expert := a.RT.Meta.ExpertMode() && !hybrid
-
-	if expert && (validation.AsksNumber(a.RT.Normalizer, askedText(ctx), now) || validation.AsksNumber(a.RT.Normalizer, in.Raw, now)) {
-		expert = false
-		if !a.noWhy {
-			why.Generate.Reason("%scâu hỏi mang số: chế độ %s không áp — chỉ bằng chứng xác nhận được số, lượt này trả lời chỉ bằng chứng", part,
-				a.RT.Meta.AnswerMode)
-		}
-	}
-
-	if expert && a.Deps.History != nil {
-		hist, err := a.Deps.History.Recent(ctx, pr.TenantID, pr.ID, conversationOf(ctx), rewriteHistoryTurns)
-		if err != nil || slices.ContainsFunc(hist, func(t Turn) bool {
-			return validation.AsksNumber(a.RT.Normalizer, t.Question, now) || validation.AsksNumber(a.RT.Normalizer, t.Answer, now)
-		}) {
-			expert = false
-			if !a.noWhy {
-				why.Generate.Reason("%slịch sử hội thoại mang số: chế độ %s không áp — lượt nối tiếp có thể trỏ tới số của lượt trước, lượt này trả lời chỉ bằng chứng",
-					part, a.RT.Meta.AnswerMode)
-			}
-		}
-	}
-
+	expert := a.resolveExpertMode(ctx, pr, in, now, hybrid, part, why)
 	asOf, mark := askedMark(in, now, askedText(ctx), hybrid)
-	var rep contracts.RetrievalReport
-	qin := evidence.ExpandAbbr(a.RT.Normalizer, query, now)
-	retrieveQuery := qin.Raw
-	if a.Deps.DLP != nil {
-		if scrubbed, changed := a.Deps.DLP.Scrub(retrieveQuery); changed {
-			retrieveQuery = scrubbed
-		}
-	}
-	ev, err := traces.Measure(tr, "retrieve", func() ([]contracts.Evidence, error) {
-
-		kctx := contracts.WithKnowledgeQuery(ctx, contracts.KnowledgeQuery{AsOf: asOf, InScope: a.RT.Policy.InScope, Topic: evidence.KnowledgeTopic(qin), Report: &rep, WholeTables: a.RT.Meta.WholeTables,
-			TableSlots: a.RT.Meta.TableSlots, AdjacentChunks: a.RT.Meta.AdjacentChunks, Answer: true, EpochSignature: a.knowledgeEpoch()})
-		ev, err := a.Deps.Knowledge.Retrieve(kctx, pr, retrieveQuery, a.contextK())
-		return evidence.LabelReferences(a.RT.Meta.ReferencePrefixes, ev), err
-	})
 	prefix := part
 	if hybrid {
 		prefix = "tri thức: "
 	}
-	if qin.Raw != query.Raw {
-		why.Execute.Reason("%struy xuất bằng câu đã mở viết tắt của pack: %s", prefix, contracts.Quote(qin.Raw))
-	}
-	if mark != "" {
-		why.Execute.Reason("%sngày hỏi tài liệu: %s — cuối mốc %s của câu hỏi, không phải hôm nay", prefix, asOf.Format("02/01/2006"), contracts.Quote(mark))
-	}
-	if err != nil {
-		var n *contracts.KnowledgeNotice
-		switch {
-		case errors.As(err, &n):
-			noteExecute(why, prefix, rep, nil, a.contextK())
-			why.Execute.Reason("%sdừng ở thông báo phiên bản của tài liệu %s: không trả đoạn nào (các bản ở S7)", prefix, n.DocumentID)
-			noteNotice(why, hybrid, n)
-			name, text, outcome := a.versionNotice(n, resp, hybrid)
-			why.Generate.Reason("%sdừng ở thông báo phiên bản, model không được gọi: kết cục %s (mẫu câu %s)", prefix, outcome, name)
-			a.noteTemplateDraft(ctx, why, prefix, name, text)
-			return nil
-		case hybrid:
-			why.Execute.Reason("tri thức: truy xuất lỗi (%s): không trả đoạn nào", contracts.FaultOf(err))
-			why.Context.Reason("tri thức: truy xuất lỗi (%s) — bỏ phần quy trình, giữ phần số liệu đã kiểm", contracts.FaultOf(err))
-			a.hybridKnowledgeError(ctx, why, resp)
-			return nil
-		}
+
+	ev, handled, err := a.retrieveKnowledgeEvidence(ctx, tr, pr, query, now, asOf, mark, hybrid, prefix, resp, why)
+	if err != nil || handled {
 		return err
 	}
-	noteExecute(why, prefix, rep, ev, a.contextK())
-	if attEv := attachmentEvidence(resp.Observations, now); len(attEv) > 0 {
-		ev = append(attEv, ev...)
-	}
-	noteRetrieved(why, prefix, ev, a.contextK())
 	if len(ev) == 0 && !expert {
 		a.noteNoEvidence(why, prefix)
 		fail("no_knowledge", contracts.OutcomeInsufficientEvidence, nil)
 		return nil
 	}
 
-	if need := normalization.AsksOf(in.Raw); !hybrid && !need.Empty() {
-		kept := make([]contracts.Evidence, 0, len(ev))
-		for _, e := range ev {
-			if miss := need.Missing(e.Text); len(miss) > 0 {
-				why.Context.Reject("%s%s: câu hỏi đòi %s mà đoạn không mang — không đưa vào ngữ cảnh", prefix, e.ID, strings.Join(miss, ", "))
-				continue
-			}
-			kept = append(kept, e)
-		}
-		if len(kept) == 0 && !expert {
-			if !a.noWhy {
-				why.Generate.Reason("%sthoát sớm SAU truy xuất, model chưa được gọi: không đoạn nào đã truy xuất mang đủ điều câu hỏi đòi (đoạn bị loại ở S7)", prefix)
-			}
-			fail("no_knowledge", contracts.OutcomeInsufficientEvidence, nil)
-			return nil
-		}
-		if len(kept) > 0 && need.HowLong && !normalization.Timed(kept[0].Text) {
-
-			if i := slices.IndexFunc(kept, func(e contracts.Evidence) bool { return normalization.Timed(e.Text) }); i > 0 && kept[0].Confidence > 0 && kept[i].Confidence >= howLongTie*kept[0].Confidence {
-				why.Context.Reason("%scâu hỏi bao lâu: %s nêu khoảng thời gian, điểm %.3f gần ngang %s (%.3f) nên xếp lên trước", prefix, kept[i].ID, kept[i].Confidence, kept[0].ID, kept[0].Confidence)
-				kept = slices.Insert(slices.Delete(slices.Clone(kept), i, i+1), 0, kept[i])
-			}
-		}
-		ev = kept
-	}
-
-	if !hybrid && !expert && len(ev) > 0 {
-		if missing := ungroundedQueryAnchors(in.Raw, ev); len(missing) > 0 {
-			why.Context.Reject("%skhông tìm thấy thực thể/tỷ lệ câu hỏi yêu cầu (%s) trong bằng chứng đã truy xuất", prefix, strings.Join(missing, ", "))
-			fail("no_knowledge", contracts.OutcomeInsufficientEvidence, nil)
-			return nil
-		}
-	}
-
-	if budget := a.RT.Meta.MaxContextTokens; budget > 0 && len(ev) > 1 {
-		ev = trimContextBudget(ev, budget, prefix, why)
-	}
-
-	for i := range ev {
-		ev[i].Values = a.knowledgeValues(ev[i], now)
+	ev, ok := a.filterKnowledgeEvidence(in, ev, now, hybrid, expert, prefix, why)
+	if !ok {
+		fail("no_knowledge", contracts.OutcomeInsufficientEvidence, nil)
+		return nil
 	}
 
 	typed := askedText(ctx)
@@ -191,11 +89,12 @@ func (a *Ask) answerKnowledge(ctx context.Context, tr *traces.Trace, now time.Ti
 	if !a.noWhy {
 		notePreLLMPayload(why, prefix, genQuestion, ev, role, a.RT.Meta.Temperature, a.RT.Meta.MaxTokens)
 	}
+	genReq := models.Request{
+		Question: genQuestion, Evidence: ev, Hybrid: hybrid, Secret: secret, Expert: expert,
+		Role: role, Temperature: a.RT.Meta.Temperature, MaxTokens: a.RT.Meta.MaxTokens,
+	}
 	draft, err := traces.Measure(tr, "generate", func() (contracts.Draft, error) {
-		return a.Deps.Model.Generate(ctx, models.Request{
-			Question: genQuestion, Evidence: ev, Hybrid: hybrid, Secret: secret, Expert: expert,
-			Role: role, Temperature: a.RT.Meta.Temperature, MaxTokens: a.RT.Meta.MaxTokens,
-		})
+		return a.Deps.Model.Generate(ctx, genReq)
 	})
 	if err != nil {
 		if hybrid {
@@ -229,61 +128,28 @@ func (a *Ask) answerKnowledge(ctx context.Context, tr *traces.Trace, now time.Ti
 		a.noteModelDraft(ctx, why, prefix, draft.Model, draft.Text)
 	}
 
-	opts := normalization.Options{Now: now}
-	byKind := a.RT.Meta.NumberKinds
-	question := a.RT.Normalizer.Normalize(askedText(ctx), opts)
-	qrefs := evidence.SectionRefs(question, byKind)
-	asked := map[string]bool{}
-	for _, r := range qrefs {
-		asked[r.Key] = true
-	}
-	numbers := draft
-	var masked []string
-	if len(asked) > 0 {
-		got := a.RT.Normalizer.Normalize(draft.Text, opts)
-		b := []byte(got.Raw)
-		for _, r := range evidence.SectionRefs(got, byKind) {
-			if asked[r.Key] {
-				copy(b[r.Num[0]:r.Num[1]], strings.Repeat(" ", r.Num[1]-r.Num[0]))
-				numbers.Text = string(b)
-				masked = append(masked, r.Key)
-			}
+	violations := a.validateKnowledgeDraft(ctx, tr, now, draft, ev, typedDraft, prefix, why)
+	if len(violations) > 0 && draft.FastTier {
+		if !a.noWhy {
+			why.Generate.Reason("%snhánh nhanh (%s) bị S9 bác bỏ (%d vi phạm): tự động leo thang sang model mạnh", prefix, draft.Model, len(violations))
 		}
-	}
-	var lenient, calc []string
-	var kinds []validation.NumberKind
-	violations, _ := traces.Measure(tr, "validate", func() ([]contracts.Violation, error) {
-		v := validation.Bound(draft, ev)
-		if typedDraft {
-			v = append(v, validation.TypedClaims(a.RT.Normalizer, draft.Claims, contracts.ContextPackage{Evidence: ev}, now)...)
-		} else if byKind {
-			skip := make([][2]int, len(qrefs))
-			for i, r := range qrefs {
-				skip[i] = r.Num
+		strongReq := genReq
+		strongReq.ForceStrong = true
+		if strongDraft, sErr := traces.Measure(tr, "generate_escalate", func() (contracts.Draft, error) {
+			return a.Deps.Model.Generate(ctx, strongReq)
+		}); sErr == nil && !strongDraft.Refused {
+			evidence.ApplyDraftGuards(&strongDraft)
+			strongTyped := expert && !strongDraft.Verbatim
+			if strongTyped {
+				strongDraft.Text, doc = a.typedBody(strongDraft)
+				a.noteTyped(ctx, why, prefix, strongDraft)
+			} else {
+				a.noteModelDraft(ctx, why, prefix, strongDraft.Model, strongDraft.Text)
 			}
-			asked := validation.AskedNumbers(question, skip)
-			fv, k := validation.TypedFidelity(a.RT.Normalizer, numbers, contracts.ContextPackage{Evidence: ev}, asked, now)
-
-			if len(fv) > 0 {
-				if lenient, calc = lenientNumbers(a.RT.Normalizer.Normalize(numbers.Text, opts), question, ev); len(lenient) > 0 {
-					fv, k = validation.TypedFidelity(a.RT.Normalizer, numbers, contracts.ContextPackage{Evidence: ev}, asked, now, lenient...)
-				}
-			}
-			kinds = k
-			v = append(v, fv...)
-		} else {
-			v = append(v, validation.Fidelity(a.RT.Normalizer, numbers, contracts.ContextPackage{Evidence: ev}, nil, now)...)
+			draft = strongDraft
+			typedDraft = strongTyped
+			violations = a.validateKnowledgeDraft(ctx, tr, now, draft, ev, typedDraft, prefix, why)
 		}
-		v = append(v, validation.ForbidDimensions(a.RT.Normalizer, draft, a.factDimensions(), now)...)
-		v = append(v, validation.ForbidUnitWords(draft.Text, a.factUnitWords())...)
-		return append(v, a.checkOutputPromptLeak(draft.Text, false)...), nil
-	})
-	if byKind {
-		a.noteNumberKinds(why, prefix, masked, kinds)
-	}
-	if len(lenient) > 0 {
-		why.Validate.Reason("%sS9 số: không đòi đoạn chứa %s — số tính ra = phần trăm của tài liệu × lượng người hỏi gõ, hoặc lượng người hỏi gõ làm toán hạng: %s",
-			prefix, contracts.Quote(strings.Join(lenient, ", ")), strings.Join(calc, "; "))
 	}
 	if len(violations) > 0 {
 		if ext, ok := a.tryExtractiveFallback(ctx, why, prefix, genQuestion, draft, ev, violations); ok {
@@ -303,39 +169,7 @@ func (a *Ask) answerKnowledge(ctx context.Context, tr *traces.Trace, now time.Ti
 		fail("no_knowledge", contracts.OutcomeInsufficientEvidence, subj)
 		return nil
 	}
-	src := draft
-	if typedDraft {
-		src.Claims = slices.DeleteFunc(slices.Clone(draft.Claims), func(c contracts.Claim) bool { return c.Kind != contracts.ClaimEvidence })
-	}
-	cited := citations(src, ev)
-	noteCited(why, prefix, ev, cited)
-	resp.Citations = append(resp.Citations, cited...)
-	if !doc || len(cited) == 0 {
-		resp.Answer, resp.Outcome = draft.Text, contracts.OutcomeResolved
-		resp.Verdict = contracts.Verdict{Pass: true, Action: contracts.ActionAccept}
-		return nil
-	}
-	vars := map[string]string{"title": cited[0].Source.Name, "procedure": draft.Text}
-	if !draft.Verbatim {
-		if _, ok := a.RT.Templates[tmpl+"_model"]; ok {
-			tmpl += "_model"
-			why.Respond.Reason("%smẫu câu %s: bản nháp do model %s viết lại, không phải trích nguyên văn", prefix, tmpl, draft.Model)
-		}
-	}
-	if hybrid {
-		text := a.fragment(tmpl, vars)
-		if mark != "" {
-			text = fmt.Sprintf(" Theo mốc %s trong câu hỏi (văn bản áp dụng tại %s, có thể không phải bản đang hiệu lực hôm nay): %s",
-				contracts.Quote(mark), asOf.Format("02/01/2006"), strings.TrimLeft(text, " "))
-		}
-		resp.Answer += text
-		return nil
-	}
-	resp.Answer, resp.Outcome = a.render(tmpl, vars), contracts.OutcomeResolved
-	if mark != "" {
-		resp.Answer = fmt.Sprintf("Theo mốc %s trong câu hỏi (văn bản áp dụng tại %s, có thể không phải bản đang hiệu lực hôm nay): %s",
-			contracts.Quote(mark), asOf.Format("02/01/2006"), resp.Answer)
-	}
-	resp.Verdict = contracts.Verdict{Pass: true, Action: contracts.ActionAccept}
+
+	a.deliverKnowledgeAnswer(draft, ev, tmpl, hybrid, typedDraft, doc, mark, asOf, prefix, resp, why)
 	return nil
 }

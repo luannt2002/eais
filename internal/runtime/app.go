@@ -109,7 +109,14 @@ func (a *App) EnableHybrid() error {
 	if err != nil {
 		return err
 	}
-	sem := &rag.Semantic{Embedder: e, Calibrator: buildCalibrator(th), MinScore: th.MinScore, ChunkFloor: th.ChunkFloor, MinRatio: th.MinRatio}
+	sem := &rag.Semantic{
+		Embedder:   e,
+		Searcher:   ps.NewVectorSearcher(contracts.TenantID(a.RT.Meta.Tenant), e.Name()),
+		Calibrator: buildCalibrator(th),
+		MinScore:   th.MinScore,
+		ChunkFloor: th.ChunkFloor,
+		MinRatio:   th.MinRatio,
+	}
 	if os.Getenv("EAIS_RERANK_PROVIDER") != "" {
 		r, err := models.NewReranker(models.ServiceFromEnv("RERANK"))
 		if err != nil {
