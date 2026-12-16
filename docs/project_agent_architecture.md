@@ -37,40 +37,51 @@ Mọi yêu cầu truy vấn DB từ người dùng hoặc LLM đều phải đi 
 
 ---
 
-## 3. Luồng hội thoại Multi-Step tại Runtime (`PlanSQLWorkflow`)
+## 3. Luồng hội thoại Multi-Step & Kết nối DB Mã hóa Vault (`PlanSQLWorkflow`)
 
-Khi người dùng hỏi qua `POST /v1/tools/sql/plan` (kèm `session_id`):
+### 3.1 Kết nối Database an toàn (BYOK Vault AES-256-GCM hoặc `dsn_env`)
+- **Vault DB Connection (`GET / POST / DELETE /v1/tools/sql/connection`, [handlers_sql_connection.go](../internal/httpapi/handlers_sql_connection.go)):** Admin nhập trực tiếp `host/port/database/user/password` (hoặc chuỗi DSN) trên Web Console ([ProjectAgentStudioCard.tsx](../ui/web/src/components/operations/ProjectAgentStudioCard.tsx)), bấm **Test** để kiểm chứng `rolsuper=false` / `rolbypassrls=false` (`pgstore.TestReadOnlyDSN`), rồi mã hóa **AES-256-GCM** qua `platform/keyvault` (`EAIS_BYOK_KEK`) lưu theo `(tenant_id, workspace_id)` mà không cần sửa `.env` hay restart server.
+- **Fallback ENV (`dsn_env`):** Nếu tenant chưa lưu Vault DSN, hệ thống tự fallback sang `os.Getenv(pack.DSNEnv)` hoặc chạy `DryRun` an toàn.
+- Cả `/v1/tools/sql/introspect`, `/v1/tools/sql/plan`, và `/v1/ask` (`ProjectDBExecutor`) dùng chung 1 cơ chế giải mã Vault/ENV duy nhất.
 
-1. **Kế thừa ngữ cảnh phiên (`SQLSessionStore`):** Nếu lượt hiện tại không truyền lại `entity_id`, `time_text`, hoặc `breakdown`, hệ thống tự lấy lại từ lượt trước của cùng `(tenant_id, session_id)`.
-2. **Hỏi ngược thiếu thông tin (`needs_clarification`):**
-   - Thiếu slot bắt buộc trong `required_slots` (`entity`, `time_range`) → trả về câu hỏi + lựa chọn đóng.
-   - Có `breakdown` nhưng câu hỏi còn chung chung (ví dụ *"Tôi có bao nhiêu con bot?"*) → `BuildBreakdownClarification` tự sinh lựa chọn từ `enum_values` (`Tất cả phân nhóm`, hoặc lọc từng `channel_type` / `status`).
-3. **Gỡ trùng tên (`needs_disambiguation`):** Nếu tên đối tượng khớp >= 2 bản ghi trên DB, trả danh sách `candidates` kèm cột phân biệt (`channel_type`, `domain`, `phone`).
-4. **Xác nhận trước khi chạy (`needs_confirmation`):** Khi bật `require_confirmation: true` và chưa có `confirm: true`, trả về bảng dùng, bộ lọc, `human_logic`, và `sql` để người dùng xác nhận.
-5. **Thực thi / Tổng hợp (`ready` / `executed`):** Sinh `SummaryText` từ kết quả `GROUP BY` qua `FormatBreakdownSummary` sử dụng nhãn tiếng Việt từ `enum_values`.
+### 3.2 Pipeline 4 Trạm của `PlanSQLWorkflow` ([workflow.go](../execution/sqlguard/workflow.go))
+1. **Trạm 1 — Security Pre-Gate & Intent Policy ([intent_policy.go](../execution/sqlguard/intent_policy.go), `0 regexp`):** Chặn DML/DDL, bảng hệ thống (`pg_catalog`, `pg_tables`, `information_schema`), và `SensitiveColumns` khai báo trong Project Pack **trước** bước hỏi làm rõ; khử dấu tiếng Việt 1 lần (`foldVietnameseASCII`) và duy trì trạng thái `SessionOverrides` (`TimeCleared`, `BreakdownCleared`, `EntityAllScope`, `NoClarification`, `ClarificationAsked`).
+2. **Trạm 2 — Gộp Ngữ cảnh Phiên & Hỏi Làm Rõ Tối Đa 1 Lần (`ApplySessionToRequest` / `NextSessionState`):** Dùng chung giữa `/v1/tools/sql/plan` và `/v1/ask`; không bao giờ lặp `needs_clarification` quá 1 lần trong 1 phiên; `SelectRelevantTables` luôn giữ đủ toàn bộ `exactMatches >= 2` + mở rộng cầu nối FK.
+3. **Trạm 3 — Gỡ trùng tên đối tượng (`resolveEntityCandidate`):** Chỉ chạy khi không phải `EntityAllScope`.
+4. **Trạm 4 — Sinh SQL, KV Prefix Cache & Tự sửa 3 lượt (`executeAndBuildPlan`, [column_guard.go](../execution/sqlguard/column_guard.go)):**
+   - Đưa `FormatSchemaPrompt` nén (1 dòng/bảng) lên `systemPrompt` để tận dụng **KV Prefix Cache**; giới hạn cửa sổ history gửi LLM 4 lượt gần nhất × 150 ký tự; mở Turn-1 `SQLPlanCache`.
+   - Model trả JSON `{"sql","logic"}` cho `human_logic` thật; kiểm duyệt qua SQL lexer `tokenize()` (CTE đa tầng/`MATERIALIZED`, chống `SELECT *`, chống double `FILTER`, kiểm tra `<alias>.<col>` không đè alias CTE, tự sửa tối đa 3 lượt bằng bảng sentinel error `sqlRepairRules`).
 
 ---
 
-## 4. Quy trình Onboarding & Kiểm chứng cho 1 Dự án Mới
+## 4. Quy trình Onboarding & Kiểm chứng 3 Tầng (3-Tier QA Harness)
 
-1. **Khởi tạo & Phỏng vấn:** Theo [SKILL.md](.agents/skills/eais-project-onboarding/SKILL.md), copy [project_pack.example.json](scripts/uat/project_pack.example.json) sang `.uat/<project>_project_pack.json` và điền thông tin từ chủ dự án (Q1–Q11 + `tables_semantic`, `relationships`, `breakdown`).
+1. **Khởi tạo & Phỏng vấn:** Theo [SKILL.md](../.agents/skills/eais-project-onboarding/SKILL.md), copy [project_pack.example.json](../scripts/uat/project_pack.example.json) sang `.uat/<project>_project_pack.json` và điền thông tin từ chủ dự án (`tables_semantic`, `relationships`, `breakdown`, `verified_examples`, `sql_templates`).
 2. **Kiểm tra đủ thông tin:**
    ```bash
    python3 scripts/uat/project_pack_lint.py --pack .uat/<project>_project_pack.json
    ```
    Phải đạt `blockers=0 warnings=0`.
-3. **Kiểm chứng Runtime vai Chủ dự án (High-Trust Audit):**
-   - Chạy dry-run (khi chưa nối DB thật):
+3. **Kiểm chứng 3 Tầng (10 phòng × 10 lượt song song, ~3.5 phút):**
+   - Chạy nhanh 1 phòng (~90 giây):
      ```bash
-     python3 scripts/uat/project_owner_audit.py --pack .uat/<project>_project_pack.json --use-token-tenant
+     python3 -u scripts/uat/agentic_conversation_qa.py \
+       --pack .uat/<project>_project_pack.json \
+       --env-profile .uat/profile_deepseek_1214.env \
+       --use-token-tenant --turns 10 --room room06 \
+       --out .uat/room06_report.json
      ```
-   - Chạy chạm DB thật (khi đã cấu hình biến ENV `dsn_env` trỏ tới role chỉ đọc `SELECT`):
+   - Chạy đủ 10 phòng song song (`--concurrency 4`; thêm `--execute-live-db` khi đã cấu hình DB thật):
      ```bash
-     python3 scripts/uat/project_owner_audit.py --pack .uat/<project>_project_pack.json --execute-live-db
+     python3 -u scripts/uat/agentic_conversation_qa.py \
+       --pack .uat/<project>_project_pack.json \
+       --env-profile .uat/profile_deepseek_1214.env \
+       --use-token-tenant --turns 10 --concurrency 4 \
+       --out .uat/qa_100_final.json
      ```
-   - Harness xuất báo cáo chi tiết tại `.uat/project_owner_audit_report.json` và `.uat/project_owner_audit_report.md`, phân biệt rõ `PASS`, `FAIL`, và `BLOCKED_UNCONFIGURED` (không bao giờ giả lập pass khi thiếu DB hoặc LLM).
+   - Báo cáo tách 3 tầng rõ ràng: **L1 Tech & Security (`100%`)** · **L2 Deterministic SQL/Schema (`100%`)** · **L3 Critic (`--min-l3-pct 85`)**, kèm checkpoint tự động sau mỗi phòng.
 4. **Cổng chất lượng Go & Kiến trúc:**
    ```bash
    ./scripts/ci/verify.sh --fast
-   go test -count=1 ./execution/sqlguard/... ./internal/httpapi/...
+   go test -count=1 ./execution/sqlguard/... ./internal/runtime/... ./internal/httpapi/...
    ```

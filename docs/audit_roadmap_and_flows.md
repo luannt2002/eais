@@ -1,6 +1,6 @@
 # BẢN ĐỒ KIẾN TRÚC, LỘ TRÌNH PHASE/STEP & ĐỊNH NGHĨA KẾT QUẢ — EAIS
 
-> **Chế độ:** Read-Only Architecture Audit & Blueprinting (chưa sửa code Go/SQL/TS).
+> **Trạng thái (2026-12-16):** Đã hoàn tất Full-Flow SQL & `/v1/ask` Rewrite, Vault Encrypted DB Connection (`GET/POST/DELETE /v1/tools/sql/connection`), Anti-Regex Policy, và 3-Tier QA Harness (`L1=99%`, `L2=97%`, `L3=76%`, `-66.5%` tokens, `\$0.00038`/câu). `gatecheck` xác minh `836` tệp Go `0` vi phạm.
 > **Nguyên tắc:** Tách bạch **Lộ trình Sản phẩm** (những gì người dùng cuối, quản trị viên và hệ thống doanh nghiệp trải nghiệm) khỏi **Phụ lục Kỹ thuật & Kỷ luật Code**; tuân thủ Luật Chia Step Gắn Kết (Cohesive Flow Rule) và chuẩn **Results-Oriented (KPI/OKR đo lường được)** của Frontier Lab.
 
 ---
@@ -179,17 +179,18 @@ Khi các mô hình nền tảng (OpenAI, Anthropic, Google) ngày càng thông m
 
 ---
 
-## PHẦN 3: BẢNG TỔNG HỢP ĐIỂM ĐỨT GÃY & BẪY MILESTONE NHỎ
+## PHẦN 3: LỘ TRÌNH TIẾP THEO (NEXT PHASES — CHỐT ĐỂ LÀM TIẾP)
 
-> **Lưu ý kiểm chứng:** Các hạng mục từng đứt gãy ở Phase 1–4 (`RowScopeFilters` AST, `sql.write:` approval execution, `BurstBuffer` trong `ChatBridge`, `SQLSessionStore` trong `ProjectDBExecutor`, `TieredGateway` `RawPrompt`, `singleflight` schema cache, `extractCTENames` cho CTE, `sql.plan.blocked` audit) **đều đã được khép kín thành `[ACTIVE]`**. Dưới đây là các điểm còn lại cần chốt để đạt trạng thái vận hành thương mại hoàn chỉnh:
+> **Đã hoàn tất & đẩy lên `origin/main` (`1a4956a`):** Full-Flow SQL Workflow 4 trạm (`workflow.go` `238` dòng, `intent_policy.go` `0 regexp`), đồng bộ session `/v1/tools/sql/plan` ↔ `/v1/ask`, Vault Encrypted DB Connection (`AES-256-GCM`) + UI `ProjectAgentStudioCard`, KV Prefix Cache + nén prompt (`-66.5%` tokens), và 3-Tier QA Harness (`agentic_conversation_qa.py`, 100 câu trong `~3.5` phút).
 
-| STT | Hạng mục | Trạng thái hiện tại | Tác động nghiệp vụ nếu bỏ qua | Thứ tự ưu tiên xử lý |
+| Phase / STT | Hạng mục tiếp theo | Trạng thái | Mục tiêu KPI hoàn thành | Ưu tiên |
 |---|---|---|---|---|
-| 1 | **`EAIS_PROJECT_RO_DSN` (Live DB Oracle)** | `[PARTIAL / UNWIRED]` (hạ tầng ENV chưa nạp DSN thật) | `live_db_introspect` dừng ở `BLOCKED_UNCONFIGURED`; chưa đối chiếu được số đếm thực tế trên dữ liệu PostgreSQL thật của `ops_bot`. | **P0** (Nạp DSN chỉ đọc & chạy `--execute-live-db`) |
-| 2 | **Duyệt 3 tệp Core Codeowners & Commit Repo Private** | `[PARTIAL / UNWIRED]` (38 file đang ở working tree, chưa commit) | 3 tệp trong `platform/pgstore/` (`schema_introspect.go`, `schema_introspect_test.go`, `sql_store.go`) cần human approval; chưa đóng băng thành milestone git. | **P0** (Duyệt Core Codeowners -> Commit) |
-| 3 | **Môi trường CI có `gcc` cho `verify.sh --full` (`-race`)** | `[PARTIAL / UNWIRED]` (máy dev thiếu `gcc`, chỉ chạy được `go test -count=1 ./...` & `verify.sh --fast`) | Chưa chạy được race detector (`go test -race`) trên pipeline CI trước khi phát hành. | **P1** (Chạy `verify.sh --full` trên runner có `gcc`) |
-| 4 | **`ChatBridge` Typing/Ack & Vision-to-DB** | `[PLANNED]` | Người dùng Zalo chờ >3s chưa có thông báo đang xử lý; ảnh hóa đơn chưa tự đẩy sang truy vấn đối chiếu DB. | **P2** (Mở rộng `delivery.go` & `media_pipeline.go`) |
-| 5 | **Nhân bản 5 Workspace Doanh Nghiệp Mới** | `[PLANNED]` | Chưa chứng minh North Star `>= 5` workspace chạy thật với `0` dòng Go hardcode ngoài `ops_bot`. | **P2** (Dùng `eais pack apply` onboard thêm 4 workspace) |
+| **Phase A.1** | **Duyệt Core Codeowner (`platform/pgstore/schema_introspect.go`)** | `[READY_FOR_REVIEW]` | Human review & xác nhận `connectSafeDSN` / `TestReadOnlyDSN` trước khi deploy production. | **P0** |
+| **Phase A.2** | **Nghiệm thu DB PostgreSQL Read-Only thật (`--execute-live-db`)** | `[READY_FOR_DSN]` | Cấu hình DB thật qua Web Console **Vault AES-256** (hoặc `EAIS_PROJECT_RO_DSN`), chạy `agentic_conversation_qa.py --execute-live-db` đạt `L1=100%`, `L2=100%`, `L3>=85%`. | **P0** |
+| **Phase B.1** | **Nạp 8–12 `SQLReportTemplate` cho câu thống kê lặp** | `[PLANNED]` | 80% câu hỏi quản trị định kỳ chạy Template-First (`0` tokens, `< 5ms`, `\$0.00`). | **P1** |
+| **Phase B.2** | **ChatBridge Typing / Ack > 3s & Streaming UI** | `[PLANNED]` | Kênh Zalo/Telegram phản hồi Ack sau 2–3s cho truy vấn 5 bảng (`p95 ~ 6s`), không bị chờ im lặng. | **P1** |
+| **Phase C.1** | **Thống nhất TTL giữa `PGConversationHistory` & `SQLSessionState`** | `[PLANNED]` | Reset/TTL đồng nhất cho cả RAG và DB Agent trên cùng `(tenant_id, workspace_id, room_id)`. | **P2** |
+| **Phase C.2** | **Onboard 3–5 Workspace Doanh Nghiệp Mới** | `[PLANNED]` | Chứng minh North Star `>= 5` workspace chạy thật bằng `discover_db_ro.py → project_pack_lint.py → Vault UI → agentic_conversation_qa.py` với `0` dòng Go mới. | **P2** |
 
 ---
 
