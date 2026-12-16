@@ -137,6 +137,7 @@ func (s *server) registerCommandRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/tools/sql/templates", s.adminOnly(s.toolSQLTemplatesSave))
 	mux.HandleFunc("POST /v1/tools/sql/templates/{id}/run", s.authed(s.limitPrincipal(s.askLimiter, s.toolSQLTemplatesRun)))
 	mux.HandleFunc("POST /v1/tools/sql/pack", s.adminOnly(s.toolSQLPackSave))
+	mux.HandleFunc("POST /v1/tools/sql/write-preview", s.authed(s.limitPrincipal(s.askLimiter, s.toolSQLWritePreview)))
 	mux.HandleFunc("GET /v1/reports/records", s.authed(s.reportsRecordsList))
 	mux.HandleFunc("POST /v1/reports/records/{unit_key}/decide", s.adminOnly(s.reportsRecordDecide))
 	mux.HandleFunc("GET /v1/reports/tickets", s.authed(s.reportsTicketsList))

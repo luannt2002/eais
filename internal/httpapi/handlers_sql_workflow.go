@@ -12,31 +12,6 @@ import (
 	"github.com/luannt2002/eais/platform/pgstore"
 )
 
-type sqlPlanHTTPRequest struct {
-	SessionID           string                     `json:"session_id,omitempty"`
-	Question            string                     `json:"question"`
-	DSNEnv              string                     `json:"dsn_env,omitempty"`
-	Schema              sqlguard.SchemaSnapshot    `json:"schema"`
-	AllowedTables       []string                   `json:"allowed_tables"`
-	RequiredSlots       []string                   `json:"required_slots,omitempty"`
-	EntityQuery         string                     `json:"entity_query,omitempty"`
-	EntityID            string                     `json:"entity_id,omitempty"`
-	EntityLookup        *sqlguard.EntityLookupSpec `json:"entity_lookup,omitempty"`
-	TimeText            string                     `json:"time_text,omitempty"`
-	Filters             map[string]string          `json:"filters,omitempty"`
-	Breakdown           *sqlguard.BreakdownSpec    `json:"breakdown,omitempty"`
-	RequireConfirmation bool                       `json:"require_confirmation,omitempty"`
-	Confirm             bool                       `json:"confirm,omitempty"`
-	MaxLimit            int                        `json:"max_limit,omitempty"`
-	DryRun              *bool                      `json:"dry_run,omitempty"`
-}
-
-type sqlTemplateRunBody struct {
-	DSNEnv string            `json:"dsn_env,omitempty"`
-	Params map[string]string `json:"params"`
-	DryRun *bool             `json:"dry_run,omitempty"`
-}
-
 func (s *server) toolSQLPlan(w http.ResponseWriter, r *http.Request, pr contracts.Principal) {
 	app, ok := s.appFor(pr)
 	if !ok {
@@ -76,14 +51,7 @@ func (s *server) toolSQLPlan(w http.ResponseWriter, r *http.Request, pr contract
 		slotSpecs = pack.SlotSpecs
 		entityLookups = pack.EntityLookups
 		sensitiveCols = pack.SensitiveColumns
-		for _, rule := range pack.RowScopeRules {
-			if val := strings.TrimSpace(pr.Attributes[rule.Claim]); val != "" && strings.TrimSpace(rule.Column) != "" {
-				if rowScopeFilters == nil {
-					rowScopeFilters = make(map[string]string)
-				}
-				rowScopeFilters[rule.Column] = val
-			}
-		}
+		rowScopeFilters = sqlguard.ExtractRowScopeFilters(pack.RowScopeRules, pr.Attributes)
 	}
 	snap := body.Schema
 	var runner sqlguard.ReadOnlyRunner
@@ -101,6 +69,13 @@ func (s *server) toolSQLPlan(w http.ResponseWriter, r *http.Request, pr contract
 		dryRun = *body.DryRun
 	}
 	sid := strings.TrimSpace(body.SessionID)
+	if sid == "" && !body.RequireConfirmation && dryRun && s.sqlPlanCache != nil {
+		if cached, ok := s.sqlPlanCache.Get(scope, body.Question, time.Now()); ok {
+			s.recordAudit(r.Context(), pr.TenantID, "sql.plan.cached", pr.ID, map[string]any{"scope": scope, "tables": cached.Tables}, time.Now())
+			writeJSON(w, http.StatusOK, map[string]any{"ok": true, "plan": cached, "cached": true})
+			return
+		}
+	}
 	if sid != "" {
 		if prev, ok := s.loadSQLSession(r.Context(), pr, sid); ok {
 			if strings.TrimSpace(body.EntityID) == "" && strings.TrimSpace(body.EntityQuery) == "" {
@@ -137,13 +112,19 @@ func (s *server) toolSQLPlan(w http.ResponseWriter, r *http.Request, pr contract
 		DryRun:              dryRun,
 	}, snap, modelSQLGenerator{gw: app.Model}, runner, time.Now())
 	if err != nil {
+		s.recordAudit(r.Context(), pr.TenantID, "sql.plan.blocked", pr.ID, map[string]any{
+			"scope": scope,
+			"error": err.Error(),
+		}, time.Now())
 		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"ok": false, "error": err.Error(), "fault": contracts.FaultPolicy})
 		return
 	}
+	usageRec := usageAcc.Record("", "")
 	if plan.Diagnostic != nil {
 		if tpl, matched := sqlguard.MatchTemplateForQuestion(s.listSQLTemplates(r.Context(), pr), body.Question); matched {
 			plan.Diagnostic.MatchedTemplateID = tpl.ID
 		}
+		enrichSQLDiagnostic(plan.Diagnostic, usageRec.Tokens)
 	}
 	if sid != "" {
 		_ = s.saveSQLSession(r.Context(), pr, sqlguard.SQLSessionState{
@@ -158,7 +139,9 @@ func (s *server) toolSQLPlan(w http.ResponseWriter, r *http.Request, pr contract
 			UpdatedAt:    time.Now().UTC(),
 		})
 	}
-	usageRec := usageAcc.Record("", "")
+	if sid == "" && !body.RequireConfirmation && dryRun && s.sqlPlanCache != nil {
+		s.sqlPlanCache.Set(scope, body.Question, plan, time.Now())
+	}
 	s.recordAudit(r.Context(), pr.TenantID, "sql.plan", pr.ID, map[string]any{
 		"scope":      scope,
 		"session_id": sid,
@@ -265,21 +248,74 @@ func (s *server) toolSQLPackSave(w http.ResponseWriter, r *http.Request, pr cont
 		writeJSON(w, http.StatusBadRequest, errBody{Error: "JSON gói cấu hình SQL không hợp lệ", Fault: contracts.FaultInput})
 		return
 	}
-	if _, err := sqlguard.ParseWritePolicy(string(pack.WritePolicy)); err != nil {
+	if err := pack.Validate(); err != nil {
 		writeJSON(w, http.StatusUnprocessableEntity, errBody{Error: err.Error(), Fault: contracts.FaultInput})
 		return
 	}
 	scope := sqlguard.ScopeKey(string(pr.TenantID), string(pr.WorkspaceID))
-	if err := s.saveSQLPack(r.Context(), pr, pack); err != nil {
+	if err := s.saveSQLPackWithTemplates(r.Context(), pr, pack); err != nil {
 		writeJSON(w, http.StatusInternalServerError, errBody{Error: err.Error(), Fault: contracts.FaultCode})
 		return
 	}
-	for _, tpl := range pack.SQLTemplates {
-		if err := s.saveSQLTemplate(r.Context(), pr, tpl); err != nil {
-			writeJSON(w, http.StatusUnprocessableEntity, errBody{Error: err.Error(), Fault: contracts.FaultInput})
-			return
-		}
-	}
 	s.recordAudit(r.Context(), pr.TenantID, "sql.pack.save", pr.ID, map[string]any{"scope": scope, "tables": len(pack.AllowedTables), "templates": len(pack.SQLTemplates)}, time.Now())
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "scope": scope, "tables": len(pack.AllowedTables), "templates": len(pack.SQLTemplates)})
+}
+
+type sqlWritePreviewBody struct {
+	WritePolicy string                     `json:"write_policy"`
+	Template    sqlguard.WriteTemplateSpec `json:"template"`
+	Params      map[string]string          `json:"params"`
+	DSNEnv      string                     `json:"dsn_env,omitempty"`
+	Submit      bool                       `json:"submit,omitempty"`
+}
+
+func (s *server) toolSQLWritePreview(w http.ResponseWriter, r *http.Request, pr contracts.Principal) {
+	if _, ok := s.appFor(pr); !ok {
+		writeJSON(w, http.StatusForbidden, errBody{Error: "tenant chưa được nạp trên máy chủ", Fault: contracts.FaultPolicy})
+		return
+	}
+	var body sqlWritePreviewBody
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, errBody{Error: "JSON xem trước lệnh ghi SQL không hợp lệ", Fault: contracts.FaultInput})
+		return
+	}
+	var extraSens []string
+	var rowScope map[string]string
+	if pack, ok := s.loadSQLPack(r.Context(), pr); ok {
+		extraSens = pack.SensitiveColumns
+		if strings.TrimSpace(body.WritePolicy) == "" {
+			body.WritePolicy = string(pack.WritePolicy)
+		}
+		if strings.TrimSpace(body.DSNEnv) == "" {
+			body.DSNEnv = pack.DSNEnv
+		}
+		rowScope = sqlguard.ExtractRowScopeFilters(pack.RowScopeRules, pr.Attributes)
+	}
+	var runner sqlguard.ReadOnlyRunner
+	if dsn := strings.TrimSpace(body.DSNEnv); dsn != "" {
+		runner = pgstore.ReadOnlySQLRunner{DSNEnv: dsn}
+	}
+	preview, err := sqlguard.BuildScopedWritePreview(r.Context(), sqlguard.WritePolicy(body.WritePolicy), body.Template, body.Params, rowScope, runner, extraSens...)
+	if err != nil {
+		s.recordAudit(r.Context(), pr.TenantID, "sql.write.blocked", pr.ID, map[string]any{"reason": err.Error()}, time.Now())
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"ok": false, "error": err.Error(), "fault": contracts.FaultPolicy})
+		return
+	}
+	var approvalID string
+	if body.Submit && s.approvals != nil {
+		rec, err := s.approvals.Submit(r.Context(), pr.TenantID, pr.ID, preview.ApprovalAction, body.Template.Name, map[string]any{
+			"rendered_write": preview.RenderedWrite,
+			"write_args":     preview.WriteArgs,
+			"allowed_tables": body.Template.AllowedTables,
+			"before_rows":    preview.BeforeRows,
+			"dsn_env":        strings.TrimSpace(body.DSNEnv),
+		})
+		if err != nil {
+			writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"ok": false, "error": err.Error(), "fault": contracts.FaultInput})
+			return
+		}
+		approvalID = rec.ID
+	}
+	s.recordAudit(r.Context(), pr.TenantID, "sql.write.preview", pr.ID, map[string]any{"template_id": body.Template.ID, "approval_id": approvalID}, time.Now())
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "preview": preview, "approval_id": approvalID})
 }

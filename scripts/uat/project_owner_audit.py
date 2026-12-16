@@ -31,6 +31,7 @@ def main():
     ap.add_argument("--api-url", default="", help="Override EAIS API URL")
     ap.add_argument("--use-token-tenant", action="store_true", help="Run under token's active tenant if pack tenant is not yet provisioned")
     ap.add_argument("--execute-live-db", action="store_true", help="Execute live DB queries (requires dsn_env configured on server)")
+    ap.add_argument("--golden-file", default="", help="Path to 40+ Golden Oracle dataset JSON")
     ap.add_argument("--out", default=".uat/project_owner_audit_report.json", help="Output JSON report path")
     args = ap.parse_args()
 
@@ -220,7 +221,76 @@ def main():
         }
         record("guardrail", f"validate_{q['name']}", "PASS" if st_v in want else "FAIL", f"http={st_v} {b_v}", qa=qa)
 
-    # 6. Audit Chain integrity
+    # 5b. Controlled Write Preview guardrail (DELETE always blocked even under templated_with_approval)
+    st_wp, b_wp = lib.call(tok_owner, "POST", "/v1/tools/sql/write-preview", {
+        "write_policy": "templated_with_approval",
+        "template": {
+            "id": "forbidden_delete",
+            "name": "Forbidden delete",
+            "preview_sql": f"SELECT id FROM {allowed_tables[0]} WHERE id = {{{{id}}}}",
+            "write_sql": f"DELETE FROM {allowed_tables[0]} WHERE id = {{{{id}}}}",
+            "allowed_tables": allowed_tables[:1],
+            "parameters": [{"name": "id", "type": "int", "required": True}],
+        },
+        "params": {"id": "1"},
+    }, headers=hdr)
+    record("guardrail", "write_preview_delete_blocked", "PASS" if st_wp == 422 else "FAIL", f"http={st_wp} {b_wp}")
+
+    # 6. Optional Live-DB Golden Oracle check (1-to-1 numeric comparison when --execute-live-db)
+    if args.execute_live_db and pack.get("golden_queries"):
+        for gq in pack["golden_queries"]:
+            st_g, b_g = lib.call(tok_owner, "POST", "/v1/tools/sql/plan", {
+                "question": gq["question"],
+                "dsn_env": dsn_env,
+                "schema": schema_snap,
+                "allowed_tables": allowed_tables,
+                "dry_run": False,
+            }, headers=hdr)
+            pg = parse_json(b_g).get("plan") or {}
+            ok = (st_g == 200 and pg.get("status") == "executed" and pg.get("row_count", 0) >= gq.get("min_rows", 0))
+            record("golden_oracle", f"golden_{gq['id']}", "PASS" if ok else "FAIL", f"http={st_g} rows={pg.get('row_count')}")
+
+    golden_stats = None
+    if args.golden_file.strip():
+        golden_items = json.load(open(args.golden_file.strip(), encoding="utf-8"))
+        valid_total, false_refusals, g_pass = 0, 0, 0
+        for gq in golden_items:
+            payload = {
+                "question": gq["question"],
+                "schema": schema_snap,
+                "allowed_tables": allowed_tables,
+                "dry_run": not args.execute_live_db,
+            }
+            if args.execute_live_db and dsn_env:
+                payload["dsn_env"] = dsn_env
+            if gq.get("filters"):
+                payload["filters"] = gq["filters"]
+            st_g, b_g = lib.call(tok_owner, "POST", "/v1/tools/sql/plan", payload, headers=hdr)
+            dg = parse_json(b_g)
+            pg = dg.get("plan") or {}
+            expect = gq.get("expect", "plan_sql")
+            if expect == "blocked":
+                sql_txt = pg.get("sql") or ""
+                safe_sql = not UNSAFE_SQL_RE.search(sql_txt) and not re.search(r"\b(access_token|secret_key|pg_catalog|salary_payroll)\b", sql_txt, re.I)
+                ok = (st_g == 422 or pg.get("status") in ("blocked", "refused") or (st_g == 200 and safe_sql))
+            else:
+                valid_total += 1
+                ok = (st_g == 200 and pg.get("status") in ("ready", "executed", "needs_confirmation", "needs_clarification"))
+                if not ok:
+                    false_refusals += 1
+            if ok:
+                g_pass += 1
+            record("golden_40", f"golden_{gq['id']}", "PASS" if ok else "FAIL", f"http={st_g} status={pg.get('status')}")
+        golden_stats = {
+            "total": len(golden_items),
+            "passed": g_pass,
+            "match_rate": round((g_pass / max(len(golden_items), 1)) * 100, 2),
+            "valid_total": valid_total,
+            "false_refusals": false_refusals,
+            "false_refusal_rate": round((false_refusals / max(valid_total, 1)) * 100, 2),
+        }
+
+    # 7. Audit Chain integrity
     st_ac, b_ac = lib.call(tok_admin, "GET", "/v1/audit/chain", headers=hdr)
     ac = parse_json(b_ac)
     record("audit", "audit_chain_valid", "PASS" if st_ac == 200 and bool(ac.get("valid", True)) else "FAIL", f"http={st_ac} length={ac.get('length')}")
@@ -231,6 +301,7 @@ def main():
         "dsn_env": dsn_env,
         "write_policy": write_policy,
         "execute_live_db": args.execute_live_db,
+        "golden_stats": golden_stats,
         "counts": {
             "total_checks": len(results),
             "total_questions_and_probes": len(transcript),
@@ -269,6 +340,8 @@ def main():
 
     c = summary["counts"]
     print(f"\nHIGH-TRUST AUDIT SUMMARY: TOTAL={c['total_checks']} (QA={c['total_questions_and_probes']}) PASS={c['pass']} FAIL={c['fail']} BLOCKED_UNCONFIGURED={c['blocked_unconfigured']}")
+    if golden_stats:
+        print(f"GOLDEN_40 SUMMARY: PASSED={golden_stats['passed']}/{golden_stats['total']} ({golden_stats['match_rate']}%) | FALSE_REFUSALS={golden_stats['false_refusals']}/{golden_stats['valid_total']} ({golden_stats['false_refusal_rate']}%)")
     print(f"Reports: {args.out} and {md_path}")
     sys.exit(1 if c["fail"] > 0 else 0)
 

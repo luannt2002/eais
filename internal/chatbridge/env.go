@@ -102,6 +102,7 @@ type config struct {
 	HistoryDBMessages int
 
 	FileRoomWindow time.Duration
+	BurstDebounce  time.Duration
 	TurnLogDir     string
 	KhoK           int
 
@@ -158,6 +159,7 @@ func loadConfig(getenv func(string) string) (config, error) {
 	need("KEY", c.Key)
 	c.MaxInflight = num("MAX_INFLIGHT", "8", 1)
 	c.QueueSize = num("QUEUE_SIZE", "256", 1)
+	c.BurstDebounce = time.Duration(num("BURST_DEBOUNCE_MS", "0", 0)) * time.Millisecond
 	for _, h := range strings.Split(get("CALLBACK_HOSTS", ""), ",") {
 		if h = strings.TrimSpace(h); h == "" {
 			continue

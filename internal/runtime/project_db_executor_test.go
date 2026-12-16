@@ -1,0 +1,177 @@
+package runtime
+
+import (
+	"context"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/luannt2002/eais/core/contracts"
+	"github.com/luannt2002/eais/execution/sqlguard"
+	"github.com/luannt2002/eais/intelligence/models"
+)
+
+type fakeSQLPackReader struct {
+	pack       sqlguard.SQLPack
+	templates  []sqlguard.SQLReportTemplate
+	sessions   map[string]sqlguard.SQLSessionState
+	saveCalls  int
+	auditCalls []string
+}
+
+func (f *fakeSQLPackReader) GetSQLPack(_ context.Context, _ contracts.TenantID, _ contracts.WorkspaceID) (sqlguard.SQLPack, bool, error) {
+	return f.pack, true, nil
+}
+
+func (f *fakeSQLPackReader) ListSQLTemplates(_ context.Context, _ contracts.TenantID, _ contracts.WorkspaceID) ([]sqlguard.SQLReportTemplate, error) {
+	return f.templates, nil
+}
+
+func (f *fakeSQLPackReader) RecordSQLAudit(_ context.Context, _ contracts.TenantID, action, _ string, _ map[string]any, _ time.Time) {
+	f.auditCalls = append(f.auditCalls, action)
+}
+
+type stubExecRunner struct {
+	called int
+	rows   []map[string]any
+}
+
+func (r *stubExecRunner) QueryReadOnly(_ context.Context, _ string) ([]string, []map[string]any, error) {
+	r.called++
+	return []string{"total"}, r.rows, nil
+}
+
+func (f *fakeSQLPackReader) GetSQLSession(_ context.Context, _ contracts.TenantID, _ contracts.WorkspaceID, sessionID string) (sqlguard.SQLSessionState, bool, error) {
+	st, ok := f.sessions[sessionID]
+	return st, ok, nil
+}
+
+func (f *fakeSQLPackReader) SaveSQLSession(_ context.Context, _ contracts.TenantID, _ contracts.WorkspaceID, st sqlguard.SQLSessionState) error {
+	if f.sessions == nil {
+		f.sessions = map[string]sqlguard.SQLSessionState{}
+	}
+	f.sessions[st.SessionID] = st
+	f.saveCalls++
+	return nil
+}
+
+type fakeSQLGateway struct {
+	sql string
+}
+
+func (g fakeSQLGateway) Generate(_ context.Context, _ models.Request) (contracts.Draft, error) {
+	return contracts.Draft{Text: `{"sql":"` + g.sql + `"}`}, nil
+}
+
+func TestProjectDBExecutorPersistsSQLSession(t *testing.T) {
+	reader := &fakeSQLPackReader{
+		pack: sqlguard.SQLPack{
+			Tenant:        "tenant-1",
+			AllowedTables: []string{"bot"},
+			TablesSemantic: []sqlguard.TableSchema{
+				{
+					Name:        "bot",
+					Description: "Bot instances",
+					Columns: []sqlguard.ColumnSchema{
+						{Name: "id", DataType: "bigint"},
+						{Name: "status", DataType: "text"},
+						{Name: "channel_type", DataType: "text"},
+					},
+				},
+			},
+			Breakdown: &sqlguard.BreakdownSpec{
+				Table: "bot",
+				Label: "Bot",
+				Dimensions: []sqlguard.DimensionSpec{
+					{Column: "status", Label: "Theo trạng thái (status)"},
+					{Column: "channel_type", Label: "Theo kênh (channel_type)"},
+				},
+			},
+		},
+		sessions: map[string]sqlguard.SQLSessionState{},
+	}
+	exec := &ProjectDBExecutor{
+		st:    reader,
+		model: fakeSQLGateway{sql: "SELECT status, COUNT(*) AS total FROM bot GROUP BY status"},
+	}
+	pr := contracts.Principal{
+		ID:          "user-1",
+		TenantID:    "tenant-1",
+		WorkspaceID: "ws-1",
+	}
+
+	handled, reply1, err := exec.TryStructuredQuery(context.Background(), pr, "sess-1", "Tôi có bao nhiêu con bot?")
+	if err != nil {
+		t.Fatalf("turn 1 error: %v", err)
+	}
+	if !handled || reply1 == "" {
+		t.Fatalf("expected turn 1 to be handled with clarification, got handled=%v reply=%q", handled, reply1)
+	}
+	st1, ok := reader.sessions["sess-1"]
+	if !ok || st1.LastQuestion == "" {
+		t.Fatalf("expected persisted session with LastQuestion, got ok=%v state=%+v", ok, st1)
+	}
+
+	handled2, reply2, err := exec.TryStructuredQuery(context.Background(), pr, "sess-1", "theo trạng thái")
+	if err != nil {
+		t.Fatalf("turn 2 error: %v", err)
+	}
+	if !handled2 || reply2 == "" {
+		t.Fatalf("expected turn 2 to be handled, got handled=%v reply=%q", handled2, reply2)
+	}
+	st2 := reader.sessions["sess-1"]
+	if st2.LastQuestion == "" {
+		t.Fatalf("expected turn 2 to persist session state, got %+v", st2)
+	}
+	if reader.saveCalls < 2 {
+		t.Fatalf("expected at least 2 SaveSQLSession calls, got %d", reader.saveCalls)
+	}
+}
+
+func TestProjectDBExecutorRowScopeAndTemplateExecutionParity(t *testing.T) {
+	reader := &fakeSQLPackReader{
+		pack: sqlguard.SQLPack{
+			Tenant:        "tenant-1",
+			AllowedTables: []string{"bot"},
+			RowScopeRules: []sqlguard.RowScopeRule{{Claim: "branch_id", Column: "bot.branch_id"}},
+			TablesSemantic: []sqlguard.TableSchema{
+				{Name: "bot", Columns: []sqlguard.ColumnSchema{{Name: "id", DataType: "bigint"}, {Name: "branch_id", DataType: "text"}}},
+			},
+		},
+		templates: []sqlguard.SQLReportTemplate{
+			{
+				ID:            "cnt_bots",
+				Name:          "dem bot",
+				AllowedTables: []string{"bot"},
+				SQLTemplate:   "SELECT COUNT(*) AS total FROM bot WHERE branch_id = 'HN'",
+			},
+		},
+		sessions: map[string]sqlguard.SQLSessionState{},
+	}
+	runner := &stubExecRunner{rows: []map[string]any{{"total": 12}}}
+	exec := &ProjectDBExecutor{
+		st:     reader,
+		model:  fakeSQLGateway{sql: "SELECT COUNT(*) AS total FROM bot"},
+		audit:  reader,
+		runner: runner,
+	}
+	pr := contracts.Principal{
+		ID:          "user-1",
+		TenantID:    "tenant-1",
+		WorkspaceID: "ws-1",
+		Attributes:  map[string]string{"branch_id": "HN"},
+	}
+
+	handled, ans, err := exec.TryStructuredQuery(context.Background(), pr, "s-row", "liệt kê tất cả bot")
+	if err != nil || !handled || !strings.Contains(ans, "bị từ chối") {
+		t.Fatalf("expected row_scope block with refusal message, got handled=%v ans=%q err=%v", handled, ans, err)
+	}
+	if len(reader.auditCalls) == 0 || reader.auditCalls[0] != "sql.plan.blocked" {
+		t.Fatalf("expected sql.plan.blocked audit event, got %v", reader.auditCalls)
+	}
+
+	handledTpl, ansTpl, err := exec.TryStructuredQuery(context.Background(), pr, "s-tpl", "dem bot")
+	if err != nil || !handledTpl || runner.called != 1 || !strings.Contains(ansTpl, "12") {
+		t.Fatalf("expected template-first execution via runner, got handled=%v ans=%q called=%d err=%v", handledTpl, ansTpl, runner.called, err)
+	}
+}

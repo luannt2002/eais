@@ -79,7 +79,20 @@ Khi khép kín 3 trụ cột trên, EAIS trở thành **Enterprise AI Control & 
 
 ---
 
-## 4. Ranh Giới Bất Biến Khi Lên Next-Gen (Anti-Bloat Rules)
+## 4. Các Phát Hiện Audit Cần Vá (Technical Debt & Integration Gaps)
+
+| Mức | Phát hiện từ Audit Code Thực Tế | Bằng chứng | Hướng xử lý tối giản |
+|---|---|---|---|
+| **P0** | **`RowScopeFilters` mới ở prompt LLM** | `execution/sqlguard/workflow.go` chỉ nối `MANDATORY_ROW_SCOPE` vào `enrichedQ`, chưa kiểm tra AST/SQL sau khi sinh. | Ép kiểm tra tất định mọi `col = 'val'` trong `RowScopeFilters` phải có trong `WHERE` của `res.SQL` (fail-closed nếu thiếu). |
+| **P0** | **`approvalsDecide` chưa chạy `sql.write:`** | `toolSQLWritePreview` tạo ticket `sql.write:<id>`, nhưng `handlers_approvals.go` mới bắt `tool.execute:`. | Thêm nhánh `sql.write:` trong `approvalsDecide` để thực thi câu ghi đã tham số hóa (cấm `DELETE`) + ghi Audit Chain. |
+| **P0** | **`BurstBuffer` chưa nối vào `bridge.go`** | `internal/chatbridge/burst.go` mới có unit test, chưa gắn vào luồng nhận webhook của `bridge.go`. | Gắn `BurstBuffer` vào `bridge` với worker flush theo cửa sổ 1.5s khi bật `BurstDebounceMs > 0`. |
+| **P1** | **`IntrospectSchemaFromEnv` gọi lại mỗi lượt** | `handlers_sql_workflow.go` & `handlers_natural_language_sql.go` mở kết nối PG kiểm tra `information_schema` ở mỗi request. | Bọc `IntrospectSchemaFromEnv` bằng `singleflight` + cache TTL 5 phút theo `(dsnEnv, allowedTables)`. |
+| **P1** | **`TieredGateway` bỏ qua `RawPrompt` & thiếu Telemetry SQL** | `ShouldUseFast` trả `false` khi `len(Evidence)==0`; `toolSQLPlan` thiếu `llm_ms`, `db_ms`, `model`. | Cho phép `Fast` chạy NL2SQL đơn giản (<=3 bảng, fallback `Strong` nếu lỗi) và ghi `llm_ms`, `db_ms`, `model` vào `SQLDiagnostic`. |
+| **P2** | **Thiếu CLI bootstrap 1 chạm `eais pack apply`** | Triển khai cho 5 doanh nghiệp mới hiện vẫn phải gọi lẻ nhiều bước cấu hình. | Thêm subcommand `eais pack apply --pack ...` để tạo tenant + workspace + kiểm tra `dsn_env` + nạp pack. |
+
+---
+
+## 5. Ranh Giới Bất Biến Khi Lên Next-Gen (Anti-Bloat Rules)
 1. **Không bao giờ bỏ qua 4 lớp chặn DB** hoặc cho LLM tự sinh raw `INSERT`/`UPDATE`/`DELETE`.
 2. **Không lưu mật khẩu DB/SSH trong UI hay Pack JSON** (chỉ dùng biến ENV `dsn_env` / KeyVault).
 3. **Không hardcode logic riêng của bất kỳ khách hàng/ngành nào vào Go** — mọi biến thể ngành nghề phải đi qua Pack (`slot_specs`, `entity_lookups`, `row_scope_rules`, `breakdown`, `business_rules`).

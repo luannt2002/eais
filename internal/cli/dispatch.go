@@ -41,6 +41,8 @@ func RunCtx(ctx context.Context, args []string, stdout, stderr io.Writer) int {
 		return CmdMigrate(ctx, args[1:], stdout, stderr)
 	case "sync-pack":
 		return cmdSyncPack(ctx, args[1:], stdout, stderr)
+	case "pack":
+		return cmdPack(ctx, args[1:], stdout, stderr)
 	case "ingest":
 		return cmdIngest(ctx, args[1:], stdout, stderr)
 	case "serve":

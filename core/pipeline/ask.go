@@ -40,22 +40,27 @@ type IntentFallback interface {
 	Fallback(ctx context.Context, pr contracts.Principal, in contracts.NormalizedInput, cls intent.Result) (use bool, conf float64, why string, err error)
 }
 
+type StructuredQueryExecutor interface {
+	TryStructuredQuery(ctx context.Context, pr contracts.Principal, sessionID, question string) (handled bool, answer string, err error)
+}
+
 type Deps struct {
-	Directory      entityresolution.Directory
-	Facts          sourceoftruth.Store
-	Knowledge      KnowledgeRetriever
-	Model          models.Gateway
-	Vision         VisionExtractor
-	FileExtractor  FileAttachmentExtractor
-	Audio          AudioTranscriber
-	ToolExecutor   ToolExecutor
-	IntentFallback IntentFallback
-	Rewriter       QueryRewriter
-	History        ConversationHistory
-	DLP            *validation.DLPGuard
-	LeakBaseline   *validation.LeakBaseline
-	DataVersion    string
-	Now            func() time.Time
+	Directory       entityresolution.Directory
+	Facts           sourceoftruth.Store
+	Knowledge       KnowledgeRetriever
+	Model           models.Gateway
+	Vision          VisionExtractor
+	FileExtractor   FileAttachmentExtractor
+	Audio           AudioTranscriber
+	ToolExecutor    ToolExecutor
+	StructuredQuery StructuredQueryExecutor
+	IntentFallback  IntentFallback
+	Rewriter        QueryRewriter
+	History         ConversationHistory
+	DLP             *validation.DLPGuard
+	LeakBaseline    *validation.LeakBaseline
+	DataVersion     string
+	Now             func() time.Time
 }
 
 type Ask struct {
@@ -163,6 +168,26 @@ func (a *Ask) Handle(ctx context.Context, pr contracts.Principal, req contracts.
 		plan.Route = contracts.RouteRAG
 		plan.Outcome = contracts.OutcomeResolved
 		plan.Template = "knowledge_answer"
+	}
+
+	if a.Deps.StructuredQuery != nil && plan.Route == contracts.RouteReject && plan.Outcome == contracts.OutcomeOutOfScope {
+		if handled, ans, serr := a.Deps.StructuredQuery.TryStructuredQuery(ctx, pr, req.ConversationID, effectiveText); serr != nil {
+			return Outcome{}, serr
+		} else if handled {
+			checked := validation.InspectToolOutput(ans, a.Deps.DLP)
+			if checked.Blocked {
+				plan.Route = contracts.RouteReject
+				plan.Outcome = contracts.OutcomeOutOfScope
+			} else {
+				resp := contracts.AskResponse{
+					Answer: checked.Clean, Outcome: contracts.OutcomeResolved, Route: contracts.RouteTool,
+					Observations: mediaPrep.observations, Verdict: contracts.Verdict{Pass: true, Action: contracts.ActionAccept},
+					PackVersion: a.RT.PackVersion, TraceID: traceID,
+				}
+				d := a.decision(pr, now, a.scrubText(req.Text), in, res, cls.Intent, resp)
+				return Outcome{Response: resp, Plan: plan, Decision: d, Spans: tr.Spans(), TotalMs: tr.TotalMs()}, nil
+			}
+		}
 	}
 
 	resp := contracts.AskResponse{

@@ -99,3 +99,34 @@ func TestTieredGatewayEscalatesOnFastFailureOrRefusal(t *testing.T) {
 		t.Fatalf("expected escalation to strong on fast refusal, got draft=%+v err=%v", d, err)
 	}
 }
+
+func TestTieredGatewayRawPromptRouting(t *testing.T) {
+	fast := &stubTierGateway{name: "fast-mini"}
+	strong := &stubTierGateway{name: "strong-pro"}
+	gw := &TieredGateway{Fast: fast, Strong: strong}
+
+	d, err := gw.Generate(context.Background(), Request{
+		Question:  "SELECT COUNT(*) FROM bot",
+		RawPrompt: true,
+	})
+	if err != nil || d.Model != "fast-mini" || !d.FastTier || fast.calls != 1 {
+		t.Fatalf("expected compact RawPrompt to use fast tier, got draft=%+v err=%v", d, err)
+	}
+
+	d, err = gw.Generate(context.Background(), Request{
+		Question:    "SELECT COUNT(*) FROM bot",
+		RawPrompt:   true,
+		ForceStrong: true,
+	})
+	if err != nil || d.Model != "strong-pro" || d.FastTier || strong.calls != 1 {
+		t.Fatalf("expected ForceStrong RawPrompt to use strong tier, got draft=%+v err=%v", d, err)
+	}
+
+	d, err = gw.Generate(context.Background(), Request{
+		Question:  strings.Repeat("x", DefaultMaxFastContextRunes+1),
+		RawPrompt: true,
+	})
+	if err != nil || d.Model != "strong-pro" || d.FastTier || strong.calls != 2 {
+		t.Fatalf("expected oversized RawPrompt to escalate to strong tier, got draft=%+v err=%v", d, err)
+	}
+}

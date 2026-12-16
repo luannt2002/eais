@@ -28,6 +28,13 @@ func (g *TieredGateway) ShouldUseFast(req Request) bool {
 	if req.Hybrid || req.Expert || req.Secret {
 		return false
 	}
+	maxRunes := g.MaxFastContextRunes
+	if maxRunes <= 0 {
+		maxRunes = DefaultMaxFastContextRunes
+	}
+	if req.RawPrompt {
+		return utf8.RuneCountInString(req.Question) <= maxRunes
+	}
 	maxEv := g.MaxFastEvidence
 	if maxEv <= 0 {
 		maxEv = DefaultMaxFastEvidence
@@ -41,10 +48,6 @@ func (g *TieredGateway) ShouldUseFast(req Request) bool {
 	}
 	if top := req.Evidence[0].Confidence; top > 0 && top < minConf {
 		return false
-	}
-	maxRunes := g.MaxFastContextRunes
-	if maxRunes <= 0 {
-		maxRunes = DefaultMaxFastContextRunes
 	}
 	totalRunes := utf8.RuneCountInString(req.Question)
 	for _, ev := range req.Evidence {

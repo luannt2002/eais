@@ -118,7 +118,8 @@ func (a *App) SetAsk(dv string) {
 	}
 	d := pipeline.Deps{Directory: a.Store, Facts: a.Store, Knowledge: knowledge, Model: a.Model, Vision: a.Vision,
 		Audio: a.Audio, FileExtractor: ingestion.NewAttachmentExtractor(), ToolExecutor: NewCatalogToolExecutor(a.Store),
-		DataVersion: dv, Now: a.Clock, Rewriter: a.Rewriter, History: a.History, DLP: a.DLP, LeakBaseline: leakBase}
+		StructuredQuery: NewProjectDBExecutor(a.Store, a.Model),
+		DataVersion:     dv, Now: a.Clock, Rewriter: a.Rewriter, History: a.History, DLP: a.DLP, LeakBaseline: leakBase}
 	if name := a.RT.KnowledgeFallback; name != "" {
 		d.IntentFallback = pipeline.KnowledgeProbeFor(knowledge, name, a.RT.KnowledgeMinCover)
 	}

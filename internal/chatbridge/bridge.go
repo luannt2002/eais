@@ -69,6 +69,7 @@ type bridge struct {
 	seen      map[string]time.Time
 	lastSweep time.Time
 	closed    bool
+	burst     *BurstBuffer
 	wg        sync.WaitGroup
 }
 
@@ -77,6 +78,9 @@ func newBridge(cfg config, log *slog.Logger) *bridge {
 		sending: make(chan struct{}, maxSending), reserve: 5 * time.Second, retryBase: time.Second, retryMax: time.Minute,
 		retryAfterMax: maxCallbackRetryAfter, lastTry: lastTryMargin, seenMax: maxSeen, seen: map[string]time.Time{},
 		img: newImageFetcher(cfg.ImageHosts, int64(cfg.ImageMaxBytes)), files: newFileFetcher(cfg.FileHosts, int64(cfg.FileMaxBytes)), imageSlots: make(chan struct{}, cfg.ImageMaxInflight)}
+	if cfg.BurstDebounce > 0 {
+		b.burst = NewBurstBuffer(cfg.BurstDebounce)
+	}
 	b.base, b.stop = context.WithCancel(context.Background())
 
 	b.client = &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
@@ -160,6 +164,35 @@ func (b *bridge) drop(in inbound) {
 	b.wg.Done()
 }
 
+func (b *bridge) collectBurst(in *inbound) bool {
+	if b.burst == nil || len(in.Attachments) > 0 || strings.TrimSpace(in.Question) == "" {
+		return true
+	}
+	key := in.ConversationID + ":" + in.SenderContactID
+	_, isFirst := b.burst.Add(key, in.Question, time.Now())
+	if !isFirst {
+		return false
+	}
+	step := b.cfg.BurstDebounce / 4
+	if step < 5*time.Millisecond {
+		step = 5 * time.Millisecond
+	}
+	if step > 100*time.Millisecond {
+		step = 100 * time.Millisecond
+	}
+	for {
+		select {
+		case <-b.base.Done():
+			return false
+		case <-time.After(step):
+			if merged, ok := b.burst.FlushReady(key, time.Now()); ok {
+				in.Question = merged
+				return true
+			}
+		}
+	}
+}
+
 func (b *bridge) process(in inbound) {
 	start := time.Now()
 	if b.base.Err() != nil {
@@ -169,6 +202,14 @@ func (b *bridge) process(in inbound) {
 	if !start.Before(in.ExpiresAt) {
 		b.log.Warn("việc xong", "message_id", in.MessageID, "kết cục", "expired", "ms", 0)
 		b.writeTurn(newTurn(in, start), "expired", start)
+		b.wg.Done()
+		return
+	}
+	if !b.collectBurst(&in) {
+		if b.base.Err() != nil {
+			b.drop(in)
+			return
+		}
 		b.wg.Done()
 		return
 	}

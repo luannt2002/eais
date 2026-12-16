@@ -140,3 +140,39 @@ func (s *server) toolSQLGenerate(w http.ResponseWriter, r *http.Request, pr cont
 		"result": res,
 	})
 }
+
+type sqlPlanHTTPRequest struct {
+	SessionID           string                     `json:"session_id,omitempty"`
+	Question            string                     `json:"question"`
+	DSNEnv              string                     `json:"dsn_env,omitempty"`
+	Schema              sqlguard.SchemaSnapshot    `json:"schema"`
+	AllowedTables       []string                   `json:"allowed_tables"`
+	RequiredSlots       []string                   `json:"required_slots,omitempty"`
+	EntityQuery         string                     `json:"entity_query,omitempty"`
+	EntityID            string                     `json:"entity_id,omitempty"`
+	EntityLookup        *sqlguard.EntityLookupSpec `json:"entity_lookup,omitempty"`
+	TimeText            string                     `json:"time_text,omitempty"`
+	Filters             map[string]string          `json:"filters,omitempty"`
+	Breakdown           *sqlguard.BreakdownSpec    `json:"breakdown,omitempty"`
+	RequireConfirmation bool                       `json:"require_confirmation,omitempty"`
+	Confirm             bool                       `json:"confirm,omitempty"`
+	MaxLimit            int                        `json:"max_limit,omitempty"`
+	DryRun              *bool                      `json:"dry_run,omitempty"`
+}
+
+type sqlTemplateRunBody struct {
+	DSNEnv string            `json:"dsn_env,omitempty"`
+	Params map[string]string `json:"params"`
+	DryRun *bool             `json:"dry_run,omitempty"`
+}
+
+func enrichSQLDiagnostic(diag *sqlguard.SQLDiagnostic, usage contracts.Usage) {
+	total := usage.InputTokens + usage.OutputTokens
+	if diag == nil || total <= 0 {
+		return
+	}
+	diag.Tokens = total
+	if cost, ok := sqlguard.EstimateSQLRequestCostUSD(usage.InputTokens, usage.OutputTokens, "0.15", "0.60"); ok {
+		diag.CostUSD = cost
+	}
+}

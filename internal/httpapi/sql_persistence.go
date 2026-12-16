@@ -9,6 +9,7 @@ import (
 
 type sqlPersistenceStore interface {
 	SaveSQLPack(ctx context.Context, tenantID contracts.TenantID, ws contracts.WorkspaceID, pack sqlguard.SQLPack) error
+	SaveSQLPackWithTemplates(ctx context.Context, tenantID contracts.TenantID, ws contracts.WorkspaceID, pack sqlguard.SQLPack) error
 	GetSQLPack(ctx context.Context, tenantID contracts.TenantID, ws contracts.WorkspaceID) (sqlguard.SQLPack, bool, error)
 	SaveSQLTemplate(ctx context.Context, tenantID contracts.TenantID, ws contracts.WorkspaceID, tpl sqlguard.SQLReportTemplate) error
 	ListSQLTemplates(ctx context.Context, tenantID contracts.TenantID, ws contracts.WorkspaceID) ([]sqlguard.SQLReportTemplate, error)
@@ -45,6 +46,26 @@ func (s *server) saveSQLPack(ctx context.Context, pr contracts.Principal, pack s
 	}
 	if s.sqlPacks != nil {
 		s.sqlPacks.Save(sqlguard.ScopeKey(string(pr.TenantID), string(pr.WorkspaceID)), pack)
+	}
+	return nil
+}
+
+func (s *server) saveSQLPackWithTemplates(ctx context.Context, pr contracts.Principal, pack sqlguard.SQLPack) error {
+	if ps, ok := s.sqlPGStore(); ok {
+		if err := ps.SaveSQLPackWithTemplates(ctx, pr.TenantID, pr.WorkspaceID, pack); err != nil {
+			return err
+		}
+	}
+	scope := sqlguard.ScopeKey(string(pr.TenantID), string(pr.WorkspaceID))
+	if s.sqlPacks != nil {
+		s.sqlPacks.Save(scope, pack)
+	}
+	if s.sqlTemplates != nil {
+		for _, tpl := range pack.SQLTemplates {
+			if err := s.sqlTemplates.Save(scope, tpl); err != nil {
+				return err
+			}
+		}
 	}
 	return nil
 }
