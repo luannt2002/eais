@@ -183,6 +183,7 @@ func (b *bridge) collectBurst(in *inbound) bool {
 	for {
 		select {
 		case <-b.base.Done():
+			b.burst.Drop(key)
 			return false
 		case <-time.After(step):
 			if merged, ok := b.burst.FlushReady(key, time.Now()); ok {

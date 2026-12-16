@@ -3,6 +3,7 @@ package ingestion
 import (
 	"archive/zip"
 	"bytes"
+	"os"
 	"strings"
 	"testing"
 )
@@ -94,5 +95,26 @@ func TestParseDOCXExtractsHeadersAndFooters(t *testing.T) {
 		if !strings.Contains(md, want) {
 			t.Fatalf("expected %q in extracted DOCX markdown:\n%s", want, md)
 		}
+	}
+}
+
+func TestParseDOCXFileStreamsFromDisk(t *testing.T) {
+	path := t.TempDir() + "/sample.docx"
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	w, err := zw.Create("word/document.xml")
+	if err != nil {
+		t.Fatalf("create xml: %v", err)
+	}
+	_, _ = w.Write([]byte(`<?xml version="1.0" encoding="UTF-8"?><w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body><w:p><w:r><w:t>Streamed DOCX content</w:t></w:r></w:p></w:body></w:document>`))
+	if err := zw.Close(); err != nil {
+		t.Fatalf("close zip: %v", err)
+	}
+	if err := os.WriteFile(path, buf.Bytes(), 0o600); err != nil {
+		t.Fatalf("write docx: %v", err)
+	}
+	got, err := ParseDOCXFile(path)
+	if err != nil || !strings.Contains(got, "Streamed DOCX content") {
+		t.Fatalf("ParseDOCXFile failed: got=%q err=%v", got, err)
 	}
 }

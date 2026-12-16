@@ -263,3 +263,24 @@ func TestToolSQLWritePreviewAndCache(t *testing.T) {
 		t.Fatalf("expected approved_dry_run execution after approval, got %d (%s)", recDec.Code, recDec.Body.String())
 	}
 }
+
+func TestLoadSQLPricingFromEnvAndEnrichDiagnostic(t *testing.T) {
+	p := loadSQLPricingFromEnv(func(k string) string {
+		switch k {
+		case "EAIS_SQL_PROMPT_COST_PER_1M":
+			return "0.10"
+		case "EAIS_SQL_COMPLETION_COST_PER_1M":
+			return "bad-value"
+		default:
+			return ""
+		}
+	})
+	if p.promptPer1M != "0.10" || p.completionPer1M != defaultSQLCompletionCostPer1M {
+		t.Fatalf("unexpected pricing from env: %+v", p)
+	}
+	diag := &sqlguard.SQLDiagnostic{}
+	enrichSQLDiagnostic(diag, contracts.Usage{InputTokens: 1000, OutputTokens: 500}, p)
+	if diag.Tokens != 1500 || diag.CostUSD != "0.000400" {
+		t.Fatalf("unexpected enriched diagnostic: %+v", diag)
+	}
+}

@@ -30,6 +30,11 @@ func (b *BurstBuffer) Add(key, text string, now time.Time) (int, bool) {
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	for k, item := range b.items {
+		if k != key && now.Sub(item.updatedAt) > b.window*4 {
+			delete(b.items, k)
+		}
+	}
 	cur, ok := b.items[key]
 	if !ok {
 		b.items[key] = &burstItem{texts: []string{strings.TrimSpace(text)}, updatedAt: now}
@@ -46,10 +51,33 @@ func (b *BurstBuffer) FlushReady(key string, now time.Time) (string, bool) {
 	}
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	for k, item := range b.items {
+		if k != key && now.Sub(item.updatedAt) > b.window*4 {
+			delete(b.items, k)
+		}
+	}
 	cur, ok := b.items[key]
 	if !ok || now.Sub(cur.updatedAt) < b.window {
 		return "", false
 	}
 	delete(b.items, key)
 	return strings.Join(cur.texts, "\n"), true
+}
+
+func (b *BurstBuffer) Drop(key string) {
+	if b == nil || strings.TrimSpace(key) == "" {
+		return
+	}
+	b.mu.Lock()
+	delete(b.items, key)
+	b.mu.Unlock()
+}
+
+func (b *BurstBuffer) Len() int {
+	if b == nil {
+		return 0
+	}
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return len(b.items)
 }

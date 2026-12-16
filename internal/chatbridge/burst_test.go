@@ -81,3 +81,34 @@ func TestBridgeBurstDebounceMergesThreeMessages(t *testing.T) {
 		t.Fatalf("expected merged question %q, got %q", want, ans.questions[0])
 	}
 }
+
+func TestBridgeBurstCleansUpOnContextCancel(t *testing.T) {
+	cfg := config{
+		BurstDebounce: 200 * time.Millisecond,
+		QueueSize:     10,
+		MaxInflight:   2,
+	}
+	b := newBridge(cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	ans := &recordingAnswerer{}
+	b.ans = ans
+
+	b.wg.Add(1)
+	go func() {
+		b.process(inbound{
+			RequestID:       "req-cancel",
+			ConversationID:  "99",
+			MessageID:       "m-cancel",
+			SenderContactID: "u9",
+			Question:        "tin nhan bi huy",
+			SentAt:          time.Now(),
+			ExpiresAt:       time.Now().Add(5 * time.Second),
+		})
+	}()
+	time.Sleep(15 * time.Millisecond)
+	b.stop()
+	b.wg.Wait()
+
+	if got := b.burst.Len(); got != 0 {
+		t.Fatalf("expected burst buffer to be empty after context cancel, got %d", got)
+	}
+}

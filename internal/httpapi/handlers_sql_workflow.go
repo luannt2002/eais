@@ -124,7 +124,7 @@ func (s *server) toolSQLPlan(w http.ResponseWriter, r *http.Request, pr contract
 		if tpl, matched := sqlguard.MatchTemplateForQuestion(s.listSQLTemplates(r.Context(), pr), body.Question); matched {
 			plan.Diagnostic.MatchedTemplateID = tpl.ID
 		}
-		enrichSQLDiagnostic(plan.Diagnostic, usageRec.Tokens)
+		enrichSQLDiagnostic(plan.Diagnostic, usageRec.Tokens, s.sqlPricing)
 	}
 	if sid != "" {
 		_ = s.saveSQLSession(r.Context(), pr, sqlguard.SQLSessionState{

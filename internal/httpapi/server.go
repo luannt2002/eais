@@ -72,6 +72,7 @@ type server struct {
 	sqlSessions      *sqlguard.SQLSessionStore
 	sqlPacks         *sqlguard.SQLPackStore
 	sqlPlanCache     *sqlguard.SQLPlanCache
+	sqlPricing       sqlCostPricing
 }
 
 func coalescerFromEnv() *quota.MessageCoalescer {
@@ -112,6 +113,7 @@ func newServer(a *runtime.App, principals map[string]contracts.Principal, log *s
 		sqlSessions:    sqlguard.NewSQLSessionStore(),
 		sqlPacks:       sqlguard.NewSQLPackStore(),
 		sqlPlanCache:   sqlguard.NewSQLPlanCache(5 * time.Minute),
+		sqlPricing:     loadSQLPricingFromEnv(os.Getenv),
 		failures:       stores.failures,
 		blockMonitor:   traces.NewPersistentBlockMonitor(os.Getenv("EAIS_BLOCK_MONITOR_PATH"), 500),
 		answerCache:    newVerifiedAnswerCache(1024),

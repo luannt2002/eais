@@ -11,14 +11,6 @@ import (
 	"strings"
 )
 
-func ParseDOCXFile(path string) (string, error) {
-	b, err := readFileBounded(path, DefaultMaxFileBytes)
-	if err != nil {
-		return "", err
-	}
-	return ParseDOCX(b)
-}
-
 type docxDocument struct {
 	Body docxBody `xml:"body"`
 }
@@ -65,6 +57,10 @@ func ParseDOCX(data []byte) (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("docx: invalid zip archive: %w", err)
 	}
+	return parseDOCXZipReader(zr)
+}
+
+func parseDOCXZipReader(zr *zip.Reader) (string, error) {
 	docBytes, err := readZipEntry(zr, "word/document.xml")
 	if err != nil {
 		return "", err

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math/big"
 	"net/http"
 	"strings"
 	"time"
@@ -166,13 +167,51 @@ type sqlTemplateRunBody struct {
 	DryRun *bool             `json:"dry_run,omitempty"`
 }
 
-func enrichSQLDiagnostic(diag *sqlguard.SQLDiagnostic, usage contracts.Usage) {
+type sqlCostPricing struct {
+	promptPer1M     string
+	completionPer1M string
+}
+
+const (
+	defaultSQLPromptCostPer1M     = "0.15"
+	defaultSQLCompletionCostPer1M = "0.60"
+)
+
+func loadSQLPricingFromEnv(getenv func(string) string) sqlCostPricing {
+	pick := func(key, def string) string {
+		if getenv == nil {
+			return def
+		}
+		raw := strings.TrimSpace(getenv(key))
+		if raw == "" {
+			return def
+		}
+		if r, ok := new(big.Rat).SetString(raw); ok && r.Sign() >= 0 {
+			return raw
+		}
+		return def
+	}
+	return sqlCostPricing{
+		promptPer1M:     pick("EAIS_SQL_PROMPT_COST_PER_1M", defaultSQLPromptCostPer1M),
+		completionPer1M: pick("EAIS_SQL_COMPLETION_COST_PER_1M", defaultSQLCompletionCostPer1M),
+	}
+}
+
+func enrichSQLDiagnostic(diag *sqlguard.SQLDiagnostic, usage contracts.Usage, pricing sqlCostPricing) {
 	total := usage.InputTokens + usage.OutputTokens
 	if diag == nil || total <= 0 {
 		return
 	}
+	pRate := pricing.promptPer1M
+	if pRate == "" {
+		pRate = defaultSQLPromptCostPer1M
+	}
+	cRate := pricing.completionPer1M
+	if cRate == "" {
+		cRate = defaultSQLCompletionCostPer1M
+	}
 	diag.Tokens = total
-	if cost, ok := sqlguard.EstimateSQLRequestCostUSD(usage.InputTokens, usage.OutputTokens, "0.15", "0.60"); ok {
+	if cost, ok := sqlguard.EstimateSQLRequestCostUSD(usage.InputTokens, usage.OutputTokens, pRate, cRate); ok {
 		diag.CostUSD = cost
 	}
 }
