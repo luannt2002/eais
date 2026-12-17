@@ -18,6 +18,9 @@ func (s *server) toolSQLPlan(w http.ResponseWriter, r *http.Request, pr contract
 		writeJSON(w, http.StatusForbidden, errBody{Error: "tenant chưa được nạp trên máy chủ", Fault: contracts.FaultPolicy})
 		return
 	}
+	if !requireDelegatedScope(w, pr, "sql.read", "metrics.read") {
+		return
+	}
 	var body sqlPlanHTTPRequest
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 128<<10)).Decode(&body); err != nil {
 		writeJSON(w, http.StatusBadRequest, errBody{Error: "JSON lập kế hoạch SQL không hợp lệ", Fault: contracts.FaultInput})
@@ -192,6 +195,9 @@ func (s *server) toolSQLTemplatesRun(w http.ResponseWriter, r *http.Request, pr 
 		writeJSON(w, http.StatusForbidden, errBody{Error: "tenant chưa được nạp trên máy chủ", Fault: contracts.FaultPolicy})
 		return
 	}
+	if !requireDelegatedScope(w, pr, "sql.read", "metrics.read") {
+		return
+	}
 	id := strings.TrimSpace(r.PathValue("id"))
 	tpl, ok := s.getSQLTemplate(r.Context(), pr, id)
 	if !ok {
@@ -282,6 +288,9 @@ type sqlWritePreviewBody struct {
 func (s *server) toolSQLWritePreview(w http.ResponseWriter, r *http.Request, pr contracts.Principal) {
 	if _, ok := s.appFor(pr); !ok {
 		writeJSON(w, http.StatusForbidden, errBody{Error: "tenant chưa được nạp trên máy chủ", Fault: contracts.FaultPolicy})
+		return
+	}
+	if !requireDelegatedScope(w, pr, "sql.write", "sql.update") {
 		return
 	}
 	var body sqlWritePreviewBody

@@ -35,25 +35,25 @@ export function LoginPage() {
   }
 
   return (
-    <div className="min-h-screen bg-slate-50 text-slate-900 grid place-items-center p-6">
+    <div className="min-h-screen bg-canvas text-ink grid place-items-center p-6">
       <div className="w-full max-w-md space-y-6">
-        <div className="rounded-xl border border-slate-200 bg-white p-7 shadow-sm space-y-6">
+        <div className="rounded-card border border-line bg-surface p-7 shadow-card space-y-6">
           <div className="flex items-center gap-3">
-            <div className="h-10 w-10 rounded-lg bg-slate-900 text-white flex items-center justify-center shrink-0">
+            <div className="h-10 w-10 rounded-control bg-slate-900 text-white flex items-center justify-center shrink-0">
               <ShieldCheck className="h-5 w-5" />
             </div>
             <div>
-              <h1 className="text-lg font-semibold tracking-tight text-slate-900">
+              <h1 className="text-lg font-semibold tracking-tight text-ink">
                 EAIS — Kiểm Soát AI Doanh Nghiệp
               </h1>
-              <p className="text-xs text-slate-500">
+              <p className="text-xs text-ink-subtle">
                 Đăng nhập bằng tài khoản công ty (OIDC / PKCE)
               </p>
             </div>
           </div>
 
-          <div className="rounded-lg bg-slate-50 border border-slate-200/80 p-4 space-y-2 text-xs text-slate-600 leading-relaxed">
-            <p className="font-medium text-slate-800">EAIS bảo vệ doanh nghiệp của bạn như thế nào?</p>
+          <div className="rounded-control bg-surface-muted border border-line p-4 space-y-2 text-xs text-ink-muted leading-relaxed">
+            <p className="font-medium text-ink">EAIS bảo vệ doanh nghiệp của bạn như thế nào?</p>
             <ul className="space-y-1.5 list-disc pl-4">
               <li>Chỉ trả lời đúng phạm vi quyền hạn của từng nhân viên &amp; chi nhánh.</li>
               <li>Không bịa số liệu, không để lộ bí mật ra ngoài — luôn kèm bằng chứng gốc.</li>
@@ -77,7 +77,7 @@ export function LoginPage() {
             type="button"
             disabled={!ssoPortalUrl.trim() || submitting}
             onClick={() => void handleSsoClick()}
-            className="w-full inline-flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-blue-700 disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
+            className="w-full inline-flex items-center justify-center gap-2 rounded-control bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-50 transition-colors"
           >
             <LogIn className="h-4 w-4" />
             {submitting ? 'Đang chuyển sang cổng SSO...' : 'Đăng nhập bằng tài khoản công ty (SSO)'}

@@ -7,6 +7,8 @@ import { AnswerEvalLab } from '../components/AnswerEvalLab'
 import { BlockMonitoringPanel } from '../components/BlockMonitoringPanel'
 import { InspectorLabPanel } from '../components/InspectorLabPanel'
 import { StatusBadge } from '../components/StatusBadge'
+import { PageHeader } from '../components/ui/PageHeader'
+import { TabNav } from '../components/ui/TabNav'
 import { useSessionStore } from '../store/session'
 
 const STAGE_TITLES: Record<string, string> = {
@@ -60,41 +62,24 @@ export function EvidencePage() {
 
   return (
     <div className="flex-1 flex flex-col min-h-0">
-      <header className="min-h-14 px-4 sm:px-6 py-2.5 border-b border-slate-200 bg-white flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-3">
-          <h1 className="text-base font-semibold text-slate-900">Bằng chứng &amp; Giải trình quyết định</h1>
-          <div className="inline-flex rounded-md border border-slate-200 bg-slate-50 p-0.5 text-xs">
-            <button
-              type="button"
-              onClick={() => setActiveTab('trace')}
-              className={`rounded px-2.5 py-1 font-medium cursor-pointer transition-colors ${
-                activeTab === 'trace'
-                  ? 'bg-white text-slate-900 shadow-2xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Tra cứu &amp; Chấm điểm
-            </button>
-            <button
-              type="button"
-              onClick={() => setActiveTab('blocks')}
-              className={`rounded px-2.5 py-1 font-medium cursor-pointer transition-colors ${
-                activeTab === 'blocks'
-                  ? 'bg-white text-slate-900 shadow-2xs'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
-            >
-              Giám sát Chặn (Đúng / Nhầm)
-            </button>
-          </div>
-        </div>
-        <span className="text-xs text-slate-500">
-          Tra cứu đoạn trích gốc, chấm điểm câu trả lời &amp; giám sát tỷ lệ chặn nhầm
-        </span>
-      </header>
+      <PageHeader
+        icon={FileSearch}
+        title="Bằng chứng & Giải trình quyết định"
+        subtitle="Tra cứu đoạn trích gốc, chấm điểm câu trả lời & giám sát tỷ lệ chặn nhầm."
+        actions={
+          <TabNav
+            items={[
+              { key: 'trace', label: 'Tra cứu & Chấm điểm' },
+              { key: 'blocks', label: 'Giám sát Chặn (Đúng / Nhầm)' },
+            ]}
+            value={activeTab}
+            onChange={setActiveTab}
+          />
+        }
+      />
 
       {activeTab === 'blocks' ? (
-        <div className="p-4 sm:p-6">
+        <div className="p-4 sm:p-6 max-w-6xl w-full mx-auto">
           <BlockMonitoringPanel
             onPromoteToEval={(q) => {
               setPromotedEvalQuestion(q)
@@ -103,8 +88,8 @@ export function EvidencePage() {
           />
         </div>
       ) : (
-        <>
-      <div className="p-4 sm:p-6 grid grid-cols-1 xl:grid-cols-12 gap-4 sm:gap-6 items-start">
+        <div className="p-4 sm:p-6 max-w-6xl w-full mx-auto space-y-6">
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 sm:gap-6 items-start">
         <section className="xl:col-span-6 rounded-lg border border-slate-200 bg-white p-5 space-y-4">
           <div>
             <h2 className="text-sm font-semibold text-slate-900">
@@ -290,16 +275,12 @@ export function EvidencePage() {
           )}
         </section>
       </div>
-      <div className="px-4 sm:px-6 pb-6">
-        <AnswerEvalLab
-          promotedQuestion={promotedEvalQuestion}
-          onConsumedPromoted={() => setPromotedEvalQuestion(null)}
-        />
-      </div>
-      <div className="px-4 sm:px-6 pb-8">
-        <InspectorLabPanel />
-      </div>
-        </>
+      <AnswerEvalLab
+        promotedQuestion={promotedEvalQuestion}
+        onConsumedPromoted={() => setPromotedEvalQuestion(null)}
+      />
+      <InspectorLabPanel />
+        </div>
       )}
     </div>
   )

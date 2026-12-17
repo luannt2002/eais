@@ -6,6 +6,7 @@ import {
   ImagePlus,
   Link2,
   Loader2,
+  MessageSquareText,
   RotateCcw,
   Send,
   ShieldAlert,
@@ -21,6 +22,8 @@ import { attachmentPolicy, isAttachmentAllowed } from '../components/query/attac
 import { QueryEvidenceSidebar } from '../components/QueryEvidenceSidebar'
 import { StatusBadge, toneForOutcome } from '../components/StatusBadge'
 import { TraceXRayDrawer } from '../components/TraceXRayDrawer'
+import { Button } from '../components/ui/Button'
+import { PageHeader } from '../components/ui/PageHeader'
 import { decodeJwtPayload, useSessionStore } from '../store/session'
 
 export function QueryPage() {
@@ -192,65 +195,60 @@ export function QueryPage() {
 
   return (
     <div className="flex-1 flex flex-col min-h-0">
-      <header className="min-h-14 px-4 sm:px-6 py-2.5 border-b border-slate-200 bg-white flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <h1 className="text-base font-semibold text-slate-900">Hỏi đáp AI có kiểm soát</h1>
-        </div>
-        <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-          <input
-            type="text"
-            value={customRoomId}
-            onChange={(e) => setCustomRoomId(e.target.value)}
-            placeholder={defaultRoomId}
-            title="Nhập Room ID tùy chỉnh (VD: room-khach-01-minh) hoặc để trống dùng mặc định 4 chiều"
-            className="w-56 sm:w-64 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1 font-mono text-[11px] text-slate-700 focus:border-slate-900 focus:bg-white focus:outline-none"
-          />
-          <button
-            type="button"
-            onClick={() => {
-              const url = new URL(window.location.href)
-              url.searchParams.set('tenant', activeBot)
-              url.searchParams.set('room', roomId)
-              if (activeTurn?.response?.trace_id) {
-                url.searchParams.set('trace', activeTurn.response.trace_id)
-              }
-              void navigator.clipboard.writeText(url.toString())
-              setCopiedLink(true)
-              setTimeout(() => setCopiedLink(false), 1800)
-            }}
-            title="Sao chép đường dẫn chi tiết tới phòng chat và bot hiện tại"
-            className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
-          >
-            {copiedLink ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Link2 className="h-3.5 w-3.5" />}
-            {copiedLink ? 'Đã chép link' : 'Sao chép link phòng'}
-          </button>
-          {roomContextQuery.data && roomContextQuery.data.messages.length > 0 && (
-            <StatusBadge tone="neutral" mono>
-              {roomContextQuery.data.messages.length} tin trong phòng
-            </StatusBadge>
-          )}
-          <button
-            type="button"
-            disabled={resetRoomMutation.isPending}
-            onClick={() => resetRoomMutation.mutate()}
-            className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer disabled:opacity-40"
-          >
-            {resetRoomMutation.isPending ? (
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-            ) : (
-              <RotateCcw className="h-3.5 w-3.5" />
+      <PageHeader
+        icon={MessageSquareText}
+        title="Hỏi đáp AI có kiểm soát"
+        subtitle="Truy vấn tài liệu BiTemporal và số liệu DB qua phễu kiểm định S0–S10."
+        actions={
+          <div className="flex flex-wrap items-center gap-2 text-xs text-ink-subtle">
+            <input
+              type="text"
+              value={customRoomId}
+              onChange={(e) => setCustomRoomId(e.target.value)}
+              placeholder={defaultRoomId}
+              title="Nhập Room ID tùy chỉnh (VD: room-khach-01-minh) hoặc để trống dùng mặc định"
+              className="w-48 sm:w-60 rounded-control border border-line bg-surface-muted px-2.5 py-1.5 font-mono text-xs text-ink focus:border-ink focus:bg-surface focus:outline-none"
+            />
+            <Button
+              variant="secondary"
+              icon={copiedLink ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Link2 className="h-3.5 w-3.5" />}
+              onClick={() => {
+                const url = new URL(window.location.href)
+                url.searchParams.set('tenant', activeBot)
+                url.searchParams.set('room', roomId)
+                if (activeTurn?.response?.trace_id) {
+                  url.searchParams.set('trace', activeTurn.response.trace_id)
+                }
+                void navigator.clipboard.writeText(url.toString())
+                setCopiedLink(true)
+                setTimeout(() => setCopiedLink(false), 1800)
+              }}
+            >
+              {copiedLink ? 'Đã chép link' : 'Sao chép link phòng'}
+            </Button>
+            {roomContextQuery.data && roomContextQuery.data.messages.length > 0 && (
+              <StatusBadge tone="neutral" mono>
+                {roomContextQuery.data.messages.length} tin trong phòng
+              </StatusBadge>
             )}
-            Làm mới ngữ cảnh
-          </button>
-        </div>
-      </header>
+            <Button
+              variant="secondary"
+              loading={resetRoomMutation.isPending}
+              icon={<RotateCcw className="h-3.5 w-3.5" />}
+              onClick={() => resetRoomMutation.mutate()}
+            >
+              Làm mới ngữ cảnh
+            </Button>
+          </div>
+        }
+      />
       {resetNotice && (
         <div className="px-4 sm:px-6 py-2 bg-emerald-50 border-b border-emerald-200 text-xs text-emerald-800">
           {resetNotice}
         </div>
       )}
 
-      <div className="p-4 sm:p-6 flex-1 grid grid-cols-1 xl:grid-cols-12 gap-4 sm:gap-6 items-start">
+      <div className="p-4 sm:p-6 max-w-6xl w-full mx-auto flex-1 grid grid-cols-1 xl:grid-cols-12 gap-4 sm:gap-6 items-start">
         <section className="xl:col-span-7 space-y-4">
           <form
             onSubmit={handleSubmit}

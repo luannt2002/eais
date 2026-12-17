@@ -8,7 +8,7 @@ function buildAgentMarkdown(apiOrigin: string, tenant: string): string {
 - **API Base URL:** \`${apiOrigin}\`
 - **MCP Endpoint:** \`${apiOrigin}/v1/mcp\`
 - **Active Tenant:** \`${tenant || '<tenant-id>'}\`
-- **Auth:** \`Authorization: Bearer <delegation-or-sso-jwt>\`
+- **Auth:** \`Authorization: Bearer <EAIS_AGENT_API_KEY>\`
 
 ## 1. MCP Server Configuration (Claude / Cursor / n8n)
 \`\`\`json
@@ -17,7 +17,7 @@ function buildAgentMarkdown(apiOrigin: string, tenant: string): string {
     "eais": {
       "url": "${apiOrigin}/v1/mcp",
       "headers": {
-        "Authorization": "Bearer <DELEGATION_TOKEN>",
+        "Authorization": "Bearer <EAIS_AGENT_API_KEY>",
         "X-Tenant-Hint": "${tenant || '<tenant-id>'}"
       }
     }
@@ -33,7 +33,7 @@ function buildAgentMarkdown(apiOrigin: string, tenant: string): string {
 - \`POST ${apiOrigin}/v1/approvals\` — Submit 4-eyes HITL approval request
 
 ## 3. Security Rules
-- Always use short-lived scoped Delegation Tokens (\`POST /v1/auth/delegate\`) instead of personal admin JWTs.
+- Use a scoped Agent API Key (\`eais_ak_...\`) or short-lived Delegation Token (\`POST /v1/auth/delegate\`) instead of personal admin JWTs.
 - Wildcard \`*\` scopes are rejected by EAIS policy.
 `
 }
@@ -49,7 +49,7 @@ export function AgentDocsCard({ activeTenant }: { activeTenant: string }) {
         eais: {
           url: `${apiOrigin}/v1/mcp`,
           headers: {
-            Authorization: 'Bearer <DELEGATION_TOKEN>',
+            Authorization: 'Bearer <EAIS_AGENT_API_KEY>',
             'X-Tenant-Hint': activeTenant || '<tenant-id>',
           },
         },
@@ -96,8 +96,8 @@ export function AgentDocsCard({ activeTenant }: { activeTenant: string }) {
           Tải .md
         </button>
       </div>
-      <p className="text-xs text-slate-500 leading-relaxed">
-        Dán cấu hình dưới đây vào Claude, Cursor hoặc n8n kèm token ủy quyền tạm thời vừa tạo để mọi lệnh gọi AI đi qua tầng kiểm soát EAIS.
+      <p className="text-xs text-ink-subtle leading-relaxed">
+        Dán cấu hình dưới đây vào Claude, Cursor hoặc n8n kèm khóa API dài hạn (<code className="font-mono">eais_ak_...</code>) hoặc token ủy quyền vừa tạo.
       </p>
       <div className="relative">
         <pre className="rounded-md border border-slate-200 bg-slate-50 p-3 text-[11px] font-mono text-slate-800 overflow-x-auto">

@@ -65,8 +65,21 @@ func (g rawModelSQLGen) GenerateSQL(ctx context.Context, systemPrompt, userPromp
 	return d.Text, nil
 }
 
+func hasSQLReadScope(pr contracts.Principal) bool {
+	if !pr.IsDelegated() || pr.ActedBy == nil {
+		return true
+	}
+	for _, sc := range pr.ActedBy.Scopes {
+		switch strings.ToLower(strings.TrimSpace(sc)) {
+		case "sql.read", "metrics.read":
+			return true
+		}
+	}
+	return false
+}
+
 func (e *ProjectDBExecutor) TryStructuredQuery(ctx context.Context, pr contracts.Principal, sessionID, question string) (bool, string, error) {
-	if e == nil || e.st == nil || strings.TrimSpace(question) == "" {
+	if e == nil || e.st == nil || strings.TrimSpace(question) == "" || !hasSQLReadScope(pr) {
 		return false, "", nil
 	}
 	pack, ok, err := e.st.GetSQLPack(ctx, pr.TenantID, pr.WorkspaceID)
@@ -90,17 +103,19 @@ func (e *ProjectDBExecutor) TryStructuredQuery(ctx context.Context, pr contracts
 				return true, fmt.Sprintf("Truy vấn bị từ chối bởi chính sách bảo mật: %v", err), nil
 			}
 			if runner != nil {
-				if _, rows, qerr := runner.QueryReadOnly(ctx, sqlStr); qerr == nil {
-					for i, r := range rows {
-						rows[i] = sqlguard.StripSensitiveRowWithExtra(r, pack.SensitiveColumns)
-					}
-					if sum := sqlguard.FormatBreakdownSummary(rows, pack.Breakdown); sum != "" {
-						return true, sum, nil
-					}
-					return true, fmt.Sprintf("%s (rows=%d)\nSQL: %s", logicStr, len(rows), sqlStr), nil
+				_, rows, qerr := runner.QueryReadOnly(ctx, sqlStr)
+				if qerr != nil {
+					return true, "", qerr
 				}
+				for i, r := range rows {
+					rows[i] = sqlguard.StripSensitiveRowWithExtra(r, pack.SensitiveColumns)
+				}
+				if sum := sqlguard.FormatBreakdownSummary(rows, pack.Breakdown); sum != "" {
+					return true, sum, nil
+				}
+				return true, fmt.Sprintf("%s (%d dòng dữ liệu)", logicStr, len(rows)), nil
 			}
-			return true, fmt.Sprintf("%s\nSQL: %s", logicStr, sqlStr), nil
+			return true, logicStr, nil
 		}
 	}
 	wfReq := sqlguard.SQLWorkflowRequest{

@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -36,14 +37,30 @@ func (p *portalServer) handler() http.Handler {
 	mux.HandleFunc("POST /authorize", p.handleAuthorize)
 	mux.HandleFunc("POST /token", p.handleToken)
 	mux.HandleFunc("OPTIONS /token", p.handleToken)
-	return withSecurityHeaders(mux)
+	return withSecurityHeaders(p.cfg.AllowedOrigins, mux)
 }
 
-func withSecurityHeaders(next http.Handler) http.Handler {
+func buildFormActionCSP(allowedOrigins map[string]bool) string {
+	origins := make([]string, 0, len(allowedOrigins))
+	for orig, ok := range allowedOrigins {
+		if ok && strings.TrimSpace(orig) != "" {
+			origins = append(origins, strings.TrimSpace(orig))
+		}
+	}
+	sort.Strings(origins)
+	formAction := "'self'"
+	if len(origins) > 0 {
+		formAction += " " + strings.Join(origins, " ")
+	}
+	return "default-src 'self'; style-src 'self' 'unsafe-inline'; base-uri 'self'; form-action " + formAction + "; frame-ancestors 'none'"
+}
+
+func withSecurityHeaders(allowedOrigins map[string]bool, next http.Handler) http.Handler {
+	csp := buildFormActionCSP(allowedOrigins)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Frame-Options", "DENY")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'")
+		w.Header().Set("Content-Security-Policy", csp)
 		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
 		w.Header().Set("Cross-Origin-Opener-Policy", "same-origin")

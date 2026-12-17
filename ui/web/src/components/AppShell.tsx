@@ -287,19 +287,19 @@ export function AppShell() {
         </button>
       </div>
 
-      <nav className="p-3 flex-1 space-y-4 overflow-y-auto" aria-label="Điều hướng chính">
+      <nav className="px-3 py-2 flex-1 min-h-0 space-y-3 overflow-y-auto" aria-label="Điều hướng chính">
         {visibleNavGroups.map((group) => (
-          <div key={group.label} className="space-y-1">
-            <div className="px-2.5 pb-1 text-[11px] font-medium uppercase tracking-wider text-ink-subtle">
+          <div key={group.label} className="space-y-0.5">
+            <div className="px-2.5 pb-1 text-xs font-medium uppercase tracking-wider text-ink-subtle">
               {group.label}
             </div>
-            {group.items.map(({ to, label, desc, icon: Icon, end }) => (
+            {group.items.map(({ to, label, icon: Icon, end }) => (
               <NavLink
                 key={to}
                 to={activeTenant ? `${to}?tenant=${encodeURIComponent(activeTenant)}` : to}
                 end={end}
                 className={({ isActive }) =>
-                  `flex items-center gap-3 rounded-control px-2.5 py-2 text-sm transition-colors duration-150 ${
+                  `flex items-center gap-2.5 rounded-control px-2.5 py-1.5 text-[13px] transition-colors duration-150 ${
                     isActive
                       ? 'bg-accent-soft text-accent border-l-2 border-accent font-medium'
                       : 'text-ink-muted hover:bg-surface-muted hover:text-ink'
@@ -309,10 +309,7 @@ export function AppShell() {
                 {({ isActive }) => (
                   <>
                     <Icon className={`h-4 w-4 shrink-0 ${isActive ? 'text-accent' : 'text-ink-subtle'}`} />
-                    <div className="min-w-0 flex-1">
-                      <div className="font-medium leading-tight truncate">{label}</div>
-                      <div className="text-[11px] truncate mt-0.5 text-ink-subtle">{desc}</div>
-                    </div>
+                    <span className="truncate">{label}</span>
                   </>
                 )}
               </NavLink>
@@ -321,9 +318,9 @@ export function AppShell() {
         ))}
       </nav>
 
-      <div className="p-4 border-t border-line space-y-3 bg-surface-muted/60 shrink-0">
-        <div className="flex items-center justify-between">
-          <span className="text-xs text-ink-muted flex items-center gap-1.5">
+      <div className="p-3 border-t border-line space-y-2 bg-surface-muted/60 shrink-0">
+        <div className="flex items-center justify-between text-xs">
+          <span className="text-ink-muted flex items-center gap-1.5">
             <Activity className="h-3.5 w-3.5" />
             Backend
           </span>
@@ -337,34 +334,29 @@ export function AppShell() {
         </div>
 
         <div className="rounded-control border border-line bg-surface p-2.5 space-y-2 shadow-card">
-          <div className="flex items-center justify-between text-[11px]">
-            <span className="text-ink-subtle">Phiên đăng nhập</span>
-            <StatusBadge tone="success">đang hoạt động</StatusBadge>
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <span className="font-medium text-ink truncate" title={String(claims?.sub || '')}>
+              {claims?.sub ? String(claims.sub) : 'Phiên đăng nhập'}
+            </span>
+            <StatusBadge tone="success">hoạt động</StatusBadge>
           </div>
-          {claims?.sub && (
-            <div className="text-xs font-medium text-ink truncate" title={String(claims.sub)}>
-              {String(claims.sub)}
-            </div>
-          )}
           {activeMemberships.length > 1 ? (
-            <div className="space-y-1">
-              <label className="block text-[11px] text-ink-subtle">Chuyển tổ chức</label>
-              <select
-                value={tenantHint || meQuery.data?.active_tenant || ''}
-                onChange={(e) => handleSwitchTenant(e.target.value)}
-                className="w-full rounded border border-line bg-surface-muted px-2 py-1 text-xs text-ink focus:border-ink focus:bg-surface focus:outline-none"
-              >
-                {activeMemberships.map((m) => (
-                  <option key={`${m.tenant_id}:${m.workspace_id || ''}`} value={m.tenant_id}>
-                    {m.tenant_id} ({m.roles.join(', ')})
-                  </option>
-                ))}
-              </select>
-            </div>
+            <select
+              aria-label="Chuyển tổ chức"
+              value={tenantHint || meQuery.data?.active_tenant || ''}
+              onChange={(e) => handleSwitchTenant(e.target.value)}
+              className="w-full rounded border border-line bg-surface-muted px-2 py-1 text-xs text-ink focus:border-ink focus:bg-surface focus:outline-none"
+            >
+              {activeMemberships.map((m) => (
+                <option key={`${m.tenant_id}:${m.workspace_id || ''}`} value={m.tenant_id}>
+                  {m.tenant_id} ({m.roles.join(', ')})
+                </option>
+              ))}
+            </select>
           ) : (
             activeTenant && (
-              <div className="text-[11px] text-ink-subtle truncate font-mono">
-                Tổ chức: {activeTenant}
+              <div className="text-xs text-ink-subtle truncate font-mono">
+                {activeTenant}
               </div>
             )
           )}
@@ -372,7 +364,7 @@ export function AppShell() {
           <button
             type="button"
             onClick={handleLogout}
-            className="w-full inline-flex items-center justify-center gap-1.5 rounded-control border border-line px-2.5 py-1.5 text-xs font-medium text-ink-muted hover:bg-surface-muted hover:text-ink transition-colors duration-150 cursor-pointer"
+            className="w-full inline-flex items-center justify-center gap-1.5 rounded-control border border-line px-2.5 py-1.5 text-xs font-medium text-ink-muted hover:bg-surface-muted hover:text-ink transition-colors duration-150"
           >
             <LogOut className="h-3.5 w-3.5" />
             Đăng xuất

@@ -9,5 +9,5 @@ export function useIsAdmin(): boolean {
     queryFn: () => getAuthMe({ baseUrl, token, tenantHint }),
     enabled: token.trim().length > 0,
   })
-  return me.data?.roles.includes('admin') ?? false
+  return Boolean(me.data?.scope_all || me.data?.roles.includes('admin'))
 }

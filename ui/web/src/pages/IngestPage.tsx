@@ -1,5 +1,6 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import {
+  Database,
   FileSearch,
   FileSpreadsheet,
   FileText,
@@ -13,6 +14,8 @@ import {
 import { useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { ApiError, deleteDocument, getDocuments, getJob, postUploadDocument } from '../api/client'
+import { Button } from '../components/ui/Button'
+import { PageHeader } from '../components/ui/PageHeader'
 import type { IngestJob, UploadResponse } from '../api/types'
 import { DocumentInspectDrawer } from '../components/DocumentInspectDrawer'
 import { StatusBadge, toneForOutcome } from '../components/StatusBadge'
@@ -85,24 +88,27 @@ export function IngestPage() {
 
   return (
     <div className="flex-1 flex flex-col min-h-0">
-      <header className="min-h-14 px-4 sm:px-6 py-2.5 border-b border-slate-200 bg-white flex flex-wrap items-center justify-between gap-2">
-        <h1 className="text-base font-semibold text-slate-900">Kho tài liệu công ty</h1>
-        <button
-          type="button"
-          onClick={() => docsQuery.refetch()}
-          disabled={docsQuery.isFetching}
-          className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-50 cursor-pointer"
-        >
-          <RefreshCw className={`h-3.5 w-3.5 ${docsQuery.isFetching ? 'animate-spin' : ''}`} />
-          Làm mới danh sách ({documents.length})
-        </button>
-      </header>
+      <PageHeader
+        icon={Database}
+        title="Kho tài liệu công ty"
+        subtitle="Tải lên, đồng bộ URL và kiểm định chất lượng tài liệu theo chuẩn BiTemporal."
+        actions={
+          <Button
+            variant="secondary"
+            loading={docsQuery.isFetching}
+            icon={<RefreshCw className="h-3.5 w-3.5" />}
+            onClick={() => docsQuery.refetch()}
+          >
+            Làm mới danh sách ({documents.length})
+          </Button>
+        }
+      />
 
-      <div className="p-6 space-y-6">
+      <div className="p-4 sm:p-6 max-w-6xl w-full mx-auto space-y-6">
         {gapTopic && (
           <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900">
             <div>
-              <strong>Bổ sung tài liệu cho Khoảng trống tri thức (A8):</strong> «{gapTopic}»
+              <strong>Bổ sung tài liệu cho khoảng trống tri thức:</strong> «{gapTopic}»
             </div>
             <button
               type="button"

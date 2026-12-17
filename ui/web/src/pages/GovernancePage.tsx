@@ -13,6 +13,7 @@ import { RiskAuditPanel } from '../components/RiskAuditPanel'
 import { StatusBadge } from '../components/StatusBadge'
 import { PageHeader } from '../components/ui/PageHeader'
 import { StatCard } from '../components/ui/StatCard'
+import { TabNav } from '../components/ui/TabNav'
 import { useSessionStore } from '../store/session'
 
 type GovernanceTab = 'approvals' | 'commands' | 'audit' | 'config' | 'metrics'
@@ -59,24 +60,7 @@ export function GovernancePage() {
         icon={Scale}
         title="Duyệt & Kiểm toán"
         subtitle="Phê duyệt 4 mắt, thực thi lệnh có kiểm soát, chuỗi kiểm toán SHA-256 và cấu hình Bot DB-First."
-        actions={
-          <div className="flex flex-wrap items-center gap-1 rounded-control border border-line bg-surface-muted p-1">
-            {TABS.map(({ key, label }) => (
-              <button
-                key={key}
-                type="button"
-                onClick={() => setTab(key)}
-                className={`px-3 py-1.5 text-xs font-medium rounded transition-colors cursor-pointer ${
-                  tab === key
-                    ? 'bg-slate-900 text-white'
-                    : 'text-ink-muted hover:text-ink hover:bg-surface'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        }
+        actions={<TabNav items={TABS} value={tab} onChange={setTab} />}
       />
 
       <div className="p-4 sm:p-6 max-w-6xl w-full mx-auto space-y-6">

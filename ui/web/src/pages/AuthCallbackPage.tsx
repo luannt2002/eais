@@ -44,14 +44,14 @@ export function AuthCallbackPage() {
 
   if (error) {
     return (
-      <div className="min-h-screen grid place-items-center bg-slate-50 p-6">
-        <div className="max-w-md w-full rounded-xl border border-rose-200 bg-white p-6 space-y-3 shadow-sm">
+      <div className="min-h-screen grid place-items-center bg-canvas p-6">
+        <div className="max-w-md w-full rounded-card border border-rose-200 bg-surface p-6 space-y-3 shadow-card">
           <h1 className="text-base font-semibold text-rose-700">Xác thực SSO thất bại</h1>
-          <p className="text-sm text-slate-600">{error}</p>
+          <p className="text-sm text-ink-muted">{error}</p>
           <button
             type="button"
             onClick={() => navigate('/login', { replace: true })}
-            className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 cursor-pointer"
+            className="rounded-control bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800"
           >
             Quay lại trang đăng nhập
           </button>
@@ -61,8 +61,8 @@ export function AuthCallbackPage() {
   }
 
   return (
-    <div className="min-h-screen grid place-items-center bg-slate-50 p-6">
-      <div className="text-sm text-slate-600">Đang xác thực mã PKCE với cổng SSO...</div>
+    <div className="min-h-screen grid place-items-center bg-canvas p-6">
+      <div className="text-sm text-ink-muted">Đang xác thực mã PKCE với cổng SSO...</div>
     </div>
   )
 }

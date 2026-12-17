@@ -4,6 +4,7 @@ import { ConnectorsCatalogPanel } from '../components/operations/ConnectorsCatal
 import { ReleaseGatePanel } from '../components/operations/ReleaseGatePanel'
 import { ReportsReconciliationPanel } from '../components/operations/ReportsReconciliationPanel'
 import { PageHeader } from '../components/ui/PageHeader'
+import { TabNav } from '../components/ui/TabNav'
 
 type OpsTab = 'reports' | 'connectors' | 'release'
 
@@ -28,22 +29,11 @@ export function OperationsPage() {
         title="Đối soát, Kết nối & Phát hành"
         subtitle="Báo cáo hiện trường Source of Truth, thư viện Connector Template theo tenant và cổng kiểm định phát hành."
         actions={
-          <div className="flex flex-wrap items-center gap-1 rounded-control border border-line bg-surface-muted p-1">
-            {TABS.map(({ key, label }) => (
-              <button
-                key={key}
-                type="button"
-                onClick={() => setSearchParams({ tab: key }, { replace: true })}
-                className={`px-3 py-1.5 text-xs font-medium rounded transition-colors cursor-pointer ${
-                  tab === key
-                    ? 'bg-slate-900 text-white'
-                    : 'text-ink-muted hover:text-ink hover:bg-surface'
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
+          <TabNav
+            items={TABS}
+            value={tab}
+            onChange={(key) => setSearchParams({ tab: key }, { replace: true })}
+          />
         }
       />
 

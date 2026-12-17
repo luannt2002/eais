@@ -260,9 +260,27 @@ type sqlValidateBody struct {
 	SensitiveColumns []string `json:"sensitive_columns,omitempty"`
 }
 
+func requireDelegatedScope(w http.ResponseWriter, pr contracts.Principal, allowed ...string) bool {
+	if !pr.IsDelegated() || pr.ActedBy == nil {
+		return true
+	}
+	for _, want := range allowed {
+		for _, have := range pr.ActedBy.Scopes {
+			if strings.EqualFold(strings.TrimSpace(have), want) {
+				return true
+			}
+		}
+	}
+	writeJSON(w, http.StatusForbidden, errBody{Error: "khóa Agent thiếu quyền thực hiện thao tác SQL này", Fault: contracts.FaultPolicy})
+	return false
+}
+
 func (s *server) toolSQLValidate(w http.ResponseWriter, r *http.Request, pr contracts.Principal) {
 	if _, ok := s.appFor(pr); !ok {
 		writeJSON(w, http.StatusForbidden, errBody{Error: "tenant chưa được nạp trên máy chủ", Fault: contracts.FaultPolicy})
+		return
+	}
+	if !requireDelegatedScope(w, pr, "sql.read", "metrics.read") {
 		return
 	}
 	var body sqlValidateBody

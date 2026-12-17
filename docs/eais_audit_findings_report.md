@@ -228,6 +228,44 @@
 - **P1 — Thống nhất lưu trữ hội thoại (`TD-02`):** Đồng bộ TTL/reset giữa `PGConversationHistory` (`/v1/ask` RAG) và `SQLSessionState` (DB Agent).
 - **P2 — Semantic Intent Flag (`TD-04`):** Thay dần regex phủ định tiếng Việt bằng structured slot-intent flag từ planner.
 
+---
+
+## CẬP NHẬT AUDIT TOÀN BỘ LUỒNG THEO MÔ HÌNH PRIVATE ENTERPRISE AGENT (2026-12-17)
+
+> **Bối cảnh:** EAIS là **Enterprise Private Control Layer** (không phải chatbot công khai). Tùy từng tenant doanh nghiệp, chủ dự án có thể cung cấp đầy đủ **Schema DB + Tài liệu luồng dự án** để con Agent thực sự hiểu sâu và vận hành chính xác cho sản phẩm của họ.
+
+### 1. Phân tách 2 Mô hình Agent & Quy trình Dựng Harness An Toàn
+1. **Trợ lý Cá nhân / Tri thức (Knowledge Agent):** Chỉ cần upload tài liệu (PDF/DOCX/XLSX/MD), link URL, System Prompt + Role/Scope → chạy qua `Ingest → RAG → S9`.
+2. **Agent Dự án / Sản phẩm (Project / Product Agent — Non-human Actor):** Cần đủ 4 lớp đầu vào:
+   - **Lớp 1 — Schema / Kết nối DB (`read-only`):** Kết nối DB thật qua Vault AES-256-GCM (`/v1/tools/sql/connection` + `introspect`), hoặc **upload `schema.sql` (DDL)** khi chưa mở kết nối DB live.
+   - **Lớp 2 — Docs dự án & Luồng nghiệp vụ:** Nạp PRD, tài liệu API, vòng đời trạng thái, quy trình xử lý lỗi vào kho tri thức của workspace.
+   - **Lớp 3 — Sinh & Khóa Harness (`Draft → Lint → Human Review → Smoke Test → Publish`):** Từ Schema + Docs, AI sinh bản nháp `Project Pack` (`tables_semantic`, `relationships`, `enum_values`, `business_rules`, `sensitive_columns`, `row_scope_rules`, `sql_templates`); hệ thống auto-flag cột nhạy cảm + lint `0% LLM`; Admin review trên UI rồi mới Publish; kèm **Schema Drift Check** khi DB thay đổi.
+   - **Lớp 4 — Danh tính Agent (`eais_ak_...`):** Cấp API Key với quyền tối thiểu gắn `(tenant_id, workspace_id)`, không bao giờ tự sửa được Harness/Prompt.
+
+### 2. Bảng Audit Toàn Bộ 6 Luồng Cốt Lõi (Trạng thái Thực tế)
+
+| Luồng | Đã đạt & Đã vá (Verified) | Lỗ hổng / Nợ kỹ thuật cần xử lý | Mức |
+|---|---|---|---|
+| **1. Auth, SSO PKCE & RBAC Biên** | • Vá `tools/sso-portal/main.go` thêm `AllowedOrigins` vào CSP `form-action` (hết lỗi Chromium chặn redirect `:4174 → :5173`).<br>• Vá `useIsAdmin.ts` kiểm tra `scope_all \|\| admin` (tài khoản `director` không còn bị khóa nhầm khỏi `AgentKeysPanel`). | • `handlers_sso.go` (`343` dòng) sát trần 350 dòng, cần tách logic phiên sang `core/auth/`. | **P1** |
+| **2. Agent API Key (`eais_ak_...`) & Scope CRUD** | • `HumanAdminOnly` chặn Agent tự tạo/xóa key.<br>• UI `AgentKeysPanel` chuyển sang Modal chọn 3 nhóm CRUD thực dùng (**Đọc**, **Thêm**, **Sửa · 4 mắt**), `AgentDocsCard` sửa `<EAIS_AGENT_API_KEY>`, `MembersPanel` có nút `Thu hồi phiên` từng dòng.<br>• **Đã vá (`sql_scope_test.go`):** ép `requireDelegatedScope` cho `toolSQLPlan`, `toolSQLValidate`, `toolSQLTemplatesRun`, `toolSQLWritePreview` và `hasSQLReadScope` ở `ProjectDBExecutor`. | • `documentsList` (`handlers_upload.go:305`) & `documentInspect` (`handlers_doc_inspect.go:21`) chưa gọi `requireDelegatedScope` (`documents.read`/`knowledge.read`).<br>• `uploadDocument` (`handlers_upload.go:85`) khóa cứng `s.fullAccess`, chưa cho Agent Key có `documents.create` nạp tài liệu. | **P0** |
+| **3. Nạp Tri thức, Schema & Luồng Dự án** | • BiTemporal chunking + `sourceoftruth` (`*big.Rat`) + `quarantine`.<br>• Vault DB Connection + `introspect` read-only. | • Chưa có luồng **Upload `schema.sql` (DDL) + Docs dự án → AI sinh `Draft Pack`** và **Schema Drift Diff**.<br>• `docx_markdown.go` (`349` dòng) đọc full-blob RAM; `ingest.go` (`loadIndex`) thiếu `readFileBounded`. | **P1** |
+| **4. Hỏi đáp Hợp nhất (`/v1/ask` ↔ DB ↔ RAG ↔ S9)** | • `PlanSQLWorkflow` 4 trạm + AST `sqlguard` + `VerifyRowScope` top-level `AND` + S9 `*big.Rat` fidelity.<br>• `ProjectDBExecutor` nối vào `/v1/ask`. | • Cần luồng **Hybrid Context Fusion** (`Live DB status/error_code` + `RAG Docs luồng xử lý`) cho câu hỏi chẩn đoán vận hành.<br>• Đảm bảo nhánh `TryStructuredQuery` trong `ask.go` đi qua đủ `finalizeOutcome` & audit. | **P0** |
+| **5. Hành động Có Kiểm Soát & 4-Eyes HITL** | • `WritePolicy` (`read_only` / `templated_with_approval`, cấm `DELETE`).<br>• `approvalsDecide` nối `sql.write:` + `ExecApprovedWriteSQL`, khóa `fullAccess` và `Creator != Approver`.<br>• **Đã xác minh:** `MCP Server` (`handlers_mcp.go`) & `TieredGateway.ShouldUseFast` (`RawPrompt`) chạy chuẩn. | • `approvalsDecide` (`handlers_approvals.go:135`) chỉ chạy `ExecApprovedWriteSQL` khi `dsnEnv != ""`, bỏ qua Vault DB Connection.<br>• Bổ sung Preview giá trị cũ → mới trên UI. | **P0** |
+| **6. Web Console UI/UX (`ui/web/`)** | • Refactor đồng bộ `AppShell` (Sidebar `1280×800` không cắt mục Quản trị), `TabNav` (`390px` không tràn), `PageHeader`, `Modal`, `Button` trên toàn bộ 10 trang.<br>• `bun run typecheck && typecheck:e2e && build` PASS (`0` lỗi). | • Nên gom luồng dựng Project Agent (Nối DB / Upload Schema + Nạp Docs + Lint/Publish Pack + Tạo `eais_ak_...`) thành 1 Wizard liên thông thay vì nằm rải rác giữa `/operations`, `/ingest` và `/access`. | **P1** |
+
+### 3. Kế Hoạch Hành Động & Tiêu Chí Nghiệm Thu (P0 → P1)
+
+| Hạng mục | Phạm vi file | Tiêu chí nghiệm thu (Acceptance) |
+|---|---|---|
+| **P0-1: Khóa `Scopes` Agent Key trên SQL routes** | `internal/httpapi/handlers_sql_workflow.go`, `handlers_tool_exec.go`, `ui/web/src/components/AgentKeysPanel.tsx` | Agent Key chỉ có `knowledge.read` gọi `/v1/tools/sql/plan` hoặc `/write-preview` bị chặn `403`; UI chỉ hiển thị quyền Agent thực dùng (bỏ `delete`). |
+| **P0-2: Hybrid Context Fusion (`DB + Docs`), `ask.go` & `ProjectDBExecutor`** | `core/pipeline/ask.go`, `internal/runtime/project_db_executor.go` | Đưa `TryStructuredQuery` qua `finalizeOutcome` & check `pr.Scopes`; không nuốt `qerr` hay lộ raw `SQL:` ra chat (`project_db_executor.go:93-103`); bổ sung Hybrid DB+Docs qua S9. |
+| **P0-3: Siết Controlled Write 4-Eyes** | `execution/sqlguard/write_preview.go`, `internal/httpapi/handlers_approvals.go` | Giải mã Vault DB Connection khi `dsnEnv == ""` trong `approvalsDecide` (`handlers_approvals.go:135`), giữ Maker-Checker (`Creator != Approver`) & `$1, $2` args, và hiển thị Preview giá trị cũ → mới trên UI. |
+| **P1-1: Upload `schema.sql` → Draft Pack & Schema Drift** | `execution/sqlguard/`, `internal/httpapi/`, `ui/web/` | Upload DDL `schema.sql` + Docs dự án sinh `Draft Pack`, auto-flag `sensitive_columns`, lint `0% LLM`, diff cảnh báo khi schema thay đổi. |
+| **P1-2: Unified Project Agent Onboarding Wizard** | `ui/web/src/components/operations/ProjectAgentStudioCard.tsx` | 1 luồng liên thông 4 bước: Nối DB/Schema → Nạp Docs dự án → Lint/Test/Publish Pack → Cấp `eais_ak_...`. |
+| **P2-1: Dọn tên hàm `Test*` pha tiếng Việt** | `core/pipeline/*_test.go`, `reliability/validation/*_test.go`, `observability/traces/*_test.go` | Đổi ~30+ hàm `Test*` còn pha tiếng Việt không dấu (vd: `TestBindClaimsNoBlocksOan`, `TestMeasureWriteChangAndNoNuotError`, `TestFormatTableLuotLoi`) sang 100% tiếng Anh; khóa thêm vào `.repo-gates.json`. |
+
+*(Đã xác minh thêm 2026-12-17: `BYOK /v1/byok/keys` khóa `humanAdminOnly`, `Workflows /v1/workflows/runs` khóa `adminOnly`, và `platform/safenet` phủ đủ các điểm egress tại `handlers_sso.go`, `handlers_catalog.go`, `handlers_ops_extended.go`, `handlers_ecosystem.go`.)*
+
 
 
 

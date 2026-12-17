@@ -46,7 +46,11 @@ async function fetchJson<T>(url: string, init: RequestInit): Promise<T> {
   return body as T
 }
 
-export function SessionAndKeyVaultCard() {
+export interface SessionAndKeyVaultCardProps {
+  mode?: 'all' | 'session' | 'keyvault'
+}
+
+export function SessionAndKeyVaultCard({ mode = 'all' }: SessionAndKeyVaultCardProps = {}) {
   const { baseUrl, token, tenantHint } = useSessionStore()
   const [targetSubject, setTargetSubject] = useState('u-staff-01')
 
@@ -79,15 +83,17 @@ export function SessionAndKeyVaultCard() {
       }),
   })
 
-  return (
-    <div className="px-4 sm:px-6 pb-6 max-w-6xl grid grid-cols-1 xl:grid-cols-2 gap-4 sm:gap-6">
-      <section className="rounded-lg border border-slate-200 bg-white p-5 space-y-3">
-        <div className="flex items-center gap-2">
-          <LogOut className="h-4 w-4 text-rose-600" />
-          <h2 className="text-sm font-semibold text-slate-900">
-            Thu hồi phiên đăng nhập (Force-Logout · P1.2)
-          </h2>
-        </div>
+  const showSession = mode === 'all' || mode === 'session'
+  const showKeyVault = mode === 'all' || mode === 'keyvault'
+
+  const sessionCard = (
+    <section className="rounded-lg border border-slate-200 bg-white p-5 space-y-3">
+      <div className="flex items-center gap-2">
+        <LogOut className="h-4 w-4 text-rose-600" />
+        <h2 className="text-sm font-semibold text-slate-900">
+          Thu hồi phiên đăng nhập (Force-Logout)
+        </h2>
+      </div>
         <p className="text-xs text-slate-600">
           Vô hiệu hóa ngay mọi JWT cũ (trả HTTP 401 ở middleware) và thu hồi toàn bộ ủy quyền đang mở
           của tài khoản mục tiêu, đồng thời ghi Chuỗi Audit SHA-256.
@@ -127,22 +133,24 @@ export function SessionAndKeyVaultCard() {
             tại <code className="font-mono">{revokeSession.data.revoked_at}</code> (Middleware 401: BẬT).
           </div>
         )}
-      </section>
+    </section>
+  )
 
-      <section className="rounded-lg border border-slate-200 bg-white p-5 space-y-3">
-        <div className="flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <KeyRound className="h-4 w-4 text-indigo-600" />
-            <h2 className="text-sm font-semibold text-slate-900">
-              Mã hóa &amp; Xoay vòng KeyVault BYOK (P1.3)
-            </h2>
-          </div>
-          <button
-            type="button"
-            disabled={rotateCheck.isPending}
-            onClick={() => rotateCheck.mutate()}
-            className="inline-flex items-center gap-1.5 rounded-md border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-medium text-indigo-800 hover:bg-indigo-100 disabled:opacity-50 cursor-pointer"
-          >
+  const keyVaultCard = (
+    <section className="rounded-lg border border-slate-200 bg-white p-5 space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2">
+          <KeyRound className="h-4 w-4 text-indigo-600" />
+          <h2 className="text-sm font-semibold text-slate-900">
+            Mã hóa &amp; Xoay vòng KeyVault BYOK
+          </h2>
+        </div>
+        <button
+          type="button"
+          disabled={rotateCheck.isPending}
+          onClick={() => rotateCheck.mutate()}
+          className="shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 rounded-md border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-medium text-indigo-800 hover:bg-indigo-100 disabled:opacity-50 cursor-pointer"
+        >
             {rotateCheck.isPending ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
             ) : (
@@ -182,7 +190,16 @@ export function SessionAndKeyVaultCard() {
             </span>
           </div>
         )}
-      </section>
+    </section>
+  )
+
+  if (mode === 'session') return sessionCard
+  if (mode === 'keyvault') return keyVaultCard
+
+  return (
+    <div className="px-4 sm:px-6 pb-6 max-w-6xl grid grid-cols-1 xl:grid-cols-2 gap-4 sm:gap-6">
+      {showSession && sessionCard}
+      {showKeyVault && keyVaultCard}
     </div>
   )
 }

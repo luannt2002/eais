@@ -168,6 +168,9 @@ func TestPortalSecurityHeadersMethodEnforcementAndDiscovery(t *testing.T) {
 			t.Errorf("missing security header %s", hdr)
 		}
 	}
+	if csp := rec.Header().Get("Content-Security-Policy"); !strings.Contains(csp, "form-action 'self' http://127.0.0.1:5173") {
+		t.Errorf("expected allowed origin in form-action CSP, got %q", csp)
+	}
 	var doc map[string]any
 	if err := json.Unmarshal(rec.Body.Bytes(), &doc); err != nil {
 		t.Fatalf("invalid discovery JSON: %v", err)

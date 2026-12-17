@@ -3,6 +3,8 @@ import { BarChart3, Bot, Building2, Cpu, Layers, RefreshCw } from 'lucide-react'
 import { useState } from 'react'
 import { ApiError, getAnalyticsOverview } from '../api/client'
 import { BotDetailAnalyticsView } from '../components/BotDetailAnalyticsView'
+import { Button } from '../components/ui/Button'
+import { PageHeader } from '../components/ui/PageHeader'
 import { useSessionStore } from '../store/session'
 
 function fmtMs(ms: number): string {
@@ -35,50 +37,49 @@ export function AnalyticsPage() {
 
   return (
     <div className="flex-1 flex flex-col min-h-0">
-      <header className="min-h-14 px-4 sm:px-6 py-2.5 border-b border-slate-200 bg-white flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <BarChart3 className="h-4 w-4 text-indigo-600" />
-          <h1 className="text-base font-semibold text-slate-900">
-            Thống kê vận hành, Hiệu năng &amp; Chi phí (Analytics)
-          </h1>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <select
-            value={selectedBot}
-            onChange={(e) => openBotDetail(e.target.value)}
-            aria-label="Chọn Bot để xem chi tiết"
-            className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-800"
-          >
-            <option value="">Toàn cảnh tất cả Bot &amp; Workspace</option>
-            {(ov?.bots ?? []).map((b) => (
-              <option key={b.tenant_id} value={b.tenant_id}>
-                Bot: {b.tenant_id} ({b.workspace_id})
-              </option>
-            ))}
-          </select>
-          <select
-            value={days}
-            onChange={(e) => setDays(Number(e.target.value))}
-            aria-label="Khoảng thời gian"
-            className="rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs text-slate-700"
-          >
-            <option value={1}>24 giờ qua</option>
-            <option value={7}>7 ngày qua</option>
-            <option value={30}>30 ngày qua</option>
-            <option value={90}>90 ngày qua</option>
-          </select>
-          <button
-            type="button"
-            onClick={() => void overviewQuery.refetch()}
-            className="inline-flex items-center gap-1 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
-          >
-            <RefreshCw className={`h-3.5 w-3.5 ${overviewQuery.isFetching ? 'animate-spin' : ''}`} />
-            Làm mới
-          </button>
-        </div>
-      </header>
+      <PageHeader
+        icon={BarChart3}
+        title="Thống kê vận hành & Chi phí"
+        subtitle="Theo dõi lưu lượng truy vấn, độ trễ P95 và chi phí token theo từng Bot / Workspace."
+        actions={
+          <div className="flex flex-wrap items-center gap-2">
+            <select
+              value={selectedBot}
+              onChange={(e) => openBotDetail(e.target.value)}
+              aria-label="Chọn Bot để xem chi tiết"
+              className="rounded-control border border-line bg-surface px-2.5 py-1.5 text-xs font-medium text-ink"
+            >
+              <option value="">Toàn cảnh tất cả Bot &amp; Workspace</option>
+              {(ov?.bots ?? []).map((b) => (
+                <option key={b.tenant_id} value={b.tenant_id}>
+                  Bot: {b.tenant_id} ({b.workspace_id})
+                </option>
+              ))}
+            </select>
+            <select
+              value={days}
+              onChange={(e) => setDays(Number(e.target.value))}
+              aria-label="Khoảng thời gian"
+              className="rounded-control border border-line bg-surface px-2.5 py-1.5 text-xs text-ink-muted"
+            >
+              <option value={1}>24 giờ qua</option>
+              <option value={7}>7 ngày qua</option>
+              <option value={30}>30 ngày qua</option>
+              <option value={90}>90 ngày qua</option>
+            </select>
+            <Button
+              variant="secondary"
+              loading={overviewQuery.isFetching}
+              icon={<RefreshCw className="h-3.5 w-3.5" />}
+              onClick={() => void overviewQuery.refetch()}
+            >
+              Làm mới
+            </Button>
+          </div>
+        }
+      />
 
-      <div className="p-4 sm:p-6 space-y-5">
+      <div className="p-4 sm:p-6 max-w-6xl w-full mx-auto space-y-6">
         {selectedBot ? (
           <BotDetailAnalyticsView
             botId={selectedBot}
