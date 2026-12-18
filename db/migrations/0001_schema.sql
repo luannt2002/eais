@@ -1192,3 +1192,276 @@ BEGIN
         END IF;
     END LOOP;
 END $$;
+
+CREATE TABLE IF NOT EXISTS eais_sql_packs (
+    tenant_id    text NOT NULL CHECK (tenant_id <> ''),
+    workspace_id text NOT NULL DEFAULT 'default',
+    pack         jsonb NOT NULL,
+    updated_at   timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (tenant_id, workspace_id)
+);
+
+CREATE TABLE IF NOT EXISTS eais_sql_templates (
+    tenant_id    text NOT NULL CHECK (tenant_id <> ''),
+    workspace_id text NOT NULL DEFAULT 'default',
+    template_id  text NOT NULL CHECK (template_id <> ''),
+    template     jsonb NOT NULL,
+    updated_at   timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (tenant_id, workspace_id, template_id)
+);
+
+CREATE TABLE IF NOT EXISTS eais_sql_sessions (
+    tenant_id    text NOT NULL CHECK (tenant_id <> ''),
+    workspace_id text NOT NULL DEFAULT 'default',
+    session_id   text NOT NULL CHECK (session_id <> ''),
+    state        jsonb NOT NULL,
+    updated_at   timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (tenant_id, workspace_id, session_id)
+);
+
+ALTER TABLE eais_sql_packs ENABLE ROW LEVEL SECURITY;
+ALTER TABLE eais_sql_packs FORCE ROW LEVEL SECURITY;
+ALTER TABLE eais_sql_templates ENABLE ROW LEVEL SECURITY;
+ALTER TABLE eais_sql_templates FORCE ROW LEVEL SECURITY;
+ALTER TABLE eais_sql_sessions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE eais_sql_sessions FORCE ROW LEVEL SECURITY;
+
+DO $$
+DECLARE
+    tbl text;
+BEGIN
+    FOREACH tbl IN ARRAY ARRAY['eais_sql_packs', 'eais_sql_templates', 'eais_sql_sessions'] LOOP
+        IF NOT EXISTS (
+            SELECT 1 FROM pg_policies
+            WHERE schemaname = current_schema() AND tablename = tbl AND policyname = 'tenant_isolation'
+        ) THEN
+            EXECUTE format(
+                'CREATE POLICY tenant_isolation ON %I AS PERMISSIVE FOR ALL TO public USING ((tenant_id = current_setting(''eais.tenant_id''::text, true))) WITH CHECK ((tenant_id = current_setting(''eais.tenant_id''::text, true)))',
+                tbl
+            );
+        END IF;
+        IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'eais_app') THEN
+            EXECUTE format('REVOKE ALL ON TABLE %I FROM eais_app', tbl);
+            EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE %I TO eais_app', tbl);
+        END IF;
+    END LOOP;
+END $$;
+
+CREATE TABLE IF NOT EXISTS eais_org_units (
+    tenant_id          text NOT NULL CHECK (tenant_id <> ''),
+    unit_id            text NOT NULL CHECK (unit_id <> ''),
+    name               text NOT NULL CHECK (name <> ''),
+    parent_id          text NOT NULL DEFAULT '',
+    materialized_path  text NOT NULL CHECK (materialized_path LIKE '/%/'),
+    subordinate_access text NOT NULL DEFAULT 'READ' CHECK (subordinate_access IN ('NONE', 'READ', 'EDIT', 'FULL')),
+    updated_by         text NOT NULL DEFAULT '',
+    updated_at         timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (tenant_id, unit_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_eais_org_units_path
+    ON eais_org_units (tenant_id, materialized_path text_pattern_ops);
+
+CREATE TABLE IF NOT EXISTS eais_resource_shares (
+    tenant_id     text NOT NULL CHECK (tenant_id <> ''),
+    share_id      text NOT NULL CHECK (share_id <> ''),
+    resource_type text NOT NULL CHECK (resource_type IN ('document', 'workspace', 'report')),
+    resource_id   text NOT NULL CHECK (resource_id <> ''),
+    grantee_sub   text NOT NULL CHECK (grantee_sub <> ''),
+    access_level  text NOT NULL DEFAULT 'READ' CHECK (access_level IN ('READ', 'EDIT', 'FULL')),
+    expires_at    timestamptz,
+    granted_by    text NOT NULL CHECK (granted_by <> ''),
+    reason        text NOT NULL DEFAULT '',
+    created_at    timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (tenant_id, share_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_eais_resource_shares_lookup
+    ON eais_resource_shares (tenant_id, grantee_sub, resource_type, resource_id);
+
+ALTER TABLE eais_tenant_members
+    ADD COLUMN IF NOT EXISTS org_unit_path text NOT NULL DEFAULT '';
+
+ALTER TABLE eais_org_units ENABLE ROW LEVEL SECURITY;
+ALTER TABLE eais_org_units FORCE ROW LEVEL SECURITY;
+ALTER TABLE eais_resource_shares ENABLE ROW LEVEL SECURITY;
+ALTER TABLE eais_resource_shares FORCE ROW LEVEL SECURITY;
+
+DO $$
+DECLARE
+    tbl text;
+BEGIN
+    FOREACH tbl IN ARRAY ARRAY['eais_org_units', 'eais_resource_shares'] LOOP
+        IF NOT EXISTS (
+            SELECT 1 FROM pg_policies
+            WHERE schemaname = current_schema() AND tablename = tbl AND policyname = 'tenant_isolation'
+        ) THEN
+            EXECUTE format(
+                'CREATE POLICY tenant_isolation ON %I AS PERMISSIVE FOR ALL TO public USING ((tenant_id = current_setting(''eais.tenant_id''::text, true))) WITH CHECK ((tenant_id = current_setting(''eais.tenant_id''::text, true)))',
+                tbl
+            );
+        END IF;
+        IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'eais_app') THEN
+            EXECUTE format('REVOKE ALL ON TABLE %I FROM eais_app', tbl);
+            EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE %I TO eais_app', tbl);
+        END IF;
+    END LOOP;
+END $$;
+
+CREATE TABLE IF NOT EXISTS eais_workspaces (
+    tenant_id        text NOT NULL CHECK (tenant_id <> ''),
+    workspace_id     text NOT NULL CHECK (workspace_id <> ''),
+    name             text NOT NULL CHECK (name <> ''),
+    description      text NOT NULL DEFAULT '',
+    owner_org_path   text NOT NULL DEFAULT '',
+    owner_role_level integer NOT NULL DEFAULT 10,
+    status           text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'archived')),
+    created_by       text NOT NULL CHECK (created_by <> ''),
+    created_at       timestamptz NOT NULL DEFAULT now(),
+    updated_at       timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (tenant_id, workspace_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_eais_workspaces_org_path
+    ON eais_workspaces (tenant_id, owner_org_path text_pattern_ops);
+
+CREATE TABLE IF NOT EXISTS eais_workspace_members (
+    tenant_id     text NOT NULL CHECK (tenant_id <> ''),
+    workspace_id  text NOT NULL CHECK (workspace_id <> ''),
+    sso_sub       text NOT NULL CHECK (sso_sub <> ''),
+    roles         jsonb NOT NULL DEFAULT '[]'::jsonb,
+    role_level    integer NOT NULL DEFAULT 10,
+    crud_rights   jsonb NOT NULL DEFAULT '["read"]'::jsonb,
+    entity_scope  text NOT NULL DEFAULT '',
+    org_unit_path text NOT NULL DEFAULT '',
+    status        text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'suspended')),
+    updated_by    text NOT NULL DEFAULT '',
+    updated_at    timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (tenant_id, workspace_id, sso_sub),
+    FOREIGN KEY (tenant_id, workspace_id)
+        REFERENCES eais_workspaces (tenant_id, workspace_id)
+        ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_eais_workspace_members_sub
+    ON eais_workspace_members (tenant_id, sso_sub, status);
+
+ALTER TABLE eais_workspaces ENABLE ROW LEVEL SECURITY;
+ALTER TABLE eais_workspaces FORCE ROW LEVEL SECURITY;
+ALTER TABLE eais_workspace_members ENABLE ROW LEVEL SECURITY;
+ALTER TABLE eais_workspace_members FORCE ROW LEVEL SECURITY;
+
+DO $$
+DECLARE
+    tbl text;
+BEGIN
+    FOREACH tbl IN ARRAY ARRAY['eais_workspaces', 'eais_workspace_members'] LOOP
+        IF NOT EXISTS (
+            SELECT 1 FROM pg_policies
+            WHERE schemaname = current_schema() AND tablename = tbl AND policyname = 'tenant_isolation'
+        ) THEN
+            EXECUTE format(
+                'CREATE POLICY tenant_isolation ON %I AS PERMISSIVE FOR ALL TO public USING ((tenant_id = current_setting(''eais.tenant_id''::text, true))) WITH CHECK ((tenant_id = current_setting(''eais.tenant_id''::text, true)))',
+                tbl
+            );
+        END IF;
+        IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'eais_app') THEN
+            EXECUTE format('REVOKE ALL ON TABLE %I FROM eais_app', tbl);
+            EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE %I TO eais_app', tbl);
+        END IF;
+    END LOOP;
+END $$;
+
+CREATE TABLE IF NOT EXISTS eais_agents (
+    tenant_id        text NOT NULL CHECK (tenant_id <> ''),
+    workspace_id     text NOT NULL CHECK (workspace_id <> ''),
+    agent_id         text NOT NULL CHECK (agent_id <> ''),
+    name             text NOT NULL CHECK (name <> ''),
+    description      text NOT NULL DEFAULT '',
+    agent_type       text NOT NULL CHECK (agent_type IN ('rag_chatbot', 'db_analyst')),
+    system_prompt    text NOT NULL DEFAULT '',
+    harness_config   jsonb NOT NULL DEFAULT '{"model_tier":"auto","max_rows":100,"timeout_ms":10000,"require_approval_for":["create","update","delete"]}'::jsonb,
+    crud_rights      jsonb NOT NULL DEFAULT '["read"]'::jsonb,
+    status           text NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'active', 'paused', 'archived')),
+    owner_sub        text NOT NULL CHECK (owner_sub <> ''),
+    owner_role_level integer NOT NULL DEFAULT 10,
+    created_at       timestamptz NOT NULL DEFAULT now(),
+    updated_at       timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (tenant_id, workspace_id, agent_id),
+    FOREIGN KEY (tenant_id, workspace_id)
+        REFERENCES eais_workspaces (tenant_id, workspace_id)
+        ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_eais_agents_ws_type
+    ON eais_agents (tenant_id, workspace_id, agent_type, status);
+
+ALTER TABLE eais_agents ENABLE ROW LEVEL SECURITY;
+ALTER TABLE eais_agents FORCE ROW LEVEL SECURITY;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_policies
+        WHERE schemaname = current_schema() AND tablename = 'eais_agents' AND policyname = 'tenant_isolation'
+    ) THEN
+        CREATE POLICY tenant_isolation ON eais_agents AS PERMISSIVE FOR ALL TO public
+            USING ((tenant_id = current_setting('eais.tenant_id'::text, true)))
+            WITH CHECK ((tenant_id = current_setting('eais.tenant_id'::text, true)));
+    END IF;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'eais_app') THEN
+        REVOKE ALL ON TABLE eais_agents FROM eais_app;
+        GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE eais_agents TO eais_app;
+    END IF;
+END $$;
+
+CREATE TABLE IF NOT EXISTS eais_data_sources (
+    tenant_id        text NOT NULL CHECK (tenant_id <> ''),
+    workspace_id     text NOT NULL CHECK (workspace_id <> ''),
+    agent_id         text NOT NULL CHECK (agent_id <> ''),
+    source_id        text NOT NULL CHECK (source_id <> ''),
+    name             text NOT NULL CHECK (name <> ''),
+    source_type      text NOT NULL CHECK (source_type IN ('file', 'url', 'database')),
+    engine           text NOT NULL DEFAULT '',
+    config           jsonb NOT NULL DEFAULT '{}'::jsonb,
+    encrypted_secret text NOT NULL DEFAULT '',
+    has_secret       boolean NOT NULL DEFAULT false,
+    status           text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'disabled')),
+    created_by       text NOT NULL CHECK (created_by <> ''),
+    created_at       timestamptz NOT NULL DEFAULT now(),
+    updated_at       timestamptz NOT NULL DEFAULT now(),
+    PRIMARY KEY (tenant_id, workspace_id, agent_id, source_id),
+    FOREIGN KEY (tenant_id, workspace_id, agent_id)
+        REFERENCES eais_agents (tenant_id, workspace_id, agent_id)
+        ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_eais_data_sources_agent
+    ON eais_data_sources (tenant_id, workspace_id, agent_id, source_type, status);
+
+ALTER TABLE eais_data_sources ENABLE ROW LEVEL SECURITY;
+ALTER TABLE eais_data_sources FORCE ROW LEVEL SECURITY;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_policies
+        WHERE schemaname = current_schema() AND tablename = 'eais_data_sources' AND policyname = 'tenant_isolation'
+    ) THEN
+        CREATE POLICY tenant_isolation ON eais_data_sources AS PERMISSIVE FOR ALL TO public
+            USING ((tenant_id = current_setting('eais.tenant_id'::text, true)))
+            WITH CHECK ((tenant_id = current_setting('eais.tenant_id'::text, true)));
+    END IF;
+    IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'eais_app') THEN
+        REVOKE ALL ON TABLE eais_data_sources FROM eais_app;
+        GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE eais_data_sources TO eais_app;
+    END IF;
+END $$;
+
+ALTER TABLE eais_agent_keys
+    ADD COLUMN IF NOT EXISTS workspace_id text NOT NULL DEFAULT '',
+    ADD COLUMN IF NOT EXISTS agent_id     text NOT NULL DEFAULT '';
+
+CREATE INDEX IF NOT EXISTS idx_eais_agent_keys_ws_agent
+    ON eais_agent_keys (tenant_id, workspace_id, agent_id)
+    WHERE agent_id <> '';
