@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/luannt2002/eais/core/contracts"
+	"github.com/luannt2002/eais/core/policy"
 	"github.com/luannt2002/eais/data/ingestion"
 	"github.com/luannt2002/eais/data/normalization"
 	"github.com/luannt2002/eais/intelligence/rag"
@@ -80,9 +81,21 @@ func writeFileAtomic(dir, filename string, data []byte) error {
 	return nil
 }
 
+func (s *server) canUploadDocument(pr contracts.Principal) bool {
+	if s.fullAccess(pr) {
+		return true
+	}
+	a, ok := s.appFor(pr)
+	if !ok {
+		return false
+	}
+	return a.RT.Policy.Allows(pr, policy.CapDocumentsManage) ||
+		a.RT.Policy.Allows(pr, policy.CapAgentsManage)
+}
+
 func (s *server) uploadDocument(w http.ResponseWriter, r *http.Request, pr contracts.Principal) {
 	deadline(w, ingestTimeout+time.Minute)
-	if !s.fullAccess(pr) {
+	if !s.canUploadDocument(pr) {
 		s.cnt.IngestDenied.Add(1)
 		writeJSON(w, http.StatusForbidden, errBody{Error: "vai của bạn không được phép tải lên tài liệu", Fault: contracts.FaultPolicy})
 		return

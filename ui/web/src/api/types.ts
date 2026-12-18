@@ -234,6 +234,99 @@ export interface AuthMembership {
   active: boolean
 }
 
+export interface AccessExplanation {
+  execution_mode: string
+  role_level?: number
+  scope_all: boolean
+  scope_roles?: string[]
+  entity_scope?: string
+  granted_by: string
+}
+
+export interface WorkspaceRow {
+  tenant_id?: string
+  workspace_id: string
+  name: string
+  description?: string
+  owner_org_path?: string
+  status: 'active' | 'archived'
+  created_by?: string
+  granted_by?: string
+  created_at?: string
+  updated_at?: string
+}
+
+export interface WorkspaceMemberRow {
+  tenant_id?: string
+  workspace_id?: string
+  sso_sub: string
+  roles: string[]
+  crud_rights: string[]
+  entity_scope: string
+  org_unit_path?: string
+  status: 'active' | 'suspended'
+  updated_by?: string
+  updated_at?: string
+}
+
+export interface OrgUnitRow {
+  tenant_id?: string
+  unit_id: string
+  name: string
+  parent_id?: string
+  materialized_path: string
+  subordinate_access: 'NONE' | 'READ' | 'EDIT' | 'FULL'
+  updated_by?: string
+  updated_at?: string
+}
+
+export interface ResourceShareRow {
+  tenant_id?: string
+  share_id: string
+  resource_type: 'document' | 'workspace' | 'report'
+  resource_id: string
+  grantee_sub: string
+  access_level: 'READ' | 'EDIT' | 'FULL'
+  expires_at?: string
+  granted_by?: string
+  reason?: string
+  created_at?: string
+}
+
+export interface RecordAccessDecision {
+  allowed: boolean
+  level: 'NONE' | 'READ' | 'EDIT' | 'FULL'
+  granted_by: string
+  reason: string
+}
+
+export type AgentType = 'rag_chatbot' | 'db_analyst'
+
+export interface AgentHarnessConfig {
+  model_tier: 'auto' | 'fast' | 'strong'
+  max_rows: number
+  timeout_ms: number
+  require_approval_for: string[]
+}
+
+export interface AgentRow {
+  tenant_id?: string
+  workspace_id: string
+  agent_id: string
+  name: string
+  description?: string
+  agent_type: AgentType
+  system_prompt?: string
+  harness_config: AgentHarnessConfig
+  crud_rights: string[]
+  status: 'draft' | 'active' | 'paused' | 'archived'
+  owner_sub: string
+  owner_role_level: number
+  granted_by?: string
+  created_at?: string
+  updated_at?: string
+}
+
 export interface AuthMeResponse {
   principal_id: string
   kind: string
@@ -243,6 +336,7 @@ export interface AuthMeResponse {
   roles: string[]
   capabilities: string[]
   scope_all: boolean
+  access_explain?: AccessExplanation
   attributes?: Record<string, string>
   delegated: boolean
   memberships: AuthMembership[]
@@ -307,4 +401,59 @@ export interface TenantMetricsSnapshot {
   p50_latency_ms: number
   p95_latency_ms: number
   by_outcome: Record<string, number>
+}
+
+export type DataSourceType = 'file' | 'url' | 'database'
+
+export interface DBConnectionInput {
+  source_id?: string
+  dsn?: string
+  host?: string
+  port?: number
+  database?: string
+  user?: string
+  password?: string
+  sslmode?: string
+}
+
+export interface DBTestResult {
+  ok: boolean
+  db_target?: string
+  db_user?: string
+  tables?: string[]
+  error?: string
+}
+
+export interface DataSourceRow {
+  tenant_id: string
+  workspace_id: string
+  agent_id: string
+  source_id: string
+  name: string
+  source_type: DataSourceType
+  engine?: string
+  config: Record<string, unknown>
+  has_secret: boolean
+  status: 'active' | 'disabled'
+  created_by: string
+  created_at: string
+  updated_at: string
+}
+
+export interface ScopedAgentKeyMeta {
+  id: string
+  tenant_id: string
+  workspace_id?: string
+  agent_id?: string
+  owner_sub: string
+  name: string
+  key_prefix: string
+  scopes: string[]
+  created_at: string
+  last_used_at?: string
+  revoked_at?: string
+}
+
+export interface CreatedScopedAgentKey extends ScopedAgentKeyMeta {
+  api_key: string
 }

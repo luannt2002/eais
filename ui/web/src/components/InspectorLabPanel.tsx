@@ -63,18 +63,18 @@ export function InspectorLabPanel() {
   const busy = ingestMut.isPending || evMut.isPending || verifyMut.isPending
 
   return (
-    <div className="rounded-lg border border-slate-200 bg-white p-5 space-y-4">
+    <div className="rounded-lg border border-line bg-surface p-5 space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
-            <FlaskConical className="h-4 w-4 text-blue-600" />
+          <h2 className="text-sm font-semibold text-ink flex items-center gap-2">
+            <FlaskConical className="h-4 w-4 text-accent" />
             Phòng Lab Kỹ thuật (Dry-Run Inspector — Không ghi vào DB)
           </h2>
-          <p className="text-xs text-slate-500 mt-0.5">
+          <p className="text-xs text-ink-subtle mt-0.5">
             Công cụ cho kỹ sư &amp; QA soi trước quá trình Parse → Chunk → Audit, chi tiết xếp hạng truy hồi và xác minh toàn luồng S0–S9 trước khi nạp thật.
           </p>
         </div>
-        <div className="inline-flex rounded-md border border-slate-200 bg-slate-50 p-0.5 text-xs">
+        <div className="inline-flex rounded-md border border-line bg-surface-muted p-0.5 text-xs">
           <button
             type="button"
             onClick={() => {
@@ -83,7 +83,7 @@ export function InspectorLabPanel() {
               setErrMsg(null)
             }}
             className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 font-medium cursor-pointer ${
-              tab === 'ingest' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'
+              tab === 'ingest' ? 'bg-surface text-ink shadow-2xs' : 'text-ink-muted'
             }`}
           >
             <FileSearch className="h-3.5 w-3.5" />
@@ -97,7 +97,7 @@ export function InspectorLabPanel() {
               setErrMsg(null)
             }}
             className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 font-medium cursor-pointer ${
-              tab === 'evidence' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'
+              tab === 'evidence' ? 'bg-surface text-ink shadow-2xs' : 'text-ink-muted'
             }`}
           >
             <SearchCode className="h-3.5 w-3.5" />
@@ -111,7 +111,7 @@ export function InspectorLabPanel() {
               setErrMsg(null)
             }}
             className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 font-medium cursor-pointer ${
-              tab === 'verify' ? 'bg-white text-slate-900 shadow-2xs' : 'text-slate-600'
+              tab === 'verify' ? 'bg-surface text-ink shadow-2xs' : 'text-ink-muted'
             }`}
           >
             <CheckCircle2 className="h-3.5 w-3.5" />
@@ -123,24 +123,24 @@ export function InspectorLabPanel() {
       {(tab === 'ingest' || tab === 'verify') && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           <div>
-            <label className="block text-[11px] font-medium text-slate-600 mb-1">
+            <label className="block text-[11px] font-medium text-ink-muted mb-1">
               Chọn tệp tài liệu (13 định dạng: PDF, DOCX, XLSX, CSV, MD...)
             </label>
             <input
               type="file"
               onChange={(e) => setFile(e.target.files?.[0] ?? null)}
-              className="w-full rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs"
+              className="w-full rounded-md border border-line bg-surface-muted px-2.5 py-1.5 text-xs"
             />
           </div>
           <div>
-            <label className="block text-[11px] font-medium text-slate-600 mb-1">
+            <label className="block text-[11px] font-medium text-ink-muted mb-1">
               ACL tùy chọn (phân tách dấu phẩy, để trống dùng vai của bạn)
             </label>
             <input
               value={acl}
               onChange={(e) => setAcl(e.target.value)}
               placeholder="vd: giam_doc, truong_phong"
-              className="w-full rounded-md border border-slate-200 px-2.5 py-1.5 text-xs font-mono"
+              className="w-full rounded-md border border-line px-2.5 py-1.5 text-xs font-mono"
             />
           </div>
         </div>
@@ -149,35 +149,35 @@ export function InspectorLabPanel() {
       {(tab === 'evidence' || tab === 'verify') && (
         <div className="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
           <div className="md:col-span-3">
-            <label className="block text-[11px] font-medium text-slate-600 mb-1">
+            <label className="block text-[11px] font-medium text-ink-muted mb-1">
               Câu hỏi thử nghiệm truy hồi
             </label>
             <input
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Nhập câu hỏi để soi điểm BM25 / Vector / Rerank..."
-              className="w-full rounded-md border border-slate-200 px-3 py-1.5 text-xs"
+              className="w-full rounded-md border border-line px-3 py-1.5 text-xs"
             />
           </div>
           {tab === 'evidence' ? (
             <div>
-              <label className="block text-[11px] font-medium text-slate-600 mb-1">Top K</label>
+              <label className="block text-[11px] font-medium text-ink-muted mb-1">Top K</label>
               <input
                 type="number"
                 min={1}
                 max={20}
                 value={topK}
                 onChange={(e) => setTopK(Math.max(1, parseInt(e.target.value || '5', 10) || 5))}
-                className="w-full rounded-md border border-slate-200 px-2.5 py-1.5 text-xs font-mono"
+                className="w-full rounded-md border border-line px-2.5 py-1.5 text-xs font-mono"
               />
             </div>
           ) : (
-            <label className="flex items-center gap-2 text-xs text-slate-700 pb-1.5 cursor-pointer">
+            <label className="flex items-center gap-2 text-xs text-ink-muted pb-1.5 cursor-pointer">
               <input
                 type="checkbox"
                 checked={expectOod}
                 onChange={(e) => setExpectOod(e.target.checked)}
-                className="h-3.5 w-3.5 rounded border-slate-300"
+                className="h-3.5 w-3.5 rounded border-line-strong"
               />
               Kỳ vọng ngoài phạm vi (OOD)
             </label>
@@ -199,7 +199,7 @@ export function InspectorLabPanel() {
             else if (tab === 'evidence') evMut.mutate()
             else verifyMut.mutate()
           }}
-          className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-4 py-2 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
+          className="inline-flex items-center gap-1.5 rounded-md bg-ink px-4 py-2 text-xs font-medium text-surface hover:opacity-90 disabled:opacity-50 cursor-pointer"
         >
           {busy && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
           Chạy kiểm tra {tab === 'ingest' ? 'Ingest' : tab === 'evidence' ? 'Evidence' : 'Verify'}
@@ -207,13 +207,13 @@ export function InspectorLabPanel() {
       </div>
 
       {errMsg && (
-        <div className="rounded-md border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
+        <div className="rounded-md border border-danger/30 bg-danger-soft p-3 text-xs text-danger">
           {errMsg}
         </div>
       )}
 
       {output && (
-        <pre className="rounded-md border border-slate-200 bg-slate-950 text-slate-100 p-4 text-[11px] font-mono overflow-x-auto max-h-[460px] leading-relaxed">
+        <pre className="rounded-md border border-line bg-slate-950 text-slate-100 p-4 text-[11px] font-mono overflow-x-auto max-h-[460px] leading-relaxed">
           {JSON.stringify(output, null, 2)}
         </pre>
       )}

@@ -1,36 +1,29 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
-import {
-  Activity,
-  Check,
-  Eye,
-  ImagePlus,
-  Link2,
-  Loader2,
-  MessageSquareText,
-  RotateCcw,
-  Send,
-  ShieldAlert,
-  X,
-} from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { Check, ImagePlus, Link2, MessageSquareText, RotateCcw, Send, X } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
-import { getTenantConfig } from '../api/governance'
 import { ApiError, deleteRoomContext, getRoomContext, postAsk, postAskStream } from '../api/client'
+import { getTenantConfig } from '../api/governance'
 import type { Attachment, OutputKind } from '../api/types'
-import { extractSafeImageUrls, MediaPreviewGallery } from '../components/MediaPreviewGallery'
 import { attachmentPolicy, isAttachmentAllowed } from '../components/query/attachmentPolicy'
+import { QueryMessageFeed } from '../components/query/QueryMessageFeed'
 import { QueryEvidenceSidebar } from '../components/QueryEvidenceSidebar'
-import { StatusBadge, toneForOutcome } from '../components/StatusBadge'
+import { StatusBadge } from '../components/StatusBadge'
 import { TraceXRayDrawer } from '../components/TraceXRayDrawer'
 import { Button } from '../components/ui/Button'
+import { InlineAlert } from '../components/ui/InlineAlert'
 import { PageHeader } from '../components/ui/PageHeader'
+import { SplitPane } from '../components/ui/SplitPane'
 import { decodeJwtPayload, useSessionStore } from '../store/session'
+
+const ROOM_PAGE_STEP = 10
 
 export function QueryPage() {
   const { baseUrl, token, tenantHint, askHistory, addAskTurn, clearHistory } = useSessionStore()
   const [searchParams, setSearchParams] = useSearchParams()
   const [question, setQuestion] = useState('')
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  const [selectedRoomTraceId, setSelectedRoomTraceId] = useState<string | null>(null)
   const [copiedId, setCopiedId] = useState<string | null>(null)
   const [copiedLink, setCopiedLink] = useState(false)
   const [inspectTraceId, setInspectTraceId] = useState<string | null>(() => searchParams.get('trace'))
@@ -40,16 +33,18 @@ export function QueryPage() {
   const [customRoomId, setCustomRoomId] = useState(() => searchParams.get('room') ?? '')
   const [attachments, setAttachments] = useState<Attachment[]>([])
   const [requestedOutput, setRequestedOutput] = useState<OutputKind | ''>('')
+  const [visibleRoomCount, setVisibleRoomCount] = useState(ROOM_PAGE_STEP)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
+  const chatEndRef = useRef<HTMLDivElement | null>(null)
 
   const claims = decodeJwtPayload(token)
-  const activeBot = tenantHint || claims?.tenant_id || 'default'
+  const activeTenant = tenantHint || claims?.tenant_id || 'default'
   const activeUser = claims?.sub || 'console-user'
-  const defaultRoomId = `${activeBot}:web:user:${activeUser}`
+  const defaultRoomId = `${activeTenant}:web:user:${activeUser}`
   const roomId = customRoomId.trim() || defaultRoomId
 
   const configQuery = useQuery({
-    queryKey: ['tenant-config', baseUrl, activeBot],
+    queryKey: ['tenant-config', baseUrl, activeTenant],
     queryFn: () => getTenantConfig({ baseUrl, token, tenantHint }),
     enabled: Boolean(token),
     staleTime: 15_000,
@@ -59,12 +54,17 @@ export function QueryPage() {
   useEffect(() => {
     const next = new URLSearchParams(searchParams)
     let changed = false
-    if (next.get('tenant') !== activeBot) {
-      next.set('tenant', activeBot)
+    if (next.has('tenant')) {
+      next.delete('tenant')
       changed = true
     }
-    if (next.get('room') !== roomId) {
-      next.set('room', roomId)
+    if (customRoomId.trim()) {
+      if (next.get('room') !== customRoomId.trim()) {
+        next.set('room', customRoomId.trim())
+        changed = true
+      }
+    } else if (next.has('room')) {
+      next.delete('room')
       changed = true
     }
     if (inspectTraceId) {
@@ -79,7 +79,7 @@ export function QueryPage() {
     if (changed) {
       setSearchParams(next, { replace: true })
     }
-  }, [activeBot, inspectTraceId, roomId, searchParams, setSearchParams])
+  }, [customRoomId, inspectTraceId, searchParams, setSearchParams])
 
   const roomContextQuery = useQuery({
     queryKey: ['room-context', baseUrl, token, tenantHint, roomId],
@@ -93,7 +93,10 @@ export function QueryPage() {
     onSuccess: (data) => {
       clearHistory()
       setSelectedId(null)
-      setResetNotice(`Đã làm mới ngữ cảnh phòng ${roomId} (${data.reset_count} lần) — giữ nguyên log kiểm toán.`)
+      setSelectedRoomTraceId(null)
+      setVisibleRoomCount(ROOM_PAGE_STEP)
+      void roomContextQuery.refetch()
+      setResetNotice(`Đã làm mới ngữ cảnh phòng (${data.reset_count} lần) — nhật ký kiểm toán vẫn được giữ nguyên.`)
       setTimeout(() => setResetNotice(null), 5000)
     },
   })
@@ -127,6 +130,7 @@ export function QueryPage() {
         response: res,
       })
       setSelectedId(msgId)
+      setSelectedRoomTraceId(null)
       setQuestion('')
       setAttachments([])
     },
@@ -147,6 +151,18 @@ export function QueryPage() {
 
   const activeTurn =
     askHistory.find((t) => t.id === selectedId) ?? (askHistory.length > 0 ? askHistory[0] : null)
+
+  const chronologicalTurns = useMemo(() => [...askHistory].reverse(), [askHistory])
+  const allRoomMessages = roomContextQuery.data?.messages ?? []
+  const hiddenRoomCount = Math.max(0, allRoomMessages.length - visibleRoomCount)
+  const visibleRoomMessages = useMemo(
+    () => allRoomMessages.slice(-visibleRoomCount),
+    [allRoomMessages, visibleRoomCount],
+  )
+
+  useEffect(() => {
+    chatEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+  }, [chronologicalTurns.length, askMutation.isPending])
 
   function handleAttachImages(e: React.ChangeEvent<HTMLInputElement>) {
     const selected = Array.from(e.target.files ?? [])
@@ -198,401 +214,229 @@ export function QueryPage() {
       <PageHeader
         icon={MessageSquareText}
         title="Hỏi đáp AI có kiểm soát"
-        subtitle="Truy vấn tài liệu BiTemporal và số liệu DB qua phễu kiểm định S0–S10."
+        subtitle="Truy vấn tài liệu & số liệu DB qua chuỗi kiểm định S0–S10."
         actions={
-          <div className="flex flex-wrap items-center gap-2 text-xs text-ink-subtle">
+          <div className="flex flex-wrap items-center gap-2 text-xs">
             <input
               type="text"
               value={customRoomId}
               onChange={(e) => setCustomRoomId(e.target.value)}
-              placeholder={defaultRoomId}
-              title="Nhập Room ID tùy chỉnh (VD: room-khach-01-minh) hoặc để trống dùng mặc định"
-              className="w-48 sm:w-60 rounded-control border border-line bg-surface-muted px-2.5 py-1.5 font-mono text-xs text-ink focus:border-ink focus:bg-surface focus:outline-none"
+              placeholder="Mã phòng tùy chỉnh..."
+              title={`Mặc định: ${defaultRoomId}`}
+              className="w-full sm:w-48 h-8 rounded-control border border-line bg-surface-muted px-2.5 font-mono text-xs text-ink placeholder:text-ink-subtle focus:border-ink focus:bg-surface focus:outline-none"
             />
             <Button
               variant="secondary"
-              icon={copiedLink ? <Check className="h-3.5 w-3.5 text-emerald-600" /> : <Link2 className="h-3.5 w-3.5" />}
+              size="sm"
+              icon={copiedLink ? <Check className="h-3.5 w-3.5 text-ok" /> : <Link2 className="h-3.5 w-3.5" />}
               onClick={() => {
                 const url = new URL(window.location.href)
-                url.searchParams.set('tenant', activeBot)
-                url.searchParams.set('room', roomId)
-                if (activeTurn?.response?.trace_id) {
-                  url.searchParams.set('trace', activeTurn.response.trace_id)
-                }
+                url.searchParams.delete('tenant')
+                if (customRoomId.trim()) url.searchParams.set('room', customRoomId.trim())
+                const shareTrace = activeTurn?.response?.trace_id || selectedRoomTraceId
+                if (shareTrace) url.searchParams.set('trace', shareTrace)
                 void navigator.clipboard.writeText(url.toString())
                 setCopiedLink(true)
                 setTimeout(() => setCopiedLink(false), 1800)
               }}
             >
-              {copiedLink ? 'Đã chép link' : 'Sao chép link phòng'}
+              {copiedLink ? 'Đã chép link' : 'Chép link'}
             </Button>
-            {roomContextQuery.data && roomContextQuery.data.messages.length > 0 && (
-              <StatusBadge tone="neutral" mono>
-                {roomContextQuery.data.messages.length} tin trong phòng
-              </StatusBadge>
-            )}
             <Button
               variant="secondary"
+              size="sm"
               loading={resetRoomMutation.isPending}
               icon={<RotateCcw className="h-3.5 w-3.5" />}
               onClick={() => resetRoomMutation.mutate()}
             >
-              Làm mới ngữ cảnh
+              Làm mới phòng
             </Button>
           </div>
         }
       />
+
       {resetNotice && (
-        <div className="px-4 sm:px-6 py-2 bg-emerald-50 border-b border-emerald-200 text-xs text-emerald-800">
-          {resetNotice}
+        <div className="px-4 sm:px-6 pt-3">
+          <InlineAlert tone="success">{resetNotice}</InlineAlert>
         </div>
       )}
 
-      <div className="p-4 sm:p-6 max-w-6xl w-full mx-auto flex-1 grid grid-cols-1 xl:grid-cols-12 gap-4 sm:gap-6 items-start">
-        <section className="xl:col-span-7 space-y-4">
-          <form
-            onSubmit={handleSubmit}
-            className="rounded-lg border border-slate-200 bg-white p-4 space-y-3"
-          >
-            <label htmlFor="ask-input" className="block text-xs font-medium uppercase tracking-wide text-slate-500">
-              Câu hỏi truy vấn số liệu hoặc tri thức
-            </label>
-            <textarea
-              id="ask-input"
-              rows={3}
-              value={question}
-              onChange={(e) => setQuestion(e.target.value)}
-              placeholder="Ví dụ: Doanh thu CN Hà Nội hôm qua bao nhiêu?"
-              className="w-full rounded-md border border-slate-200 bg-slate-50/60 px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:bg-white focus:outline-none resize-none"
-            />
-            {attachments.length > 0 && (
-              <div className="flex flex-wrap gap-2">
-                {attachments.map((att, idx) => (
-                  <div
-                    key={`${att.name ?? 'img'}-${idx}`}
-                    className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-slate-50 px-2 py-1 text-xs text-slate-700"
-                  >
-                    {att.data_uri && (
-                      <img src={att.data_uri} alt={att.name ?? 'attachment'} className="h-6 w-6 rounded object-cover" />
-                    )}
-                    <span className="max-w-36 truncate">{att.name ?? `Ảnh #${idx + 1}`}</span>
-                    <button
-                      type="button"
-                      onClick={() => setAttachments((prev) => prev.filter((_, i) => i !== idx))}
-                      className="text-slate-400 hover:text-rose-600 cursor-pointer"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                ))}
-              </div>
-            )}
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-3">
-                <label className="inline-flex items-center gap-2 text-xs text-slate-600 cursor-pointer select-none">
-                  <input
-                    type="checkbox"
-                    checked={useStream}
-                    onChange={(e) => setUseStream(e.target.checked)}
-                    className="h-3.5 w-3.5 rounded border-slate-300 text-slate-900"
-                  />
-                  <span>Streaming SSE (`/v1/ask/stream`)</span>
-                </label>
-                {policy.enabled && (
-                  <>
-                    <input
-                      ref={fileInputRef}
-                      type="file"
-                      accept={policy.accept}
-                      multiple
-                      onChange={handleAttachImages}
-                      className="hidden"
-                    />
-                    <button
-                      type="button"
-                      disabled={attachments.length >= 4 || askMutation.isPending}
-                      onClick={() => fileInputRef.current?.click()}
-                      className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
-                    >
-                      <ImagePlus className="h-3.5 w-3.5" />
-                      {policy.buttonLabel} ({attachments.length}/4)
-                    </button>
-                  </>
-                )}
-                {policy.outputKinds.length > 0 && (
-                  <select
-                    aria-label="Loại đầu ra yêu cầu"
-                    value={requestedOutput}
-                    onChange={(e) => setRequestedOutput(e.target.value as OutputKind | '')}
-                    className="rounded-md border border-slate-200 bg-white px-2 py-1 text-xs text-slate-700"
-                  >
-                    <option value="">Đầu ra: Văn bản</option>
-                    {policy.outputKinds.map((k) => (
-                      <option key={k} value={k}>
-                        Đầu ra: {k === 'image' ? 'Ảnh' : k === 'file' ? 'Tệp' : 'Video'}
-                      </option>
-                    ))}
-                  </select>
-                )}
-                <span className="text-[11px] text-slate-500" data-testid="bot-capability-summary">
-                  Bot hỗ trợ: {policy.summary.join(' · ')}
-                </span>
-              </div>
-              <button
-                type="submit"
-                disabled={askMutation.isPending || (!question.trim() && attachments.length === 0)}
-                className="inline-flex items-center gap-2 rounded-md bg-slate-900 px-3.5 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50 disabled:cursor-not-allowed transition-colors cursor-pointer"
-              >
-                {askMutation.isPending ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Send className="h-4 w-4" />
-                )}
-                Gửi truy vấn
-              </button>
-            </div>
-            {askMutation.isPending && streamStage && (
-              <div className="rounded-md border border-blue-200 bg-blue-50/70 px-3 py-2 flex flex-wrap items-center gap-2 text-[11px] text-blue-900">
-                <Loader2 className="h-3.5 w-3.5 animate-spin text-blue-600 shrink-0" />
-                {[
-                  { id: 's0_s3_guard', label: 'S0–S3 Bảo mật & Hạn mức' },
-                  { id: 's4_s9_pipeline', label: 'S4–S9 Chứng cứ & Kiểm định S9' },
-                  { id: 's10_persist', label: 'S10 Lưu vết SHA-256' },
-                ].map((step) => {
-                  const active = streamStage === step.id
-                  return (
-                    <span
-                      key={step.id}
-                      className={`rounded px-2 py-0.5 font-mono ${
-                        active ? 'bg-blue-600 text-white font-semibold' : 'bg-white/80 text-blue-700'
-                      }`}
-                    >
-                      {step.label}
+      <div className="flex-1 min-h-0 overflow-y-auto lg:overflow-hidden p-4 sm:p-6">
+        <div className="max-w-7xl mx-auto lg:h-[calc(100vh-9.5rem)] lg:min-h-[520px]">
+          <SplitPane
+            storageKey="eais.query.split"
+            defaultWidth={600}
+            minWidth={360}
+            maxWidth={860}
+            minRightWidth={320}
+            className="lg:h-full gap-4 lg:gap-0"
+            left={
+              <div className="h-[68vh] lg:h-full rounded-card border border-line bg-surface shadow-card flex flex-col overflow-hidden">
+                <div className="px-4 py-2.5 border-b border-line bg-surface-muted/40 flex items-center justify-between gap-2 shrink-0">
+                  <div className="flex items-center gap-2 min-w-0 text-xs">
+                    <span className="font-semibold text-ink whitespace-nowrap">Hội thoại</span>
+                    <span className="font-mono text-[11px] text-ink-subtle truncate" title={roomId}>
+                      {roomId}
                     </span>
-                  )
-                })}
-              </div>
-            )}
-          </form>
-
-          {activeTurn ? (
-            <div className="rounded-lg border border-slate-200 bg-white divide-y divide-slate-200">
-              <div className="p-4 flex flex-wrap items-center justify-between gap-2">
-                <div className="text-sm font-medium text-slate-900">{activeTurn.question}</div>
-                <div className="flex items-center gap-2">
-                  {activeTurn.latencyMs > 0 && (
-                    <StatusBadge tone="neutral" mono>
-                      {activeTurn.latencyMs} ms
-                    </StatusBadge>
-                  )}
-                  {activeTurn.response && (
-                    <>
-                      <StatusBadge tone={toneForOutcome(activeTurn.response.outcome)} mono>
-                        {activeTurn.response.outcome}
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    {allRoomMessages.length > 0 && (
+                      <StatusBadge tone="neutral" mono>
+                        {allRoomMessages.length} tin đã lưu
                       </StatusBadge>
+                    )}
+                    {askHistory.length > 0 && (
                       <StatusBadge tone="info" mono>
-                        {activeTurn.response.route}
+                        {askHistory.length} lượt phiên này
                       </StatusBadge>
-                    </>
-                  )}
-                </div>
-              </div>
-
-              <div className="p-5 space-y-4">
-                {activeTurn.error ? (
-                  <div className="rounded-md border border-rose-200 bg-rose-50 p-3.5 text-sm text-rose-900 flex items-start gap-2.5">
-                    <ShieldAlert className="h-4 w-4 mt-0.5 shrink-0 text-rose-600" />
-                    <div className="space-y-1">
-                      <div className="font-medium">{activeTurn.error}</div>
-                      {activeTurn.fault && (
-                        <div className="text-xs font-mono text-rose-700">
-                          fault: {activeTurn.fault}
-                        </div>
-                      )}
-                    </div>
-                  </div>
-                ) : activeTurn.response ? (
-                  <>
-                    <div className="text-sm leading-relaxed text-slate-800 whitespace-pre-wrap">
-                      {activeTurn.response.answer || '(Không có nội dung câu trả lời)'}
-                    </div>
-
-                    {activeTurn.response.observations && activeTurn.response.observations.length > 0 && (
-                      <div className="rounded-md border border-sky-200 bg-sky-50/70 p-3.5 space-y-2">
-                        <div className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-sky-900">
-                          <Eye className="h-3.5 w-3.5" />
-                          Kiểm toán Node Vision/OCR (S0 Pre-Processor)
-                        </div>
-                        {activeTurn.response.observations.map((obs, idx) => (
-                          <div key={idx} className="rounded border border-sky-200/80 bg-white p-2.5 text-xs space-y-1">
-                            <div className="flex flex-wrap items-center justify-between gap-2">
-                              <span className="font-mono font-semibold text-slate-800">
-                                {obs.name || `${obs.kind} #${idx + 1}`}
-                              </span>
-                              <div className="flex items-center gap-1.5">
-                                {obs.model && (
-                                  <StatusBadge tone="info" mono>
-                                    {obs.model}
-                                  </StatusBadge>
-                                )}
-                                {obs.blocked && (
-                                  <StatusBadge tone="danger" mono>
-                                    {obs.block_reason || 'BLOCKED'}
-                                  </StatusBadge>
-                                )}
-                              </div>
-                            </div>
-                            {obs.visual_summary && (
-                              <div className="text-slate-700">
-                                <strong>Mô tả:</strong> {obs.visual_summary}
-                              </div>
-                            )}
-                            {obs.ocr_text && (
-                              <div className="text-slate-600 font-mono text-[11px] whitespace-pre-wrap">
-                                <strong>OCR (đã DLP scrub):</strong> {obs.ocr_text}
-                              </div>
-                            )}
-                          </div>
-                        ))}
-                      </div>
                     )}
+                  </div>
+                </div>
 
-                    {activeTurn.response.clarification && (
-                      <div className="rounded-md border border-amber-200 bg-amber-50 p-3.5 space-y-2">
-                        <div className="text-xs font-semibold uppercase tracking-wide text-amber-800">
-                          Cần làm rõ (Clarification)
-                        </div>
-                        <div className="text-sm text-amber-950">
-                          {activeTurn.response.clarification.question}
-                        </div>
-                        {activeTurn.response.clarification.candidates &&
-                          activeTurn.response.clarification.candidates.length > 0 && (
-                            <div className="flex flex-wrap gap-1.5 pt-1">
-                              {activeTurn.response.clarification.candidates.map((c) => (
-                                <button
-                                  key={c.id}
-                                  type="button"
-                                  onClick={() => setQuestion(`${activeTurn.question} (${c.name})`)}
-                                  className="rounded border border-amber-300 bg-white px-2 py-1 text-xs font-medium text-amber-900 hover:bg-amber-100"
-                                >
-                                  {c.name} <span className="font-mono text-amber-700">[{c.id}]</span>
-                                </button>
-                              ))}
-                            </div>
+                <div className="flex-1 min-h-0 overflow-y-auto p-4 space-y-3">
+                  <QueryMessageFeed
+                    chronologicalTurns={chronologicalTurns}
+                    visibleRoomMessages={visibleRoomMessages}
+                    hiddenRoomCount={hiddenRoomCount}
+                    roomPageStep={ROOM_PAGE_STEP}
+                    activeTurnId={activeTurn?.id ?? null}
+                    selectedRoomTraceId={selectedRoomTraceId}
+                    isPending={askMutation.isPending}
+                    streamStage={streamStage}
+                    chatEndRef={chatEndRef}
+                    onLoadOlder={() => setVisibleRoomCount((c) => c + ROOM_PAGE_STEP)}
+                    onSelectTurn={(id) => {
+                      setSelectedId(id)
+                      setSelectedRoomTraceId(null)
+                    }}
+                    onSelectRoomTrace={(tid) => setSelectedRoomTraceId(tid)}
+                    onInspectTrace={(tid) => setInspectTraceId(tid)}
+                    onPickClarification={(q) => setQuestion(q)}
+                  />
+                </div>
+
+                <form
+                  onSubmit={handleSubmit}
+                  className="shrink-0 border-t border-line bg-surface p-3 space-y-2.5"
+                >
+                  {attachments.length > 0 && (
+                    <div className="flex flex-wrap gap-1.5">
+                      {attachments.map((att, idx) => (
+                        <div
+                          key={`${att.name ?? 'img'}-${idx}`}
+                          className="inline-flex items-center gap-1.5 rounded-control border border-line bg-surface-muted px-2 py-1 text-xs text-ink"
+                        >
+                          {att.data_uri && (
+                            <img src={att.data_uri} alt={att.name ?? 'attachment'} className="h-5 w-5 rounded object-cover" />
                           )}
-                      </div>
-                    )}
+                          <span className="max-w-32 truncate">{att.name ?? `Tệp #${idx + 1}`}</span>
+                          <button
+                            type="button"
+                            onClick={() => setAttachments((prev) => prev.filter((_, i) => i !== idx))}
+                            className="text-ink-subtle hover:text-danger cursor-pointer"
+                          >
+                            <X className="h-3 w-3" />
+                          </button>
+                        </div>
+                      ))}
+                    </div>
+                  )}
 
-                    <div className="pt-2 flex flex-wrap items-center gap-3 text-xs text-slate-500">
-                      <span>
-                        Intent:{' '}
-                        <code className="font-mono text-slate-800">
-                          {activeTurn.response.intent || '-'}
-                        </code>
-                      </span>
-                      <span>
-                        Verdict:{' '}
-                        <StatusBadge
-                          tone={activeTurn.response.verdict.pass ? 'success' : 'danger'}
-                          mono
-                        >
-                          {activeTurn.response.verdict.pass ? 'PASS' : 'BLOCK'} /{' '}
-                          {activeTurn.response.verdict.action}
-                        </StatusBadge>
-                      </span>
-                      {activeTurn.response.pack_version && (
-                        <span className="font-mono">
-                          pack: {activeTurn.response.pack_version.slice(0, 12)}
-                        </span>
+                  <textarea
+                    id="ask-input"
+                    rows={2}
+                    value={question}
+                    onChange={(e) => setQuestion(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' && !e.shiftKey) {
+                        e.preventDefault()
+                        handleSubmit(e)
+                      }
+                    }}
+                    placeholder="Nhập câu hỏi truy vấn số liệu hoặc tài liệu... (Enter để gửi, Shift+Enter xuống dòng)"
+                    className="w-full rounded-control border border-line-strong bg-surface-muted/40 px-3 py-2 text-sm text-ink placeholder:text-ink-subtle focus:border-ink focus:bg-surface focus:outline-none resize-none"
+                  />
+
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <label className="inline-flex items-center gap-1.5 text-xs text-ink-muted cursor-pointer select-none">
+                        <input
+                          type="checkbox"
+                          checked={useStream}
+                          onChange={(e) => setUseStream(e.target.checked)}
+                          className="h-3.5 w-3.5 rounded border-line-strong accent-accent"
+                        />
+                        <span>Streaming SSE</span>
+                      </label>
+
+                      {policy.enabled && (
+                        <>
+                          <input
+                            ref={fileInputRef}
+                            type="file"
+                            accept={policy.accept}
+                            multiple
+                            onChange={handleAttachImages}
+                            className="hidden"
+                          />
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            disabled={attachments.length >= 4 || askMutation.isPending}
+                            icon={<ImagePlus className="h-3.5 w-3.5" />}
+                            onClick={() => fileInputRef.current?.click()}
+                          >
+                            {policy.buttonLabel} ({attachments.length}/4)
+                          </Button>
+                        </>
                       )}
-                      {activeTurn.response.trace_id && (
-                        <button
-                          type="button"
-                          onClick={() => setInspectTraceId(activeTurn.response!.trace_id!)}
-                          className="inline-flex items-center gap-1 rounded border border-blue-200 bg-blue-50 px-2 py-0.5 font-mono text-blue-700 hover:bg-blue-100 cursor-pointer"
+
+                      {policy.outputKinds.length > 0 && (
+                        <select
+                          aria-label="Loại đầu ra yêu cầu"
+                          value={requestedOutput}
+                          onChange={(e) => setRequestedOutput(e.target.value as OutputKind | '')}
+                          className="h-8 rounded-control border border-line bg-surface px-2 text-xs text-ink"
                         >
-                          <Activity className="h-3 w-3" />
-                          X-Ray S0–S10 ({activeTurn.response.trace_id.slice(0, 8)})
-                        </button>
+                          <option value="">Đầu ra: Văn bản</option>
+                          {policy.outputKinds.map((k) => (
+                            <option key={k} value={k}>
+                              Đầu ra: {k === 'image' ? 'Ảnh' : k === 'file' ? 'Tệp' : 'Video'}
+                            </option>
+                          ))}
+                        </select>
                       )}
                     </div>
-                    <MediaPreviewGallery
-                      urls={extractSafeImageUrls([activeTurn.response.answer])}
-                    />
-                  </>
-                ) : null}
-              </div>
-            </div>
-          ) : roomContextQuery.data && roomContextQuery.data.messages.length > 0 ? (
-            <div className="rounded-lg border border-slate-200 bg-white divide-y divide-slate-100">
-              <div className="px-4 py-2.5 text-xs font-medium uppercase tracking-wide text-slate-500">
-                Lịch sử phòng ({roomContextQuery.data.messages.length} tin)
-              </div>
-              {roomContextQuery.data.messages.map((msg, idx) => (
-                <div key={`${msg.at ?? idx}-${idx}`} className="px-4 py-3 space-y-1 text-sm">
-                  <div className="flex items-center justify-between gap-2 text-[11px] font-mono text-slate-500">
-                    <span>{msg.role}</span>
-                    {msg.trace_id && (
-                      <button
-                        type="button"
-                        onClick={() => setInspectTraceId(msg.trace_id!)}
-                        className="text-blue-600 hover:underline cursor-pointer"
-                      >
-                        X-Ray ({msg.trace_id.slice(0, 8)})
-                      </button>
-                    )}
-                  </div>
-                  <div className="whitespace-pre-wrap text-slate-800">{msg.text}</div>
-                </div>
-              ))}
-            </div>
-          ) : (
-            <div className="rounded-lg border border-dashed border-slate-300 bg-white/60 p-8 text-center text-sm text-slate-500">
-              Nhập câu hỏi ở trên để kiểm tra luồng Phase 1 → Phase 2 → Phase 3 và xem chuỗi bằng chứng.
-            </div>
-          )}
 
-          {askHistory.length > 1 && (
-            <div className="rounded-lg border border-slate-200 bg-white">
-              <div className="px-4 py-2.5 border-b border-slate-200 text-xs font-medium uppercase tracking-wide text-slate-500">
-                Lịch sử phiên ({askHistory.length})
-              </div>
-              <ul className="divide-y divide-slate-100">
-                {askHistory.map((item) => (
-                  <li key={item.id}>
-                    <button
-                      type="button"
-                      onClick={() => setSelectedId(item.id)}
-                      className={`w-full px-4 py-2.5 text-left flex items-center justify-between gap-3 text-sm hover:bg-slate-50 ${
-                        activeTurn?.id === item.id ? 'bg-slate-50 font-medium' : ''
-                      }`}
+                    <Button
+                      type="submit"
+                      variant="brand"
+                      size="sm"
+                      loading={askMutation.isPending}
+                      disabled={askMutation.isPending || (!question.trim() && attachments.length === 0)}
+                      icon={<Send className="h-3.5 w-3.5" />}
                     >
-                      <span className="truncate text-slate-800">{item.question}</span>
-                      <div className="flex items-center gap-2 shrink-0">
-                        {item.response ? (
-                          <StatusBadge tone={toneForOutcome(item.response.outcome)} mono>
-                            {item.response.outcome}
-                          </StatusBadge>
-                        ) : (
-                          <StatusBadge tone="danger" mono>
-                            ERROR
-                          </StatusBadge>
-                        )}
-                      </div>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </section>
-
-        <QueryEvidenceSidebar
-          response={activeTurn?.response}
-          copiedId={copiedId}
-          onCopy={copyText}
-        />
+                      Gửi truy vấn
+                    </Button>
+                  </div>
+                </form>
+              </div>
+            }
+            right={
+              <div className="min-h-[320px] lg:h-full lg:pl-2">
+                <QueryEvidenceSidebar
+                  response={activeTurn?.response}
+                  selectedTraceId={selectedRoomTraceId}
+                  copiedId={copiedId}
+                  onCopy={copyText}
+                />
+              </div>
+            }
+          />
+        </div>
       </div>
+
       <TraceXRayDrawer traceId={inspectTraceId} onClose={() => setInspectTraceId(null)} />
     </div>
   )

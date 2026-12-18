@@ -19,12 +19,12 @@ export function ReportsReconciliationPanel() {
   const { baseUrl, token, tenantHint } = useSessionStore()
   const cfg = { baseUrl, token, tenantHint }
   const [disposition, setDisposition] = useState('')
-  const [leftVal, setLeftVal] = useState('3850')
-  const [rightVal, setRightVal] = useState('4000')
-  const [tolVal, setTolVal] = useState('50')
+  const [leftVal, setLeftVal] = useState('')
+  const [rightVal, setRightVal] = useState('')
+  const [tolVal, setTolVal] = useState('')
 
   const reconcileMut = useMutation({
-    mutationFn: () => postReconcileRun(cfg, { left_value: leftVal, right_value: rightVal, tolerance: tolVal, unit: 'L' }),
+    mutationFn: () => postReconcileRun(cfg, { left_value: leftVal.trim(), right_value: rightVal.trim(), tolerance: tolVal.trim() || '0', unit: '' }),
     onSuccess: () => {
       void reportsQuery.refetch()
       void ticketsQuery.refetch()
@@ -60,16 +60,18 @@ export function ReportsReconciliationPanel() {
   return (
     <div className="space-y-5">
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <StatCard label="Bản ghi ACCEPTED" value={byDisp.ACCEPTED ?? 0} tone="success" icon={FileSpreadsheet} />
-        <StatCard label="Đang HELD" value={byDisp.HELD ?? 0} tone="warning" />
-        <StatCard label="Cách ly QUARANTINED" value={byDisp.QUARANTINED ?? 0} tone="danger" />
+        <StatCard label="Bản ghi hợp lệ" value={byDisp.ACCEPTED ?? 0} tone="success" icon={FileSpreadsheet} />
+        <StatCard label="Đang giữ chờ duyệt" value={byDisp.HELD ?? 0} tone="warning" />
+        <StatCard label="Cách ly đối soát" value={byDisp.QUARANTINED ?? 0} tone="danger" />
         <StatCard label="Phiếu chênh lệch" value={tickets.length} tone="info" icon={Ticket} />
       </div>
 
       <section className="rounded-card border border-line bg-surface p-4 shadow-card space-y-3">
         <div className="flex items-center gap-2 text-xs font-semibold text-ink">
-          <Scale className="h-4 w-4 text-accent" />
-          Chạy Đối soát Số liệu Chính xác Tuyệt đối (<code className="font-mono">*big.Rat</code> · P6.5)
+          <Scale className="h-4 w-4 text-accent shrink-0" />
+          <span>
+            Chạy Đối soát Số liệu Chính xác Tuyệt đối (<code className="font-mono">*big.Rat</code> · P6.5)
+          </span>
         </div>
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <label className="text-ink-subtle">
@@ -96,14 +98,15 @@ export function ReportsReconciliationPanel() {
               type="text"
               value={tolVal}
               onChange={(e) => setTolVal(e.target.value)}
+              placeholder="0"
               className="ml-1 w-20 rounded border border-line bg-surface px-2 py-1 font-mono text-ink"
             />
           </label>
           <button
             type="button"
-            disabled={reconcileMut.isPending}
+            disabled={reconcileMut.isPending || !leftVal.trim() || !rightVal.trim()}
             onClick={() => reconcileMut.mutate()}
-            className="rounded-control bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
+            className="rounded-control bg-ink px-3 py-1.5 text-xs font-medium text-surface hover:opacity-90 disabled:opacity-50 cursor-pointer"
           >
             Đối soát ngay
           </button>
@@ -154,7 +157,7 @@ export function ReportsReconciliationPanel() {
         {reportsQuery.isLoading ? (
           <div className="p-6 text-xs text-ink-subtle">Đang tải bản ghi báo cáo hiện trường...</div>
         ) : reportsQuery.isError ? (
-          <div className="p-6 text-xs text-rose-600">
+          <div className="p-6 text-xs text-danger">
             {reportsQuery.error instanceof ApiError ? reportsQuery.error.message : 'Không tải được dữ liệu báo cáo.'}
           </div>
         ) : !reportsQuery.data?.records.length ? (
@@ -196,7 +199,7 @@ export function ReportsReconciliationPanel() {
                               type="button"
                               disabled={decideMut.isPending}
                               onClick={() => decideMut.mutate({ unitKey: r.unit_key, decision: 'APPLY' })}
-                              className="rounded border border-emerald-300 bg-emerald-50 px-1.5 py-0.5 text-[10px] font-medium text-emerald-800 hover:bg-emerald-100 cursor-pointer"
+                              className="rounded border border-ok/40 bg-ok-soft px-1.5 py-0.5 text-[10px] font-medium text-ok hover:bg-ok-soft cursor-pointer"
                             >
                               Chấp nhận
                             </button>
@@ -204,7 +207,7 @@ export function ReportsReconciliationPanel() {
                               type="button"
                               disabled={decideMut.isPending}
                               onClick={() => decideMut.mutate({ unitKey: r.unit_key, decision: 'REJECT' })}
-                              className="rounded border border-rose-300 bg-rose-50 px-1.5 py-0.5 text-[10px] font-medium text-rose-800 hover:bg-rose-100 cursor-pointer"
+                              className="rounded border border-danger/40 bg-danger-soft px-1.5 py-0.5 text-[10px] font-medium text-danger hover:bg-danger-soft cursor-pointer"
                             >
                               Bác bỏ
                             </button>
@@ -254,7 +257,7 @@ export function ReportsReconciliationPanel() {
                       type="button"
                       disabled={resolveMut.isPending}
                       onClick={() => resolveMut.mutate(t.id)}
-                      className="inline-flex items-center gap-1 rounded-control border border-emerald-300 bg-emerald-50 px-2 py-1 text-[11px] font-medium text-emerald-800 hover:bg-emerald-100 cursor-pointer"
+                      className="inline-flex items-center gap-1 rounded-control border border-ok/40 bg-ok-soft px-2 py-1 text-[11px] font-medium text-ok hover:bg-ok-soft cursor-pointer"
                     >
                       <CheckCircle2 className="h-3 w-3" /> Đóng phiếu
                     </button>

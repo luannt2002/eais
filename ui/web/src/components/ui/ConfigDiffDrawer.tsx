@@ -53,7 +53,7 @@ export function ConfigDiffDrawer({
       aria-label="So sánh thay đổi cấu hình"
     >
       <div
-        className="fixed inset-0 bg-slate-900/40 backdrop-blur-[1px]"
+        className="fixed inset-0 bg-ink/40 backdrop-blur-[1px]"
         onClick={onClose}
         aria-hidden="true"
       />
@@ -106,13 +106,13 @@ export function ConfigDiffDrawer({
               Đang so sánh bản đang chạy và bản nháp...
             </div>
           ) : error ? (
-            <div className="rounded-card border border-rose-200 bg-rose-50 p-4 space-y-2 text-xs text-rose-800">
+            <div className="rounded-card border border-danger/30 bg-danger-soft p-4 space-y-2 text-xs text-danger">
               <div className="font-medium">Không thể tải khác biệt cấu hình</div>
               <div>{error}</div>
               <button
                 type="button"
                 onClick={onRetry}
-                className="rounded-control border border-rose-300 bg-surface px-2.5 py-1 text-xs font-medium text-rose-800 hover:bg-rose-100 cursor-pointer"
+                className="rounded-control border border-danger/40 bg-surface px-2.5 py-1 text-xs font-medium text-danger hover:bg-danger-soft cursor-pointer"
               >
                 Thử lại
               </button>
@@ -133,16 +133,16 @@ export function ConfigDiffDrawer({
                   </span>
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 divide-y md:divide-y-0 md:divide-x divide-line">
-                  <div className="p-3 bg-rose-50/40 space-y-1">
-                    <div className="text-[11px] font-medium text-rose-700">
+                  <div className="p-3 bg-danger-soft/40 space-y-1">
+                    <div className="text-[11px] font-medium text-danger">
                       Trước ({fromLabel || 'live'})
                     </div>
                     <pre className="text-xs font-mono text-ink whitespace-pre-wrap break-words max-h-60 overflow-y-auto">
                       {formatVal(item.before)}
                     </pre>
                   </div>
-                  <div className="p-3 bg-emerald-50/40 space-y-1">
-                    <div className="text-[11px] font-medium text-emerald-700">
+                  <div className="p-3 bg-ok-soft space-y-1">
+                    <div className="text-[11px] font-medium text-ok">
                       Sau ({toLabel || 'draft'})
                     </div>
                     <pre className="text-xs font-mono text-ink whitespace-pre-wrap break-words max-h-60 overflow-y-auto">

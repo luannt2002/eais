@@ -3,19 +3,19 @@ import type { ComponentType } from 'react'
 type StatTone = 'neutral' | 'success' | 'warning' | 'danger' | 'info'
 
 const TOP_BAR: Record<StatTone, string> = {
-  neutral: 'border-t-slate-400',
-  success: 'border-t-emerald-500',
-  warning: 'border-t-amber-500',
-  danger: 'border-t-rose-500',
-  info: 'border-t-sky-500',
+  neutral: 'border-t-line-strong',
+  success: 'border-t-ok',
+  warning: 'border-t-warn',
+  danger: 'border-t-danger',
+  info: 'border-t-accent',
 }
 
 const ICON_CHIP: Record<StatTone, string> = {
   neutral: 'bg-surface-muted text-ink-muted',
-  success: 'bg-emerald-50 text-emerald-700',
-  warning: 'bg-amber-50 text-amber-700',
-  danger: 'bg-rose-50 text-rose-700',
-  info: 'bg-sky-50 text-sky-700',
+  success: 'bg-ok-soft text-ok',
+  warning: 'bg-warn-soft text-warn',
+  danger: 'bg-danger-soft text-danger',
+  info: 'bg-accent-soft text-accent',
 }
 
 interface StatCardProps {

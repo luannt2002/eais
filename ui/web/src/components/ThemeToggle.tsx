@@ -14,7 +14,7 @@ export function ThemeToggle() {
     <div
       role="radiogroup"
       aria-label="Giao diện"
-      className="grid grid-cols-3 gap-0.5 rounded-md border border-slate-200 bg-slate-100 p-0.5"
+      className="grid grid-cols-3 gap-0.5 rounded-md border border-line bg-surface-muted p-0.5"
     >
       {OPTIONS.map(({ mode: value, label, Icon }) => {
         const active = mode === value
@@ -28,7 +28,7 @@ export function ThemeToggle() {
             title={label}
             onClick={() => setMode(value)}
             className={`inline-flex items-center justify-center rounded py-1 transition-colors duration-150 cursor-pointer ${
-              active ? 'bg-white text-slate-900 shadow-sm' : 'text-slate-500 hover:text-slate-800'
+              active ? 'bg-surface text-ink shadow-sm' : 'text-ink-subtle hover:text-ink'
             }`}
           >
             <Icon className="h-3.5 w-3.5" />

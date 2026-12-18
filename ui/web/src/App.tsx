@@ -3,9 +3,18 @@ import { lazy, Suspense, useEffect } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { ApiError, getAuthMe } from './api/client'
 import { AppShell } from './components/AppShell'
+import { RequireCapability } from './components/RequireCapability'
+import { Button } from './components/ui/Button'
 import { isTokenExpired, useSessionStore } from './store/session'
 
 const AccessPage = lazy(() => import('./pages/AccessPage').then((m) => ({ default: m.AccessPage })))
+const BotsPage = lazy(() => import('./pages/BotsPage').then((m) => ({ default: m.BotsPage })))
+const WorkspacesPage = lazy(() =>
+  import('./pages/WorkspacesPage').then((m) => ({ default: m.WorkspacesPage })),
+)
+const WorkspaceDetailPage = lazy(() =>
+  import('./pages/WorkspaceDetailPage').then((m) => ({ default: m.WorkspaceDetailPage })),
+)
 const AnalyticsPage = lazy(() =>
   import('./pages/AnalyticsPage').then((m) => ({ default: m.AnalyticsPage })),
 )
@@ -36,7 +45,7 @@ const queryClient = new QueryClient({
 })
 
 function PageFallback() {
-  return <div className="p-6 text-sm text-slate-500">Đang tải màn hình...</div>
+  return <div className="p-6 text-sm text-ink-subtle">Đang tải màn hình...</div>
 }
 
 function RequireAuth() {
@@ -65,7 +74,7 @@ function RequireAuth() {
   }
   if (verify.isLoading) {
     return (
-      <div className="min-h-screen grid place-items-center bg-slate-50 text-sm text-slate-500">
+      <div className="min-h-screen grid place-items-center bg-canvas text-sm text-ink-subtle">
         Đang xác thực phiên đăng nhập...
       </div>
     )
@@ -73,25 +82,17 @@ function RequireAuth() {
   if (forbidden) {
     const errMsg = verify.error instanceof Error ? verify.error.message : 'Tài khoản không được cấp quyền trên tổ chức này.'
     return (
-      <div className="min-h-screen grid place-items-center bg-slate-50 p-6">
-        <div className="max-w-md w-full rounded-xl border border-amber-200 bg-white p-6 space-y-4 shadow-sm">
-          <h1 className="text-base font-semibold text-amber-800">Không có quyền truy cập tổ chức này</h1>
-          <p className="text-sm text-slate-600">{errMsg}</p>
+      <div className="min-h-screen grid place-items-center bg-canvas p-6">
+        <div className="max-w-md w-full rounded-card border border-warn/40 bg-surface p-6 space-y-4 shadow-card">
+          <h1 className="text-base font-semibold text-warn">Không có quyền truy cập tổ chức này</h1>
+          <p className="text-sm text-ink-muted">{errMsg}</p>
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => logout()}
-              className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 cursor-pointer"
-            >
+            <Button variant="primary" size="md" onClick={() => logout()}>
               Đăng xuất
-            </button>
-            <button
-              type="button"
-              onClick={() => void verify.refetch()}
-              className="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
-            >
+            </Button>
+            <Button variant="secondary" size="md" onClick={() => void verify.refetch()}>
               Thử lại
-            </button>
+            </Button>
           </div>
         </div>
       </div>
@@ -99,27 +100,19 @@ function RequireAuth() {
   }
   if (verify.isError || !verify.isSuccess) {
     return (
-      <div className="min-h-screen grid place-items-center bg-slate-50 p-6">
-        <div className="max-w-md w-full rounded-xl border border-rose-200 bg-white p-6 space-y-4 shadow-sm">
-          <h1 className="text-base font-semibold text-rose-700">Không thể xác thực phiên với máy chủ EAIS</h1>
-          <p className="text-sm text-slate-600">
+      <div className="min-h-screen grid place-items-center bg-canvas p-6">
+        <div className="max-w-md w-full rounded-card border border-danger/40 bg-surface p-6 space-y-4 shadow-card">
+          <h1 className="text-base font-semibold text-danger">Không thể xác thực phiên với máy chủ EAIS</h1>
+          <p className="text-sm text-ink-muted">
             {verify.error instanceof Error ? verify.error.message : 'Máy chủ tạm thời không phản hồi.'}
           </p>
           <div className="flex items-center gap-2">
-            <button
-              type="button"
-              onClick={() => void verify.refetch()}
-              className="rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 cursor-pointer"
-            >
+            <Button variant="primary" size="md" onClick={() => void verify.refetch()}>
               Thử lại
-            </button>
-            <button
-              type="button"
-              onClick={() => logout()}
-              className="rounded-md border border-slate-300 bg-white px-4 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 cursor-pointer"
-            >
+            </Button>
+            <Button variant="secondary" size="md" onClick={() => logout()}>
               Đăng xuất
-            </button>
+            </Button>
           </div>
         </div>
       </div>
@@ -138,13 +131,44 @@ export function App() {
             <Route path="/auth/callback" element={<AuthCallbackPage />} />
             <Route element={<RequireAuth />}>
               <Route path="/" element={<HomePage />} />
+              <Route path="/workspaces" element={<WorkspacesPage />} />
+              <Route path="/workspaces/:workspaceId" element={<WorkspaceDetailPage />} />
+              <Route
+                path="/bots"
+                element={
+                  <RequireCapability anyOf={['agents.manage', 'workspaces.manage']}>
+                    <BotsPage />
+                  </RequireCapability>
+                }
+              />
               <Route path="/query" element={<QueryPage />} />
               <Route path="/ingest" element={<IngestPage />} />
               <Route path="/evidence" element={<EvidencePage />} />
-              <Route path="/operations" element={<OperationsPage />} />
+              <Route
+                path="/operations"
+                element={
+                  <RequireCapability anyOf={['reports.manage', 'sql.admin', 'tools.manage']}>
+                    <OperationsPage />
+                  </RequireCapability>
+                }
+              />
               <Route path="/analytics" element={<AnalyticsPage />} />
-              <Route path="/governance" element={<GovernancePage />} />
-              <Route path="/access" element={<AccessPage />} />
+              <Route
+                path="/governance"
+                element={
+                  <RequireCapability anyOf={['approvals.decide', 'compliance.export', 'config.manage']}>
+                    <GovernancePage />
+                  </RequireCapability>
+                }
+              />
+              <Route
+                path="/access"
+                element={
+                  <RequireCapability anyOf={['members.manage', 'rbac.manage', 'keys.manage']}>
+                    <AccessPage />
+                  </RequireCapability>
+                }
+              />
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>

@@ -27,8 +27,8 @@ export function ConnectorsCatalogPanel() {
   const [name, setName] = useState('')
   const [kind, setKind] = useState<ToolTemplateItem['kind']>('webhook')
   const [description, setDescription] = useState('')
-  const [url, setUrl] = useState('https://')
-  const [method, setMethod] = useState('POST')
+  const [url, setUrl] = useState('')
+  const [method, setMethod] = useState('')
   const [errMsg, setErrMsg] = useState<string | null>(null)
   const [testResult, setTestResult] = useState<ToolTemplateTestResp | null>(null)
   const [execResult, setExecResult] = useState<ToolExecuteResp | null>(null)
@@ -121,7 +121,7 @@ export function ConnectorsCatalogPanel() {
   return (
     <div className="space-y-5">
       {errMsg && (
-        <div className="rounded-control border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
+        <div className="rounded-control border border-danger/30 bg-danger-soft px-3 py-2 text-xs text-danger">
           {errMsg}
         </div>
       )}
@@ -130,8 +130,8 @@ export function ConnectorsCatalogPanel() {
         <div
           className={`rounded-control border px-3 py-2 text-xs flex flex-wrap items-center justify-between gap-2 ${
             testResult.ssrf_safe
-              ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
-              : 'border-rose-200 bg-rose-50 text-rose-900'
+              ? 'border-ok/30 bg-ok-soft text-ok'
+              : 'border-danger/30 bg-danger-soft text-danger'
           }`}
         >
           <span>
@@ -197,7 +197,7 @@ export function ConnectorsCatalogPanel() {
           <button
             type="submit"
             disabled={createTpl.isPending || !name.trim()}
-            className="inline-flex items-center justify-center gap-1 rounded-control bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
+            className="inline-flex items-center justify-center gap-1 rounded-control bg-ink px-3 py-1.5 text-xs font-medium text-surface hover:opacity-90 disabled:opacity-50 cursor-pointer"
           >
             <Plus className="h-3.5 w-3.5" />
             Lưu Template
@@ -250,7 +250,7 @@ export function ConnectorsCatalogPanel() {
                       disabled={testTpl.isPending}
                       className="inline-flex items-center gap-1 rounded-control border border-line px-2 py-1 text-[11px] text-ink-muted hover:bg-surface-muted hover:text-ink cursor-pointer"
                     >
-                      <ShieldCheck className="h-3 w-3 text-emerald-600" /> Test SSRF
+                      <ShieldCheck className="h-3 w-3 text-ok" /> Test SSRF
                     </button>
                     <button
                       type="button"
@@ -262,7 +262,7 @@ export function ConnectorsCatalogPanel() {
                     <button
                       type="button"
                       onClick={() => delTpl.mutate(t.name)}
-                      className="rounded-control border border-rose-200 p-1 text-rose-600 hover:bg-rose-50 cursor-pointer"
+                      className="rounded-control border border-danger/30 p-1 text-danger hover:bg-danger-soft cursor-pointer"
                       aria-label={`Xóa ${t.name}`}
                     >
                       <Trash2 className="h-3.5 w-3.5" />
@@ -316,7 +316,7 @@ export function ConnectorsCatalogPanel() {
                     <button
                       type="button"
                       onClick={() => delBind.mutate(b.tool_name)}
-                      className="rounded-control border border-rose-200 p-1 text-rose-600 hover:bg-rose-50 cursor-pointer"
+                      className="rounded-control border border-danger/30 p-1 text-danger hover:bg-danger-soft cursor-pointer"
                       aria-label={`Gỡ ${b.tool_name}`}
                     >
                       <Trash2 className="h-3.5 w-3.5" />
@@ -329,7 +329,7 @@ export function ConnectorsCatalogPanel() {
         </section>
       </div>
       {execResult && (
-        <div className="rounded-control border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900 flex items-center justify-between gap-2">
+        <div className="rounded-control border border-ok/30 bg-ok-soft px-3 py-2 text-xs text-ok flex items-center justify-between gap-2">
           <span>
             <strong>Workflow {execResult.status}:</strong>{' '}
             {execResult.status === 'PENDING_APPROVAL'

@@ -58,26 +58,26 @@ export function RefusalTemplatesEditor({
   const configuredCount = TEMPLATE_FIELDS.filter((f) => (templates[f.key] || '').trim().length > 0).length
 
   return (
-    <div className="rounded-md border border-slate-200 bg-white p-3 space-y-2.5">
+    <div className="rounded-md border border-line bg-surface p-3 space-y-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-1.5">
-          <MessageSquareWarning className="h-3.5 w-3.5 text-amber-600" />
-          <span className="text-xs font-semibold text-slate-900">
+          <MessageSquareWarning className="h-3.5 w-3.5 text-warn" />
+          <span className="text-xs font-semibold text-ink">
             Mẫu câu trả lời khi bị chặn / chuyển tiếp (Multi-Bot Refusal Templates)
           </span>
-          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
+          <span className="rounded bg-surface-muted px-1.5 py-0.5 text-[10px] font-medium text-ink-muted">
             {configuredCount}/5 tùy chỉnh
           </span>
         </div>
         <button
           type="button"
           onClick={() => setOpen((v) => !v)}
-          className="text-[11px] font-medium text-indigo-700 hover:underline cursor-pointer"
+          className="text-[11px] font-medium text-accent hover:underline cursor-pointer"
         >
           {open ? 'Thu gọn' : 'Tùy chỉnh 5 câu mẫu'}
         </button>
       </div>
-      <p className="text-[11px] text-slate-500">
+      <p className="text-[11px] text-ink-subtle">
         Thay thế các câu chặn kỹ thuật khô cứng bằng lời nhắn mềm dẻo đúng thương hiệu của từng bot (kèm hotline/CTA chuyển chuyên viên).
       </p>
 
@@ -86,15 +86,15 @@ export function RefusalTemplatesEditor({
           {TEMPLATE_FIELDS.map((f) => (
             <label key={f.key} className="block space-y-1">
               <div className="flex items-center justify-between text-[11px]">
-                <span className="font-medium text-slate-800">{f.label}</span>
-                <span className="font-mono text-[10px] text-slate-500">{f.stage}</span>
+                <span className="font-medium text-ink">{f.label}</span>
+                <span className="font-mono text-[10px] text-ink-subtle">{f.stage}</span>
               </div>
               <input
                 type="text"
                 value={templates[f.key] ?? ''}
                 onChange={(e) => onChange({ ...templates, [f.key]: e.target.value })}
                 placeholder={f.placeholder}
-                className="w-full rounded border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs text-slate-900 focus:border-slate-900 focus:bg-white focus:outline-none"
+                className="w-full rounded border border-line bg-surface-muted px-2.5 py-1.5 text-xs text-ink focus:border-ink focus:bg-surface focus:outline-none"
               />
             </label>
           ))}

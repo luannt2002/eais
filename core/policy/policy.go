@@ -24,6 +24,7 @@ func (s ScopeKind) Valid() bool {
 type RoleDef struct {
 	Capabilities []string  `yaml:"capabilities"`
 	Scope        ScopeKind `yaml:"scope"`
+	Level        int       `yaml:"level,omitempty"`
 }
 
 type Config struct {
@@ -39,7 +40,7 @@ type Policy struct {
 func New(roles map[string]RoleDef) Policy {
 	cp := make(map[string]RoleDef, len(roles))
 	for k, v := range roles {
-		cp[k] = RoleDef{Capabilities: slices.Clone(v.Capabilities), Scope: v.Scope}
+		cp[k] = RoleDef{Capabilities: slices.Clone(v.Capabilities), Scope: v.Scope, Level: v.Level}
 	}
 	p := Policy{roles: cp}
 	p.Compile()
@@ -71,7 +72,7 @@ func (p *Policy) SetRole(name string, def RoleDef) {
 	if p.roles == nil {
 		p.roles = make(map[string]RoleDef)
 	}
-	cp := RoleDef{Capabilities: slices.Clone(def.Capabilities), Scope: def.Scope}
+	cp := RoleDef{Capabilities: slices.Clone(def.Capabilities), Scope: def.Scope, Level: def.Level}
 	p.roles[name] = cp
 	if p.capIndex != nil {
 		caps := make(map[string]struct{}, len(cp.Capabilities))
@@ -94,7 +95,43 @@ func (p Policy) Role(name string) (RoleDef, bool) {
 	if !ok {
 		return RoleDef{}, false
 	}
-	return RoleDef{Capabilities: slices.Clone(rd.Capabilities), Scope: rd.Scope}, true
+	return RoleDef{Capabilities: slices.Clone(rd.Capabilities), Scope: rd.Scope, Level: rd.Level}, true
+}
+
+func effectiveRoleLevel(rd RoleDef) int {
+	if rd.Level > 0 {
+		return rd.Level
+	}
+	if rd.Scope == ScopeAll {
+		return 100
+	}
+	return 10
+}
+
+func (p Policy) RoleLevel(pr contracts.Principal) int {
+	if pr.IsDelegated() {
+		return 0
+	}
+	maxLvl := 0
+	for _, r := range pr.Roles {
+		if rd, ok := p.roles[r]; ok {
+			if lvl := effectiveRoleLevel(rd); lvl > maxLvl {
+				maxLvl = lvl
+			}
+		}
+	}
+	return maxLvl
+}
+
+func (p Policy) MeetsRoleLevel(pr contracts.Principal, minLevel int) bool {
+	if minLevel <= 0 {
+		return true
+	}
+	return p.RoleLevel(pr) >= minLevel
+}
+
+func (p Policy) Outranks(actor, target contracts.Principal) bool {
+	return p.RoleLevel(actor) > p.RoleLevel(target)
 }
 
 func (p Policy) RoleNames() []string {
@@ -126,6 +163,44 @@ func (p Policy) CapabilitiesFor(pr contracts.Principal) []string {
 	}
 	slices.Sort(out)
 	return out
+}
+
+type AccessExplanation struct {
+	ExecutionMode string   `json:"execution_mode"`
+	RoleLevel     int      `json:"role_level"`
+	ScopeAll      bool     `json:"scope_all"`
+	ScopeRoles    []string `json:"scope_roles,omitempty"`
+	EntityScope   string   `json:"entity_scope,omitempty"`
+	GrantedBy     string   `json:"granted_by"`
+}
+
+func (p Policy) ExplainAccess(pr contracts.Principal) AccessExplanation {
+	scopeAll := p.HasScopeAll(pr)
+	var scopeRoles []string
+	for _, r := range pr.Roles {
+		if _, ok := p.allRoles[r]; ok {
+			scopeRoles = append(scopeRoles, r)
+		}
+	}
+	slices.Sort(scopeRoles)
+	entityScope := strings.TrimSpace(pr.Attributes["entity_scope"])
+	grantedBy := "TENANT_DEFAULT"
+	switch {
+	case pr.IsDelegated():
+		grantedBy = "DELEGATED_AGENT"
+	case scopeAll:
+		grantedBy = "ROLE_SCOPE_ALL"
+	case entityScope != "":
+		grantedBy = "ATTRIBUTE_SCOPE"
+	}
+	return AccessExplanation{
+		ExecutionMode: string(pr.ExecutionMode()),
+		RoleLevel:     p.RoleLevel(pr),
+		ScopeAll:      scopeAll,
+		ScopeRoles:    scopeRoles,
+		EntityScope:   entityScope,
+		GrantedBy:     grantedBy,
+	}
 }
 
 func (p Policy) HasScopeAll(pr contracts.Principal) bool {

@@ -52,7 +52,7 @@ export interface SessionAndKeyVaultCardProps {
 
 export function SessionAndKeyVaultCard({ mode = 'all' }: SessionAndKeyVaultCardProps = {}) {
   const { baseUrl, token, tenantHint } = useSessionStore()
-  const [targetSubject, setTargetSubject] = useState('u-staff-01')
+  const [targetSubject, setTargetSubject] = useState('')
 
   const base = baseUrl.replace(/\/+$/, '')
 
@@ -87,14 +87,14 @@ export function SessionAndKeyVaultCard({ mode = 'all' }: SessionAndKeyVaultCardP
   const showKeyVault = mode === 'all' || mode === 'keyvault'
 
   const sessionCard = (
-    <section className="rounded-lg border border-slate-200 bg-white p-5 space-y-3">
+    <section className="rounded-lg border border-line bg-surface p-5 space-y-3">
       <div className="flex items-center gap-2">
-        <LogOut className="h-4 w-4 text-rose-600" />
-        <h2 className="text-sm font-semibold text-slate-900">
+        <LogOut className="h-4 w-4 text-danger" />
+        <h2 className="text-sm font-semibold text-ink">
           Thu hồi phiên đăng nhập (Force-Logout)
         </h2>
       </div>
-        <p className="text-xs text-slate-600">
+        <p className="text-xs text-ink-muted">
           Vô hiệu hóa ngay mọi JWT cũ (trả HTTP 401 ở middleware) và thu hồi toàn bộ ủy quyền đang mở
           của tài khoản mục tiêu, đồng thời ghi Chuỗi Audit SHA-256.
         </p>
@@ -104,13 +104,13 @@ export function SessionAndKeyVaultCard({ mode = 'all' }: SessionAndKeyVaultCardP
             value={targetSubject}
             onChange={(e) => setTargetSubject(e.target.value)}
             placeholder="Mã tài khoản (VD: u-staff-01)..."
-            className="flex-1 rounded-md border border-slate-200 bg-slate-50 px-3 py-1.5 text-xs font-mono focus:border-slate-900 focus:bg-white focus:outline-none"
+            className="flex-1 rounded-md border border-line bg-surface-muted px-3 py-1.5 text-xs font-mono focus:border-ink focus:bg-surface focus:outline-none"
           />
           <button
             type="button"
             disabled={revokeSession.isPending || !targetSubject.trim()}
             onClick={() => revokeSession.mutate()}
-            className="inline-flex items-center gap-1.5 rounded-md border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-medium text-rose-800 hover:bg-rose-100 disabled:opacity-50 cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-md border border-danger/30 bg-danger-soft px-3 py-1.5 text-xs font-medium text-danger hover:bg-danger-soft disabled:opacity-50 cursor-pointer"
           >
             {revokeSession.isPending ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -121,14 +121,14 @@ export function SessionAndKeyVaultCard({ mode = 'all' }: SessionAndKeyVaultCardP
           </button>
         </div>
         {revokeSession.isError && (
-          <div className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded p-2">
+          <div className="text-xs text-danger bg-danger-soft border border-danger/30 rounded p-2">
             {revokeSession.error instanceof ApiError
               ? revokeSession.error.body.error
               : String(revokeSession.error)}
           </div>
         )}
         {revokeSession.data && (
-          <div className="text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 rounded p-2.5">
+          <div className="text-xs text-ok bg-ok-soft border border-ok/30 rounded p-2.5">
             Đã thu hồi phiên của <code className="font-mono font-semibold">{revokeSession.data.subject}</code>{' '}
             tại <code className="font-mono">{revokeSession.data.revoked_at}</code> (Middleware 401: BẬT).
           </div>
@@ -137,11 +137,11 @@ export function SessionAndKeyVaultCard({ mode = 'all' }: SessionAndKeyVaultCardP
   )
 
   const keyVaultCard = (
-    <section className="rounded-lg border border-slate-200 bg-white p-5 space-y-3">
+    <section className="rounded-lg border border-line bg-surface p-5 space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <KeyRound className="h-4 w-4 text-indigo-600" />
-          <h2 className="text-sm font-semibold text-slate-900">
+          <KeyRound className="h-4 w-4 text-accent" />
+          <h2 className="text-sm font-semibold text-ink">
             Mã hóa &amp; Xoay vòng KeyVault BYOK
           </h2>
         </div>
@@ -149,7 +149,7 @@ export function SessionAndKeyVaultCard({ mode = 'all' }: SessionAndKeyVaultCardP
           type="button"
           disabled={rotateCheck.isPending}
           onClick={() => rotateCheck.mutate()}
-          className="shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 rounded-md border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-medium text-indigo-800 hover:bg-indigo-100 disabled:opacity-50 cursor-pointer"
+          className="shrink-0 whitespace-nowrap inline-flex items-center gap-1.5 rounded-md border border-accent/30 bg-accent-soft px-3 py-1.5 text-xs font-medium text-indigo-800 hover:bg-accent-soft disabled:opacity-50 cursor-pointer"
         >
             {rotateCheck.isPending ? (
               <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -160,29 +160,29 @@ export function SessionAndKeyVaultCard({ mode = 'all' }: SessionAndKeyVaultCardP
           </button>
         </div>
         {kvStatus.data && (
-          <div className="grid grid-cols-2 gap-2 rounded-md bg-slate-50 border border-slate-200 p-3 text-xs">
+          <div className="grid grid-cols-2 gap-2 rounded-md bg-surface-muted border border-line p-3 text-xs">
             <div>
-              <span className="text-slate-500">Thuật toán: </span>
-              <span className="font-mono font-semibold text-slate-900">{kvStatus.data.algorithm}</span>
+              <span className="text-ink-subtle">Thuật toán: </span>
+              <span className="font-mono font-semibold text-ink">{kvStatus.data.algorithm}</span>
             </div>
             <div>
-              <span className="text-slate-500">AAD Binding: </span>
-              <span className="font-mono text-slate-900">{kvStatus.data.aad_binding}</span>
+              <span className="text-ink-subtle">AAD Binding: </span>
+              <span className="font-mono text-ink">{kvStatus.data.aad_binding}</span>
             </div>
             <div>
-              <span className="text-slate-500">Master Key ENV: </span>
-              <span className="font-semibold text-slate-900">
+              <span className="text-ink-subtle">Master Key ENV: </span>
+              <span className="font-semibold text-ink">
                 {kvStatus.data.master_key_set ? 'Đã nạp' : 'Mặc định local'}
               </span>
             </div>
             <div>
-              <span className="text-slate-500">ReEncrypt Zero-Downtime: </span>
-              <span className="font-semibold text-emerald-700">Sẵn sàng</span>
+              <span className="text-ink-subtle">ReEncrypt Zero-Downtime: </span>
+              <span className="font-semibold text-ok">Sẵn sàng</span>
             </div>
           </div>
         )}
         {rotateCheck.data && (
-          <div className="flex items-center gap-2 text-xs text-emerald-800 bg-emerald-50 border border-emerald-200 rounded p-2.5">
+          <div className="flex items-center gap-2 text-xs text-ok bg-ok-soft border border-ok/30 rounded p-2.5">
             <ShieldCheck className="h-4 w-4 shrink-0" />
             <span>
               Xoay vòng <code className="font-mono font-semibold">v{rotateCheck.data.from_version} → v{rotateCheck.data.to_version}</code>{' '}

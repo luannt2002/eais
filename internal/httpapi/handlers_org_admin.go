@@ -5,12 +5,14 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"strings"
 	"time"
 
 	"github.com/luannt2002/eais/core/contracts"
+	"github.com/luannt2002/eais/core/policy"
 	"github.com/luannt2002/eais/observability/traces"
 	"github.com/luannt2002/eais/platform/keyvault"
 	"github.com/luannt2002/eais/platform/pgstore"
@@ -22,6 +24,15 @@ type tenantMemberStore interface {
 	DeleteTenantMember(ctx context.Context, tenantID contracts.TenantID, subject string) (int64, error)
 }
 
+type tenantMemberUpsertInput struct {
+	Subject     string   `json:"sso_sub"`
+	WorkspaceID string   `json:"workspace_id"`
+	Roles       []string `json:"roles"`
+	EntityScope string   `json:"entity_scope"`
+	OrgUnitPath string   `json:"org_unit_path"`
+	Status      string   `json:"status"`
+}
+
 type byokKeyStore interface {
 	ListBYOKKeys(ctx context.Context, tenantID contracts.TenantID) ([]pgstore.BYOKKeyMeta, error)
 	UpsertBYOKKey(ctx context.Context, tenantID contracts.TenantID, provider, label, ciphertext, last4, fingerprint, actor string) (pgstore.BYOKKeyMeta, error)
@@ -29,12 +40,13 @@ type byokKeyStore interface {
 }
 
 func (s *server) tenantMembersList(w http.ResponseWriter, r *http.Request, pr contracts.Principal) {
-	if _, ok := s.appFor(pr); !ok {
+	a, ok := s.appFor(pr)
+	if !ok {
 		writeJSON(w, http.StatusForbidden, errBody{Error: "tenant chưa được nạp trên máy chủ", Fault: contracts.FaultPolicy})
 		return
 	}
-	if !s.fullAccess(pr) {
-		writeJSON(w, http.StatusForbidden, errBody{Error: "cần quyền quản trị toàn phạm vi để quản lý thành viên", Fault: contracts.FaultPolicy})
+	if !a.RT.Policy.CheckCapability(pr, policy.CapMembersManage).Allowed {
+		writeJSON(w, http.StatusForbidden, errBody{Error: "thiếu quyền members.manage để quản lý thành viên", Fault: contracts.FaultPolicy})
 		return
 	}
 	ms, ok := any(s.st).(tenantMemberStore)
@@ -48,7 +60,11 @@ func (s *server) tenantMembersList(w http.ResponseWriter, r *http.Request, pr co
 		writeJSON(w, contracts.HTTPStatus(err), errBody{Error: msg, Fault: publicFault(fault)})
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"tenant_id": pr.TenantID, "members": rows})
+	writeJSON(w, http.StatusOK, map[string]any{
+		"tenant_id":       pr.TenantID,
+		"members":         rows,
+		"available_roles": a.RT.Policy.RoleNames(),
+	})
 }
 
 func (s *server) tenantMembersUpsert(w http.ResponseWriter, r *http.Request, pr contracts.Principal) {
@@ -56,7 +72,8 @@ func (s *server) tenantMembersUpsert(w http.ResponseWriter, r *http.Request, pr 
 		writeJSON(w, http.StatusForbidden, errBody{Error: "token ủy quyền AI Agent không được quản lý thành viên tổ chức", Fault: contracts.FaultPolicy})
 		return
 	}
-	if _, ok := s.appFor(pr); !ok {
+	a, ok := s.appFor(pr)
+	if !ok {
 		writeJSON(w, http.StatusForbidden, errBody{Error: "tenant chưa được nạp trên máy chủ", Fault: contracts.FaultPolicy})
 		return
 	}
@@ -69,12 +86,30 @@ func (s *server) tenantMembersUpsert(w http.ResponseWriter, r *http.Request, pr 
 		writeJSON(w, http.StatusNotImplemented, errBody{Error: "kho lưu trữ chưa hỗ trợ quản lý thành viên", Fault: contracts.FaultCode})
 		return
 	}
-	var req pgstore.TenantMemberRow
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&req); err != nil {
+	var in tenantMemberUpsertInput
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&in); err != nil {
 		writeJSON(w, http.StatusBadRequest, errBody{Error: "JSON thành viên không hợp lệ", Fault: contracts.FaultInput})
 		return
 	}
-	req.UpdatedBy = pr.ID
+	req := pgstore.TenantMemberRow{
+		TenantID:    pr.TenantID,
+		Subject:     in.Subject,
+		WorkspaceID: in.WorkspaceID,
+		Roles:       in.Roles,
+		EntityScope: in.EntityScope,
+		OrgUnitPath: in.OrgUnitPath,
+		Status:      in.Status,
+		UpdatedBy:   pr.ID,
+	}
+	if err := validateMemberUpsert(a.RT.Policy, &req); err != nil {
+		writeJSON(w, http.StatusBadRequest, errBody{Error: err.Error(), Fault: contracts.FaultInput})
+		return
+	}
+	targetLevel := a.RT.Policy.RoleLevel(contracts.Principal{Kind: contracts.PrincipalUser, Roles: req.Roles})
+	if targetLevel > a.RT.Policy.RoleLevel(pr) {
+		writeJSON(w, http.StatusForbidden, errBody{Error: "không thể cấp vai trò có cấp độ cao hơn cấp độ hiện tại của bạn", Fault: contracts.FaultPolicy})
+		return
+	}
 	saved, err := ms.UpsertTenantMember(r.Context(), pr.TenantID, req)
 	if err != nil {
 		fault, msg := traces.SanitizeError(err)
@@ -85,6 +120,45 @@ func (s *server) tenantMembersUpsert(w http.ResponseWriter, r *http.Request, pr 
 		"actor": pr.ID, "target": saved.Subject, "roles": saved.Roles, "status": saved.Status,
 	}, time.Now().UTC())
 	writeJSON(w, http.StatusOK, saved)
+}
+
+func validateMemberUpsert(pol policy.Policy, req *pgstore.TenantMemberRow) error {
+	req.Subject = strings.TrimSpace(req.Subject)
+	if req.Subject == "" {
+		return errors.New("sso_sub không được rỗng")
+	}
+	status := strings.TrimSpace(req.Status)
+	switch status {
+	case "", "active":
+		req.Status = "active"
+	case "suspended":
+		req.Status = "suspended"
+	default:
+		return errors.New("trạng thái thành viên không hợp lệ (chỉ chấp nhận active hoặc suspended)")
+	}
+	if len(req.Roles) == 0 {
+		return errors.New("cần ít nhất 1 vai trò (roles)")
+	}
+	knownRoles := pol.RoleNames()
+	seen := make(map[string]struct{}, len(req.Roles))
+	cleaned := make([]string, 0, len(req.Roles))
+	for _, raw := range req.Roles {
+		role := strings.TrimSpace(raw)
+		if role == "" {
+			return errors.New("tên vai trò không được rỗng")
+		}
+		if len(knownRoles) > 0 {
+			if _, ok := pol.Role(role); !ok {
+				return fmt.Errorf("vai trò %q không tồn tại trong chính sách của tổ chức (hợp lệ: %s)", role, strings.Join(knownRoles, ", "))
+			}
+		}
+		if _, dup := seen[role]; !dup {
+			seen[role] = struct{}{}
+			cleaned = append(cleaned, role)
+		}
+	}
+	req.Roles = cleaned
+	return nil
 }
 
 func (s *server) tenantMembersDelete(w http.ResponseWriter, r *http.Request, pr contracts.Principal) {

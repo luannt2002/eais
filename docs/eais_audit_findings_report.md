@@ -271,3 +271,30 @@
 
 
 
+
+---
+
+## Flow 2 Audit: Bot Studio 4 Bước (Agent CRUD, DataSources, Harness & Scoped API Keys)
+
+### 1. Đã tốt (Keep)
+- **Cô lập đa tầng (`FORCE RLS` + FK Cascade):** Cả `eais_agents` ([0005_agents.sql](../db/migrations/0005_agents.sql)) và `eais_data_sources` ([0006_datasources_and_agent_keys.sql](../db/migrations/0006_datasources_and_agent_keys.sql)) đều bật `FORCE ROW LEVEL SECURITY` và khóa ngoại theo `(tenant_id, workspace_id)`.
+- **Khóa trần quyền & Zero Client-Trust:** Mọi đầu vào đều đi qua `*Input` DTO; trần quyền CRUD (`IsCRUDSubset`), khóa Workspace `archived` (`409`), thứ bậc `role_level` (`403`), và khóa trần kép API Key (`Key ⊆ Bot ⊆ Người tạo`) đều được kiểm chứng ở Backend và ghi `AuditChain`.
+- **Kiểm chứng kết nối DB thật & Mã hóa Vault:** `ListTablesFromDSN` ([datasource_store.go](../platform/pgstore/datasource_store.go)) chạy `connectSafeDSN` (`statement_timeout=10s`, chặn `superuser`/`BYPASSRLS`), mã hóa DSN bằng AES-256-GCM (`keyvault`) và không bao giờ tuần tự hóa `encrypted_secret` ra JSON.
+
+### 2. Logic / Architecture Issues (Đã phát hiện & xử lý dứt điểm)
+- **Trùng lặp logic Readiness Gate (`DRY`):** Trước audit, vòng lặp đọc `ListAgentDataSources` → lọc `active` → gọi `CheckAgentReadiness` bị lặp lại ở cả `agentsUpdate` và `agentSourcesDelete`. Đã gom về 1 hàm duy nhất `s.verifyAgentReadiness(...)` ([handlers_agent_sources.go](../internal/httpapi/handlers_agent_sources.go)).
+- **Thiếu kiểm tra SSRF cho nguồn `url`:** Trước audit, `agentSourcesUpsert` lưu `config["url"]` mà chưa kiểm tra IP nội bộ/metadata. Đã chặn ngay bằng `safenet.ValidatePublicURL(...)` + bổ sung test hồi quy (`169.254.169.254` → `400`).
+- **Hardcode `port = 5432` & Khóa upload theo `fullAccess`:** Đã gỡ hoàn toàn mặc định `5432` ở cả FE và BE (bắt buộc nhập `port` `1..65535`), đồng thời mở quyền `/v1/ingest/upload` theo capability tường minh `documents.manage` / `agents.manage` ([handlers_upload.go](../internal/httpapi/handlers_upload.go)).
+- **Lách Readiness Gate khi xóa nguồn cuối:** Đã xử lý tự động hạ Bot đang `active` về `draft` khi xóa nguồn dữ liệu cuối cùng (`demoted_to_draft: true`).
+
+### 3. Slop, Quality, SOLID & Performance Radar (Before → After)
+- **Primitive Obsession (`AgentStatus`):** Thay các chuỗi thô `"draft" | "active" | "paused" | "archived"` bằng typed enum `policy.AgentStatus` + `policy.ParseAgentStatus` ([capabilities.go](../core/policy/capabilities.go)) và dùng thống nhất ở `agent_store.go`, `handlers_agents.go`, `handlers_agent_sources.go`.
+- **FE God-Components (`SRP`):**
+  - `AgentsStudioPanel.tsx`: giảm từ `522` dòng → `~265` dòng bằng cách tách `AgentStepBaseInfo.tsx` (Bước 1) và `AgentStepHarness.tsx` (Bước 3).
+  - `AgentStepSources.tsx`: giảm từ `473` dòng → `~145` dòng bằng cách tách `AgentSourceRagForm.tsx` (Bước 2A) và `AgentSourceDbForm.tsx` (Bước 2B).
+- **BE File Size Ceiling:** Tách `handlers_agent_keys_scoped.go` (`128` dòng) khỏi `handlers_agent_sources.go` để toàn bộ file Go nằm gọn dưới trần `350` dòng (`0` vi phạm `gatecheck`).
+
+### 4. Inverse Pyramid Gates (Prose → Deterministic Gate)
+- **Tier 1 (Type & DB Constraint):** Khóa `CHECK (agent_type IN ('rag_chatbot', 'db_analyst'))` và `CHECK (source_type IN ('file', 'url', 'database'))` ở SQL + `policy.AgentType` / `policy.AgentStatus` ở Go.
+- **Tier 2 (AST & Structural Gates):** `TestMutatingRoutesEnforceRBACMiddleware` tự động kiểm tra 100% route ghi mới của Bot/Source/Key; `gatecheck` khóa trần 350 dòng và 0 comment slop; `fe_gate.sh` khóa 0 `any` cast.
+- **Tier 3 (Behavior Regression Tests):** `TestAgentCRUDGuardsAndCeiling` & `TestAgentSourcesReadinessAndScopedKeys` phủ đủ: loại Bot sai (`400`), SSRF URL (`400`), thiếu port (`400`), Readiness Gate (`422`), tự hạ `draft` khi xóa nguồn cuối, và khóa trần kép API Key (`403`).

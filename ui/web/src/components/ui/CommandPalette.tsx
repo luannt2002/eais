@@ -139,7 +139,7 @@ export function CommandPalette({
       aria-label="Tìm nhanh menu và tổ chức"
     >
       <div
-        className="fixed inset-0 bg-slate-900/40 backdrop-blur-[1px]"
+        className="fixed inset-0 bg-ink/40 backdrop-blur-[1px]"
         onClick={onClose}
         aria-hidden="true"
       />

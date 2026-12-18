@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query'
-import { FileSearch, Loader2, Search } from 'lucide-react'
+import { FileSearch, Search } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { ApiError, getTrace, postEvidence } from '../api/client'
@@ -7,7 +7,12 @@ import { AnswerEvalLab } from '../components/AnswerEvalLab'
 import { BlockMonitoringPanel } from '../components/BlockMonitoringPanel'
 import { InspectorLabPanel } from '../components/InspectorLabPanel'
 import { StatusBadge } from '../components/StatusBadge'
+import { Button } from '../components/ui/Button'
+import { TextInput } from '../components/ui/Field'
+import { InlineAlert } from '../components/ui/InlineAlert'
 import { PageHeader } from '../components/ui/PageHeader'
+import { SectionCard } from '../components/ui/SectionCard'
+import { SplitPane } from '../components/ui/SplitPane'
 import { TabNav } from '../components/ui/TabNav'
 import { useSessionStore } from '../store/session'
 
@@ -78,210 +83,229 @@ export function EvidencePage() {
         }
       />
 
-      {activeTab === 'blocks' ? (
-        <div className="p-4 sm:p-6 max-w-6xl w-full mx-auto">
-          <BlockMonitoringPanel
-            onPromoteToEval={(q) => {
-              setPromotedEvalQuestion(q)
-              setActiveTab('trace')
-            }}
-          />
-        </div>
-      ) : (
-        <div className="p-4 sm:p-6 max-w-6xl w-full mx-auto space-y-6">
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-4 sm:gap-6 items-start">
-        <section className="xl:col-span-6 rounded-lg border border-slate-200 bg-white p-5 space-y-4">
-          <div>
-            <h2 className="text-sm font-semibold text-slate-900">
-              Tìm đoạn bằng chứng gốc trong kho tài liệu
-            </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Xem chính xác các đoạn tài liệu phù hợp nhất mà quyền của bạn được phép đọc
-            </p>
-          </div>
-
-          <div className="flex gap-2">
-            <input
-              type="text"
-              value={queryText}
-              onChange={(e) => setQueryText(e.target.value)}
-              placeholder="Ví dụ: SOP-101 hoàn tiền..."
-              className="flex-1 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm focus:border-slate-900 focus:bg-white focus:outline-none"
+      <div className="flex-1 overflow-y-auto p-4 sm:p-6">
+        <div className="max-w-6xl mx-auto space-y-6">
+          {activeTab === 'blocks' ? (
+            <BlockMonitoringPanel
+              onPromoteToEval={(q) => {
+                setPromotedEvalQuestion(q)
+                setActiveTab('trace')
+              }}
             />
-            <input
-              type="number"
-              min={1}
-              max={12}
-              value={topK}
-              onChange={(e) => setTopK(Math.min(12, Math.max(1, Number(e.target.value) || 6)))}
-              className="w-16 rounded-md border border-slate-200 bg-slate-50 px-2 py-2 text-sm font-mono tabular-nums text-center focus:border-slate-900 focus:bg-white focus:outline-none"
-              title="Top K (1-12)"
-            />
-            <button
-              type="button"
-              onClick={() => queryText.trim() && evidenceMutation.mutate()}
-              disabled={evidenceMutation.isPending || !queryText.trim()}
-              className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-3.5 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50"
-            >
-              {evidenceMutation.isPending ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <FileSearch className="h-4 w-4" />
-              )}
-              Truy xuất
-            </button>
-          </div>
+          ) : (
+            <>
+              <SplitPane
+                storageKey="eais.evidence.split"
+                defaultWidth={540}
+                minWidth={360}
+                maxWidth={780}
+                className="gap-4 lg:gap-0 items-stretch"
+                left={
+                  <div className="lg:pr-3 h-full">
+                  <SectionCard
+                    icon={FileSearch}
+                    title="Tìm đoạn bằng chứng gốc trong kho tài liệu"
+                    description="Xem chính xác các đoạn tài liệu phù hợp nhất mà quyền hiện tại được phép đọc."
+                    className="h-full"
+                  >
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault()
+                        if (queryText.trim() && !evidenceMutation.isPending) evidenceMutation.mutate()
+                      }}
+                      className="flex flex-wrap sm:flex-nowrap gap-2"
+                    >
+                      <div className="w-full sm:flex-1 min-w-0">
+                        <TextInput
+                          value={queryText}
+                          onChange={(e) => setQueryText(e.target.value)}
+                          placeholder="Ví dụ: SOP-101 hoàn tiền..."
+                        />
+                      </div>
+                      <div className="w-16 shrink-0">
+                        <TextInput
+                          type="number"
+                          min={1}
+                          max={12}
+                          value={topK}
+                          onChange={(e) => setTopK(Math.min(12, Math.max(1, Number(e.target.value) || 6)))}
+                          className="font-mono tabular-nums text-center"
+                          title="Top K (1-12)"
+                        />
+                      </div>
+                      <Button
+                        type="submit"
+                        variant="brand"
+                        size="sm"
+                        className="shrink-0"
+                        loading={evidenceMutation.isPending}
+                        disabled={evidenceMutation.isPending || !queryText.trim()}
+                        icon={<FileSearch className="h-3.5 w-3.5" />}
+                      >
+                        Truy xuất
+                      </Button>
+                    </form>
 
-          {evidenceMutation.isError && (
-            <div className="rounded-md border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800">
-              {evidenceMutation.error instanceof ApiError
-                ? evidenceMutation.error.body.error
-                : String(evidenceMutation.error)}
-            </div>
-          )}
+                    {evidenceMutation.isError && (
+                      <InlineAlert tone="danger">
+                        {evidenceMutation.error instanceof ApiError
+                          ? evidenceMutation.error.body.error
+                          : String(evidenceMutation.error)}
+                      </InlineAlert>
+                    )}
 
-          {evidenceMutation.data && (
-            <div className="space-y-2.5">
-              <div className="text-xs font-medium uppercase tracking-wide text-slate-500">
-                Kết quả ({evidenceMutation.data.evidence?.length ?? 0})
-              </div>
-              {evidenceMutation.data.evidence?.map((ev) => (
-                <div
-                  key={ev.id}
-                  className="rounded-md border border-slate-200 bg-slate-50/60 p-3 space-y-1.5"
-                >
-                  <div className="flex items-center justify-between gap-2 text-xs">
-                    <span className="font-mono font-medium text-slate-900">{ev.id}</span>
-                    <div className="flex items-center gap-1.5">
-                      <StatusBadge tone="neutral" mono>
-                        {ev.kind}
-                      </StatusBadge>
-                      <StatusBadge tone="info" mono>
-                        auth {ev.authority}
-                      </StatusBadge>
-                    </div>
+                    {evidenceMutation.data && (
+                      <div className="space-y-2.5">
+                        <div className="text-xs font-medium uppercase tracking-wide text-ink-subtle">
+                          Kết quả ({evidenceMutation.data.evidence?.length ?? 0})
+                        </div>
+                        <div className="space-y-2 max-h-96 overflow-y-auto pr-1">
+                          {evidenceMutation.data.evidence?.map((ev) => (
+                            <div
+                              key={ev.id}
+                              className="rounded-control border border-line bg-surface-muted/50 p-3 space-y-1.5"
+                            >
+                              <div className="flex items-center justify-between gap-2 text-xs">
+                                <span className="font-mono font-medium text-ink truncate">{ev.id}</span>
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                  <StatusBadge tone="neutral" mono>
+                                    {ev.kind}
+                                  </StatusBadge>
+                                  <StatusBadge tone="info" mono>
+                                    auth {ev.authority}
+                                  </StatusBadge>
+                                </div>
+                              </div>
+                              <p className="text-xs text-ink-muted whitespace-pre-wrap leading-relaxed">
+                                {ev.text}
+                              </p>
+                              <div className="text-[11px] font-mono text-ink-subtle">
+                                {ev.source.source_type} · {ev.source.name}
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    )}
+                  </SectionCard>
                   </div>
-                  <p className="text-xs text-slate-700 whitespace-pre-wrap leading-relaxed">
-                    {ev.text}
-                  </p>
-                  <div className="text-[11px] font-mono text-slate-500">
-                    {ev.source.source_type} · {ev.source.name}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
+                }
+                right={
+                  <div className="lg:pl-3 h-full">
+                  <SectionCard
+                    icon={Search}
+                    title="Giải trình từng bước xử lý (Trace S0–S10)"
+                    description="Xem dấu vết quyết định, thời gian từng chặng và bằng chứng kiểm toán."
+                    className="h-full"
+                  >
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault()
+                        if (traceId.trim() && !traceMutation.isPending) traceMutation.mutate(traceId.trim())
+                      }}
+                      className="flex gap-2"
+                    >
+                      <TextInput
+                        value={traceId}
+                        onChange={(e) => setTraceId(e.target.value)}
+                        placeholder="Nhập trace_id..."
+                        className="flex-1 font-mono"
+                      />
+                      <Button
+                        type="submit"
+                        variant="brand"
+                        size="sm"
+                        loading={traceMutation.isPending}
+                        disabled={traceMutation.isPending || !traceId.trim()}
+                        icon={<Search className="h-3.5 w-3.5" />}
+                      >
+                        Xem Trace
+                      </Button>
+                    </form>
 
-        <section className="xl:col-span-6 rounded-lg border border-slate-200 bg-white p-5 space-y-4">
-          <div>
-            <h2 className="text-sm font-semibold text-slate-900">Giải trình từng bước xử lý</h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Xem dấu vết quyết định, thời gian từng chặng và bằng chứng kiểm toán
-            </p>
-          </div>
+                    {traceMutation.isError && (
+                      <InlineAlert tone="danger">
+                        {traceMutation.error instanceof ApiError
+                          ? traceMutation.error.body.error
+                          : String(traceMutation.error)}
+                      </InlineAlert>
+                    )}
 
-          <div className="flex gap-2">
-            <input
-              type="text"
-              value={traceId}
-              onChange={(e) => setTraceId(e.target.value)}
-              placeholder="Nhập trace_id..."
-              className="flex-1 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 text-sm font-mono focus:border-slate-900 focus:bg-white focus:outline-none"
-            />
-            <button
-              type="button"
-              onClick={() => traceId.trim() && traceMutation.mutate(traceId.trim())}
-              disabled={traceMutation.isPending || !traceId.trim()}
-              className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-3.5 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50"
-            >
-              {traceMutation.isPending ? (
-                <Loader2 className="h-4 w-4 animate-spin" />
-              ) : (
-                <Search className="h-4 w-4" />
-              )}
-              Xem Trace
-            </button>
-          </div>
-
-          {traceMutation.isError && (
-            <div className="rounded-md border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800">
-              {traceMutation.error instanceof ApiError
-                ? traceMutation.error.body.error
-                : String(traceMutation.error)}
-            </div>
-          )}
-
-          {traceMutation.data && (
-            <div className="space-y-4">
-              <div className="flex flex-wrap gap-2">
-                {traceMutation.data.record.total_ms !== undefined && (
-                  <StatusBadge tone="neutral">
-                    Tổng thời gian: {traceMutation.data.record.total_ms} ms
-                  </StatusBadge>
-                )}
-                <StatusBadge tone="info">
-                  {traceMutation.data.record.steps?.length ?? 0} chặng kiểm soát
-                </StatusBadge>
-              </div>
-
-              {Array.isArray(traceMutation.data.record.steps) &&
-                traceMutation.data.record.steps.length > 0 && (
-                  <ol className="space-y-2">
-                    {(traceMutation.data.record.steps as TraceStepView[]).map((step, idx) => {
-                      const code = step.stage || `B${idx}`
-                      const title = STAGE_TITLES[code] || step.name || code
-                      const failed =
-                        step.status === 'fail' ||
-                        step.status === 'error' ||
-                        step.status === 'rejected'
-                      return (
-                        <li
-                          key={`${code}-${idx}`}
-                          className={`rounded-md border p-3 text-xs space-y-1 ${
-                            failed
-                              ? 'border-rose-200 bg-rose-50/60'
-                              : 'border-slate-200 bg-slate-50/50'
-                          }`}
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="font-semibold text-slate-900">
-                              {code} · {title}
-                            </span>
-                            {step.status && (
-                              <StatusBadge tone={failed ? 'danger' : 'success'}>
-                                {failed ? 'Đã chặn' : 'Đạt'}
-                              </StatusBadge>
-                            )}
-                          </div>
-                          {step.reason && (
-                            <p className="text-slate-600 leading-relaxed">{step.reason}</p>
+                    {traceMutation.data && (
+                      <div className="space-y-4">
+                        <div className="flex flex-wrap gap-2">
+                          {traceMutation.data.record.total_ms !== undefined && (
+                            <StatusBadge tone="neutral" mono>
+                              Tổng thời gian: {traceMutation.data.record.total_ms} ms
+                            </StatusBadge>
                           )}
-                        </li>
-                      )
-                    })}
-                  </ol>
-                )}
+                          <StatusBadge tone="info">
+                            {traceMutation.data.record.steps?.length ?? 0} chặng kiểm soát
+                          </StatusBadge>
+                        </div>
 
-              <details className="rounded-md border border-slate-200 bg-slate-50 p-3">
-                <summary className="text-xs font-medium text-slate-600 cursor-pointer">
-                  Xem dữ liệu JSON kỹ thuật (dành cho IT)
-                </summary>
-                <pre className="mt-2 text-[11px] font-mono text-slate-700 overflow-auto max-h-72">
-                  {JSON.stringify(traceMutation.data.record, null, 2)}
-                </pre>
-              </details>
-            </div>
+                        {Array.isArray(traceMutation.data.record.steps) &&
+                          traceMutation.data.record.steps.length > 0 && (
+                            <ol className="space-y-2 max-h-96 overflow-y-auto pr-1">
+                              {(traceMutation.data.record.steps as TraceStepView[]).map((step, idx) => {
+                                const code = step.stage || `B${idx}`
+                                const title = STAGE_TITLES[code] || step.name || code
+                                const failed =
+                                  step.status === 'fail' ||
+                                  step.status === 'error' ||
+                                  step.status === 'rejected'
+                                return (
+                                  <li
+                                    key={`${code}-${idx}`}
+                                    className={`rounded-control border p-3 text-xs space-y-1 ${
+                                      failed
+                                        ? 'border-danger/30 bg-danger-soft'
+                                        : 'border-line bg-surface-muted/50'
+                                    }`}
+                                  >
+                                    <div className="flex items-center justify-between gap-2">
+                                      <span className="font-semibold text-ink">
+                                        {code} · {title}
+                                      </span>
+                                      {step.status && (
+                                        <StatusBadge tone={failed ? 'danger' : 'success'}>
+                                          {failed ? 'Đã chặn' : 'Đạt'}
+                                        </StatusBadge>
+                                      )}
+                                    </div>
+                                    {step.reason && (
+                                      <p className="text-ink-muted leading-relaxed">{step.reason}</p>
+                                    )}
+                                  </li>
+                                )
+                              })}
+                            </ol>
+                          )}
+
+                        <details className="rounded-control border border-line bg-surface-muted p-3">
+                          <summary className="text-xs font-medium text-ink-muted cursor-pointer">
+                            Xem dữ liệu JSON kỹ thuật (dành cho IT)
+                          </summary>
+                          <pre className="mt-2 text-[11px] font-mono text-ink-muted overflow-auto max-h-72">
+                            {JSON.stringify(traceMutation.data.record, null, 2)}
+                          </pre>
+                        </details>
+                      </div>
+                    )}
+                  </SectionCard>
+                  </div>
+                }
+              />
+
+              <AnswerEvalLab
+                promotedQuestion={promotedEvalQuestion}
+                onConsumedPromoted={() => setPromotedEvalQuestion(null)}
+              />
+              <InspectorLabPanel />
+            </>
           )}
-        </section>
-      </div>
-      <AnswerEvalLab
-        promotedQuestion={promotedEvalQuestion}
-        onConsumedPromoted={() => setPromotedEvalQuestion(null)}
-      />
-      <InspectorLabPanel />
         </div>
-      )}
+      </div>
     </div>
   )
 }

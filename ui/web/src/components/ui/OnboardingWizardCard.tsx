@@ -12,16 +12,16 @@ export function OnboardingWizardCard({ activeTenant, docCount, auditCount, chain
   const steps = [
     {
       num: '01',
-      title: 'Chọn Preset & Cấu hình Nháp',
-      desc: 'Nạp 1 trong 4 Preset theo ngành, kiểm định 0% LLM Lint và lưu bản nháp an toàn.',
-      to: '/governance?tab=config',
+      title: 'Tạo Workspace & Phân trần quyền',
+      desc: 'Tách biệt không gian dự án, gắn thành viên và trần quyền CRUD trước khi khởi tạo Bot AI.',
+      to: '/workspaces',
       done: Boolean(activeTenant),
-      cta: 'Mở Config Studio',
+      cta: 'Mở Workspaces',
     },
     {
       num: '02',
-      title: 'Nạp tài liệu & Soi Chunk',
-      desc: 'Tải lên bảng giá / quy trình (PDF, Word, Excel, Markdown) và kiểm định chất lượng cắt đoạn.',
+      title: 'Nạp tài liệu & Khởi tạo Bot',
+      desc: 'Tải lên bảng giá / quy trình (PDF, Word, Excel) hoặc kết nối DB chỉ đọc trong Bot Studio.',
       to: '/ingest',
       done: docCount > 0,
       cta: docCount > 0 ? `Đã có ${docCount} tài liệu` : 'Nạp tài liệu đầu tiên',
@@ -29,7 +29,7 @@ export function OnboardingWizardCard({ activeTenant, docCount, auditCount, chain
     {
       num: '03',
       title: 'Hỏi thử & Chạy Cổng Phát hành',
-      desc: 'Kiểm thử câu hỏi thật + đòn tấn công Red-Team 6 mũi và kiểm tra 5 cổng Release Gate.',
+      desc: 'Kiểm thử câu hỏi thật với bằng chứng S9 và kiểm tra các cổng phát hành trước khi chạy chính thức.',
       to: '/operations',
       done: auditCount > 0 && chainValid,
       cta: 'Mở Cổng Phát hành',
@@ -63,7 +63,7 @@ export function OnboardingWizardCard({ activeTenant, docCount, auditCount, chain
               <div className="flex items-center justify-between gap-2">
                 <span className="font-mono text-[11px] font-semibold text-accent">BƯỚC {s.num}</span>
                 {s.done ? (
-                  <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+                  <CheckCircle2 className="h-4 w-4 text-ok" />
                 ) : (
                   <Circle className="h-4 w-4 text-ink-subtle" />
                 )}

@@ -27,8 +27,8 @@ export function ReleaseGatePanel() {
     mutationFn: () => postEvalRedTeam(cfg),
   })
 
-  const [eaisWins, setEaisWins] = useState(18)
-  const [baseWins, setBaseWins] = useState(2)
+  const [eaisWins, setEaisWins] = useState(0)
+  const [baseWins, setBaseWins] = useState(0)
   const mcnemar = useMutation({
     mutationFn: () => postEvalMcNemar(cfg, eaisWins, baseWins),
   })
@@ -60,7 +60,7 @@ export function ReleaseGatePanel() {
       {q.isLoading ? (
         <div className="p-6 text-xs text-ink-subtle">Đang tổng hợp trạng thái Release Gate...</div>
       ) : q.isError ? (
-        <div className="p-6 text-xs text-rose-600">
+        <div className="p-6 text-xs text-danger">
           {q.error instanceof ApiError ? q.error.message : 'Không tải được kết quả Release Gate.'}
         </div>
       ) : !q.data?.checks.length ? (
@@ -71,11 +71,11 @@ export function ReleaseGatePanel() {
             <div key={c.id} className="p-4 flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-start gap-2.5 min-w-0">
                 {c.status === 'PASS' ? (
-                  <CheckCircle2 className="h-4 w-4 text-emerald-600 mt-0.5 shrink-0" />
+                  <CheckCircle2 className="h-4 w-4 text-ok mt-0.5 shrink-0" />
                 ) : c.status === 'WARN' ? (
-                  <TriangleAlert className="h-4 w-4 text-amber-600 mt-0.5 shrink-0" />
+                  <TriangleAlert className="h-4 w-4 text-warn mt-0.5 shrink-0" />
                 ) : (
-                  <ShieldAlert className="h-4 w-4 text-rose-600 mt-0.5 shrink-0" />
+                  <ShieldAlert className="h-4 w-4 text-danger mt-0.5 shrink-0" />
                 )}
                 <div className="min-w-0">
                   <div className="text-xs font-semibold text-ink">{c.label}</div>
@@ -95,7 +95,7 @@ export function ReleaseGatePanel() {
       <div className="border-t border-line p-4 space-y-3 bg-surface-muted/40">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-xs font-semibold text-ink">
-            <Swords className="h-4 w-4 text-rose-600" />
+            <Swords className="h-4 w-4 text-danger" />
             Bộ Kiểm thử Đối kháng Red-Team (6 đòn tấn công thực tế)
             {redTeam.data && (
               <StatusBadge tone={redTeam.data.all_blocked ? 'success' : 'danger'} mono>
@@ -107,7 +107,7 @@ export function ReleaseGatePanel() {
             type="button"
             disabled={redTeam.isPending}
             onClick={() => redTeam.mutate()}
-            className="inline-flex items-center gap-1 rounded-control bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
+            className="inline-flex items-center gap-1 rounded-control bg-ink px-3 py-1.5 text-xs font-medium text-surface hover:opacity-90 disabled:opacity-50 cursor-pointer"
           >
             <Swords className="h-3.5 w-3.5" />
             {redTeam.isPending ? 'Đang chạy Red-Team...' : 'Chạy Red-Team ngay'}

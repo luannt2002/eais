@@ -48,7 +48,7 @@ export function HourlyTimelineChart({
             <button
               type="button"
               onClick={() => onSelectBucket(null)}
-              className="inline-flex items-center gap-1 rounded-control border border-sky-200 bg-sky-50 px-2 py-1 text-[11px] font-mono text-sky-800 hover:bg-sky-100 cursor-pointer"
+              className="inline-flex items-center gap-1 rounded-control border border-accent/30 bg-accent-soft px-2 py-1 text-[11px] font-mono text-accent hover:bg-accent-soft cursor-pointer"
             >
               Đang lọc: {String(selectedBucket.hour).padStart(2, '0')}:00
               <X className="h-3 w-3" />
@@ -83,12 +83,12 @@ export function HourlyTimelineChart({
           Đang tải thống kê 24 giờ...
         </div>
       ) : error ? (
-        <div className="rounded-control border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800 flex items-center justify-between">
+        <div className="rounded-control border border-danger/30 bg-danger-soft p-3 text-xs text-danger flex items-center justify-between">
           <span>{error}</span>
           <button
             type="button"
             onClick={onRetry}
-            className="rounded border border-rose-300 bg-surface px-2 py-0.5 text-[11px] font-medium cursor-pointer"
+            className="rounded border border-danger/40 bg-surface px-2 py-0.5 text-[11px] font-medium cursor-pointer"
           >
             Thử lại
           </button>

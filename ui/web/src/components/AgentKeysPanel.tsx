@@ -153,12 +153,12 @@ export function AgentKeysPanel() {
       }
     >
       {createdKey && (
-        <div className="rounded-control border border-amber-300 bg-amber-50 p-3 space-y-2 text-xs">
-          <div className="font-semibold text-amber-900">
+        <div className="rounded-control border border-warn/40 bg-warn-soft p-3 space-y-2 text-xs">
+          <div className="font-semibold text-warn">
             Sao chép khóa ngay bây giờ — hệ thống chỉ lưu mã băm và không thể hiển thị lại!
           </div>
           <div className="flex items-center gap-2">
-            <code className="flex-1 rounded bg-surface border border-amber-200 px-2.5 py-1.5 font-mono text-xs break-all text-ink">
+            <code className="flex-1 rounded bg-surface border border-warn/30 px-2.5 py-1.5 font-mono text-xs break-all text-ink">
               {createdKey}
             </code>
             <Button
@@ -192,7 +192,7 @@ export function AgentKeysPanel() {
           Đang tải danh sách khóa Agent...
         </div>
       ) : keysQuery.isError ? (
-        <div className="rounded-control border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
+        <div className="rounded-control border border-danger/30 bg-danger-soft p-3 text-xs text-danger">
           {keysQuery.error instanceof ApiError
             ? keysQuery.error.message
             : 'Không thể tải danh sách khóa Agent.'}
@@ -312,7 +312,7 @@ export function AgentKeysPanel() {
       >
         <div className="space-y-4 text-xs">
           {createMutation.isError && (
-            <div className="rounded-control border border-rose-200 bg-rose-50 p-2.5 text-rose-700">
+            <div className="rounded-control border border-danger/30 bg-danger-soft p-2.5 text-danger">
               {createMutation.error instanceof ApiError
                 ? createMutation.error.message
                 : 'Tạo khóa Agent thất bại.'}
@@ -342,12 +342,12 @@ export function AgentKeysPanel() {
                     onClick={() => toggleCrud(opt.key)}
                     className={`rounded-control border p-3 text-left transition-colors ${
                       active
-                        ? 'border-slate-900 bg-slate-900 text-white'
+                        ? 'border-ink bg-ink text-surface'
                         : 'border-line bg-surface-muted text-ink hover:border-line-strong'
                     }`}
                   >
                     <div className="font-semibold text-xs">{opt.label}</div>
-                    <div className={`text-xs mt-0.5 ${active ? 'text-slate-300' : 'text-ink-subtle'}`}>
+                    <div className={`text-xs mt-0.5 ${active ? 'text-surface/75' : 'text-ink-subtle'}`}>
                       {opt.desc}
                     </div>
                   </button>
@@ -381,7 +381,7 @@ export function AgentKeysPanel() {
         {revokeTarget && (
           <div className="space-y-2 text-xs text-ink-muted">
             {revokeMutation.isError && (
-              <div className="rounded-control border border-rose-200 bg-rose-50 p-2.5 text-rose-700">
+              <div className="rounded-control border border-danger/30 bg-danger-soft p-2.5 text-danger">
                 {revokeMutation.error instanceof ApiError
                   ? revokeMutation.error.message
                   : 'Thu hồi khóa thất bại.'}

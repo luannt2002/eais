@@ -153,7 +153,7 @@ export function ConfigStudioTabPanel({ onError }: { onError: (msg: string | null
           </div>
 
           {configNotice && (
-            <div className="rounded-control border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800">
+            <div className="rounded-control border border-ok/30 bg-ok-soft p-3 text-xs text-ok">
               {configNotice}
             </div>
           )}
@@ -162,10 +162,10 @@ export function ConfigStudioTabPanel({ onError }: { onError: (msg: string | null
             <div
               className={`rounded-control border p-3 text-xs space-y-1.5 ${
                 lintResult.has_errors
-                  ? 'border-rose-200 bg-rose-50 text-rose-800'
+                  ? 'border-danger/30 bg-danger-soft text-danger'
                   : lintResult.findings.length > 0
-                    ? 'border-amber-200 bg-amber-50 text-amber-800'
-                    : 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                    ? 'border-warn/30 bg-warn-soft text-warn'
+                    : 'border-ok/30 bg-ok-soft text-ok'
               }`}
             >
               <div className="font-medium">
@@ -221,7 +221,7 @@ export function ConfigStudioTabPanel({ onError }: { onError: (msg: string | null
                     type="button"
                     onClick={() => saveDraftMutation.mutate()}
                     disabled={saveDraftMutation.isPending}
-                    className="rounded-control border border-amber-300 bg-amber-50 px-3 py-1.5 text-xs font-medium text-amber-800 hover:bg-amber-100 disabled:opacity-50 cursor-pointer"
+                    className="rounded-control border border-warn/40 bg-warn-soft px-3 py-1.5 text-xs font-medium text-warn hover:bg-warn-soft disabled:opacity-50 cursor-pointer"
                   >
                     {saveDraftMutation.isPending ? 'Đang lưu nháp...' : 'Lưu nháp (Draft)'}
                   </button>
@@ -230,7 +230,7 @@ export function ConfigStudioTabPanel({ onError }: { onError: (msg: string | null
                       <button
                         type="button"
                         onClick={() => setDiffOpen(true)}
-                        className="inline-flex items-center gap-1.5 rounded-control border border-sky-200 bg-sky-50 px-3 py-1.5 text-xs font-medium text-sky-800 hover:bg-sky-100 cursor-pointer"
+                        className="inline-flex items-center gap-1.5 rounded-control border border-accent/30 bg-accent-soft px-3 py-1.5 text-xs font-medium text-accent hover:bg-accent-soft cursor-pointer"
                       >
                         <GitCompare className="h-3.5 w-3.5" />
                         So sánh ({draftQuery.data.diff_count ?? 0})
@@ -247,7 +247,7 @@ export function ConfigStudioTabPanel({ onError }: { onError: (msg: string | null
                         type="button"
                         onClick={() => discardDraftMutation.mutate()}
                         disabled={discardDraftMutation.isPending}
-                        className="rounded-control border border-rose-200 px-2.5 py-1.5 text-xs text-rose-700 hover:bg-rose-50 cursor-pointer"
+                        className="rounded-control border border-danger/30 px-2.5 py-1.5 text-xs text-danger hover:bg-danger-soft cursor-pointer"
                       >
                         Hủy nháp
                       </button>
@@ -258,7 +258,7 @@ export function ConfigStudioTabPanel({ onError }: { onError: (msg: string | null
                   type="button"
                   onClick={() => saveConfigMutation.mutate()}
                   disabled={saveConfigMutation.isPending}
-                  className="rounded-control bg-slate-900 px-4 py-2 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
+                  className="rounded-control bg-ink px-4 py-2 text-xs font-medium text-surface hover:opacity-90 disabled:opacity-50 cursor-pointer"
                 >
                   {saveConfigMutation.isPending ? 'Đang kiểm định & lưu...' : 'Lưu & áp dụng ngay'}
                 </button>

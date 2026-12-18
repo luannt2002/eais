@@ -123,7 +123,7 @@ export function ChannelsBridgeCard() {
               </div>
             </div>
             {saveMut.data && (
-              <div className="text-[11px] text-emerald-700 font-medium">
+              <div className="text-[11px] text-ok font-medium">
                 Đã lưu cấu hình kênh vào phiên bản cấu hình v{saveMut.data.version} &amp; ghi Chuỗi Audit SHA-256.
               </div>
             )}

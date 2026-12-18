@@ -78,35 +78,35 @@ export function DocumentInspectDrawer({
       role="dialog"
       aria-modal="true"
       aria-label={`Kiểm định chuyên sâu tài liệu ${docId}`}
-      className="fixed inset-0 z-50 flex justify-end bg-slate-900/40 backdrop-blur-[1px]"
+      className="fixed inset-0 z-50 flex justify-end bg-ink/40 backdrop-blur-[1px]"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose()
       }}
     >
-      <div className="w-full max-w-3xl bg-white h-full shadow-2xl border-l border-slate-200 flex flex-col">
-        <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-3">
+      <div className="w-full max-w-3xl bg-surface h-full shadow-2xl border-l border-line flex flex-col">
+        <div className="px-5 py-4 border-b border-line flex items-center justify-between gap-3">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <FileSearch className="h-4 w-4 text-blue-600 shrink-0" />
-              <h3 className="text-sm font-semibold text-slate-900 truncate">
+              <FileSearch className="h-4 w-4 text-accent shrink-0" />
+              <h3 className="text-sm font-semibold text-ink truncate">
                 Kiểm định chuyên sâu tài liệu: {docId}
               </h3>
             </div>
-            <p className="text-[11px] text-slate-500 mt-0.5">
+            <p className="text-[11px] text-ink-subtle mt-0.5">
               Audit trọn luồng Parse → Cleanup → Chunking → Self-Recall@3 → Vector DB &amp; Rerank
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="rounded-md border border-slate-200 p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-50 cursor-pointer"
+            className="rounded-md border border-line p-1.5 text-ink-subtle hover:text-ink hover:bg-surface-muted cursor-pointer"
             title="Đóng (Esc)"
           >
             <X className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="px-5 pt-3 border-b border-slate-200 flex flex-wrap gap-1 bg-slate-50/70">
+        <div className="px-5 pt-3 border-b border-line flex flex-wrap gap-1 bg-surface-muted/60">
           {(
             [
               ['overview', 'Chứng chỉ 4 chặng & Lỗi', ShieldCheck],
@@ -120,8 +120,8 @@ export function DocumentInspectDrawer({
               onClick={() => setTab(key)}
               className={`inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium border-b-2 transition-colors cursor-pointer ${
                 tab === key
-                  ? 'border-slate-900 text-slate-900 bg-white rounded-t-md'
-                  : 'border-transparent text-slate-500 hover:text-slate-800'
+                  ? 'border-ink text-ink bg-surface rounded-t-md'
+                  : 'border-transparent text-ink-subtle hover:text-ink'
               }`}
             >
               <Icon className="h-3.5 w-3.5" />
@@ -132,12 +132,12 @@ export function DocumentInspectDrawer({
 
         <div className="flex-1 overflow-y-auto p-5 space-y-4">
           {inspectQuery.isLoading ? (
-            <div className="py-12 flex items-center justify-center gap-2 text-xs text-slate-500">
+            <div className="py-12 flex items-center justify-center gap-2 text-xs text-ink-subtle">
               <Loader2 className="h-4 w-4 animate-spin" />
               Đang chạy kiểm định 4 chặng &amp; đọc trạng thái Vector DB...
             </div>
           ) : inspectQuery.isError ? (
-            <div className="rounded-md border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
+            <div className="rounded-md border border-danger/30 bg-danger-soft p-3 text-xs text-danger">
               {inspectQuery.error instanceof ApiError
                 ? inspectQuery.error.message
                 : 'Không tải được báo cáo kiểm định tài liệu.'}
@@ -146,7 +146,7 @@ export function DocumentInspectDrawer({
             <>
               {tab === 'overview' && (
                 <div className="space-y-4">
-                  <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 flex flex-wrap items-center justify-between gap-3">
+                  <div className="rounded-lg border border-line bg-surface-muted p-4 flex flex-wrap items-center justify-between gap-3">
                     <div className="space-y-1">
                       <div className="flex items-center gap-2 flex-wrap">
                         <StatusBadge tone={verdictTone(au.verdict)}>
@@ -159,13 +159,13 @@ export function DocumentInspectDrawer({
                           Chunk: {sc.chunk_status}
                         </StatusBadge>
                       </div>
-                      <div className="text-[11px] font-mono text-slate-500">
+                      <div className="text-[11px] font-mono text-ink-subtle">
                         hash: {au.certificate_hash.slice(0, 16)} · {data.body_runes.toLocaleString('vi-VN')} ký tự · {data.elapsed_ms} ms
                       </div>
                     </div>
                     <div className="text-right">
-                      <div className="text-[11px] text-slate-500">Điểm tổng hợp</div>
-                      <div className="text-2xl font-bold font-mono tabular-nums text-slate-900">
+                      <div className="text-[11px] text-ink-subtle">Điểm tổng hợp</div>
+                      <div className="text-2xl font-bold font-mono tabular-nums text-ink">
                         {au.scores.overall}/100
                       </div>
                     </div>
@@ -178,23 +178,23 @@ export function DocumentInspectDrawer({
                       ['3. Embed Prep (20%)', `${au.scores.embed_prep}/100`, `${sc.flood_cells_cleaned} flood cleaned`],
                       ['4. Self-Recall@3 (20%)', `${au.scores.self_retrieval}/100`, `${(au.self_recall_at_3 * 100).toFixed(0)}% (${au.probe_count} probes)`],
                     ].map(([title, score, sub]) => (
-                      <div key={title} className="rounded-md border border-slate-200 bg-white p-3">
-                        <div className="text-[11px] text-slate-500">{title}</div>
-                        <div className="text-lg font-semibold font-mono tabular-nums text-slate-900 mt-0.5">
+                      <div key={title} className="rounded-md border border-line bg-surface p-3">
+                        <div className="text-[11px] text-ink-subtle">{title}</div>
+                        <div className="text-lg font-semibold font-mono tabular-nums text-ink mt-0.5">
                           {score}
                         </div>
-                        <div className="text-[11px] text-slate-500 mt-0.5">{sub}</div>
+                        <div className="text-[11px] text-ink-subtle mt-0.5">{sub}</div>
                       </div>
                     ))}
                   </div>
 
                   {(ins.dry_run.Warnings?.length ?? 0) > 0 && (
-                    <div className="rounded-md border border-amber-200 bg-amber-50 p-3 space-y-1">
-                      <div className="text-xs font-semibold text-amber-900 flex items-center gap-1.5">
+                    <div className="rounded-md border border-warn/30 bg-warn-soft p-3 space-y-1">
+                      <div className="text-xs font-semibold text-warn flex items-center gap-1.5">
                         <AlertTriangle className="h-3.5 w-3.5" />
                         Cảnh báo làm sạch đầu vào (Dry-Run Cleanup)
                       </div>
-                      <ul className="list-disc pl-4 text-xs text-amber-800 space-y-0.5">
+                      <ul className="list-disc pl-4 text-xs text-warn space-y-0.5">
                         {ins.dry_run.Warnings!.map((w, i) => (
                           <li key={i}>{w}</li>
                         ))}
@@ -202,31 +202,31 @@ export function DocumentInspectDrawer({
                     </div>
                   )}
 
-                  <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
-                    <div className="px-4 py-2.5 border-b border-slate-200 bg-slate-50 text-xs font-semibold text-slate-800">
+                  <div className="rounded-lg border border-line bg-surface overflow-hidden">
+                    <div className="px-4 py-2.5 border-b border-line bg-surface-muted text-xs font-semibold text-ink">
                       Danh sách Lỗi / Cảnh báo phát hiện trên Chunk ({au.defects.length})
                     </div>
                     {au.defects.length === 0 ? (
-                      <div className="p-4 text-xs text-emerald-700 flex items-center gap-2">
+                      <div className="p-4 text-xs text-ok flex items-center gap-2">
                         <CheckCircle2 className="h-4 w-4" />
                         Không phát hiện lỗi cắt lệch, vỡ bảng, đoạn mồ côi hay trùng lặp nào.
                       </div>
                     ) : (
-                      <div className="divide-y divide-slate-100">
+                      <div className="divide-y divide-line">
                         {au.defects.map((d, idx) => (
                           <div key={idx} className="p-3 text-xs space-y-1">
                             <div className="flex items-center gap-2 flex-wrap">
                               <StatusBadge tone={d.severity === 'CRITICAL' ? 'danger' : 'warning'}>
                                 {d.severity}
                               </StatusBadge>
-                              <span className="font-mono font-semibold text-slate-900">{d.code}</span>
+                              <span className="font-mono font-semibold text-ink">{d.code}</span>
                               {d.chunk_id && (
-                                <span className="font-mono text-[11px] text-blue-700 bg-blue-50 border border-blue-200 rounded px-1.5 py-0.5">
+                                <span className="font-mono text-[11px] text-accent bg-accent-soft border border-accent/30 rounded px-1.5 py-0.5">
                                   {d.chunk_id}
                                 </span>
                               )}
                             </div>
-                            <p className="text-slate-600">{d.detail}</p>
+                            <p className="text-ink-muted">{d.detail}</p>
                           </div>
                         ))}
                       </div>
@@ -237,12 +237,12 @@ export function DocumentInspectDrawer({
 
               {tab === 'chunks' && (
                 <div className="space-y-4">
-                  <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 space-y-2.5">
+                  <div className="rounded-lg border border-line bg-surface-muted p-4 space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                      <span className="font-semibold text-slate-800">
+                      <span className="font-semibold text-ink">
                         Phân bố độ dài Chunk (Min / P50 / Max: {sc.min_runes} / {sc.p50_runes} / {sc.max_runes} ký tự)
                       </span>
-                      <span className="text-slate-500">
+                      <span className="text-ink-subtle">
                         Bảng: {sc.table_chunks}/{sc.total_chunks}
                       </span>
                     </div>
@@ -250,14 +250,14 @@ export function DocumentInspectDrawer({
                       <div className="space-y-1.5">
                         {hist.map((b) => (
                           <div key={b.label} className="flex items-center gap-2 text-[11px] font-mono">
-                            <span className="w-24 text-slate-600 shrink-0">{b.label}</span>
-                            <div className="flex-1 h-3 rounded bg-slate-200 overflow-hidden">
+                            <span className="w-24 text-ink-muted shrink-0">{b.label}</span>
+                            <div className="flex-1 h-3 rounded bg-line overflow-hidden">
                               <div
-                                className="h-full bg-slate-800 rounded"
+                                className="h-full bg-ink rounded"
                                 style={{ width: `${Math.round((b.count / maxHist) * 100)}%` }}
                               />
                             </div>
-                            <span className="w-8 text-right tabular-nums text-slate-700">{b.count}</span>
+                            <span className="w-8 text-right tabular-nums text-ink-muted">{b.count}</span>
                           </div>
                         ))}
                       </div>
@@ -265,15 +265,15 @@ export function DocumentInspectDrawer({
                   </div>
 
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-xs font-semibold text-slate-800">
+                    <span className="text-xs font-semibold text-ink">
                       Hiển thị {filteredChunks.length} / {chunks.length} chunks
                     </span>
-                    <label className="inline-flex items-center gap-1.5 text-xs text-slate-600 cursor-pointer">
+                    <label className="inline-flex items-center gap-1.5 text-xs text-ink-muted cursor-pointer">
                       <input
                         type="checkbox"
                         checked={onlyDefects}
                         onChange={(e) => setOnlyDefects(e.target.checked)}
-                        className="h-3.5 w-3.5 rounded border-slate-300"
+                        className="h-3.5 w-3.5 rounded border-line-strong"
                       />
                       Chỉ lọc chunk có cảnh báo ({defectChunkIds.size})
                     </label>
@@ -288,26 +288,26 @@ export function DocumentInspectDrawer({
                           key={ch.id}
                           className={`rounded-md border p-3 text-xs ${
                             hasDefect
-                              ? 'border-amber-300 bg-amber-50/40'
-                              : 'border-slate-200 bg-white'
+                              ? 'border-warn/40 bg-warn-soft/40'
+                              : 'border-line bg-surface'
                           }`}
                         >
                           <summary className="cursor-pointer flex flex-wrap items-center justify-between gap-2">
                             <div className="flex items-center gap-2 min-w-0">
-                              <span className="font-mono font-semibold text-slate-900">{ch.id}</span>
+                              <span className="font-mono font-semibold text-ink">{ch.id}</span>
                               {ch.is_table && <StatusBadge tone="info">table</StatusBadge>}
                               {hasDefect && <StatusBadge tone="warning">cảnh báo</StatusBadge>}
                               {ch.section && (
-                                <span className="text-[11px] text-slate-500 truncate max-w-xs">
+                                <span className="text-[11px] text-ink-subtle truncate max-w-xs">
                                   {ch.section}
                                 </span>
                               )}
                             </div>
-                            <span className="font-mono text-[11px] text-slate-500 tabular-nums">
+                            <span className="font-mono text-[11px] text-ink-subtle tabular-nums">
                               {body.length} ký tự
                             </span>
                           </summary>
-                          <pre className="mt-2.5 rounded border border-slate-200 bg-slate-50 p-2.5 text-[11px] font-mono text-slate-800 whitespace-pre-wrap overflow-x-auto max-h-64">
+                          <pre className="mt-2.5 rounded border border-line bg-surface-muted p-2.5 text-[11px] font-mono text-ink whitespace-pre-wrap overflow-x-auto max-h-64">
                             {body}
                           </pre>
                         </details>
@@ -319,20 +319,20 @@ export function DocumentInspectDrawer({
 
               {tab === 'vector' && (
                 <div className="space-y-4">
-                  <div className="rounded-lg border border-slate-200 bg-white p-4 space-y-3">
+                  <div className="rounded-lg border border-line bg-surface p-4 space-y-3">
                     <div className="flex items-center justify-between gap-2">
-                      <h4 className="text-xs font-semibold text-slate-900">
+                      <h4 className="text-xs font-semibold text-ink">
                         Trạng thái Vector DB (PostgreSQL `document_vectors`)
                       </h4>
                       <StatusBadge tone={data.vector_db.hybrid_retrieval ? 'success' : 'neutral'}>
                         {data.vector_db.hybrid_retrieval ? 'Hybrid Vector: BẬT' : 'Hybrid Vector: TẮT (BM25)'}
                       </StatusBadge>
                     </div>
-                    <div className="text-xs text-slate-600 font-mono">
+                    <div className="text-xs text-ink-muted font-mono">
                       Không gian đang kích hoạt: <strong>{data.vector_db.active_space || '(chưa bật)'}</strong>
                     </div>
                     {(data.vector_db.spaces?.length ?? 0) === 0 ? (
-                      <div className="rounded border border-dashed border-slate-300 bg-slate-50 p-3 text-xs text-slate-500">
+                      <div className="rounded border border-dashed border-line-strong bg-surface-muted p-3 text-xs text-ink-subtle">
                         Chưa có vector nào được lưu trong `document_vectors` cho tổ chức này.
                       </div>
                     ) : (
@@ -340,10 +340,10 @@ export function DocumentInspectDrawer({
                         {data.vector_db.spaces!.map((sp) => (
                           <div
                             key={sp.space}
-                            className="rounded-md border border-slate-200 bg-slate-50 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs font-mono"
+                            className="rounded-md border border-line bg-surface-muted px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-xs font-mono"
                           >
-                            <span className="text-slate-900 font-medium">{sp.space}</span>
-                            <div className="flex items-center gap-3 text-slate-600 tabular-nums">
+                            <span className="text-ink font-medium">{sp.space}</span>
+                            <div className="flex items-center gap-3 text-ink-muted tabular-nums">
                               <span>
                                 <strong>{sp.vector_rows}</strong> vectors
                               </span>
@@ -357,34 +357,34 @@ export function DocumentInspectDrawer({
                     )}
                   </div>
 
-                  <div className="rounded-lg border border-slate-200 bg-white p-4 space-y-2">
-                    <h4 className="text-xs font-semibold text-slate-900">Ngưỡng Rerank &amp; Chính sách S7/S8</h4>
+                  <div className="rounded-lg border border-line bg-surface p-4 space-y-2">
+                    <h4 className="text-xs font-semibold text-ink">Ngưỡng Rerank &amp; Chính sách S7/S8</h4>
                     <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-mono">
-                      <div className="rounded bg-slate-50 border border-slate-200 p-2">
-                        <div className="text-[10px] text-slate-500">Rerank Model</div>
-                        <div className="truncate font-semibold text-slate-900" title={data.rerank_config?.model || '-'}>
+                      <div className="rounded bg-surface-muted border border-line p-2">
+                        <div className="text-[10px] text-ink-subtle">Rerank Model</div>
+                        <div className="truncate font-semibold text-ink" title={data.rerank_config?.model || '-'}>
                           {data.rerank_config?.model || 'off'}
                         </div>
                       </div>
-                      <div className="rounded bg-slate-50 border border-slate-200 p-2">
-                        <div className="text-[10px] text-slate-500">min_score</div>
-                        <div className="font-semibold text-slate-900">{data.rerank_config?.min_score ?? '-'}</div>
+                      <div className="rounded bg-surface-muted border border-line p-2">
+                        <div className="text-[10px] text-ink-subtle">min_score</div>
+                        <div className="font-semibold text-ink">{data.rerank_config?.min_score ?? '-'}</div>
                       </div>
-                      <div className="rounded bg-slate-50 border border-slate-200 p-2">
-                        <div className="text-[10px] text-slate-500">chunk_floor</div>
-                        <div className="font-semibold text-slate-900">{data.rerank_config?.chunk_floor ?? '-'}</div>
+                      <div className="rounded bg-surface-muted border border-line p-2">
+                        <div className="text-[10px] text-ink-subtle">chunk_floor</div>
+                        <div className="font-semibold text-ink">{data.rerank_config?.chunk_floor ?? '-'}</div>
                       </div>
-                      <div className="rounded bg-slate-50 border border-slate-200 p-2">
-                        <div className="text-[10px] text-slate-500">S8 LLM / DLP</div>
-                        <div className="font-semibold text-slate-900">
+                      <div className="rounded bg-surface-muted border border-line p-2">
+                        <div className="text-[10px] text-ink-subtle">S8 LLM / DLP</div>
+                        <div className="font-semibold text-ink">
                           {data.answer_model ? 'ON' : 'OFF'} / {data.dlp_profile || 'default'}
                         </div>
                       </div>
                     </div>
                   </div>
 
-                  <div className="rounded-lg border border-slate-200 bg-white p-4 space-y-3">
-                    <h4 className="text-xs font-semibold text-slate-900">
+                  <div className="rounded-lg border border-line bg-surface p-4 space-y-3">
+                    <h4 className="text-xs font-semibold text-ink">
                       Dò thử Truy hồi &amp; Rerank trực tiếp trên kho hiện tại
                     </h4>
                     <form
@@ -398,12 +398,12 @@ export function DocumentInspectDrawer({
                         value={probeQuery}
                         onChange={(e) => setProbeQuery(e.target.value)}
                         placeholder="Nhập câu hỏi thử (vd: Cân treo HZ 3 tấn giá bao nhiêu?)..."
-                        className="flex-1 rounded-md border border-slate-200 px-3 py-1.5 text-xs focus:border-slate-900 focus:outline-none"
+                        className="flex-1 rounded-md border border-line px-3 py-1.5 text-xs focus:border-ink focus:outline-none"
                       />
                       <button
                         type="submit"
                         disabled={probeMut.isPending || !probeQuery.trim()}
-                        className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
+                        className="inline-flex items-center gap-1.5 rounded-md bg-ink px-3 py-1.5 text-xs font-medium text-surface hover:opacity-90 disabled:opacity-50 cursor-pointer"
                       >
                         {probeMut.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Search className="h-3.5 w-3.5" />}
                         Dò thử

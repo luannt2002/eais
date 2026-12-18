@@ -51,21 +51,21 @@ export function CommandsPanel() {
 
   return (
     <div className="space-y-4">
-      <div className="rounded-lg border border-slate-200 bg-white p-5 space-y-4">
+      <div className="rounded-lg border border-line bg-surface p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 className="text-sm font-semibold text-slate-900 flex items-center gap-2">
-              <Terminal className="h-4 w-4 text-slate-700" />
+            <h2 className="text-sm font-semibold text-ink flex items-center gap-2">
+              <Terminal className="h-4 w-4 text-ink-muted" />
               Thực thi Lệnh có kiểm soát (Pipeline C0–C7)
             </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p className="text-xs text-ink-subtle mt-0.5">
               Danh sách lệnh được nạp động theo gói cấu hình của tổ chức hiện tại. Mọi lượt chạy đều qua kiểm tra quyền, khóa chống lặp (`command_id`) và ghi vết kiểm toán.
             </p>
           </div>
           <button
             type="button"
             onClick={() => void cmdsQuery.refetch()}
-            className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 px-2.5 py-1.5 text-xs text-slate-700 hover:bg-slate-50 cursor-pointer"
+            className="inline-flex items-center gap-1.5 rounded-md border border-line px-2.5 py-1.5 text-xs text-ink-muted hover:bg-surface-muted cursor-pointer"
           >
             <RefreshCw className="h-3.5 w-3.5" />
             Làm mới
@@ -73,12 +73,12 @@ export function CommandsPanel() {
         </div>
 
         {cmdsQuery.isLoading ? (
-          <div className="text-xs text-slate-500 flex items-center gap-2">
+          <div className="text-xs text-ink-subtle flex items-center gap-2">
             <Loader2 className="h-3.5 w-3.5 animate-spin" />
             Đang tải danh sách lệnh của tổ chức...
           </div>
         ) : commands.length === 0 ? (
-          <div className="rounded-md border border-dashed border-slate-300 bg-slate-50 p-4 text-xs text-slate-600">
+          <div className="rounded-md border border-dashed border-line-strong bg-surface-muted p-4 text-xs text-ink-muted">
             Tổ chức hiện tại chưa khai báo lệnh nghiệp vụ nào trong `commands/`. Khi pack khai báo lệnh, danh sách sẽ tự xuất hiện tại đây (0 hardcode).
           </div>
         ) : (
@@ -91,11 +91,11 @@ export function CommandsPanel() {
           >
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-5 gap-3">
               <div>
-                <label className="block text-[11px] font-medium text-slate-600 mb-1">Tên lệnh</label>
+                <label className="block text-[11px] font-medium text-ink-muted mb-1">Tên lệnh</label>
                 <select
                   value={activeCmd}
                   onChange={(e) => setSelectedCmd(e.target.value)}
-                  className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-mono"
+                  className="w-full rounded-md border border-line bg-surface px-2.5 py-1.5 text-xs font-mono"
                 >
                   {commands.map((c) => (
                     <option key={c} value={c}>
@@ -105,37 +105,37 @@ export function CommandsPanel() {
                 </select>
               </div>
               <div>
-                <label className="block text-[11px] font-medium text-slate-600 mb-1">Mã chống lặp (command_id)</label>
+                <label className="block text-[11px] font-medium text-ink-muted mb-1">Mã chống lặp (command_id)</label>
                 <input
                   value={commandId}
                   onChange={(e) => setCommandId(e.target.value)}
-                  className="w-full rounded-md border border-slate-200 px-2.5 py-1.5 text-xs font-mono"
+                  className="w-full rounded-md border border-line px-2.5 py-1.5 text-xs font-mono"
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-medium text-slate-600 mb-1">Đối tượng (subject_key)</label>
+                <label className="block text-[11px] font-medium text-ink-muted mb-1">Đối tượng (subject_key)</label>
                 <input
                   value={subjectKey}
                   onChange={(e) => setSubjectKey(e.target.value)}
                   placeholder="vd: cn-hanoi"
-                  className="w-full rounded-md border border-slate-200 px-2.5 py-1.5 text-xs font-mono"
+                  className="w-full rounded-md border border-line px-2.5 py-1.5 text-xs font-mono"
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-medium text-slate-600 mb-1">Chỉ số (metric)</label>
+                <label className="block text-[11px] font-medium text-ink-muted mb-1">Chỉ số (metric)</label>
                 <input
                   value={metric}
                   onChange={(e) => setMetric(e.target.value)}
                   placeholder="vd: doanh_thu"
-                  className="w-full rounded-md border border-slate-200 px-2.5 py-1.5 text-xs font-mono"
+                  className="w-full rounded-md border border-line px-2.5 py-1.5 text-xs font-mono"
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-medium text-slate-600 mb-1">Ngày (YYYY-MM-DD)</label>
+                <label className="block text-[11px] font-medium text-ink-muted mb-1">Ngày (YYYY-MM-DD)</label>
                 <input
                   value={day}
                   onChange={(e) => setDay(e.target.value)}
-                  className="w-full rounded-md border border-slate-200 px-2.5 py-1.5 text-xs font-mono"
+                  className="w-full rounded-md border border-line px-2.5 py-1.5 text-xs font-mono"
                 />
               </div>
             </div>
@@ -144,7 +144,7 @@ export function CommandsPanel() {
               <button
                 type="submit"
                 disabled={runMutation.isPending || !activeCmd}
-                className="inline-flex items-center gap-1.5 rounded-md bg-slate-900 px-4 py-2 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
+                className="inline-flex items-center gap-1.5 rounded-md bg-ink px-4 py-2 text-xs font-medium text-surface hover:opacity-90 disabled:opacity-50 cursor-pointer"
               >
                 {runMutation.isPending ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Play className="h-3.5 w-3.5" />}
                 Chạy lệnh C0–C7
@@ -154,16 +154,16 @@ export function CommandsPanel() {
         )}
 
         {errMsg && (
-          <div className="rounded-md border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
+          <div className="rounded-md border border-danger/30 bg-danger-soft p-3 text-xs text-danger">
             {errMsg}
           </div>
         )}
 
         {result && (
-          <div className="rounded-md border border-slate-200 bg-slate-50 p-4 space-y-2">
+          <div className="rounded-md border border-line bg-surface-muted p-4 space-y-2">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <span className="text-xs font-semibold text-slate-800">Kết quả thực thi lệnh</span>
+                <span className="text-xs font-semibold text-ink">Kết quả thực thi lệnh</span>
                 {typeof result.outcome === 'string' && (
                   <StatusBadge tone="info">{result.outcome}</StatusBadge>
                 )}
@@ -172,7 +172,7 @@ export function CommandsPanel() {
                 <button
                   type="button"
                   onClick={() => setInspectTraceId(traceId)}
-                  className="inline-flex items-center gap-1 rounded border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-mono text-blue-700 hover:bg-blue-100 cursor-pointer"
+                  className="inline-flex items-center gap-1 rounded border border-accent/30 bg-accent-soft px-2 py-0.5 text-[11px] font-mono text-accent hover:bg-accent-soft cursor-pointer"
                 >
                   <Activity className="h-3 w-3" />
                   X-Ray ({traceId.slice(0, 8)})

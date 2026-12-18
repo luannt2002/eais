@@ -1,30 +1,30 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import { Activity, KeyRound, Loader2, RefreshCw, ShieldCheck, ShieldOff, UserCheck } from 'lucide-react'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { ApiError, getAuthMe, getMetrics, postDelegate, postRevokeDelegation } from '../api/client'
 import { AgentDocsCard } from '../components/AgentDocsCard'
 import { AgentKeysPanel } from '../components/AgentKeysPanel'
+import { EnterpriseRbacPanel } from '../components/EnterpriseRbacPanel'
 import { MembersPanel } from '../components/MembersPanel'
 import { SessionAndKeyVaultCard } from '../components/SessionAndKeyVaultCard'
 import { StatusBadge } from '../components/StatusBadge'
 import { Button } from '../components/ui/Button'
+import { Field, TextInput } from '../components/ui/Field'
+import { InlineAlert } from '../components/ui/InlineAlert'
 import { PageHeader } from '../components/ui/PageHeader'
 import { SectionCard } from '../components/ui/SectionCard'
 import { TabNav } from '../components/ui/TabNav'
 import { decodeJwtPayload, useSessionStore } from '../store/session'
 
-type AccessTab = 'agents' | 'members' | 'security'
+type AccessTab = 'members' | 'rbac' | 'agents' | 'security'
 
-const TABS: { key: AccessTab; label: string }[] = [
-  { key: 'agents', label: 'AI Agents & API Keys' },
-  { key: 'members', label: 'Thành viên & Phiên' },
-  { key: 'security', label: 'Bảo mật & IT' },
+const ALL_TABS: { key: AccessTab; label: string; anyCapabilities: string[] }[] = [
+  { key: 'members', label: 'Thành viên & Phiên', anyCapabilities: ['members.manage'] },
+  { key: 'rbac', label: 'Cây tổ chức & Chia sẻ', anyCapabilities: ['rbac.manage'] },
+  { key: 'agents', label: 'API Keys & Ủy quyền', anyCapabilities: ['keys.manage'] },
+  { key: 'security', label: 'Bảo mật & IT', anyCapabilities: ['keys.manage', 'members.manage', 'rbac.manage'] },
 ]
-
-function parseTab(raw: string | null): AccessTab {
-  return TABS.some((t) => t.key === raw) ? (raw as AccessTab) : 'agents'
-}
 
 export function AccessPage() {
   const {
@@ -36,10 +36,9 @@ export function AccessPage() {
     setSsoPortalUrl,
   } = useSessionStore()
   const [searchParams, setSearchParams] = useSearchParams()
-  const tab = parseTab(searchParams.get('tab'))
   const [agentId, setAgentId] = useState('')
   const [scopesText, setScopesText] = useState('')
-  const [ttlSeconds, setTtlSeconds] = useState(300)
+  const [ttlText, setTtlText] = useState('')
   const [revokeId, setRevokeId] = useState('')
 
   const setTab = (next: AccessTab) => {
@@ -55,6 +54,20 @@ export function AccessPage() {
     retry: false,
   })
 
+  const visibleTabs = useMemo(() => {
+    const me = meQuery.data
+    if (!me) return []
+    const fullScope = Boolean(me.scope_all && !me.delegated)
+    const capSet = new Set(me.capabilities ?? [])
+    return ALL_TABS.filter((t) => fullScope || t.anyCapabilities.some((c) => capSet.has(c)))
+  }, [meQuery.data])
+
+  const rawTab = searchParams.get('tab') as AccessTab | null
+  const tab: AccessTab =
+    rawTab && visibleTabs.some((t) => t.key === rawTab)
+      ? rawTab
+      : (visibleTabs[0]?.key ?? 'members')
+
   const metricsMutation = useMutation({
     mutationFn: () => getMetrics({ baseUrl, token, tenantHint }),
   })
@@ -69,7 +82,7 @@ export function AccessPage() {
             .split(',')
             .map((s) => s.trim())
             .filter(Boolean),
-          ttl_seconds: ttlSeconds,
+          ttl_seconds: Number(ttlText.trim()) || 0,
         },
       ),
     onSuccess: (res) => {
@@ -85,21 +98,21 @@ export function AccessPage() {
     <div className="flex-1 flex flex-col min-h-0">
       <PageHeader
         icon={KeyRound}
-        title="Quyền hạn & Ủy quyền AI"
-        subtitle="Quản lý khóa API cho AI Agent, thành viên tổ chức và bảo mật kết nối."
-        actions={<TabNav items={TABS} value={tab} onChange={setTab} />}
+        title="Tổ chức & Phân quyền"
+        subtitle="Quản lý thành viên tổ chức, cây đơn vị RBAC, khóa API hệ thống và cấu hình bảo mật."
+        actions={visibleTabs.length > 0 ? <TabNav items={visibleTabs} value={tab} onChange={setTab} /> : undefined}
       />
 
       <div className="p-4 sm:p-6 max-w-6xl w-full mx-auto space-y-6">
-        <section className="rounded-lg border border-slate-200 bg-white px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+        <section className="rounded-card border border-line bg-surface px-4 py-3 shadow-card flex flex-wrap items-center justify-between gap-3 text-xs">
           {meQuery.isLoading && (
-            <div className="text-slate-500 flex items-center gap-1.5">
+            <div className="text-ink-subtle flex items-center gap-1.5">
               <Loader2 className="h-3.5 w-3.5 animate-spin" /> Đang tải thông tin phiên...
             </div>
           )}
 
           {meQuery.isError && (
-            <div className="text-rose-700">
+            <div className="text-danger">
               {meQuery.error instanceof ApiError
                 ? meQuery.error.message
                 : 'Không thể tải thông tin tài khoản.'}
@@ -109,15 +122,15 @@ export function AccessPage() {
           {meQuery.data && (
             <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
               <div className="flex items-center gap-1.5">
-                <span className="text-slate-500">Tài khoản:</span>
-                <span className="font-mono font-semibold text-slate-900">{meQuery.data.principal_id}</span>
+                <span className="text-ink-subtle">Tài khoản:</span>
+                <span className="font-mono font-semibold text-ink">{meQuery.data.principal_id}</span>
               </div>
               <div className="flex items-center gap-1.5">
-                <span className="text-slate-500">Tổ chức:</span>
-                <span className="font-semibold text-slate-900">{meQuery.data.active_tenant}</span>
+                <span className="text-ink-subtle">Tổ chức:</span>
+                <span className="font-semibold text-ink">{meQuery.data.active_tenant}</span>
               </div>
               <div className="flex items-center gap-1.5">
-                <span className="text-slate-500">Vai trò:</span>
+                <span className="text-ink-subtle">Vai trò:</span>
                 <div className="flex flex-wrap gap-1">
                   {meQuery.data.roles.map((r) => (
                     <StatusBadge key={r} tone="info">
@@ -127,10 +140,13 @@ export function AccessPage() {
                 </div>
               </div>
               <div className="flex items-center gap-1.5">
-                <span className="text-slate-500">Phạm vi:</span>
+                <span className="text-ink-subtle">Phạm vi:</span>
                 <StatusBadge tone={meQuery.data.scope_all ? 'warning' : 'success'}>
                   {meQuery.data.scope_all ? 'Toàn công ty' : 'Giới hạn theo phạm vi'}
                 </StatusBadge>
+                {typeof meQuery.data.access_explain?.role_level === 'number' && (
+                  <StatusBadge tone="info">Cấp bậc {meQuery.data.access_explain.role_level}</StatusBadge>
+                )}
               </div>
             </div>
           )}
@@ -138,12 +154,14 @@ export function AccessPage() {
           <button
             type="button"
             onClick={() => void meQuery.refetch()}
-            className="inline-flex items-center gap-1 text-xs text-slate-600 hover:text-slate-900 cursor-pointer ml-auto"
+            className="inline-flex items-center gap-1 text-xs text-ink-muted hover:text-ink cursor-pointer ml-auto"
           >
             <RefreshCw className="h-3.5 w-3.5" />
             Làm mới
           </button>
         </section>
+
+        {tab === 'rbac' && <EnterpriseRbacPanel />}
 
         {tab === 'agents' && (
           <div className="space-y-6">
@@ -155,61 +173,50 @@ export function AccessPage() {
               </div>
 
               <div className="xl:col-span-5 space-y-4">
-                <section className="rounded-lg border border-slate-200 bg-white p-5 space-y-4">
+                <section className="rounded-card border border-line bg-surface p-5 space-y-4 shadow-card">
                   <div className="flex items-center gap-2">
-                    <UserCheck className="h-4 w-4 text-slate-600" />
-                    <h2 className="text-sm font-semibold text-slate-900">
+                    <UserCheck className="h-4 w-4 text-ink-muted" />
+                    <h2 className="text-sm font-semibold text-ink">
                       Cấp quyền tạm thời cho Trợ lý AI
                     </h2>
                   </div>
-                  <p className="text-xs text-slate-500 leading-relaxed">
+                  <p className="text-xs text-ink-muted leading-relaxed">
                     Cấp token ủy quyền ngắn hạn (tính bằng giây) cho một phiên tác vụ tự động với phạm vi quyền giới hạn.
                   </p>
 
                   <div className="space-y-3">
-                    <div>
-                      <label className="block text-xs font-medium text-slate-600 mb-1">
-                        Tên / Mã trợ lý AI
-                      </label>
-                      <input
-                        type="text"
+                    <Field label="Tên / Mã trợ lý AI" required>
+                      <TextInput
                         value={agentId}
                         onChange={(e) => setAgentId(e.target.value)}
                         placeholder="vd: invoice-reviewer"
-                        className="w-full rounded-md border border-slate-200 bg-slate-50 px-3 py-1.5 text-sm focus:border-slate-900 focus:bg-white focus:outline-none"
                       />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-medium text-slate-600 mb-1">
-                        Quyền được phép dùng (cấm cấp toàn quyền &quot;*&quot;)
-                      </label>
-                      <input
-                        type="text"
+                    </Field>
+                    <Field label='Quyền được phép dùng (cấm cấp toàn quyền "*")'>
+                      <TextInput
                         value={scopesText}
                         onChange={(e) => setScopesText(e.target.value)}
                         placeholder="vd: knowledge.read, metrics.read"
-                        className="w-full rounded-md border border-slate-200 bg-slate-50 px-3 py-1.5 text-sm font-mono focus:border-slate-900 focus:bg-white focus:outline-none"
+                        className="font-mono"
                       />
-                    </div>
-                    <div>
-                      <label className="block text-xs font-medium text-slate-600 mb-1">
-                        Thời hạn hiệu lực (giây)
-                      </label>
-                      <input
+                    </Field>
+                    <Field label="Thời hạn hiệu lực (giây, 30–3600)" required>
+                      <TextInput
                         type="number"
                         min={30}
                         max={3600}
-                        value={ttlSeconds}
-                        onChange={(e) => setTtlSeconds(Number(e.target.value) || 300)}
-                        className="w-28 rounded-md border border-slate-200 bg-slate-50 px-3 py-1.5 text-sm tabular-nums focus:border-slate-900 focus:bg-white focus:outline-none"
+                        value={ttlText}
+                        onChange={(e) => setTtlText(e.target.value)}
+                        placeholder="vd: 300"
+                        className="w-32 tabular-nums"
                       />
-                    </div>
+                    </Field>
                     <Button
-                      variant="secondary"
+                      variant="primary"
                       size="md"
                       className="w-full"
                       loading={delegateMutation.isPending}
-                      disabled={!agentId.trim()}
+                      disabled={!agentId.trim() || !ttlText.trim()}
                       onClick={() => delegateMutation.mutate()}
                     >
                       Tạo ủy quyền tạm thời
@@ -217,55 +224,54 @@ export function AccessPage() {
                   </div>
 
                   {delegateMutation.isError && (
-                    <div className="rounded-md border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800">
+                    <InlineAlert tone="danger">
                       {delegateMutation.error instanceof ApiError
                         ? delegateMutation.error.body.error
                         : String(delegateMutation.error)}
-                    </div>
+                    </InlineAlert>
                   )}
                   {delegateMutation.data && (
-                    <div className="rounded-md border border-emerald-200 bg-emerald-50/50 p-3 text-xs space-y-1">
-                      <div className="font-semibold text-emerald-800">Đã cấp ủy quyền thành công</div>
-                      <div className="text-slate-700">
+                    <InlineAlert tone="success">
+                      <div className="font-semibold">Đã cấp ủy quyền thành công</div>
+                      <div>
                         Mã ủy quyền: <code className="font-mono">{delegateMutation.data.delegation_id}</code>
                       </div>
-                    </div>
+                    </InlineAlert>
                   )}
                 </section>
 
-                <section className="rounded-lg border border-slate-200 bg-white p-5 space-y-3">
+                <section className="rounded-card border border-line bg-surface p-5 space-y-3 shadow-card">
                   <div className="flex items-center gap-2">
-                    <ShieldOff className="h-4 w-4 text-rose-600" />
-                    <h2 className="text-sm font-semibold text-slate-900">Thu hồi ủy quyền ngay lập tức</h2>
+                    <ShieldOff className="h-4 w-4 text-danger" />
+                    <h2 className="text-sm font-semibold text-ink">Thu hồi ủy quyền ngay lập tức</h2>
                   </div>
                   <div className="flex gap-2">
-                    <input
-                      type="text"
+                    <TextInput
                       value={revokeId}
                       onChange={(e) => setRevokeId(e.target.value)}
                       placeholder="Nhập mã ủy quyền..."
-                      className="flex-1 rounded-md border border-slate-200 bg-slate-50 px-3 py-1.5 text-sm font-mono focus:border-slate-900 focus:bg-white focus:outline-none"
+                      className="flex-1 font-mono"
                     />
-                    <button
-                      type="button"
+                    <Button
+                      variant="danger"
+                      size="sm"
                       onClick={() => revokeId.trim() && revokeMutation.mutate()}
                       disabled={revokeMutation.isPending || !revokeId.trim()}
-                      className="shrink-0 whitespace-nowrap rounded-md border border-rose-200 bg-rose-50 px-3 py-1.5 text-xs font-medium text-rose-800 hover:bg-rose-100 disabled:opacity-50 cursor-pointer"
                     >
                       Thu hồi ngay
-                    </button>
+                    </Button>
                   </div>
                   {revokeMutation.isError && (
-                    <div className="text-xs text-rose-700">
+                    <InlineAlert tone="danger">
                       {revokeMutation.error instanceof ApiError
                         ? revokeMutation.error.body.error
                         : String(revokeMutation.error)}
-                    </div>
+                    </InlineAlert>
                   )}
                   {revokeMutation.isSuccess && (
-                    <div className="text-xs text-emerald-700 font-medium">
+                    <InlineAlert tone="success">
                       Đã thu hồi quyền của trợ lý AI thành công.
-                    </div>
+                    </InlineAlert>
                   )}
                 </section>
               </div>
@@ -340,7 +346,7 @@ export function AccessPage() {
               )}
 
               {metricsMutation.isError && (
-                <div className="rounded-control border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
+                <div className="rounded-control border border-danger/30 bg-danger-soft p-3 text-xs text-danger">
                   {metricsMutation.error instanceof ApiError
                     ? metricsMutation.error.message
                     : 'Không thể kết nối tới máy chủ.'}
@@ -348,7 +354,7 @@ export function AccessPage() {
               )}
 
               {metricsMutation.data && (
-                <pre className="rounded-control border border-emerald-200 bg-emerald-50/40 p-3 text-xs font-mono text-ink overflow-auto max-h-40">
+                <pre className="rounded-control border border-ok/30 bg-ok-soft p-3 text-xs font-mono text-ink overflow-auto max-h-40">
                   {JSON.stringify(metricsMutation.data, null, 2)}
                 </pre>
               )}

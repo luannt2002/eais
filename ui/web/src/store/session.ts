@@ -26,6 +26,7 @@ interface SessionState {
   ssoPortalUrl: string
   token: string
   tenantHint: string
+  workspaceHint: string
   rememberMe: boolean
   recentJobs: IngestJob[]
   askHistory: AskTurn[]
@@ -33,6 +34,7 @@ interface SessionState {
   setSsoPortalUrl: (url: string) => void
   setToken: (token: string) => void
   setTenantHint: (hint: string) => void
+  setWorkspaceHint: (hint: string) => void
   setRememberMe: (remember: boolean) => void
   logout: () => void
   addJob: (job: IngestJob) => void
@@ -86,7 +88,7 @@ function resolveTokenUrl(portalUrl: string): string {
   return clean ? `${clean}/token` : ''
 }
 
-type PersistedSession = Pick<SessionState, 'baseUrl' | 'ssoPortalUrl' | 'token' | 'tenantHint' | 'rememberMe'>
+type PersistedSession = Pick<SessionState, 'baseUrl' | 'ssoPortalUrl' | 'token' | 'tenantHint' | 'workspaceHint' | 'rememberMe'>
 
 function loadPersisted(): PersistedSession {
   try {
@@ -98,6 +100,7 @@ function loadPersisted(): PersistedSession {
         ssoPortalUrl: DEFAULT_SSO_PORTAL,
         token: '',
         tenantHint: '',
+        workspaceHint: '',
         rememberMe: false,
       }
     }
@@ -107,10 +110,11 @@ function loadPersisted(): PersistedSession {
       ssoPortalUrl: typeof parsed.ssoPortalUrl === 'string' && parsed.ssoPortalUrl ? parsed.ssoPortalUrl : DEFAULT_SSO_PORTAL,
       token: typeof parsed.token === 'string' ? parsed.token : '',
       tenantHint: typeof parsed.tenantHint === 'string' ? parsed.tenantHint : '',
+      workspaceHint: typeof parsed.workspaceHint === 'string' ? parsed.workspaceHint : '',
       rememberMe: typeof parsed.rememberMe === 'boolean' ? parsed.rememberMe : Boolean(fromLocal),
     }
   } catch {
-    return { baseUrl: '', ssoPortalUrl: DEFAULT_SSO_PORTAL, token: '', tenantHint: '', rememberMe: false }
+    return { baseUrl: '', ssoPortalUrl: DEFAULT_SSO_PORTAL, token: '', tenantHint: '', workspaceHint: '', rememberMe: false }
   }
 }
 
@@ -250,25 +254,28 @@ export const useSessionStore = create<SessionState>((set, get) => ({
   ssoPortalUrl: initial.ssoPortalUrl,
   token: initial.token,
   tenantHint: initial.tenantHint,
+  workspaceHint: initial.workspaceHint,
   rememberMe: initial.rememberMe,
   recentJobs: [],
   askHistory: [],
   setBaseUrl: (baseUrl) => {
     set({ baseUrl })
-    persist({ baseUrl, ssoPortalUrl: get().ssoPortalUrl, token: get().token, tenantHint: get().tenantHint, rememberMe: get().rememberMe })
+    persist({ baseUrl, ssoPortalUrl: get().ssoPortalUrl, token: get().token, tenantHint: get().tenantHint, workspaceHint: get().workspaceHint, rememberMe: get().rememberMe })
   },
   setSsoPortalUrl: (ssoPortalUrl) => {
     set({ ssoPortalUrl })
-    persist({ baseUrl: get().baseUrl, ssoPortalUrl, token: get().token, tenantHint: get().tenantHint, rememberMe: get().rememberMe })
+    persist({ baseUrl: get().baseUrl, ssoPortalUrl, token: get().token, tenantHint: get().tenantHint, workspaceHint: get().workspaceHint, rememberMe: get().rememberMe })
   },
   setToken: (token) => {
     const prevClaims = decodeJwtPayload(get().token)
     const nextClaims = decodeJwtPayload(token)
     const sameUser = Boolean(prevClaims?.sub && nextClaims?.sub && prevClaims.sub === nextClaims.sub)
     const nextTenant = sameUser ? get().tenantHint : String(nextClaims?.tenant_id || '')
+    const nextWorkspace = sameUser ? get().workspaceHint : ''
     set({
       token,
       tenantHint: nextTenant,
+      workspaceHint: nextWorkspace,
       ...(sameUser ? {} : { askHistory: [], recentJobs: [] }),
     })
     persist({
@@ -276,21 +283,29 @@ export const useSessionStore = create<SessionState>((set, get) => ({
       ssoPortalUrl: get().ssoPortalUrl,
       token,
       tenantHint: nextTenant,
+      workspaceHint: nextWorkspace,
       rememberMe: get().rememberMe,
     })
   },
   setTenantHint: (tenantHint) => {
     const prev = get().tenantHint
-    set(prev !== tenantHint ? { tenantHint, askHistory: [], recentJobs: [] } : { tenantHint })
-    persist({ baseUrl: get().baseUrl, ssoPortalUrl: get().ssoPortalUrl, token: get().token, tenantHint, rememberMe: get().rememberMe })
+    const nextWorkspace = prev !== tenantHint ? '' : get().workspaceHint
+    set(prev !== tenantHint ? { tenantHint, workspaceHint: nextWorkspace, askHistory: [], recentJobs: [] } : { tenantHint })
+    persist({ baseUrl: get().baseUrl, ssoPortalUrl: get().ssoPortalUrl, token: get().token, tenantHint, workspaceHint: nextWorkspace, rememberMe: get().rememberMe })
+  },
+  setWorkspaceHint: (workspaceHint) => {
+    const clean = workspaceHint.trim()
+    const prev = get().workspaceHint
+    set(prev !== clean ? { workspaceHint: clean, askHistory: [], recentJobs: [] } : { workspaceHint: clean })
+    persist({ baseUrl: get().baseUrl, ssoPortalUrl: get().ssoPortalUrl, token: get().token, tenantHint: get().tenantHint, workspaceHint: clean, rememberMe: get().rememberMe })
   },
   setRememberMe: (rememberMe) => {
     set({ rememberMe })
-    persist({ baseUrl: get().baseUrl, ssoPortalUrl: get().ssoPortalUrl, token: get().token, tenantHint: get().tenantHint, rememberMe })
+    persist({ baseUrl: get().baseUrl, ssoPortalUrl: get().ssoPortalUrl, token: get().token, tenantHint: get().tenantHint, workspaceHint: get().workspaceHint, rememberMe })
   },
   logout: () => {
     const apiBase = get().baseUrl.trim().replace(/\/+$/, '')
-    set({ token: '', tenantHint: '', askHistory: [], recentJobs: [] })
+    set({ token: '', tenantHint: '', workspaceHint: '', askHistory: [], recentJobs: [] })
     try {
       localStorage.removeItem(STORAGE_KEY)
       sessionStorage.removeItem(STORAGE_KEY)

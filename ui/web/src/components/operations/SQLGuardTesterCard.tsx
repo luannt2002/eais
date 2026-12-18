@@ -7,7 +7,7 @@ import { useSessionStore } from '../../store/session'
 
 export function SQLGuardTesterCard() {
   const { baseUrl, token, tenantHint } = useSessionStore()
-  const [sql, setSql] = useState('SELECT id, total_amount FROM orders WHERE status = \'paid\'')
+  const [sql, setSql] = useState('')
   const [result, setResult] = useState<SQLValidateResp | null>(null)
   const [errMsg, setErrMsg] = useState<string | null>(null)
 
@@ -41,19 +41,19 @@ export function SQLGuardTesterCard() {
           type="button"
           disabled={validate.isPending || !sql.trim()}
           onClick={() => validate.mutate()}
-          className="rounded-control bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50 cursor-pointer shrink-0"
+          className="rounded-control bg-ink px-3 py-1.5 text-xs font-medium text-surface hover:opacity-90 disabled:opacity-50 cursor-pointer shrink-0"
         >
           Kiểm định SQLGuard
         </button>
       </div>
       {errMsg && (
-        <div className="rounded-control border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800 flex items-center gap-2">
+        <div className="rounded-control border border-danger/30 bg-danger-soft px-3 py-2 text-xs text-danger flex items-center gap-2">
           <ShieldAlert className="h-4 w-4 shrink-0" />
           <span><strong>BỊ CHẶN:</strong> {errMsg}</span>
         </div>
       )}
       {result?.ok && (
-        <div className="rounded-control border border-emerald-200 bg-emerald-50 px-3 py-2 text-xs text-emerald-900 space-y-1">
+        <div className="rounded-control border border-ok/30 bg-ok-soft px-3 py-2 text-xs text-ok space-y-1">
           <div className="flex items-center gap-1.5 font-semibold">
             <ShieldCheck className="h-4 w-4 shrink-0" />
             Hợp lệ Read-Only (bảng: {result.tables?.join(', ') || 'none'})

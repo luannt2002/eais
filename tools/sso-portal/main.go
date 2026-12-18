@@ -131,13 +131,18 @@ func (p *portalServer) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 			http.Error(w, "invalid form body", http.StatusBadRequest)
 			return
 		}
+		ql := p.quickLoginEnabled()
+		var accounts []loginAccountView
+		if ql {
+			accounts = p.accountViews()
+		}
 		v := loginView{
 			RedirectURI:         r.FormValue("redirect_uri"),
 			State:               r.FormValue("state"),
 			CodeChallenge:       r.FormValue("code_challenge"),
 			CodeChallengeMethod: r.FormValue("code_challenge_method"),
-			QuickLogin:          p.quickLoginEnabled(),
-			Accounts:            p.accountViews(),
+			QuickLogin:          ql,
+			Accounts:            accounts,
 		}
 		if err := p.validateAuthorizeParams(v.RedirectURI, v.State, v.CodeChallenge, v.CodeChallengeMethod); err != nil {
 			http.Error(w, err.Error(), http.StatusBadRequest)

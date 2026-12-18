@@ -1,10 +1,14 @@
 import { useQuery } from '@tanstack/react-query'
 import { BarChart3, Bot, Building2, Cpu, Layers, RefreshCw } from 'lucide-react'
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { ApiError, getAnalyticsOverview } from '../api/client'
 import { BotDetailAnalyticsView } from '../components/BotDetailAnalyticsView'
 import { Button } from '../components/ui/Button'
+import { EmptyState } from '../components/ui/EmptyState'
+import { InlineAlert } from '../components/ui/InlineAlert'
 import { PageHeader } from '../components/ui/PageHeader'
+import { ListSearchBar, PaginationBar, useClientPagination } from '../components/ui/PaginationBar'
+import { SectionCard } from '../components/ui/SectionCard'
 import { useSessionStore } from '../store/session'
 
 function fmtMs(ms: number): string {
@@ -17,6 +21,7 @@ export function AnalyticsPage() {
   const [days, setDays] = useState(30)
   const [selectedBot, setSelectedBot] = useState<string>('')
   const [workspaceFilter, setWorkspaceFilter] = useState<string>('')
+  const [botSearch, setBotSearch] = useState('')
 
   function openBotDetail(botId: string) {
     setSelectedBot(botId)
@@ -31,9 +36,19 @@ export function AnalyticsPage() {
   })
 
   const ov = overviewQuery.data
-  const filteredBots = (ov?.bots ?? []).filter(
-    (b) => !workspaceFilter || b.workspace_id === workspaceFilter,
-  )
+  const filteredBots = useMemo(() => {
+    const q = botSearch.trim().toLowerCase()
+    return (ov?.bots ?? []).filter((b) => {
+      if (workspaceFilter && b.workspace_id !== workspaceFilter) return false
+      if (!q) return true
+      return (
+        b.tenant_id.toLowerCase().includes(q) ||
+        b.workspace_id.toLowerCase().includes(q)
+      )
+    })
+  }, [ov?.bots, workspaceFilter, botSearch])
+
+  const botPager = useClientPagination(filteredBots, 10)
 
   return (
     <div className="flex-1 flex flex-col min-h-0">
@@ -47,7 +62,7 @@ export function AnalyticsPage() {
               value={selectedBot}
               onChange={(e) => openBotDetail(e.target.value)}
               aria-label="Chọn Bot để xem chi tiết"
-              className="rounded-control border border-line bg-surface px-2.5 py-1.5 text-xs font-medium text-ink"
+              className="h-8 rounded-control border border-line bg-surface px-2.5 text-xs font-medium text-ink focus:border-ink focus:outline-none"
             >
               <option value="">Toàn cảnh tất cả Bot &amp; Workspace</option>
               {(ov?.bots ?? []).map((b) => (
@@ -60,7 +75,7 @@ export function AnalyticsPage() {
               value={days}
               onChange={(e) => setDays(Number(e.target.value))}
               aria-label="Khoảng thời gian"
-              className="rounded-control border border-line bg-surface px-2.5 py-1.5 text-xs text-ink-muted"
+              className="h-8 rounded-control border border-line bg-surface px-2.5 text-xs text-ink-muted focus:border-ink focus:outline-none"
             >
               <option value={1}>24 giờ qua</option>
               <option value={7}>7 ngày qua</option>
@@ -69,6 +84,7 @@ export function AnalyticsPage() {
             </select>
             <Button
               variant="secondary"
+              size="sm"
               loading={overviewQuery.isFetching}
               icon={<RefreshCw className="h-3.5 w-3.5" />}
               onClick={() => void overviewQuery.refetch()}
@@ -79,194 +95,230 @@ export function AnalyticsPage() {
         }
       />
 
-      <div className="p-4 sm:p-6 max-w-6xl w-full mx-auto space-y-6">
-        {selectedBot ? (
-          <BotDetailAnalyticsView
-            botId={selectedBot}
-            days={days}
-            onBack={() => setSelectedBot('')}
-          />
-        ) : (
-          <>
-            {overviewQuery.isError && (
-              <div className="rounded-md border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800">
-                {overviewQuery.error instanceof ApiError
-                  ? overviewQuery.error.message
-                  : String(overviewQuery.error)}
-              </div>
-            )}
+      <div className="flex-1 overflow-y-auto p-4 sm:p-6">
+        <div className="max-w-6xl mx-auto space-y-6">
+          {selectedBot ? (
+            <BotDetailAnalyticsView
+              botId={selectedBot}
+              days={days}
+              onBack={() => setSelectedBot('')}
+            />
+          ) : (
+            <>
+              {overviewQuery.isError && (
+                <InlineAlert tone="danger">
+                  {overviewQuery.error instanceof ApiError
+                    ? overviewQuery.error.message
+                    : String(overviewQuery.error)}
+                </InlineAlert>
+              )}
 
-            {ov && (
-              <>
-                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-                  <div className="rounded-lg border border-slate-200 bg-white p-4">
-                    <div className="text-xs text-slate-500 flex items-center gap-1.5">
-                      <Building2 className="h-3.5 w-3.5 text-indigo-600" /> Tổng Workspace
+              {ov && (
+                <>
+                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+                    <div className="rounded-card border border-line bg-surface p-4 shadow-card">
+                      <div className="text-xs text-ink-subtle flex items-center gap-1.5">
+                        <Building2 className="h-3.5 w-3.5 text-accent" /> Tổng Workspace
+                      </div>
+                      <div className="text-2xl font-bold text-ink mt-1 tabular-nums">
+                        {ov.total_workspaces}
+                      </div>
                     </div>
-                    <div className="text-2xl font-bold text-slate-900 mt-1">
-                      {ov.total_workspaces}
+                    <div className="rounded-card border border-line bg-surface p-4 shadow-card">
+                      <div className="text-xs text-ink-subtle flex items-center gap-1.5">
+                        <Bot className="h-3.5 w-3.5 text-ok" /> Tổng số Bot
+                      </div>
+                      <div className="text-2xl font-bold text-ink mt-1 tabular-nums">{ov.total_bots}</div>
+                    </div>
+                    <div className="rounded-card border border-line bg-surface p-4 shadow-card">
+                      <div className="text-xs text-ink-subtle flex items-center gap-1.5">
+                        <Layers className="h-3.5 w-3.5 text-accent" /> Tổng Request ({days}d)
+                      </div>
+                      <div className="text-2xl font-bold text-ink mt-1 tabular-nums">
+                        {ov.total_requests.toLocaleString('vi-VN')}
+                      </div>
+                    </div>
+                    <div className="rounded-card border border-line bg-surface p-4 shadow-card">
+                      <div className="text-xs text-ink-subtle flex items-center gap-1.5">
+                        <Cpu className="h-3.5 w-3.5 text-brand" /> Tổng Token &amp; Chi phí
+                      </div>
+                      <div className="text-xl font-bold text-ink mt-1 tabular-nums">
+                        {ov.total_tokens.toLocaleString('vi-VN')}
+                      </div>
+                      <div className="text-[11px] text-ink-subtle tabular-nums">
+                        Ước tính: ${ov.estimated_cost_usd.toFixed(4)}{' '}
+                        <span className="whitespace-nowrap">
+                          (≈ {(ov.estimated_cost_vnd ?? 0).toLocaleString('vi-VN')} ₫)
+                        </span>
+                      </div>
                     </div>
                   </div>
-                  <div className="rounded-lg border border-slate-200 bg-white p-4">
-                    <div className="text-xs text-slate-500 flex items-center gap-1.5">
-                      <Bot className="h-3.5 w-3.5 text-emerald-600" /> Tổng số Bot
-                    </div>
-                    <div className="text-2xl font-bold text-slate-900 mt-1">{ov.total_bots}</div>
-                  </div>
-                  <div className="rounded-lg border border-slate-200 bg-white p-4">
-                    <div className="text-xs text-slate-500 flex items-center gap-1.5">
-                      <Layers className="h-3.5 w-3.5 text-sky-600" /> Tổng Request ({days}d)
-                    </div>
-                    <div className="text-2xl font-bold text-slate-900 mt-1">
-                      {ov.total_requests.toLocaleString('vi-VN')}
-                    </div>
-                  </div>
-                  <div className="rounded-lg border border-slate-200 bg-white p-4">
-                    <div className="text-xs text-slate-500 flex items-center gap-1.5">
-                      <Cpu className="h-3.5 w-3.5 text-violet-600" /> Tổng Token &amp; Chi phí
-                    </div>
-                    <div className="text-xl font-bold text-slate-900 mt-1">
-                      {ov.total_tokens.toLocaleString('vi-VN')}
-                    </div>
-                    <div className="text-[11px] text-slate-500">
-                      Ước tính: ${ov.estimated_cost_usd.toFixed(4)} (≈{' '}
-                      {(ov.estimated_cost_vnd ?? 0).toLocaleString('vi-VN')} ₫)
-                    </div>
-                  </div>
-                </div>
 
-                <section className="rounded-lg border border-slate-200 bg-white p-4 space-y-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h2 className="text-xs font-semibold text-slate-900">
-                      Thống kê theo Workspace ({ov.workspaces.length})
-                    </h2>
-                    {workspaceFilter && (
-                      <button
-                        type="button"
-                        onClick={() => setWorkspaceFilter('')}
-                        className="text-xs text-indigo-700 hover:underline cursor-pointer"
-                      >
-                        Bỏ lọc Workspace ({workspaceFilter})
-                      </button>
+                  <SectionCard
+                    icon={Building2}
+                    title={`Thống kê theo Workspace (${ov.workspaces.length})`}
+                    description="Nhấn vào một Workspace để lọc nhanh bảng Bot bên dưới."
+                    actions={
+                      workspaceFilter ? (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => {
+                            setWorkspaceFilter('')
+                            botPager.resetPage()
+                          }}
+                        >
+                          Bỏ lọc ({workspaceFilter})
+                        </Button>
+                      ) : undefined
+                    }
+                  >
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 max-h-72 overflow-y-auto pr-1">
+                      {ov.workspaces.map((ws) => (
+                        <button
+                          key={ws.workspace_id}
+                          type="button"
+                          onClick={() => {
+                            setWorkspaceFilter((prev) =>
+                              prev === ws.workspace_id ? '' : ws.workspace_id,
+                            )
+                            botPager.resetPage()
+                          }}
+                          className={`text-left rounded-control border p-3.5 transition-colors cursor-pointer ${
+                            workspaceFilter === ws.workspace_id
+                              ? 'border-accent bg-accent-soft/60'
+                              : 'border-line bg-surface-muted/40 hover:bg-surface-muted'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="font-mono text-xs font-semibold text-ink truncate">
+                              {ws.workspace_id}
+                            </span>
+                            <span className="rounded bg-surface border border-line px-1.5 py-0.5 text-[10px] font-medium text-ink-muted shrink-0">
+                              {ws.bot_count} bot
+                            </span>
+                          </div>
+                          <div className="mt-2 grid grid-cols-3 gap-2 text-[11px] text-ink-muted tabular-nums">
+                            <div>
+                              <div className="text-ink-subtle">Request</div>
+                              <div className="font-semibold text-ink">{ws.total_requests}</div>
+                            </div>
+                            <div>
+                              <div className="text-ink-subtle">Token</div>
+                              <div className="font-semibold text-ink">
+                                {ws.total_tokens.toLocaleString('vi-VN')}
+                              </div>
+                            </div>
+                            <div>
+                              <div className="text-ink-subtle">Chi phí</div>
+                              <div className="font-semibold text-ink">
+                                ${ws.estimated_cost_usd.toFixed(4)}
+                              </div>
+                            </div>
+                          </div>
+                        </button>
+                      ))}
+                    </div>
+                  </SectionCard>
+
+                  <SectionCard
+                    icon={Bot}
+                    title={`Bảng thống kê từng Bot (${filteredBots.length})`}
+                    description="Bấm Xem chi tiết để mở phân tích từng yêu cầu và độ trễ theo chặng."
+                  >
+                    <ListSearchBar
+                      value={botSearch}
+                      onChange={(v) => {
+                        setBotSearch(v)
+                        botPager.resetPage()
+                      }}
+                      placeholder="Tìm theo mã Bot hoặc Workspace..."
+                    />
+                    {filteredBots.length === 0 ? (
+                      <EmptyState
+                        icon={Bot}
+                        title="Không có dữ liệu thống kê phù hợp"
+                        description="Thử mở rộng khoảng thời gian hoặc bỏ bộ lọc Workspace."
+                      />
+                    ) : (
+                      <div className="space-y-3">
+                        <div className="overflow-x-auto rounded-control border border-line">
+                          <table className="w-full text-left text-xs border-collapse">
+                            <thead className="bg-surface-muted text-ink-muted border-b border-line">
+                              <tr>
+                                <th className="py-2.5 px-3 font-medium">Bot / Workspace</th>
+                                <th className="py-2.5 px-3 font-medium">Tri thức (Docs/Vec)</th>
+                                <th className="py-2.5 px-3 font-medium">Requests</th>
+                                <th className="py-2.5 px-3 font-medium">Đã trả lời / Đã chặn</th>
+                                <th className="py-2.5 px-3 font-medium">Độ trễ (TB / P95)</th>
+                                <th className="py-2.5 px-3 font-medium">Token (In / Out / Cache)</th>
+                                <th className="py-2.5 px-3 font-medium">Chi phí</th>
+                                <th className="py-2.5 px-3 text-right font-medium">Chi tiết</th>
+                              </tr>
+                            </thead>
+                            <tbody className="divide-y divide-line">
+                              {botPager.pageItems.map((b) => (
+                                <tr key={b.tenant_id} className="hover:bg-surface-muted/40">
+                                  <td className="py-2.5 px-3">
+                                    <div className="font-mono font-semibold text-ink">{b.tenant_id}</div>
+                                    <div className="text-[10px] text-ink-subtle">{b.workspace_id}</div>
+                                  </td>
+                                  <td className="py-2.5 px-3 font-mono text-[11px] text-ink-muted tabular-nums">
+                                    {b.doc_count} docs · {b.vector_count} vec
+                                  </td>
+                                  <td className="py-2.5 px-3 font-semibold text-ink tabular-nums">
+                                    {b.total_requests}
+                                  </td>
+                                  <td className="py-2.5 px-3 text-[11px] tabular-nums">
+                                    <span className="text-ok font-semibold">
+                                      {b.success_rate_pct.toFixed(1)}%
+                                    </span>
+                                    <span className="text-ink-subtle">
+                                      {' '}
+                                      ({b.resolved_count} ok / {b.blocked_count} chặn)
+                                    </span>
+                                  </td>
+                                  <td className="py-2.5 px-3 font-mono text-[11px] text-ink-muted tabular-nums">
+                                    {fmtMs(b.avg_latency_ms)} / {fmtMs(b.p95_latency_ms)}
+                                  </td>
+                                  <td className="py-2.5 px-3 font-mono text-[11px] text-ink-muted tabular-nums">
+                                    {b.input_tokens.toLocaleString('vi-VN')} /{' '}
+                                    {b.output_tokens.toLocaleString('vi-VN')} /{' '}
+                                    {b.cache_read_tokens.toLocaleString('vi-VN')}
+                                  </td>
+                                  <td className="py-2.5 px-3 font-mono text-[11px] text-ink tabular-nums">
+                                    ${b.estimated_cost_usd.toFixed(4)}
+                                  </td>
+                                  <td className="py-2.5 px-3 text-right">
+                                    <Button
+                                      variant="secondary"
+                                      size="sm"
+                                      onClick={() => openBotDetail(b.tenant_id)}
+                                    >
+                                      Xem chi tiết
+                                    </Button>
+                                  </td>
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
+                        <PaginationBar
+                          page={botPager.page}
+                          totalPages={botPager.totalPages}
+                          totalItems={botPager.totalItems}
+                          startIndex={botPager.startIndex}
+                          endIndex={botPager.endIndex}
+                          onPageChange={botPager.setPage}
+                        />
+                      </div>
                     )}
-                  </div>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                    {ov.workspaces.map((ws) => (
-                      <button
-                        key={ws.workspace_id}
-                        type="button"
-                        onClick={() =>
-                          setWorkspaceFilter((prev) =>
-                            prev === ws.workspace_id ? '' : ws.workspace_id,
-                          )
-                        }
-                        className={`text-left rounded-lg border p-3.5 transition-colors cursor-pointer ${
-                          workspaceFilter === ws.workspace_id
-                            ? 'border-indigo-500 bg-indigo-50/50'
-                            : 'border-slate-200 bg-slate-50/50 hover:bg-slate-50'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between">
-                          <span className="font-mono text-xs font-semibold text-slate-900">
-                            {ws.workspace_id}
-                          </span>
-                          <span className="rounded bg-white border border-slate-200 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
-                            {ws.bot_count} bot
-                          </span>
-                        </div>
-                        <div className="mt-2 grid grid-cols-3 gap-2 text-[11px] text-slate-600">
-                          <div>
-                            <div className="text-slate-400">Request</div>
-                            <div className="font-semibold text-slate-900">{ws.total_requests}</div>
-                          </div>
-                          <div>
-                            <div className="text-slate-400">Token</div>
-                            <div className="font-semibold text-slate-900">
-                              {ws.total_tokens.toLocaleString('vi-VN')}
-                            </div>
-                          </div>
-                          <div>
-                            <div className="text-slate-400">Chi phí</div>
-                            <div className="font-semibold text-slate-900">
-                              ${ws.estimated_cost_usd.toFixed(4)}
-                            </div>
-                          </div>
-                        </div>
-                      </button>
-                    ))}
-                  </div>
-                </section>
-
-                <section className="rounded-lg border border-slate-200 bg-white p-4 space-y-3">
-                  <h2 className="text-xs font-semibold text-slate-900">
-                    Bảng thống kê từng Bot ({filteredBots.length}) — Bấm vào Bot để xem chi tiết từng Request
-                  </h2>
-                  <div className="overflow-x-auto">
-                    <table className="w-full text-left text-xs border-collapse">
-                      <thead>
-                        <tr className="border-b border-slate-200 text-[11px] text-slate-500">
-                          <th className="py-2 pr-3 font-medium">Bot / Workspace</th>
-                          <th className="py-2 pr-3 font-medium">Tri thức (Docs/Vec)</th>
-                          <th className="py-2 pr-3 font-medium">Requests</th>
-                          <th className="py-2 pr-3 font-medium">RESOLVED / Chặn</th>
-                          <th className="py-2 pr-3 font-medium">Độ trễ (TB / P95)</th>
-                          <th className="py-2 pr-3 font-medium">Token (In / Out / Cache)</th>
-                          <th className="py-2 pr-3 font-medium">Chi phí</th>
-                          <th className="py-2 text-right font-medium">Chi tiết</th>
-                        </tr>
-                      </thead>
-                      <tbody className="divide-y divide-slate-100">
-                        {filteredBots.map((b) => (
-                          <tr key={b.tenant_id} className="hover:bg-slate-50/70">
-                            <td className="py-2.5 pr-3">
-                              <div className="font-mono font-semibold text-slate-900">{b.tenant_id}</div>
-                              <div className="text-[10px] text-slate-400">{b.workspace_id}</div>
-                            </td>
-                            <td className="py-2.5 pr-3 font-mono text-[11px] text-slate-700">
-                              {b.doc_count} docs · {b.vector_count} vec
-                            </td>
-                            <td className="py-2.5 pr-3 font-semibold text-slate-900">
-                              {b.total_requests}
-                            </td>
-                            <td className="py-2.5 pr-3 text-[11px]">
-                              <span className="text-emerald-700 font-semibold">
-                                {b.success_rate_pct.toFixed(1)}%
-                              </span>
-                              <span className="text-slate-400">
-                                {' '}
-                                ({b.resolved_count} ok / {b.blocked_count} chặn)
-                              </span>
-                            </td>
-                            <td className="py-2.5 pr-3 font-mono text-[11px] text-slate-700">
-                              {fmtMs(b.avg_latency_ms)} / {fmtMs(b.p95_latency_ms)}
-                            </td>
-                            <td className="py-2.5 pr-3 font-mono text-[11px] text-slate-700">
-                              {b.input_tokens.toLocaleString('vi-VN')} /{' '}
-                              {b.output_tokens.toLocaleString('vi-VN')} /{' '}
-                              {b.cache_read_tokens.toLocaleString('vi-VN')}
-                            </td>
-                            <td className="py-2.5 pr-3 font-mono text-[11px] text-slate-900">
-                              ${b.estimated_cost_usd.toFixed(4)}
-                            </td>
-                            <td className="py-2.5 text-right">
-                              <button
-                                type="button"
-                                onClick={() => openBotDetail(b.tenant_id)}
-                                className="rounded-md bg-slate-900 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-slate-800 cursor-pointer"
-                              >
-                                Xem chi tiết
-                              </button>
-                            </td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  </div>
-                </section>
-              </>
-            )}
-          </>
-        )}
+                  </SectionCard>
+                </>
+              )}
+            </>
+          )}
+        </div>
       </div>
     </div>
   )

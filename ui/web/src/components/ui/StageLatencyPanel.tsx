@@ -79,7 +79,7 @@ export function StageLatencyPanel({
                 onClick={() => onToggleOutcome(k)}
                 className={`rounded-control border px-2 py-1 text-[11px] font-mono tabular-nums cursor-pointer ${
                   selectedOutcome === k
-                    ? 'border-slate-900 bg-slate-900 text-white'
+                    ? 'border-ink bg-ink text-surface'
                     : 'border-line bg-surface-muted text-ink-muted hover:text-ink'
                 }`}
               >

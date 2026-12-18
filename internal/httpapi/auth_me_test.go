@@ -26,8 +26,16 @@ func TestAuthMeReturnsRolesCapabilitiesAndMemberships(t *testing.T) {
 		t.Fatalf("unexpected /v1/auth/me payload: %+v", payload)
 	}
 	caps, _ := payload["capabilities"].([]any)
-	if len(caps) == 0 || caps[0] != "metrics.read" {
-		t.Fatalf("expected metrics.read capability, got %v", payload["capabilities"])
+	capSet := make(map[string]struct{}, len(caps))
+	for _, c := range caps {
+		if s, ok := c.(string); ok {
+			capSet[s] = struct{}{}
+		}
+	}
+	for _, want := range []string{"metrics.read", "workspaces.manage", "agents.manage"} {
+		if _, ok := capSet[want]; !ok {
+			t.Fatalf("expected %s capability, got %v", want, payload["capabilities"])
+		}
 	}
 	members, _ := payload["memberships"].([]any)
 	if len(members) != 1 {

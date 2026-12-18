@@ -116,6 +116,9 @@ func TestAuthorizeRejectsDisallowedOriginAndBadPassword(t *testing.T) {
 	if rec2.Code != http.StatusUnauthorized {
 		t.Fatalf("wrong password status = %d, want 401", rec2.Code)
 	}
+	if strings.Contains(rec2.Body.String(), "u-admin-01") || strings.Contains(rec2.Body.String(), `<div class="acct-box">`) {
+		t.Fatalf("wrong password response must not leak account list when quick login is disabled")
+	}
 }
 
 func TestLoadUsersFromEnvSeedAdminAndJSON(t *testing.T) {

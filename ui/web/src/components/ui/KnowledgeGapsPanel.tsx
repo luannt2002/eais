@@ -20,7 +20,7 @@ export function KnowledgeGapsPanel({
     <section className="rounded-card border border-line bg-surface p-4 shadow-card space-y-3">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <BookOpenCheck className="h-4 w-4 text-amber-600" />
+          <BookOpenCheck className="h-4 w-4 text-warn" />
           <div>
             <h3 className="text-xs font-semibold text-ink">
               Khoảng trống tri thức (Knowledge Gaps — A8)
@@ -41,7 +41,7 @@ export function KnowledgeGapsPanel({
           Đang tổng hợp khoảng trống tri thức...
         </div>
       ) : error ? (
-        <div className="rounded-control border border-rose-200 bg-rose-50 p-3 text-xs text-rose-800">
+        <div className="rounded-control border border-danger/30 bg-danger-soft p-3 text-xs text-danger">
           {error}
         </div>
       ) : gaps.length === 0 ? (
@@ -66,7 +66,7 @@ export function KnowledgeGapsPanel({
                   {g.block_layer && <span className="font-mono">{g.block_layer}</span>}
                   <span className="tabular-nums">{g.hit_count} lần gặp</span>
                   {g.unreviewed_count > 0 && (
-                    <span className="text-amber-700 tabular-nums">
+                    <span className="text-warn tabular-nums">
                       ({g.unreviewed_count} chưa duyệt)
                     </span>
                   )}
@@ -75,7 +75,7 @@ export function KnowledgeGapsPanel({
               <div className="flex items-center gap-1.5 shrink-0">
                 <Link
                   to={`/ingest?gap=${encodeURIComponent(g.question || '')}`}
-                  className="inline-flex items-center gap-1 rounded-control border border-amber-300 bg-amber-50 px-2.5 py-1 text-[11px] font-medium text-amber-800 hover:bg-amber-100 shrink-0"
+                  className="inline-flex items-center gap-1 rounded-control border border-warn/40 bg-warn-soft px-2.5 py-1 text-[11px] font-medium text-warn hover:bg-warn-soft shrink-0"
                 >
                   <PlusCircle className="h-3 w-3" />
                   Bổ sung tài liệu

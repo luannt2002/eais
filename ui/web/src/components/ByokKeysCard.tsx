@@ -48,18 +48,18 @@ export function ByokKeysCard() {
 
   if (!isAdmin) {
     return (
-      <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 text-sm text-slate-600">
+      <div className="rounded-lg border border-line bg-surface-muted p-4 text-sm text-ink-muted">
         Khu vực này chỉ dành cho quản trị viên (vai trò admin).
       </div>
     )
   }
 
   return (
-    <div className="rounded-lg border border-slate-200 bg-white p-4 space-y-3">
+    <div className="rounded-lg border border-line bg-surface p-4 space-y-3">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2">
-          <KeyRound className="h-4 w-4 text-slate-600" />
-          <h3 className="text-xs font-semibold text-slate-900">Khóa AI riêng (BYOK · AES-GCM Zero-Readback)</h3>
+          <KeyRound className="h-4 w-4 text-ink-muted" />
+          <h3 className="text-xs font-semibold text-ink">Khóa AI riêng (BYOK · AES-GCM Zero-Readback)</h3>
         </div>
         {keysQuery.data && (
           <StatusBadge tone={keysQuery.data.kek_enabled ? 'success' : 'warning'}>
@@ -69,12 +69,12 @@ export function ByokKeysCard() {
       </div>
 
       {notice && (
-        <div className="rounded-md border border-emerald-200 bg-emerald-50 p-2 text-xs text-emerald-800">
+        <div className="rounded-md border border-ok/30 bg-ok-soft p-2 text-xs text-ok">
           {notice}
         </div>
       )}
       {saveKey.isError && (
-        <div className="rounded-md border border-rose-200 bg-rose-50 p-2 text-xs text-rose-700">
+        <div className="rounded-md border border-danger/30 bg-danger-soft p-2 text-xs text-danger">
           {saveKey.error instanceof ApiError ? saveKey.error.message : 'Lưu khóa BYOK thất bại.'}
         </div>
       )}
@@ -85,21 +85,21 @@ export function ByokKeysCard() {
           value={provider}
           onChange={(e) => setProvider(e.target.value)}
           placeholder="Provider (vd: chat_completions)"
-          className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs focus:border-slate-900 focus:bg-white focus:outline-none"
+          className="rounded-md border border-line bg-surface-muted px-2.5 py-1.5 text-xs focus:border-ink focus:bg-surface focus:outline-none"
         />
         <input
           type="text"
           value={label}
           onChange={(e) => setLabel(e.target.value)}
           placeholder="Nhãn hiển thị"
-          className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs focus:border-slate-900 focus:bg-white focus:outline-none"
+          className="rounded-md border border-line bg-surface-muted px-2.5 py-1.5 text-xs focus:border-ink focus:bg-surface focus:outline-none"
         />
         <input
           type="password"
           value={apiKey}
           onChange={(e) => setApiKey(e.target.value)}
           placeholder="API Key (chỉ mã hóa 1 chiều)"
-          className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-mono focus:border-slate-900 focus:bg-white focus:outline-none"
+          className="rounded-md border border-line bg-surface-muted px-2.5 py-1.5 text-xs font-mono focus:border-ink focus:bg-surface focus:outline-none"
         />
       </div>
       <div className="flex justify-end">
@@ -110,26 +110,26 @@ export function ByokKeysCard() {
             setNotice('')
             saveKey.mutate()
           }}
-          className="rounded-md bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
+          className="rounded-md bg-ink px-3 py-1.5 text-xs font-medium text-surface hover:opacity-90 disabled:opacity-50 cursor-pointer"
         >
           {saveKey.isPending ? 'Đang mã hóa...' : 'Lưu / Xoay khóa BYOK'}
         </button>
       </div>
 
       {keysQuery.data?.keys.length ? (
-        <div className="divide-y divide-slate-100 rounded-md border border-slate-200">
+        <div className="divide-y divide-line rounded-md border border-line">
           {keysQuery.data.keys.map((k) => (
             <div key={k.provider} className="px-3 py-2 flex items-center justify-between gap-2 text-xs">
               <div className="min-w-0">
-                <span className="font-semibold text-slate-900">{k.provider}</span>
-                {k.label && <span className="text-slate-500 ml-1.5">({k.label})</span>}
-                <span className="font-mono text-slate-500 ml-2">••••{k.last4}</span>
+                <span className="font-semibold text-ink">{k.provider}</span>
+                {k.label && <span className="text-ink-subtle ml-1.5">({k.label})</span>}
+                <span className="font-mono text-ink-subtle ml-2">••••{k.last4}</span>
               </div>
               <button
                 type="button"
                 onClick={() => removeKey.mutate(k.provider)}
                 disabled={removeKey.isPending}
-                className="inline-flex items-center gap-1 rounded border border-rose-200 px-2 py-0.5 text-[11px] text-rose-700 hover:bg-rose-50 cursor-pointer"
+                className="inline-flex items-center gap-1 rounded border border-danger/30 px-2 py-0.5 text-[11px] text-danger hover:bg-danger-soft cursor-pointer"
               >
                 <Trash2 className="h-3 w-3" />
                 Thu hồi
@@ -138,7 +138,7 @@ export function ByokKeysCard() {
           ))}
         </div>
       ) : (
-        <div className="text-xs text-slate-500">Chưa gắn khóa AI riêng nào cho tổ chức này.</div>
+        <div className="text-xs text-ink-subtle">Chưa gắn khóa AI riêng nào cho tổ chức này.</div>
       )}
     </div>
   )

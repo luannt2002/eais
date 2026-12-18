@@ -27,6 +27,7 @@ import (
 	"github.com/luannt2002/eais/execution/approvals"
 	"github.com/luannt2002/eais/internal/runtime"
 	"github.com/luannt2002/eais/observability/traces"
+	"github.com/luannt2002/eais/platform/pgstore"
 )
 
 func buildMinimalTenantApp(t *testing.T, tenantID string, st *memStore) *runtime.App {
@@ -294,6 +295,7 @@ func TestMutatingRoutesEnforceRBACMiddleware(t *testing.T) {
 		"POST /v1/auth/delegate/revoke":         true,
 		"POST /v1/auth/session-cookie":          true,
 		"POST /v1/auth/logout":                  true,
+		"POST /v1/rbac/explain":                 true,
 		"POST /v1/ask":                          true,
 		"POST /v1/ask/stream":                   true,
 		"POST /v1/evidence":                     true,
@@ -347,9 +349,521 @@ func TestMutatingRoutesEnforceRBACMiddleware(t *testing.T) {
 			return true
 		}
 		mwSel, ok2 := mwCall.Fun.(*ast.SelectorExpr)
-		if !ok2 || (mwSel.Sel.Name != "adminOnly" && mwSel.Sel.Name != "humanAdminOnly") {
-			t.Errorf("routes.go: mutating route %q must be wrapped in s.adminOnly or s.humanAdminOnly (or explicitly allowlisted)", route)
+		if !ok2 || (mwSel.Sel.Name != "adminOnly" && mwSel.Sel.Name != "humanAdminOnly" && mwSel.Sel.Name != "requireCap" && mwSel.Sel.Name != "requireHumanCap" && mwSel.Sel.Name != "requireLevel") {
+			t.Errorf("routes.go: mutating route %q must be wrapped in s.adminOnly, s.humanAdminOnly, s.requireCap, s.requireHumanCap, or s.requireLevel (or explicitly allowlisted)", route)
 		}
 		return true
 	})
+}
+
+func TestValidateMemberUpsertFailClosed(t *testing.T) {
+	pol := policy.New(map[string]policy.RoleDef{
+		"admin": {Scope: policy.ScopeAll, Capabilities: []string{"metrics.read"}},
+		"staff": {Scope: policy.ScopeAttribute, Capabilities: []string{"ask.knowledge"}},
+	})
+	cases := []struct {
+		name    string
+		row     pgstore.TenantMemberRow
+		wantErr bool
+	}{
+		{name: "valid active staff", row: pgstore.TenantMemberRow{Subject: "u-1", Roles: []string{"staff"}, Status: "active"}, wantErr: false},
+		{name: "valid default status", row: pgstore.TenantMemberRow{Subject: "u-2", Roles: []string{"staff", "staff"}}, wantErr: false},
+		{name: "valid suspended", row: pgstore.TenantMemberRow{Subject: "u-3", Roles: []string{"staff"}, Status: "suspended"}, wantErr: false},
+		{name: "unknown status rejected fail-closed", row: pgstore.TenantMemberRow{Subject: "u-4", Roles: []string{"staff"}, Status: "disabled"}, wantErr: true},
+		{name: "unknown role rejected", row: pgstore.TenantMemberRow{Subject: "u-5", Roles: []string{"staf"}, Status: "active"}, wantErr: true},
+		{name: "empty roles rejected", row: pgstore.TenantMemberRow{Subject: "u-6", Status: "active"}, wantErr: true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			row := tc.row
+			err := validateMemberUpsert(pol, &row)
+			if (err != nil) != tc.wantErr {
+				t.Fatalf("validateMemberUpsert err=%v, wantErr=%v", err, tc.wantErr)
+			}
+		})
+	}
+}
+
+func TestGovernanceComplianceExport(t *testing.T) {
+	st := newMemStore()
+	appA := buildMinimalTenantApp(t, "tenant-alpha", st)
+	principals := map[string]contracts.Principal{
+		"tok-adm": {ID: "u-adm", Kind: contracts.PrincipalUser, TenantID: "tenant-alpha", Roles: []string{"admin"}},
+		"tok-mem": {ID: "u-mem", Kind: contracts.PrincipalUser, TenantID: "tenant-alpha", Roles: []string{"member"}},
+	}
+	srv := newServer(appA, principals, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	ts := httptest.NewServer(srv.handler())
+	defer ts.Close()
+
+	memReq, _ := http.NewRequest(http.MethodPost, ts.URL+"/v1/governance/compliance-export", nil)
+	memReq.Header.Set("Authorization", "Bearer tok-mem")
+	memResp, err := http.DefaultClient.Do(memReq)
+	if err != nil {
+		t.Fatalf("member compliance export: %v", err)
+	}
+	defer memResp.Body.Close()
+	if memResp.StatusCode != http.StatusForbidden {
+		t.Fatalf("member status = %d, want 403", memResp.StatusCode)
+	}
+
+	admReq, _ := http.NewRequest(http.MethodPost, ts.URL+"/v1/governance/compliance-export", nil)
+	admReq.Header.Set("Authorization", "Bearer tok-adm")
+	admResp, err := http.DefaultClient.Do(admReq)
+	if err != nil {
+		t.Fatalf("admin compliance export: %v", err)
+	}
+	defer admResp.Body.Close()
+	if admResp.StatusCode != http.StatusOK {
+		t.Fatalf("admin status = %d, want 200", admResp.StatusCode)
+	}
+	var bundle map[string]any
+	if err := json.NewDecoder(admResp.Body).Decode(&bundle); err != nil {
+		t.Fatalf("decode bundle: %v", err)
+	}
+	sha, _ := bundle["bundle_sha256"].(string)
+	if len(sha) != 64 {
+		t.Fatalf("bundle_sha256 = %q, want 64 hex chars", sha)
+	}
+	chainMap, _ := bundle["audit_chain"].(map[string]any)
+	if chainMap["valid"] != true {
+		t.Fatalf("audit_chain.valid = %v, want true", chainMap["valid"])
+	}
+
+	srv.auditChain = nil
+	nilReq, _ := http.NewRequest(http.MethodPost, ts.URL+"/v1/governance/compliance-export", nil)
+	nilReq.Header.Set("Authorization", "Bearer tok-adm")
+	nilResp, err := http.DefaultClient.Do(nilReq)
+	if err != nil {
+		t.Fatalf("nil auditChain compliance export: %v", err)
+	}
+	defer nilResp.Body.Close()
+	if nilResp.StatusCode != http.StatusServiceUnavailable {
+		t.Fatalf("nil auditChain status = %d, want 503", nilResp.StatusCode)
+	}
+}
+
+func TestWorkspaceHintMiddlewareEnforcement(t *testing.T) {
+	st := newMemStore()
+	appA := buildMinimalTenantApp(t, "tenant-alpha", st)
+	principals := map[string]contracts.Principal{
+		"tok-adm": {ID: "u-adm", Kind: contracts.PrincipalUser, TenantID: "tenant-alpha", WorkspaceID: "default", Roles: []string{"admin"}},
+		"tok-mem": {ID: "u-mem", Kind: contracts.PrincipalUser, TenantID: "tenant-alpha", WorkspaceID: "default", Roles: []string{"member"}},
+	}
+	srv := newServer(appA, principals, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	ts := httptest.NewServer(srv.handler())
+	defer ts.Close()
+
+	memReq, _ := http.NewRequest(http.MethodGet, ts.URL+"/v1/auth/me", nil)
+	memReq.Header.Set("Authorization", "Bearer tok-mem")
+	memReq.Header.Set("X-Workspace-Hint", "workgpt")
+	memResp, err := http.DefaultClient.Do(memReq)
+	if err != nil {
+		t.Fatalf("member workspace hint: %v", err)
+	}
+	defer memResp.Body.Close()
+	if memResp.StatusCode != http.StatusForbidden {
+		t.Fatalf("member unauthorized workspace hint = %d, want 403", memResp.StatusCode)
+	}
+
+	admReq, _ := http.NewRequest(http.MethodGet, ts.URL+"/v1/auth/me", nil)
+	admReq.Header.Set("Authorization", "Bearer tok-adm")
+	admReq.Header.Set("X-Workspace-Hint", "workgpt")
+	admResp, err := http.DefaultClient.Do(admReq)
+	if err != nil {
+		t.Fatalf("admin workspace hint: %v", err)
+	}
+	defer admResp.Body.Close()
+	if admResp.StatusCode != http.StatusOK {
+		t.Fatalf("admin workspace hint = %d, want 200", admResp.StatusCode)
+	}
+	var body map[string]any
+	_ = json.NewDecoder(admResp.Body).Decode(&body)
+	if body["active_workspace"] != "workgpt" {
+		t.Fatalf("active_workspace = %v, want workgpt", body["active_workspace"])
+	}
+}
+
+type stubWorkspaceStore struct {
+	*memStore
+	statuses map[string]string
+	members  map[string]pgstore.WorkspaceMemberRow
+	allowed  map[string]bool
+	agents   map[string]pgstore.AgentRow
+	sources  map[string]pgstore.DataSourceRow
+	keys     map[string]pgstore.AgentKeyMeta
+}
+
+func (s *stubWorkspaceStore) ListAgentDataSources(_ context.Context, _ contracts.TenantID, wid, aid string) ([]pgstore.DataSourceRow, error) {
+	var out []pgstore.DataSourceRow
+	for _, ds := range s.sources {
+		if ds.WorkspaceID == wid && ds.AgentID == aid {
+			out = append(out, ds)
+		}
+	}
+	return out, nil
+}
+
+func (s *stubWorkspaceStore) GetAgentDataSourceSecret(_ context.Context, _ contracts.TenantID, wid, aid, sid string) (pgstore.DataSourceRow, bool, error) {
+	ds, ok := s.sources[wid+"|"+aid+"|"+sid]
+	return ds, ok, nil
+}
+
+func (s *stubWorkspaceStore) UpsertAgentDataSource(_ context.Context, tid contracts.TenantID, ds pgstore.DataSourceRow) (pgstore.DataSourceRow, error) {
+	ds.TenantID = tid
+	if ds.Status == "" {
+		ds.Status = "active"
+	}
+	if ds.EncryptedSecret != "" {
+		ds.HasSecret = true
+	}
+	if s.sources == nil {
+		s.sources = map[string]pgstore.DataSourceRow{}
+	}
+	s.sources[ds.WorkspaceID+"|"+ds.AgentID+"|"+ds.SourceID] = ds
+	return ds, nil
+}
+
+func (s *stubWorkspaceStore) DeleteAgentDataSource(_ context.Context, _ contracts.TenantID, wid, aid, sid string) (int64, error) {
+	k := wid + "|" + aid + "|" + sid
+	if _, ok := s.sources[k]; !ok {
+		return 0, nil
+	}
+	delete(s.sources, k)
+	return 1, nil
+}
+
+func (s *stubWorkspaceStore) CreateScopedAgentKey(_ context.Context, tid contracts.TenantID, wid, aid, ownerSub, name string, scopes []string) (pgstore.CreatedAgentKey, error) {
+	if s.keys == nil {
+		s.keys = map[string]pgstore.AgentKeyMeta{}
+	}
+	meta := pgstore.AgentKeyMeta{
+		ID:          "ak-test01",
+		TenantID:    tid,
+		WorkspaceID: wid,
+		AgentID:     aid,
+		OwnerSub:    ownerSub,
+		Name:        name,
+		KeyPrefix:   "eais_ak_test01",
+		Scopes:      scopes,
+	}
+	s.keys[wid+"|"+aid+"|"+meta.ID] = meta
+	return pgstore.CreatedAgentKey{AgentKeyMeta: meta, PlaintextKey: "eais_ak_test01_secret_value"}, nil
+}
+
+func (s *stubWorkspaceStore) ListScopedAgentKeys(_ context.Context, _ contracts.TenantID, wid, aid string) ([]pgstore.AgentKeyMeta, error) {
+	var out []pgstore.AgentKeyMeta
+	for _, k := range s.keys {
+		if k.WorkspaceID == wid && k.AgentID == aid {
+			out = append(out, k)
+		}
+	}
+	return out, nil
+}
+
+func (s *stubWorkspaceStore) RevokeScopedAgentKey(_ context.Context, _ contracts.TenantID, wid, aid, kid string) (int64, error) {
+	k := wid + "|" + aid + "|" + kid
+	if _, ok := s.keys[k]; !ok {
+		return 0, nil
+	}
+	delete(s.keys, k)
+	return 1, nil
+}
+
+func (s *stubWorkspaceStore) ListVisibleAgents(_ context.Context, _ contracts.TenantID, wid, _ string, _ int, _ bool) ([]pgstore.AgentRow, error) {
+	var out []pgstore.AgentRow
+	for _, a := range s.agents {
+		if a.WorkspaceID == wid {
+			out = append(out, a)
+		}
+	}
+	return out, nil
+}
+
+func (s *stubWorkspaceStore) GetAgent(_ context.Context, _ contracts.TenantID, wid, aid string) (pgstore.AgentRow, bool, error) {
+	a, ok := s.agents[wid+"|"+aid]
+	return a, ok, nil
+}
+
+func (s *stubWorkspaceStore) UpsertAgent(_ context.Context, tid contracts.TenantID, a pgstore.AgentRow) (pgstore.AgentRow, error) {
+	a.TenantID = tid
+	if s.agents == nil {
+		s.agents = map[string]pgstore.AgentRow{}
+	}
+	s.agents[a.WorkspaceID+"|"+a.AgentID] = a
+	return a, nil
+}
+
+func (s *stubWorkspaceStore) DeleteAgent(_ context.Context, _ contracts.TenantID, wid, aid string) (int64, error) {
+	delete(s.agents, wid+"|"+aid)
+	return 1, nil
+}
+
+func (s *stubWorkspaceStore) LookupMemberOrgPath(_ context.Context, _ contracts.TenantID, _ string) (string, error) {
+	return "", nil
+}
+
+func (s *stubWorkspaceStore) CanAccessWorkspace(_ context.Context, _ contracts.TenantID, wid, sub string, _ int, _ string, fullScope bool) (bool, error) {
+	return fullScope || s.allowed[wid+"|"+sub], nil
+}
+
+func (s *stubWorkspaceStore) GetWorkspaceStatus(_ context.Context, _ contracts.TenantID, wid string) (string, bool, error) {
+	st, ok := s.statuses[wid]
+	return st, ok, nil
+}
+
+func (s *stubWorkspaceStore) GetWorkspaceMember(_ context.Context, _ contracts.TenantID, wid, sub string) (pgstore.WorkspaceMemberRow, bool, error) {
+	m, ok := s.members[wid+"|"+sub]
+	return m, ok, nil
+}
+
+func (s *stubWorkspaceStore) ListVisibleWorkspaces(_ context.Context, _ contracts.TenantID, _ string, _ int, _ string, _ bool) ([]pgstore.WorkspaceRow, error) {
+	return nil, nil
+}
+
+func (s *stubWorkspaceStore) UpsertWorkspace(_ context.Context, _ contracts.TenantID, w pgstore.WorkspaceRow) (pgstore.WorkspaceRow, error) {
+	return w, nil
+}
+
+func (s *stubWorkspaceStore) DeleteWorkspace(_ context.Context, _ contracts.TenantID, _ string) (int64, error) {
+	return 1, nil
+}
+
+func (s *stubWorkspaceStore) ListWorkspaceMembers(_ context.Context, _ contracts.TenantID, _ string) ([]pgstore.WorkspaceMemberRow, error) {
+	return nil, nil
+}
+
+func (s *stubWorkspaceStore) UpsertWorkspaceMember(_ context.Context, tid contracts.TenantID, wid string, m pgstore.WorkspaceMemberRow) (pgstore.WorkspaceMemberRow, error) {
+	m.TenantID = tid
+	m.WorkspaceID = wid
+	s.members[wid+"|"+m.Subject] = m
+	return m, nil
+}
+
+func (s *stubWorkspaceStore) DeleteWorkspaceMember(_ context.Context, _ contracts.TenantID, wid, sub string) (int64, error) {
+	delete(s.members, wid+"|"+sub)
+	return 1, nil
+}
+
+func TestWorkspaceMemberGuardsAndArchiveLock(t *testing.T) {
+	base := newMemStore()
+	appA := buildMinimalTenantApp(t, "tenant-alpha", base)
+	appA.RT.Policy = policy.New(map[string]policy.RoleDef{
+		"admin":   {Capabilities: []string{policy.CapWorkspacesManage}, Scope: policy.ScopeAll, Level: 100},
+		"manager": {Capabilities: []string{policy.CapWorkspacesManage}, Scope: policy.ScopeAttribute, Level: 50},
+		"staff":   {Capabilities: []string{"knowledge.read"}, Scope: policy.ScopeAttribute, Level: 10},
+	})
+	wsStore := &stubWorkspaceStore{
+		memStore: base,
+		statuses: map[string]string{"sales-ops": "active", "frozen-ws": "archived"},
+		allowed:  map[string]bool{"sales-ops|u-mgr": true, "frozen-ws|u-mgr": true},
+		members: map[string]pgstore.WorkspaceMemberRow{
+			"sales-ops|u-mgr": {Subject: "u-mgr", Roles: []string{"manager"}, RoleLevel: 50, CRUDRights: []string{"create", "read"}},
+			"sales-ops|u-adm": {Subject: "u-adm", Roles: []string{"admin"}, RoleLevel: 100, CRUDRights: []string{"create", "read", "update", "delete", "export"}},
+		},
+	}
+	principals := map[string]contracts.Principal{
+		"tok-mgr": {ID: "u-mgr", Kind: contracts.PrincipalUser, TenantID: "tenant-alpha", Roles: []string{"manager"}},
+	}
+	srv := newServer(appA, principals, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	srv.st = wsStore
+	ts := httptest.NewServer(srv.handler())
+	defer ts.Close()
+
+	do := func(method, path, payload string) int {
+		t.Helper()
+		var body io.Reader
+		if payload != "" {
+			body = strings.NewReader(payload)
+		}
+		req, _ := http.NewRequest(method, ts.URL+path, body)
+		req.Header.Set("Authorization", "Bearer tok-mgr")
+		if payload != "" {
+			req.Header.Set("Content-Type", "application/json")
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatalf("%s %s: %v", method, path, err)
+		}
+		defer resp.Body.Close()
+		return resp.StatusCode
+	}
+
+	if code := do(http.MethodPut, "/v1/workspaces/frozen-ws/members", `{"sso_sub":"u-stf","roles":["staff"],"crud_rights":["read"]}`); code != http.StatusConflict {
+		t.Fatalf("archived workspace must reject 409, got %d", code)
+	}
+	if code := do(http.MethodPut, "/v1/workspaces/sales-ops/members", `{"sso_sub":"u-stf","roles":["staff"],"crud_rights":["delete"]}`); code != http.StatusForbidden {
+		t.Fatalf("exceeding caller CRUD rights must reject 403, got %d", code)
+	}
+	if code := do(http.MethodPut, "/v1/workspaces/sales-ops/members", `{"sso_sub":"u-stf","roles":["admin"],"crud_rights":["read"]}`); code != http.StatusForbidden {
+		t.Fatalf("granting higher role level must reject 403, got %d", code)
+	}
+	if code := do(http.MethodDelete, "/v1/workspaces/sales-ops/members/u-adm", ""); code != http.StatusForbidden {
+		t.Fatalf("deleting higher role level member must reject 403, got %d", code)
+	}
+	if code := do(http.MethodPut, "/v1/workspaces/sales-ops/members", `{"sso_sub":"u-stf","roles":["staff"],"crud_rights":["read"]}`); code != http.StatusOK {
+		t.Fatalf("valid manager upsert within ceiling = %d, want 200", code)
+	}
+}
+
+func TestAgentCRUDGuardsAndCeiling(t *testing.T) {
+	base := newMemStore()
+	appA := buildMinimalTenantApp(t, "tenant-alpha", base)
+	appA.RT.Policy = policy.New(map[string]policy.RoleDef{
+		"admin":   {Capabilities: []string{policy.CapAgentsManage, policy.CapWorkspacesManage}, Scope: policy.ScopeAll, Level: 100},
+		"manager": {Capabilities: []string{policy.CapAgentsManage}, Scope: policy.ScopeAttribute, Level: 50},
+	})
+	wsStore := &stubWorkspaceStore{
+		memStore: base,
+		statuses: map[string]string{"sales-ops": "active", "frozen-ws": "archived"},
+		allowed:  map[string]bool{"sales-ops|u-mgr": true, "frozen-ws|u-mgr": true},
+		members: map[string]pgstore.WorkspaceMemberRow{
+			"sales-ops|u-mgr": {Subject: "u-mgr", Roles: []string{"manager"}, RoleLevel: 50, CRUDRights: []string{"create", "read"}},
+		},
+		agents: map[string]pgstore.AgentRow{
+			"sales-ops|admin-bot": {WorkspaceID: "sales-ops", AgentID: "admin-bot", Name: "Admin Bot", AgentType: "db_analyst", OwnerSub: "u-adm", OwnerRoleLevel: 100, Status: "draft"},
+		},
+	}
+	principals := map[string]contracts.Principal{
+		"tok-mgr": {ID: "u-mgr", Kind: contracts.PrincipalUser, TenantID: "tenant-alpha", Roles: []string{"manager"}},
+	}
+	srv := newServer(appA, principals, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	srv.st = wsStore
+	ts := httptest.NewServer(srv.handler())
+	defer ts.Close()
+
+	do := func(method, path, payload string) (int, map[string]any) {
+		t.Helper()
+		var body io.Reader
+		if payload != "" {
+			body = strings.NewReader(payload)
+		}
+		req, _ := http.NewRequest(method, ts.URL+path, body)
+		req.Header.Set("Authorization", "Bearer tok-mgr")
+		if payload != "" {
+			req.Header.Set("Content-Type", "application/json")
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatalf("%s %s: %v", method, path, err)
+		}
+		defer resp.Body.Close()
+		var out map[string]any
+		_ = json.NewDecoder(resp.Body).Decode(&out)
+		return resp.StatusCode, out
+	}
+
+	if code, _ := do(http.MethodPost, "/v1/workspaces/frozen-ws/agents", `{"agent_id":"b1","name":"Bot 1","agent_type":"rag_chatbot"}`); code != http.StatusConflict {
+		t.Fatalf("archived workspace agent create must reject 409, got %d", code)
+	}
+	if code, _ := do(http.MethodPost, "/v1/workspaces/sales-ops/agents", `{"agent_id":"b2","name":"Bot 2","agent_type":"db_analyst","crud_rights":["delete"]}`); code != http.StatusForbidden {
+		t.Fatalf("agent exceeding creator CRUD ceiling must reject 403, got %d", code)
+	}
+	if code, _ := do(http.MethodDelete, "/v1/workspaces/sales-ops/agents/admin-bot", ""); code != http.StatusForbidden {
+		t.Fatalf("deleting higher-level owner bot must reject 403, got %d", code)
+	}
+	if code, _ := do(http.MethodPost, "/v1/workspaces/sales-ops/agents", `{"agent_id":"bad-type","name":"Bad","agent_type":"worker_agent"}`); code != http.StatusBadRequest {
+		t.Fatalf("removed agent_type worker_agent must reject 400, got %d", code)
+	}
+	code, created := do(http.MethodPost, "/v1/workspaces/sales-ops/agents", `{"agent_id":"sales-bot","name":"Sales Bot","agent_type":"rag_chatbot"}`)
+	if code != http.StatusOK || created["status"] != "draft" {
+		t.Fatalf("minimal 3-field init bot = %d body=%+v, want 200 draft", code, created)
+	}
+	if code, _ := do(http.MethodPut, "/v1/workspaces/sales-ops/agents/sales-bot", `{"status":"active"}`); code != http.StatusUnprocessableEntity {
+		t.Fatalf("activating rag_chatbot without file/url source must reject 422, got %d", code)
+	}
+	if code, _ := do(http.MethodPost, "/v1/workspaces/sales-ops/agents/sales-bot/sources/test-db", `{"host":"127.0.0.1","database":"x","user":"u"}`); code != http.StatusBadRequest {
+		t.Fatalf("test-db on rag_chatbot must reject 400, got %d", code)
+	}
+	if code, _ := do(http.MethodPost, "/v1/workspaces/sales-ops/agents/sales-bot/sources", `{"source_id":"ssrf-url","name":"SSRF","source_type":"url","config":{"url":"http://169.254.169.254/latest/meta-data"}}`); code != http.StatusBadRequest {
+		t.Fatalf("SSRF metadata URL on rag_chatbot must reject 400, got %d", code)
+	}
+}
+
+func TestAgentSourcesReadinessAndScopedKeys(t *testing.T) {
+	t.Setenv("EAIS_BYOK_KEK", "0123456789abcdef0123456789abcdef0123456789abcdef")
+	base := newMemStore()
+	appA := buildMinimalTenantApp(t, "tenant-alpha", base)
+	appA.RT.Policy = policy.New(map[string]policy.RoleDef{
+		"manager": {Capabilities: []string{policy.CapAgentsManage}, Scope: policy.ScopeAttribute, Level: 50},
+	})
+	wsStore := &stubWorkspaceStore{
+		memStore: base,
+		statuses: map[string]string{"sales-ops": "active"},
+		allowed:  map[string]bool{"sales-ops|u-mgr": true},
+		members: map[string]pgstore.WorkspaceMemberRow{
+			"sales-ops|u-mgr": {Subject: "u-mgr", Roles: []string{"manager"}, RoleLevel: 50, CRUDRights: []string{"create", "read"}},
+		},
+		agents: map[string]pgstore.AgentRow{
+			"sales-ops|bi-bot": {
+				WorkspaceID: "sales-ops", AgentID: "bi-bot", Name: "BI Analyst",
+				AgentType: "db_analyst", CRUDRights: []string{"read"},
+				OwnerSub: "u-mgr", OwnerRoleLevel: 50, Status: "draft",
+			},
+		},
+	}
+	principals := map[string]contracts.Principal{
+		"tok-mgr": {ID: "u-mgr", Kind: contracts.PrincipalUser, TenantID: "tenant-alpha", Roles: []string{"manager"}},
+	}
+	srv := newServer(appA, principals, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	srv.st = wsStore
+	ts := httptest.NewServer(srv.handler())
+	defer ts.Close()
+
+	do := func(method, path, payload string) (int, map[string]any) {
+		t.Helper()
+		var body io.Reader
+		if payload != "" {
+			body = strings.NewReader(payload)
+		}
+		req, _ := http.NewRequest(method, ts.URL+path, body)
+		req.Header.Set("Authorization", "Bearer tok-mgr")
+		if payload != "" {
+			req.Header.Set("Content-Type", "application/json")
+		}
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatalf("%s %s: %v", method, path, err)
+		}
+		defer resp.Body.Close()
+		var out map[string]any
+		_ = json.NewDecoder(resp.Body).Decode(&out)
+		return resp.StatusCode, out
+	}
+
+	if code, _ := do(http.MethodPost, "/v1/workspaces/sales-ops/agents/bi-bot/sources", `{"source_id":"doc-1","name":"PDF","source_type":"file"}`); code != http.StatusBadRequest {
+		t.Fatalf("db_analyst rejecting file source must return 400, got %d", code)
+	}
+	if code, _ := do(http.MethodPut, "/v1/workspaces/sales-ops/agents/bi-bot", `{"status":"active"}`); code != http.StatusUnprocessableEntity {
+		t.Fatalf("activating db_analyst without database source must return 422, got %d", code)
+	}
+	code, src := do(http.MethodPost, "/v1/workspaces/sales-ops/agents/bi-bot/sources", `{"source_id":"crm-pg","name":"CRM PG","source_type":"database","engine":"postgres","config":{"dsn_host":"db:5432/crm"},"secret":"s3cr3t-pass"}`)
+	if code != http.StatusOK || src["has_secret"] != true {
+		t.Fatalf("attach database source = %d body=%+v, want 200 has_secret=true", code, src)
+	}
+	if _, leaked := src["encrypted_secret"]; leaked {
+		t.Fatalf("encrypted_secret must never be serialized to JSON response")
+	}
+	if code, upd := do(http.MethodPut, "/v1/workspaces/sales-ops/agents/bi-bot", `{"status":"active"}`); code != http.StatusOK || upd["status"] != "active" {
+		t.Fatalf("activating db_analyst with database source = %d body=%+v, want 200 active", code, upd)
+	}
+	if code, _ := do(http.MethodPost, "/v1/workspaces/sales-ops/agents/bi-bot/keys", `{"name":"Over-scoped Key","scopes":["create","read"]}`); code != http.StatusForbidden {
+		t.Fatalf("scoped key exceeding bot crud_rights must return 403, got %d", code)
+	}
+	code, key := do(http.MethodPost, "/v1/workspaces/sales-ops/agents/bi-bot/keys", `{"name":"Webchat Key","scopes":["read"]}`)
+	if code != http.StatusOK || !strings.HasPrefix(key["api_key"].(string), "eais_ak_") {
+		t.Fatalf("create scoped bot key = %d body=%+v, want 200 with eais_ak_ plaintext", code, key)
+	}
+	if code, _ := do(http.MethodDelete, "/v1/workspaces/sales-ops/agents/bi-bot/keys/ak-test01", ""); code != http.StatusOK {
+		t.Fatalf("revoke scoped bot key = %d, want 200", code)
+	}
+	if code, _ := do(http.MethodPost, "/v1/workspaces/sales-ops/agents/bi-bot/sources/test-db", `{"host":"127.0.0.1","database":"crm","user":"ro"}`); code != http.StatusBadRequest {
+		t.Fatalf("test-db without explicit port must reject 400 (no hardcoded 5432), got %d", code)
+	}
+	code, delRes := do(http.MethodDelete, "/v1/workspaces/sales-ops/agents/bi-bot/sources/crm-pg", "")
+	if code != http.StatusOK || delRes["demoted_to_draft"] != true {
+		t.Fatalf("deleting last source of active bot = %d body=%+v, want 200 demoted_to_draft=true", code, delRes)
+	}
+	if got := wsStore.agents["sales-ops|bi-bot"].Status; got != "draft" {
+		t.Fatalf("bot status after deleting last source = %q, want draft", got)
+	}
 }

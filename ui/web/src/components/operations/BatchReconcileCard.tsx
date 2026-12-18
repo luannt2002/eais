@@ -29,10 +29,10 @@ const KIND_LABEL: Record<string, { text: string; tone: 'warning' | 'danger' }> =
 export function BatchReconcileCard() {
   const { baseUrl, token, tenantHint } = useSessionStore()
   const cfg = { baseUrl, token, tenantHint }
-  const [leftCsv, setLeftCsv] = useState('INV-001,1500000\nINV-002,2000000\nINV-003,500000')
-  const [rightCsv, setRightCsv] = useState('INV-001,1500000\nINV-002,1950000\nINV-004,300000')
-  const [tolerance, setTolerance] = useState('0')
-  const [unit, setUnit] = useState('VND')
+  const [leftCsv, setLeftCsv] = useState('')
+  const [rightCsv, setRightCsv] = useState('')
+  const [tolerance, setTolerance] = useState('')
+  const [unit, setUnit] = useState('')
 
   const mut = useMutation({
     mutationFn: () =>
@@ -48,8 +48,10 @@ export function BatchReconcileCard() {
     <section className="rounded-card border border-line bg-surface p-4 shadow-card space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-xs font-semibold text-ink">
-          <FileSpreadsheet className="h-4 w-4 text-accent" />
-          Đối soát Hàng loạt theo Mã chứng từ (<code className="font-mono">CSV · *big.Rat</code>)
+          <FileSpreadsheet className="h-4 w-4 text-accent shrink-0" />
+          <span>
+            Đối soát Hàng loạt theo Mã chứng từ (<code className="font-mono">CSV · *big.Rat</code>)
+          </span>
         </div>
         <div className="flex items-center gap-2 text-xs">
           <label className="text-ink-subtle">
@@ -58,6 +60,7 @@ export function BatchReconcileCard() {
               type="text"
               value={tolerance}
               onChange={(e) => setTolerance(e.target.value)}
+              placeholder="0"
               className="ml-1 w-20 rounded border border-line bg-surface px-2 py-1 font-mono text-ink"
             />
           </label>
@@ -67,14 +70,15 @@ export function BatchReconcileCard() {
               type="text"
               value={unit}
               onChange={(e) => setUnit(e.target.value)}
-              className="ml-1 w-16 rounded border border-line bg-surface px-2 py-1 font-mono text-ink"
+              placeholder="vd: VND"
+              className="ml-1 w-20 rounded border border-line bg-surface px-2 py-1 font-mono text-ink"
             />
           </label>
           <button
             type="button"
-            disabled={mut.isPending}
+            disabled={mut.isPending || !leftCsv.trim() || !rightCsv.trim()}
             onClick={() => mut.mutate()}
-            className="rounded-control bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
+            className="rounded-control bg-ink px-3 py-1.5 text-xs font-medium text-surface hover:opacity-90 disabled:opacity-50 cursor-pointer"
           >
             {mut.isPending ? 'Đang đối soát...' : 'Đối soát bảng'}
           </button>
@@ -88,7 +92,8 @@ export function BatchReconcileCard() {
             rows={4}
             value={leftCsv}
             onChange={(e) => setLeftCsv(e.target.value)}
-            className="w-full rounded border border-line bg-surface px-2.5 py-2 font-mono text-xs text-ink"
+            placeholder="Mỗi dòng 1 mục: ma_chung_tu,so_tien"
+            className="w-full rounded border border-line bg-surface px-2.5 py-2 font-mono text-xs text-ink placeholder:text-ink-subtle"
           />
         </label>
         <label className="space-y-1">
@@ -97,13 +102,14 @@ export function BatchReconcileCard() {
             rows={4}
             value={rightCsv}
             onChange={(e) => setRightCsv(e.target.value)}
-            className="w-full rounded border border-line bg-surface px-2.5 py-2 font-mono text-xs text-ink"
+            placeholder="Mỗi dòng 1 mục: ma_chung_tu,so_tien"
+            className="w-full rounded border border-line bg-surface px-2.5 py-2 font-mono text-xs text-ink placeholder:text-ink-subtle"
           />
         </label>
       </div>
 
       {mut.isError && (
-        <div className="rounded border border-red-200 bg-red-50 px-3 py-2 text-xs text-red-700">
+        <div className="rounded border border-danger/30 bg-danger-soft px-3 py-2 text-xs text-danger">
           {mut.error instanceof ApiError ? mut.error.message : 'Lỗi khi chạy đối soát hàng loạt'}
         </div>
       )}

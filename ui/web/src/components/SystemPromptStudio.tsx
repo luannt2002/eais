@@ -162,11 +162,11 @@ export function SystemPromptStudio({
 
   return (
     <div className="space-y-2.5">
-      <div className="rounded-md border border-slate-200 bg-white p-3 space-y-2">
+      <div className="rounded-md border border-line bg-surface p-3 space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2">
-            <Sparkles className="h-3.5 w-3.5 text-indigo-600" />
-            <span className="text-xs font-semibold text-slate-900">
+            <Sparkles className="h-3.5 w-3.5 text-accent" />
+            <span className="text-xs font-semibold text-ink">
               Đánh giá chất lượng System Prompt
             </span>
             <StatusBadge
@@ -184,7 +184,7 @@ export function SystemPromptStudio({
           <button
             type="button"
             onClick={() => setWizardOpen((v) => !v)}
-            className="inline-flex items-center gap-1 rounded-md border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-[11px] font-medium text-indigo-700 hover:bg-indigo-100 cursor-pointer"
+            className="inline-flex items-center gap-1 rounded-md border border-accent/30 bg-accent-soft px-2.5 py-1 text-[11px] font-medium text-accent hover:bg-accent-soft cursor-pointer"
           >
             <Wand2 className="h-3 w-3" />
             {wizardOpen ? 'Đóng Quiz tạo nhanh' : 'Quiz tạo Prompt chuẩn EAIS (5 câu)'}
@@ -197,17 +197,17 @@ export function SystemPromptStudio({
               key={ck.id}
               className={`flex items-start gap-1.5 rounded px-2 py-1.5 text-[11px] ${
                 ck.passed
-                  ? 'bg-emerald-50/70 text-emerald-900'
+                  ? 'bg-ok-soft text-ok'
                   : ck.critical
-                    ? 'bg-rose-50 text-rose-900 border border-rose-200'
-                    : 'bg-amber-50/80 text-amber-900'
+                    ? 'bg-danger-soft text-danger border border-danger/30'
+                    : 'bg-warn-soft/80 text-warn'
               }`}
             >
               {ck.passed ? (
-                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                <CheckCircle2 className="h-3.5 w-3.5 text-ok shrink-0 mt-0.5" />
               ) : (
                 <AlertTriangle
-                  className={`h-3.5 w-3.5 shrink-0 mt-0.5 ${ck.critical ? 'text-rose-600' : 'text-amber-600'}`}
+                  className={`h-3.5 w-3.5 shrink-0 mt-0.5 ${ck.critical ? 'text-danger' : 'text-warn'}`}
                 />
               )}
               <div className="min-w-0">
@@ -220,7 +220,7 @@ export function SystemPromptStudio({
       </div>
 
       {wizardOpen && (
-        <div className="rounded-md border border-indigo-200 bg-indigo-50/50 p-3.5 space-y-3">
+        <div className="rounded-md border border-accent/30 bg-accent-soft p-3.5 space-y-3">
           <div>
             <h4 className="text-xs font-semibold text-indigo-950">
               Trình hướng dẫn tạo System Prompt chuẩn EAIS (dành cho người vận hành)
@@ -232,31 +232,31 @@ export function SystemPromptStudio({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
             <label className="space-y-1">
-              <span className="font-medium text-slate-800">1. Tên trợ lý AI (tùy chọn)</span>
+              <span className="font-medium text-ink">1. Tên trợ lý AI (tùy chọn)</span>
               <input
                 type="text"
                 value={assistantName}
                 onChange={(e) => setAssistantName(e.target.value)}
                 placeholder="VD: Minh Anh, Trợ lý bán hàng..."
-                className="w-full rounded border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
+                className="w-full rounded border border-line bg-surface px-2.5 py-1.5 text-xs"
               />
             </label>
             <label className="space-y-1">
-              <span className="font-medium text-slate-800">2. Tên doanh nghiệp / phòng ban</span>
+              <span className="font-medium text-ink">2. Tên doanh nghiệp / phòng ban</span>
               <input
                 type="text"
                 value={orgName}
                 onChange={(e) => setOrgName(e.target.value)}
                 placeholder="VD: Công ty Thiết bị ABC..."
-                className="w-full rounded border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
+                className="w-full rounded border border-line bg-surface px-2.5 py-1.5 text-xs"
               />
             </label>
             <label className="space-y-1">
-              <span className="font-medium text-slate-800">3. Mục tiêu nghiệp vụ chính</span>
+              <span className="font-medium text-ink">3. Mục tiêu nghiệp vụ chính</span>
               <select
                 value={goal}
                 onChange={(e) => setGoal(e.target.value)}
-                className="w-full rounded border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
+                className="w-full rounded border border-line bg-surface px-2.5 py-1.5 text-xs"
               >
                 <option value="sales">Tư vấn bán hàng &amp; báo giá</option>
                 <option value="support">Chăm sóc khách hàng &amp; bảo hành</option>
@@ -265,11 +265,11 @@ export function SystemPromptStudio({
               </select>
             </label>
             <label className="space-y-1">
-              <span className="font-medium text-slate-800">4. Giọng điệu &amp; cách xưng hô</span>
+              <span className="font-medium text-ink">4. Giọng điệu &amp; cách xưng hô</span>
               <select
                 value={tone}
                 onChange={(e) => setTone(e.target.value)}
-                className="w-full rounded border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
+                className="w-full rounded border border-line bg-surface px-2.5 py-1.5 text-xs"
               >
                 <option value="friendly">Thân thiện (Dạ, em / anh-chị)</option>
                 <option value="formal">Trang trọng (Chúng tôi / Quý khách)</option>
@@ -277,11 +277,11 @@ export function SystemPromptStudio({
               </select>
             </label>
             <label className="space-y-1">
-              <span className="font-medium text-slate-800">5a. Cách trình bày câu trả lời</span>
+              <span className="font-medium text-ink">5a. Cách trình bày câu trả lời</span>
               <select
                 value={format}
                 onChange={(e) => setFormat(e.target.value)}
-                className="w-full rounded border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
+                className="w-full rounded border border-line bg-surface px-2.5 py-1.5 text-xs"
               >
                 <option value="bullets_media">Gạch đầu dòng + giữ link ảnh sản phẩm</option>
                 <option value="natural">Đoạn văn tự nhiên súc tích</option>
@@ -289,11 +289,11 @@ export function SystemPromptStudio({
               </select>
             </label>
             <label className="space-y-1">
-              <span className="font-medium text-slate-800">5b. Khi thiếu thông tin trong tài liệu</span>
+              <span className="font-medium text-ink">5b. Khi thiếu thông tin trong tài liệu</span>
               <select
                 value={fallback}
                 onChange={(e) => setFallback(e.target.value)}
-                className="w-full rounded border border-slate-200 bg-white px-2.5 py-1.5 text-xs"
+                className="w-full rounded border border-line bg-surface px-2.5 py-1.5 text-xs"
               >
                 <option value="handoff">Không bịa, mời kết nối chuyên viên</option>
                 <option value="strict">Báo rõ chưa có trong tài liệu chính thức</option>
@@ -305,7 +305,7 @@ export function SystemPromptStudio({
             <button
               type="button"
               onClick={() => setWizardOpen(false)}
-              className="rounded border border-slate-300 bg-white px-3 py-1.5 text-xs text-slate-700 hover:bg-slate-50 cursor-pointer"
+              className="rounded border border-line-strong bg-surface px-3 py-1.5 text-xs text-ink-muted hover:bg-surface-muted cursor-pointer"
             >
               Hủy
             </button>

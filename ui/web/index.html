@@ -19,7 +19,7 @@
       (function () {
         try {
           var m = localStorage.getItem('eais_console_theme_v1')
-          var dark = m === 'dark' || ((m === null || m === 'system') && window.matchMedia('(prefers-color-scheme: dark)').matches)
+          var dark = m === 'dark' || (m === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches)
           document.documentElement.dataset.theme = dark ? 'dark' : 'light'
         } catch (e) {}
       })()

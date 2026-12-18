@@ -3,11 +3,11 @@ import type { ReactNode } from 'react'
 type Tone = 'neutral' | 'success' | 'warning' | 'danger' | 'info'
 
 const TONE_CLASS: Record<Tone, string> = {
-  neutral: 'bg-slate-100 text-slate-700 border-slate-200',
-  success: 'bg-emerald-50 text-emerald-800 border-emerald-200',
-  warning: 'bg-amber-50 text-amber-800 border-amber-200',
-  danger: 'bg-rose-50 text-rose-800 border-rose-200',
-  info: 'bg-sky-50 text-sky-800 border-sky-200',
+  neutral: 'bg-surface-muted text-ink-muted border-line',
+  success: 'bg-ok-soft text-ok border-ok/25',
+  warning: 'bg-warn-soft text-warn border-warn/25',
+  danger: 'bg-danger-soft text-danger border-danger/25',
+  info: 'bg-accent-soft text-accent border-accent/25',
 }
 
 export function StatusBadge({

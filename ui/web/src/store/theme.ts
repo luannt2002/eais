@@ -9,9 +9,9 @@ const DARK_QUERY = '(prefers-color-scheme: dark)'
 function readMode(): ThemeMode {
   try {
     const raw = localStorage.getItem(STORAGE_KEY)
-    return raw === 'light' || raw === 'dark' || raw === 'system' ? raw : 'system'
+    return raw === 'light' || raw === 'dark' || raw === 'system' ? raw : 'light'
   } catch {
-    return 'system'
+    return 'light'
   }
 }
 

@@ -109,10 +109,15 @@ func (s *server) authed(h func(http.ResponseWriter, *http.Request, contracts.Pri
 					if s.isTokenRevoked(r.Context(), pr, tok) {
 						reason = "phiên đăng nhập đã bị thu hồi"
 					} else {
+						if err := s.applyWorkspaceHint(r.Context(), r.Header.Get("X-Workspace-Hint"), &pr); err != nil {
+							writeJSON(w, http.StatusForbidden, errBody{Error: err.Error(), Fault: contracts.FaultPolicy})
+							return
+						}
 						if fl := traces.FlowLoggerFrom(r.Context()); fl.Enabled() {
 							fl.Decision(traces.TraceIDFrom(r.Context()), "AUTH", "allow", "authenticated", map[string]any{
 								"principal_id": pr.ID,
 								"tenant":       pr.TenantID,
+								"workspace":    pr.WorkspaceID,
 								"roles":        pr.Roles,
 							})
 						}
@@ -152,6 +157,77 @@ func (s *server) humanAdminOnly(h func(http.ResponseWriter, *http.Request, contr
 		}
 		h(w, r, pr)
 	})
+}
+
+func (s *server) requireCap(capability string, h func(http.ResponseWriter, *http.Request, contracts.Principal)) http.HandlerFunc {
+	return s.authed(func(w http.ResponseWriter, r *http.Request, pr contracts.Principal) {
+		a, ok := s.appFor(pr)
+		if !ok {
+			writeJSON(w, http.StatusForbidden, errBody{Error: "tenant của phiên đăng nhập chưa được cấu hình trên máy chủ", Fault: contracts.FaultPolicy})
+			return
+		}
+		dec := a.RT.Policy.CheckCapability(pr, capability)
+		if !dec.Allowed {
+			writeJSON(w, http.StatusForbidden, errBody{Error: "thiếu quyền chức năng bắt buộc: " + capability, Fault: contracts.FaultPolicy})
+			return
+		}
+		h(w, r, pr)
+	})
+}
+
+func (s *server) requireHumanCap(capability string, h func(http.ResponseWriter, *http.Request, contracts.Principal)) http.HandlerFunc {
+	return s.requireCap(capability, func(w http.ResponseWriter, r *http.Request, pr contracts.Principal) {
+		if pr.IsDelegated() {
+			writeJSON(w, http.StatusForbidden, errBody{Error: "token ủy quyền AI Agent không được phép thực hiện thao tác này", Fault: contracts.FaultPolicy})
+			return
+		}
+		h(w, r, pr)
+	})
+}
+
+func (s *server) requireLevel(minLevel int, h func(http.ResponseWriter, *http.Request, contracts.Principal)) http.HandlerFunc {
+	return s.authed(func(w http.ResponseWriter, r *http.Request, pr contracts.Principal) {
+		a, ok := s.appFor(pr)
+		if !ok {
+			writeJSON(w, http.StatusForbidden, errBody{Error: "tenant của phiên đăng nhập chưa được cấu hình trên máy chủ", Fault: contracts.FaultPolicy})
+			return
+		}
+		if !a.RT.Policy.MeetsRoleLevel(pr, minLevel) {
+			writeJSON(w, http.StatusForbidden, errBody{Error: "cấp độ vai trò không đủ để thực hiện thao tác này", Fault: contracts.FaultPolicy})
+			return
+		}
+		h(w, r, pr)
+	})
+}
+
+type workspaceAccessChecker interface {
+	LookupMemberOrgPath(ctx context.Context, tenantID contracts.TenantID, subject string) (string, error)
+	CanAccessWorkspace(ctx context.Context, tenantID contracts.TenantID, workspaceID, subject string, actorRoleLevel int, actorOrgPath string, fullScope bool) (bool, error)
+}
+
+func (s *server) applyWorkspaceHint(ctx context.Context, rawHint string, pr *contracts.Principal) error {
+	wsHint := strings.ToLower(strings.TrimSpace(rawHint))
+	if wsHint == "" {
+		return nil
+	}
+	checker, ok := any(s.st).(workspaceAccessChecker)
+	if !ok {
+		if s.fullAccess(*pr) {
+			pr.WorkspaceID = contracts.WorkspaceID(wsHint)
+			return nil
+		}
+		return contracts.Errorf(contracts.FaultPolicy, "không có quyền truy cập workspace: "+wsHint)
+	}
+	actorLevel := 0
+	if a, found := s.appFor(*pr); found {
+		actorLevel = a.RT.Policy.RoleLevel(*pr)
+	}
+	allowed, err := checker.CanAccessWorkspace(ctx, pr.TenantID, wsHint, pr.ID, actorLevel, "", s.fullAccess(*pr))
+	if err != nil || !allowed {
+		return contracts.Errorf(contracts.FaultPolicy, "không có quyền truy cập workspace: "+wsHint)
+	}
+	pr.WorkspaceID = contracts.WorkspaceID(wsHint)
+	return nil
 }
 
 type subjectRevocationReader interface {

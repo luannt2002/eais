@@ -129,25 +129,25 @@ export function TraceXRayDrawer({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex justify-end bg-slate-900/35 backdrop-blur-[1px]"
+      className="fixed inset-0 z-50 flex justify-end bg-ink/35 backdrop-blur-[1px]"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose()
       }}
     >
-      <div className="w-full max-w-2xl bg-white h-full shadow-2xl border-l border-slate-200 flex flex-col">
-        <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-3">
+      <div className="w-full max-w-2xl bg-surface h-full shadow-2xl border-l border-line flex flex-col">
+        <div className="px-5 py-4 border-b border-line flex items-center justify-between gap-3">
           <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <Activity className="h-4 w-4 text-blue-600" />
-              <h3 className="text-sm font-semibold text-slate-900">X-Ray Pipeline S0–S10 &amp; Pre-LLM Audit</h3>
+              <Activity className="h-4 w-4 text-accent" />
+              <h3 className="text-sm font-semibold text-ink">X-Ray Pipeline S0–S10 &amp; Pre-LLM Audit</h3>
             </div>
-            <p className="text-[11px] font-mono text-slate-500 truncate mt-0.5">{traceId}</p>
+            <p className="text-[11px] font-mono text-ink-subtle truncate mt-0.5">{traceId}</p>
           </div>
           <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={() => setShowRaw((v) => !v)}
-              className="inline-flex items-center gap-1 rounded-md border border-slate-200 px-2.5 py-1 text-xs text-slate-700 hover:bg-slate-50 cursor-pointer"
+              className="inline-flex items-center gap-1 rounded-md border border-line px-2.5 py-1 text-xs text-ink-muted hover:bg-surface-muted cursor-pointer"
             >
               <Code2 className="h-3.5 w-3.5" />
               {showRaw ? 'Xem từng bước' : 'JSON gốc'}
@@ -155,7 +155,7 @@ export function TraceXRayDrawer({
             <button
               type="button"
               onClick={onClose}
-              className="rounded-md border border-slate-200 p-1.5 text-slate-500 hover:text-slate-900 hover:bg-slate-50 cursor-pointer"
+              className="rounded-md border border-line p-1.5 text-ink-subtle hover:text-ink hover:bg-surface-muted cursor-pointer"
               title="Đóng (Esc)"
             >
               <X className="h-4 w-4" />
@@ -165,23 +165,23 @@ export function TraceXRayDrawer({
 
         <div className="flex-1 overflow-y-auto p-5 space-y-4">
           {traceQuery.isLoading ? (
-            <div className="flex items-center gap-2 text-xs text-slate-500 py-8 justify-center">
+            <div className="flex items-center gap-2 text-xs text-ink-subtle py-8 justify-center">
               <Loader2 className="h-4 w-4 animate-spin" />
               Đang tải vết kiểm toán S0–S10...
             </div>
           ) : traceQuery.isError ? (
-            <div className="rounded-md border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
+            <div className="rounded-md border border-danger/30 bg-danger-soft p-3 text-xs text-danger">
               {traceQuery.error instanceof ApiError
                 ? traceQuery.error.message
                 : 'Không tải được vết kiểm toán.'}
             </div>
           ) : showRaw ? (
-            <pre className="rounded-md border border-slate-200 bg-slate-950 text-slate-100 p-4 text-[11px] font-mono overflow-x-auto leading-relaxed">
+            <pre className="rounded-md border border-line bg-slate-950 text-slate-100 p-4 text-[11px] font-mono overflow-x-auto leading-relaxed">
               {JSON.stringify(rec, null, 2)}
             </pre>
           ) : (
             <>
-              <div className="rounded-lg border border-slate-200 bg-slate-50 p-3.5 flex flex-wrap items-center gap-2 text-xs">
+              <div className="rounded-lg border border-line bg-surface-muted p-3.5 flex flex-wrap items-center gap-2 text-xs">
                 {outcome && <StatusBadge tone={toneForOutcome(outcome)}>{outcome}</StatusBadge>}
                 {typeof decision?.route === 'string' && (
                   <StatusBadge tone="info">route: {decision.route}</StatusBadge>
@@ -190,22 +190,22 @@ export function TraceXRayDrawer({
                   <StatusBadge tone="neutral">intent: {decision.intent}</StatusBadge>
                 )}
                 {typeof rec?.total_ms === 'number' && (
-                  <span className="inline-flex items-center gap-1 font-mono tabular-nums text-[11px] text-slate-600 ml-auto">
+                  <span className="inline-flex items-center gap-1 font-mono tabular-nums text-[11px] text-ink-muted ml-auto">
                     <Clock className="h-3.5 w-3.5" />
                     {rec.total_ms.toFixed(1)} ms
                   </span>
                 )}
               </div>
 
-              <div className="rounded-lg border border-slate-200 bg-white p-3.5 space-y-2">
+              <div className="rounded-lg border border-line bg-surface p-3.5 space-y-2">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <div className="flex items-center gap-2 text-xs font-semibold text-slate-900">
+                  <div className="flex items-center gap-2 text-xs font-semibold text-ink">
                     {diagnosis.layer === 'HEALTHY' ? (
-                      <CheckCircle2 className="h-4 w-4 text-emerald-600 shrink-0" />
+                      <CheckCircle2 className="h-4 w-4 text-ok shrink-0" />
                     ) : diagnosis.layer === 'PRE_LLM_GATE' ? (
                       <ShieldCheck className="h-4 w-4 text-sky-600 shrink-0" />
                     ) : (
-                      <AlertTriangle className="h-4 w-4 text-amber-600 shrink-0" />
+                      <AlertTriangle className="h-4 w-4 text-warn shrink-0" />
                     )}
                     <span>Phân định nguyên nhân: {diagnosis.title}</span>
                   </div>
@@ -213,29 +213,29 @@ export function TraceXRayDrawer({
                     {diagnosis.layer}
                   </StatusBadge>
                 </div>
-                <p className="text-xs text-slate-600">{diagnosis.detail}</p>
+                <p className="text-xs text-ink-muted">{diagnosis.detail}</p>
               </div>
 
               {(s6 || s7 || preLLMPayload) && (
-                <div className="rounded-lg border border-slate-200 bg-slate-50/70 p-3.5 space-y-2.5 text-xs">
-                  <div className="font-semibold text-slate-900 flex items-center gap-1.5">
-                    <Database className="h-3.5 w-3.5 text-slate-600" />
+                <div className="rounded-lg border border-line bg-surface-muted/60 p-3.5 space-y-2.5 text-xs">
+                  <div className="font-semibold text-ink flex items-center gap-1.5">
+                    <Database className="h-3.5 w-3.5 text-ink-muted" />
                     <span>Luồng dữ liệu Pre-LLM (S6 DB Query → S7 Rerank → S8 Payload vào LLM)</span>
                   </div>
                   {s6 && s6.reasons.length > 0 && (
-                    <div className="rounded border border-slate-200 bg-white p-2.5 space-y-1">
-                      <div className="font-mono text-[11px] font-semibold text-slate-700">S6 — Truy vấn DB &amp; Rerank</div>
-                      <div className="text-slate-600 leading-relaxed">{s6.reasons.join(' · ')}</div>
+                    <div className="rounded border border-line bg-surface p-2.5 space-y-1">
+                      <div className="font-mono text-[11px] font-semibold text-ink-muted">S6 — Truy vấn DB &amp; Rerank</div>
+                      <div className="text-ink-muted leading-relaxed">{s6.reasons.join(' · ')}</div>
                     </div>
                   )}
                   {s7 && s7.reasons.length > 0 && (
-                    <div className="rounded border border-slate-200 bg-white p-2.5 space-y-1">
-                      <div className="font-mono text-[11px] font-semibold text-slate-700">S7 — Ngữ cảnh được chọn / bị loại</div>
-                      <div className="text-slate-600 leading-relaxed">{s7.reasons.join(' · ')}</div>
+                    <div className="rounded border border-line bg-surface p-2.5 space-y-1">
+                      <div className="font-mono text-[11px] font-semibold text-ink-muted">S7 — Ngữ cảnh được chọn / bị loại</div>
+                      <div className="text-ink-muted leading-relaxed">{s7.reasons.join(' · ')}</div>
                     </div>
                   )}
-                  <div className="rounded border border-blue-200 bg-blue-50/60 p-2.5 space-y-1">
-                    <div className="font-mono text-[11px] font-semibold text-blue-900 flex items-center gap-1.5">
+                  <div className="rounded border border-accent/30 bg-accent-soft p-2.5 space-y-1">
+                    <div className="font-mono text-[11px] font-semibold text-accent flex items-center gap-1.5">
                       <Cpu className="h-3.5 w-3.5" />
                       <span>S8 — Payload thực tế gửi vào LLM (đã che PII)</span>
                     </div>
@@ -244,7 +244,7 @@ export function TraceXRayDrawer({
                         {preLLMPayload}
                       </div>
                     ) : (
-                      <div className="text-[11px] text-slate-500">
+                      <div className="text-[11px] text-ink-subtle">
                         LLM chưa được gọi ở lượt này (thoát sớm ở Pre-LLM).
                       </div>
                     )}
@@ -254,12 +254,12 @@ export function TraceXRayDrawer({
 
               {spans.length > 0 && (
                 <div className="space-y-1.5">
-                  <div className="text-xs font-semibold text-slate-800">Độ trễ từng chặng (Spans)</div>
+                  <div className="text-xs font-semibold text-ink">Độ trễ từng chặng (Spans)</div>
                   <div className="flex flex-wrap gap-1.5">
                     {spans.map((sp, i) => (
                       <span
                         key={i}
-                        className="rounded border border-slate-200 bg-white px-2 py-1 text-[11px] font-mono tabular-nums text-slate-700"
+                        className="rounded border border-line bg-surface px-2 py-1 text-[11px] font-mono tabular-nums text-ink-muted"
                       >
                         {String(sp.name ?? sp.stage ?? `span_${i}`)}:{' '}
                         <strong>
@@ -276,26 +276,26 @@ export function TraceXRayDrawer({
               )}
 
               <div className="space-y-2">
-                <div className="text-xs font-semibold text-slate-800">
+                <div className="text-xs font-semibold text-ink">
                   Chi tiết từng bước quyết định ({steps.length})
                 </div>
                 {steps.length === 0 ? (
-                  <div className="text-xs text-slate-500">Không có bước chi tiết nào được ghi nhận.</div>
+                  <div className="text-xs text-ink-subtle">Không có bước chi tiết nào được ghi nhận.</div>
                 ) : (
                   <div className="space-y-2">
                     {steps.map((st, idx) => (
                       <div
                         key={idx}
-                        className="rounded-md border border-slate-200 bg-white p-3 space-y-1"
+                        className="rounded-md border border-line bg-surface p-3 space-y-1"
                       >
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-semibold font-mono text-slate-900">
+                          <span className="text-xs font-semibold font-mono text-ink">
                             {st.stage}
                           </span>
                           {st.status && <StatusBadge tone="neutral">{st.status}</StatusBadge>}
                         </div>
                         {st.reasons.length > 0 && (
-                          <ul className="list-disc pl-4 space-y-0.5 text-xs text-slate-600">
+                          <ul className="list-disc pl-4 space-y-0.5 text-xs text-ink-muted">
                             {st.reasons.map((r, ri) => (
                               <li key={ri}>{r}</li>
                             ))}

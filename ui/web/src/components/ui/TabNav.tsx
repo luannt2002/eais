@@ -26,7 +26,7 @@ export function TabNav<T extends string>({ items, value, onChange }: TabNavProps
             onClick={() => onChange(item.key)}
             className={`px-3 py-1.5 text-xs font-medium rounded whitespace-nowrap shrink-0 transition-colors ${
               active
-                ? 'bg-slate-900 text-white'
+                ? 'bg-ink text-surface'
                 : 'text-ink-muted hover:text-ink hover:bg-surface'
             }`}
           >

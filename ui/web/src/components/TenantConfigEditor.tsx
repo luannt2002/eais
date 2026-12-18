@@ -75,14 +75,14 @@ export function TenantConfigEditor({
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between gap-2">
-        <div className="inline-flex rounded-md border border-slate-200 bg-slate-50 p-0.5 text-xs">
+        <div className="inline-flex rounded-md border border-line bg-surface-muted p-0.5 text-xs">
           <button
             type="button"
             onClick={() => setMode('visual')}
             className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 font-medium cursor-pointer transition-colors ${
               mode === 'visual'
-                ? 'bg-white text-slate-900 shadow-2xs'
-                : 'text-slate-600 hover:text-slate-900'
+                ? 'bg-surface text-ink shadow-2xs'
+                : 'text-ink-muted hover:text-ink'
             }`}
           >
             <SlidersHorizontal className="h-3.5 w-3.5" />
@@ -93,32 +93,32 @@ export function TenantConfigEditor({
             onClick={() => setMode('json')}
             className={`inline-flex items-center gap-1.5 rounded px-2.5 py-1 font-medium cursor-pointer transition-colors ${
               mode === 'json'
-                ? 'bg-white text-slate-900 shadow-2xs'
-                : 'text-slate-600 hover:text-slate-900'
+                ? 'bg-surface text-ink shadow-2xs'
+                : 'text-ink-muted hover:text-ink'
             }`}
           >
             <Code2 className="h-3.5 w-3.5" />
             JSON nâng cao (Pack)
           </button>
         </div>
-        <span className="text-[11px] text-slate-500">
+        <span className="text-[11px] text-ink-subtle">
           {instructions.length.toLocaleString('vi-VN')} ký tự hướng dẫn
         </span>
       </div>
 
       {parseError && (
-        <div className="rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-xs text-rose-800">
+        <div className="rounded-md border border-danger/30 bg-danger-soft px-3 py-2 text-xs text-danger">
           <strong>Lỗi cú pháp JSON:</strong> {parseError} — hãy chuyển sang tab <em>JSON nâng cao</em> để sửa trước khi lưu.
         </div>
       )}
 
       {mode === 'visual' ? (
-        <div className="space-y-4 rounded-md border border-slate-200 bg-slate-50/50 p-4">
+        <div className="space-y-4 rounded-md border border-line bg-surface-muted/50 p-4">
           <div className="space-y-1.5">
-            <label className="block text-xs font-semibold text-slate-800">
+            <label className="block text-xs font-semibold text-ink">
               Hướng dẫn hành vi &amp; giọng điệu AI (S8 System Instructions)
             </label>
-            <p className="text-[11px] text-slate-500">
+            <p className="text-[11px] text-ink-subtle">
               Chỉ mô tả vai trò, giọng điệu và quy cách xưng hô cho tổ chức này. Không cần dán bảng giá hay Q&amp;A vào đây (tri thức sống trong PostgreSQL). Tự động quét lộ khóa 0% LLM và nạp vào hàng rào chống lộ prompt S9.
             </p>
             <textarea
@@ -126,7 +126,7 @@ export function TenantConfigEditor({
               value={instructions}
               onChange={(e) => patchBundle({ instructions: e.target.value })}
               placeholder="Ví dụ: Bạn là trợ lý tư vấn nội bộ. Trả lời ngắn gọn, lịch sự bằng tiếng Việt, chỉ dựa trên tài liệu đã được kiểm chứng..."
-              className="w-full rounded-md border border-slate-200 bg-white p-3 text-xs text-slate-900 focus:border-slate-900 focus:outline-none leading-relaxed"
+              className="w-full rounded-md border border-line bg-surface p-3 text-xs text-ink focus:border-ink focus:outline-none leading-relaxed"
             />
             <SystemPromptStudio
               instructions={instructions}
@@ -145,8 +145,8 @@ export function TenantConfigEditor({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-xs">
-                <label className="font-semibold text-slate-800">Độ sáng tạo (Temperature)</label>
-                <span className="font-mono font-semibold text-blue-700">{temperature.toFixed(2)}</span>
+                <label className="font-semibold text-ink">Độ sáng tạo (Temperature)</label>
+                <span className="font-mono font-semibold text-accent">{temperature.toFixed(2)}</span>
               </div>
               <input
                 type="range"
@@ -155,16 +155,16 @@ export function TenantConfigEditor({
                 step={0.05}
                 value={Math.min(1, Math.max(0, temperature))}
                 onChange={(e) => patchBundle({ temperature: Number(e.target.value) })}
-                className="w-full accent-slate-900 cursor-pointer"
+                className="w-full accent-accent cursor-pointer"
               />
-              <div className="flex justify-between text-[10px] text-slate-400">
+              <div className="flex justify-between text-[10px] text-ink-subtle">
                 <span>0.00 (Bám sát tài liệu)</span>
                 <span>1.00 (Linh hoạt)</span>
               </div>
             </div>
 
             <div className="space-y-1.5">
-              <label className="block text-xs font-semibold text-slate-800">
+              <label className="block text-xs font-semibold text-ink">
                 Giới hạn độ dài phản hồi (Max tokens)
               </label>
               <input
@@ -178,9 +178,9 @@ export function TenantConfigEditor({
                   patchBundle({ max_tokens: val > 0 ? val : undefined })
                 }}
                 placeholder="0 = mặc định hệ thống"
-                className="w-full rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-mono text-slate-900 focus:border-slate-900 focus:outline-none"
+                className="w-full rounded-md border border-line bg-surface px-3 py-1.5 text-xs font-mono text-ink focus:border-ink focus:outline-none"
               />
-              <p className="text-[10px] text-slate-400">
+              <p className="text-[10px] text-ink-subtle">
                 Để 0 nếu dùng mặc định của cổng LLM (thường 2048–4096).
               </p>
             </div>
@@ -188,13 +188,13 @@ export function TenantConfigEditor({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-1.5">
-              <label className="block text-xs font-semibold text-slate-800">
+              <label className="block text-xs font-semibold text-ink">
                 Hồ sơ bảo vệ dữ liệu nhạy cảm (DLP Profile)
               </label>
               <select
                 value={dlpProfile}
                 onChange={(e) => patchBundle({ dlp_profile: e.target.value })}
-                className="w-full rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs text-slate-900 focus:border-slate-900 focus:outline-none"
+                className="w-full rounded-md border border-line bg-surface px-3 py-1.5 text-xs text-ink focus:border-ink focus:outline-none"
               >
                 <option value="vn_standard">vn_standard (Tiêu chuẩn Việt Nam — che CCCD/SĐT/Thẻ)</option>
                 <option value="strict">strict (Nghiêm ngặt — che tối đa PII)</option>
@@ -204,8 +204,8 @@ export function TenantConfigEditor({
 
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-xs">
-                <label className="font-semibold text-slate-800">Ngưỡng phủ tri thức RAG (Min Cover)</label>
-                <span className="font-mono font-semibold text-blue-700">{minCover.toFixed(2)}</span>
+                <label className="font-semibold text-ink">Ngưỡng phủ tri thức RAG (Min Cover)</label>
+                <span className="font-mono font-semibold text-accent">{minCover.toFixed(2)}</span>
               </div>
               <input
                 type="range"
@@ -214,33 +214,33 @@ export function TenantConfigEditor({
                 step={0.05}
                 value={Math.min(0.9, Math.max(0.1, minCover))}
                 onChange={(e) => patchBundle({ knowledge_fallback_min_cover: Number(e.target.value) })}
-                className="w-full accent-slate-900 cursor-pointer"
+                className="w-full accent-accent cursor-pointer"
               />
-              <div className="flex justify-between text-[10px] text-slate-400">
+              <div className="flex justify-between text-[10px] text-ink-subtle">
                 <span>0.10 (Mở rộng RAG)</span>
                 <span>0.90 (Chặt chẽ)</span>
               </div>
             </div>
           </div>
 
-          <label className="flex items-start gap-2.5 rounded-md border border-slate-200 bg-white p-3 cursor-pointer">
+          <label className="flex items-start gap-2.5 rounded-md border border-line bg-surface p-3 cursor-pointer">
             <input
               type="checkbox"
               checked={answerModel}
               onChange={(e) => patchBundle({ answer_model: e.target.checked })}
-              className="mt-0.5 h-3.5 w-3.5 rounded border-slate-300 text-slate-900"
+              className="mt-0.5 h-3.5 w-3.5 rounded border-line-strong text-ink"
             />
-            <span className="text-xs text-slate-700">
-              <strong className="block text-slate-900">
+            <span className="text-xs text-ink-muted">
+              <strong className="block text-ink">
                 Bật mô hình sinh câu S8 (LLM Answer Synthesis)
               </strong>
-              <span className="text-[11px] text-slate-500">
+              <span className="text-[11px] text-ink-subtle">
                 Khi bật, hệ thống dùng cổng LLM của tổ chức để diễn đạt câu trả lời tự nhiên từ bằng chứng gốc (vẫn kiểm định 100% qua S9); khi tắt, trả nguyên văn đoạn trích (0% LLM).
               </span>
             </span>
           </label>
 
-          <label className="flex items-start gap-2.5 rounded-md border border-slate-200 bg-white p-3 cursor-pointer">
+          <label className="flex items-start gap-2.5 rounded-md border border-line bg-surface p-3 cursor-pointer">
             <input
               type="checkbox"
               checked={renderMedia}
@@ -249,31 +249,31 @@ export function TenantConfigEditor({
                   extra: { ...extra, render_media: e.target.checked },
                 })
               }
-              className="mt-0.5 h-3.5 w-3.5 rounded border-slate-300 text-slate-900"
+              className="mt-0.5 h-3.5 w-3.5 rounded border-line-strong text-ink"
             />
-            <span className="text-xs text-slate-700">
-              <strong className="block text-slate-900">
+            <span className="text-xs text-ink-muted">
+              <strong className="block text-ink">
                 Tự động hiển thị ảnh xem trước từ bằng chứng (Media Preview)
               </strong>
-              <span className="text-[11px] text-slate-500">
+              <span className="text-[11px] text-ink-subtle">
                 Khi câu trả lời hoặc trích dẫn có đường dẫn ảnh HTTPS hợp lệ, giao diện sẽ hiển thị thẻ xem trước an toàn (áp dụng cho mọi ngành hàng, không hardcode).
               </span>
             </span>
           </label>
 
-          <div className="rounded-md border border-slate-200 bg-white p-3.5 space-y-3">
+          <div className="rounded-md border border-line bg-surface p-3.5 space-y-3">
             <div>
-              <strong className="block text-xs text-slate-900">
+              <strong className="block text-xs text-ink">
                 Phân quyền Năng lực Bot 2 Đầu (Mặc định Text-Only)
               </strong>
-              <p className="text-[11px] text-slate-500 mt-0.5">
+              <p className="text-[11px] text-ink-subtle mt-0.5">
                 90% hội thoại đi thẳng Text-Only LLM (nhanh, rẻ). Chỉ bật thêm quyền đọc ảnh/tệp hoặc sinh đầu ra cho từng bot thật sự cần; mọi yêu cầu ngoài quyền bị chặn ngay tại S0 (0 token).
               </p>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-              <div className="rounded border border-slate-200 bg-slate-50/70 p-2.5 space-y-1.5">
-                <div className="font-semibold text-slate-800">Đầu vào (Trước LLM)</div>
-                <label className="flex items-center gap-2 text-slate-500">
+              <div className="rounded border border-line bg-surface-muted/60 p-2.5 space-y-1.5">
+                <div className="font-semibold text-ink">Đầu vào (Trước LLM)</div>
+                <label className="flex items-center gap-2 text-ink-subtle">
                   <input type="checkbox" checked disabled className="h-3.5 w-3.5 rounded" />
                   <span>Văn bản (Text — mặc định)</span>
                 </label>
@@ -282,7 +282,7 @@ export function TenantConfigEditor({
                   ['file', 'Tệp đính kèm (PDF/DOCX/Text)'],
                   ['audio', 'Âm thanh (Audio)'],
                 ] as const).map(([key, label]) => (
-                  <label key={key} className="flex items-center gap-2 text-slate-700 cursor-pointer">
+                  <label key={key} className="flex items-center gap-2 text-ink-muted cursor-pointer">
                     <input
                       type="checkbox"
                       checked={capabilities.input[key]}
@@ -294,15 +294,15 @@ export function TenantConfigEditor({
                           },
                         })
                       }
-                      className="h-3.5 w-3.5 rounded border-slate-300 text-slate-900"
+                      className="h-3.5 w-3.5 rounded border-line-strong text-ink"
                     />
                     <span>{label}</span>
                   </label>
                 ))}
               </div>
-              <div className="rounded border border-slate-200 bg-slate-50/70 p-2.5 space-y-1.5">
-                <div className="font-semibold text-slate-800">Đầu ra (Sau LLM)</div>
-                <label className="flex items-center gap-2 text-slate-500">
+              <div className="rounded border border-line bg-surface-muted/60 p-2.5 space-y-1.5">
+                <div className="font-semibold text-ink">Đầu ra (Sau LLM)</div>
+                <label className="flex items-center gap-2 text-ink-subtle">
                   <input type="checkbox" checked disabled className="h-3.5 w-3.5 rounded" />
                   <span>Văn bản (Text — mặc định)</span>
                 </label>
@@ -311,7 +311,7 @@ export function TenantConfigEditor({
                   ['file', 'Xuất tệp tin (File Export)'],
                   ['video', 'Tạo video (Video Gen)'],
                 ] as const).map(([key, label]) => (
-                  <label key={key} className="flex items-center gap-2 text-slate-700 cursor-pointer">
+                  <label key={key} className="flex items-center gap-2 text-ink-muted cursor-pointer">
                     <input
                       type="checkbox"
                       checked={capabilities.output[key]}
@@ -323,7 +323,7 @@ export function TenantConfigEditor({
                           },
                         })
                       }
-                      className="h-3.5 w-3.5 rounded border-slate-300 text-slate-900"
+                      className="h-3.5 w-3.5 rounded border-line-strong text-ink"
                     />
                     <span>{label}</span>
                   </label>
@@ -337,7 +337,7 @@ export function TenantConfigEditor({
           rows={16}
           value={rawJson}
           onChange={(e) => onChangeRawJson(e.target.value)}
-          className="w-full rounded-md border border-slate-200 bg-slate-50 p-3 text-xs font-mono text-slate-800 focus:border-slate-900 focus:bg-white focus:outline-none"
+          className="w-full rounded-md border border-line bg-surface-muted p-3 text-xs font-mono text-ink focus:border-ink focus:bg-surface focus:outline-none"
         />
       )}
     </div>

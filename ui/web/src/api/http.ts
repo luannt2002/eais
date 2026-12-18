@@ -1,3 +1,4 @@
+import { useSessionStore } from '../store/session'
 import type { ErrBody } from './types'
 
 export class ApiError extends Error {
@@ -16,6 +17,7 @@ export interface ClientConfig {
   baseUrl: string
   token: string
   tenantHint: string
+  workspaceHint?: string
 }
 
 export function buildUrl(baseUrl: string, path: string): string {
@@ -32,6 +34,10 @@ export function authHeaders(cfg: ClientConfig, extra?: Record<string, string>): 
   const hint = cfg.tenantHint.trim()
   if (hint) {
     headers['X-Tenant-Hint'] = hint
+  }
+  const ws = (cfg.workspaceHint ?? useSessionStore.getState().workspaceHint ?? '').trim()
+  if (ws) {
+    headers['X-Workspace-Hint'] = ws
   }
   return headers
 }

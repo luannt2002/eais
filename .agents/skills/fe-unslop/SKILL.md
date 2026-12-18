@@ -7,12 +7,13 @@ description: Audit and refine frontend UI against AI-slop defaults using a 5-lin
 
 ## 1. Anti-Slop Invariants for EAIS Control Console
 - Zero decorative purple/indigo gradients, zero glowing neon shadows, zero emoji labels in UI chrome.
-- Enterprise financial & control plane precision: crisp 1px borders (`slate-200`), neutral canvas (`slate-50`), pure white elevated surfaces (`white`), high-contrast slate ink (`slate-900` / `slate-600`).
-- Reserve chromatic accents strictly for semantic meaning:
-  - `emerald`: verified truth, `GREEN`, `completed`, `PASS`
-  - `amber`: `YELLOW`, `CLARIFICATION`, `QUARANTINE`, `running`, `NeedsReview`
-  - `rose`: `RED`, `SOURCE_CONFLICT`, `403`, `failed`, policy violation
-  - `sky`: active selection, `SQL_QUERY` / `RAG` route metadata
+- Enterprise financial & control plane precision: ALWAYS use semantic tokens from `ui/web/src/index.css` (`bg-canvas`, `bg-surface`, `bg-surface-muted`, `border-line`, `text-ink`, `text-ink-muted`, `text-ink-subtle`) so Light and Dark themes stay synchronized — NEVER hardcode `slate-*` or `white` surfaces.
+- Reserve chromatic accents strictly for semantic tokens:
+  - `ok` / `ok-soft`: verified truth, `GREEN`, `completed`, `PASS`, `active`
+  - `warn` / `warn-soft`: `YELLOW`, `CLARIFICATION`, `QUARANTINE`, `draft`, `NeedsReview`
+  - `danger` / `danger-soft`: `RED`, `SOURCE_CONFLICT`, `403`, `failed`, policy violation, destructive actions
+  - `accent` / `accent-soft`: active selection, `SQL_QUERY` / `RAG` route metadata
+- Always use shared primitives from `src/components/ui/` (`Button`, `Field`/`Input`/`Select`, `InlineAlert`, `EmptyState`, `ConfirmDialog`, `SectionCard`) — never copy-paste `INPUT_CLS` or call `window.confirm`.
 - All numbers, currency, durations (`ms`), tokens, and IDs MUST use `tabular-nums` (and `font-mono` for IDs, versions, hashes, and formulas).
 
 ## 2. 5-Line Creative Direction (EAIS Default)

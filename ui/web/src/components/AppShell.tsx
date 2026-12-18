@@ -3,8 +3,10 @@ import {
   Activity,
   AlertTriangle,
   BarChart3,
+  Bot,
   Database,
   FileSearch,
+  FolderKanban,
   Home,
   KeyRound,
   Layers,
@@ -16,49 +18,98 @@ import {
   ShieldCheck,
   X,
 } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { NavLink, Outlet, useLocation, useSearchParams } from 'react-router-dom'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { getAuthMe, getHealth } from '../api/client'
+import { getWorkspaces } from '../api/workspaces'
 import { decodeJwtPayload, useSessionStore } from '../store/session'
 import { StatusBadge } from './StatusBadge'
 import { ThemeToggle } from './ThemeToggle'
 import { CommandPalette, type PaletteNavItem } from './ui/CommandPalette'
+import { ResizeHandle, useResizableWidth } from './ui/SplitPane'
 
-const NAV_GROUPS: { label: string; items: (PaletteNavItem & { end: boolean; adminOnly?: boolean })[] }[] = [
+const NAV_GROUPS: { label: string; items: (PaletteNavItem & { end: boolean; anyCapabilities?: string[] })[] }[] = [
   {
-    label: 'Tổng quan',
+    label: 'Không gian làm việc',
     items: [
-      { to: '/', label: 'Tổng quan', desc: 'Danh bạ Bot & bắt đầu', group: 'Tổng quan', icon: Home, end: true },
-      { to: '/analytics', label: 'Thống kê & Chi phí', desc: 'Bot, WS, Token & Độ trễ', group: 'Tổng quan', icon: BarChart3, end: false },
+      { to: '/', label: 'Tổng quan', desc: 'Danh bạ Bot & bắt đầu', group: 'Không gian làm việc', icon: Home, end: true },
+      {
+        to: '/workspaces',
+        label: 'Workspaces',
+        desc: 'Không gian dự án, Bot & thành viên',
+        group: 'Không gian làm việc',
+        icon: FolderKanban,
+        end: false,
+      },
+      {
+        to: '/bots',
+        label: 'Bot Studio',
+        desc: 'Tạo Bot, Dữ liệu & API Key',
+        group: 'Không gian làm việc',
+        icon: Bot,
+        end: false,
+        anyCapabilities: ['agents.manage', 'workspaces.manage'],
+      },
+      { to: '/query', label: 'Hỏi đáp AI', desc: 'Trả lời có kiểm soát S0–S10', group: 'Không gian làm việc', icon: MessageSquareText, end: false },
+      { to: '/ingest', label: 'Kho tài liệu', desc: 'Tải lên & kiểm định tài liệu', group: 'Không gian làm việc', icon: Database, end: false },
     ],
   },
   {
-    label: 'Vận hành',
+    label: 'Giám sát',
     items: [
-      { to: '/query', label: 'Hỏi đáp AI', desc: 'Trả lời có kiểm soát', group: 'Vận hành', icon: MessageSquareText, end: false },
-      { to: '/ingest', label: 'Kho tài liệu', desc: 'Tải lên & kiểm định', group: 'Vận hành', icon: Database, end: false },
-      { to: '/evidence', label: 'Bằng chứng', desc: 'Nguồn trích & Lab', group: 'Vận hành', icon: FileSearch, end: false },
-      { to: '/operations', label: 'Đối soát & Kết nối', desc: 'Báo cáo, Connectors & Gate', group: 'Vận hành', icon: Layers, end: false, adminOnly: true },
+      { to: '/analytics', label: 'Thống kê & Chi phí', desc: 'Bot, WS, Token & Độ trễ', group: 'Giám sát', icon: BarChart3, end: false },
+      { to: '/evidence', label: 'Bằng chứng', desc: 'Nguồn trích & X-Ray Trace', group: 'Giám sát', icon: FileSearch, end: false },
+      {
+        to: '/operations',
+        label: 'Đối soát & Kết nối',
+        desc: 'Báo cáo, Connectors & Gate',
+        group: 'Giám sát',
+        icon: Layers,
+        end: false,
+        anyCapabilities: ['reports.manage', 'sql.admin', 'tools.manage'],
+      },
     ],
   },
   {
     label: 'Quản trị',
     items: [
-      { to: '/governance', label: 'Duyệt & Kiểm toán', desc: 'Cấu hình, 4 mắt & C0–C7', group: 'Quản trị', icon: Scale, end: false, adminOnly: true },
-      { to: '/access', label: 'Quyền & Ủy quyền', desc: 'Thành viên & Agent', group: 'Quản trị', icon: KeyRound, end: false, adminOnly: true },
+      {
+        to: '/governance',
+        label: 'Duyệt & Kiểm toán',
+        desc: 'Cấu hình, 4 mắt & C0–C7',
+        group: 'Quản trị',
+        icon: Scale,
+        end: false,
+        anyCapabilities: ['approvals.decide', 'compliance.export', 'config.manage'],
+      },
+      {
+        to: '/access',
+        label: 'Tổ chức & Phân quyền',
+        desc: 'Thành viên, Cây tổ chức & API Key',
+        group: 'Quản trị',
+        icon: KeyRound,
+        end: false,
+        anyCapabilities: ['members.manage', 'rbac.manage', 'keys.manage'],
+      },
     ],
   },
 ]
 
 export function AppShell() {
-  const { baseUrl, token, tenantHint, setTenantHint, logout } = useSessionStore()
+  const { baseUrl, token, tenantHint, workspaceHint, setTenantHint, setWorkspaceHint, logout } = useSessionStore()
   const qc = useQueryClient()
   const claims = decodeJwtPayload(token)
   const location = useLocation()
-  const [searchParams, setSearchParams] = useSearchParams()
+  const navigate = useNavigate()
   const [mobileOpen, setMobileOpen] = useState(false)
   const [paletteOpen, setPaletteOpen] = useState(false)
   const [tenantAccessWarning, setTenantAccessWarning] = useState<string | null>(null)
+  const sidebarResize = useResizableWidth({
+    storageKey: 'eais.sidebar.width',
+    defaultWidth: 256,
+    minWidth: 210,
+    maxWidth: 380,
+  })
 
   useEffect(() => {
     setMobileOpen(false)
@@ -77,8 +128,6 @@ export function AppShell() {
     return () => window.removeEventListener('keydown', onKey)
   }, [mobileOpen])
 
-  const lastUrlTenantRef = useRef<string>('')
-
   const meQuery = useQuery({
     queryKey: ['auth-me', baseUrl, token, tenantHint],
     queryFn: async () => {
@@ -91,17 +140,7 @@ export function AppShell() {
           setTenantAccessWarning(
             `Không thể chuyển sang tổ chức "${tenantHint}" (không có quyền hoặc tổ chức chưa sẵn sàng). Đã tự động quay về "${nextTenant || 'mặc định'}".`,
           )
-          lastUrlTenantRef.current = nextTenant
           setTenantHint(nextTenant)
-          setSearchParams(
-            (prev) => {
-              const fixed = new URLSearchParams(prev)
-              if (nextTenant) fixed.set('tenant', nextTenant)
-              else fixed.delete('tenant')
-              return fixed
-            },
-            { replace: true },
-          )
           return getAuthMe({ baseUrl, token, tenantHint: nextTenant })
         }
         throw err
@@ -119,6 +158,26 @@ export function AppShell() {
     retry: false,
   })
 
+  const workspacesQuery = useQuery({
+    queryKey: ['workspaces', baseUrl, token, tenantHint],
+    queryFn: () => getWorkspaces({ baseUrl, token, tenantHint }),
+    enabled: token.trim().length > 0 && Boolean(meQuery.data),
+    retry: false,
+  })
+  const visibleWorkspaces = useMemo(() => workspacesQuery.data?.workspaces ?? [], [workspacesQuery.data])
+
+  useEffect(() => {
+    if (!workspacesQuery.isSuccess) return
+    if (visibleWorkspaces.length === 0) {
+      if (workspaceHint) setWorkspaceHint('')
+      return
+    }
+    const first = visibleWorkspaces[0]
+    if (first && (!workspaceHint || !visibleWorkspaces.some((w) => w.workspace_id === workspaceHint))) {
+      setWorkspaceHint(first.workspace_id)
+    }
+  }, [setWorkspaceHint, visibleWorkspaces, workspaceHint, workspacesQuery.isSuccess])
+
   const healthOk = health.data?.status === 'ok'
   const activeMemberships = useMemo(
     () => (meQuery.data?.memberships ?? []).filter((m) => m.active !== false),
@@ -131,21 +190,12 @@ export function AppShell() {
       const clean = nextTenant.trim()
       if (!clean) return
       setTenantAccessWarning(null)
-      lastUrlTenantRef.current = clean
       if (clean !== tenantHint) {
         qc.removeQueries({ predicate: (q) => q.queryKey[0] !== 'healthz' && q.queryKey[0] !== 'auth-me' })
         setTenantHint(clean)
       }
-      setSearchParams(
-        (prev) => {
-          const next = new URLSearchParams(prev)
-          next.set('tenant', clean)
-          return next
-        },
-        { replace: true },
-      )
     },
-    [qc, setSearchParams, setTenantHint, tenantHint],
+    [qc, setTenantHint, tenantHint],
   )
 
   const handleLogout = useCallback(() => {
@@ -153,88 +203,27 @@ export function AppShell() {
     logout()
   }, [logout, qc])
 
-  const urlTenantParam = (searchParams.get('tenant') || '').trim()
-
-  useEffect(() => {
-    if (!meQuery.isError || !tenantHint) return
-    const fallbackTenant = String(claims?.tenant_id || '').trim()
-    const nextTenant = fallbackTenant && fallbackTenant !== tenantHint ? fallbackTenant : ''
-    setTenantAccessWarning(
-      `Không thể chuyển sang tổ chức "${tenantHint}" (không có quyền hoặc tổ chức chưa sẵn sàng). Đã tự động quay về "${nextTenant || 'mặc định'}".`,
-    )
-    lastUrlTenantRef.current = nextTenant
-    setTenantHint(nextTenant)
-    setSearchParams(
-      (prev) => {
-        const fixed = new URLSearchParams(prev)
-        if (nextTenant) fixed.set('tenant', nextTenant)
-        else fixed.delete('tenant')
-        return fixed
-      },
-      { replace: true },
-    )
-  }, [claims?.tenant_id, meQuery.isError, setSearchParams, setTenantHint, tenantHint])
-
   useEffect(() => {
     if (!meQuery.data) return
     const allowed = new Set(activeMemberships.map((m) => m.tenant_id))
-    if (urlTenantParam) {
-      if (urlTenantParam === lastUrlTenantRef.current) return
-      lastUrlTenantRef.current = urlTenantParam
-      if (allowed.has(urlTenantParam)) {
-        setTenantAccessWarning(null)
-        if (urlTenantParam !== tenantHint) {
-          qc.removeQueries({ predicate: (q) => q.queryKey[0] !== 'healthz' && q.queryKey[0] !== 'auth-me' })
-          setTenantHint(urlTenantParam)
-        }
-      } else {
-        setTenantAccessWarning(
-          `Tài khoản hiện tại không có quyền truy cập tổ chức "${urlTenantParam}". Đã tự động chuyển về "${meQuery.data.active_tenant}".`,
-        )
-        lastUrlTenantRef.current = meQuery.data.active_tenant
-        setSearchParams(
-          (prev) => {
-            const fixed = new URLSearchParams(prev)
-            fixed.set('tenant', meQuery.data!.active_tenant)
-            return fixed
-          },
-          { replace: true },
-        )
-        if (tenantHint && !allowed.has(tenantHint)) {
-          setTenantHint(meQuery.data.active_tenant)
-        }
-      }
-    } else if (meQuery.data.active_tenant) {
-      const target = tenantHint && allowed.has(tenantHint) ? tenantHint : meQuery.data.active_tenant
-      if (tenantHint && !allowed.has(tenantHint)) {
-        setTenantHint(target)
-      }
-      lastUrlTenantRef.current = target
-      setSearchParams(
-        (prev) => {
-          const next = new URLSearchParams(prev)
-          next.set('tenant', target)
-          return next
-        },
-        { replace: true },
-      )
+    if (tenantHint && !allowed.has(tenantHint) && meQuery.data.active_tenant) {
+      setTenantHint(meQuery.data.active_tenant)
     }
-  }, [activeMemberships, meQuery.data, qc, setSearchParams, setTenantHint, tenantHint, urlTenantParam])
+  }, [activeMemberships, meQuery.data, setTenantHint, tenantHint])
 
-  const isPrivileged = useMemo(() => {
-    const roles = meQuery.data?.roles ?? claims?.roles ?? []
-    if (roles.length === 0) return true
-    return roles.some((r) => ['admin', 'director', 'reviewer', 'approver', 'auditor', 'platform_super_admin'].includes(String(r).toLowerCase()))
-  }, [claims?.roles, meQuery.data?.roles])
-
-  const visibleNavGroups = useMemo(
-    () =>
-      NAV_GROUPS.map((g) => ({
-        ...g,
-        items: g.items.filter((it) => !it.adminOnly || isPrivileged),
-      })).filter((g) => g.items.length > 0),
-    [isPrivileged],
-  )
+  const visibleNavGroups = useMemo(() => {
+    const me = meQuery.data
+    const capSet = new Set(me?.capabilities ?? [])
+    const fullScope = Boolean(me?.scope_all && !me?.delegated)
+    return NAV_GROUPS.map((g) => ({
+      ...g,
+      items: g.items.filter((it) => {
+        if (!it.anyCapabilities || it.anyCapabilities.length === 0) return true
+        if (!me) return false
+        return fullScope || it.anyCapabilities.some((cap) => capSet.has(cap))
+      }),
+    })).filter((g) => g.items.length > 0)
+  }, [meQuery.data])
 
   const flatNavItems = useMemo(() => visibleNavGroups.flatMap((g) => g.items), [visibleNavGroups])
   const paletteTenants = useMemo(
@@ -251,7 +240,7 @@ export function AppShell() {
     <>
       <div className="h-14 px-5 border-b border-line flex items-center justify-between shrink-0">
         <div className="flex items-center gap-2.5">
-          <div className="h-7 w-7 rounded-control bg-slate-900 text-white flex items-center justify-center">
+          <div className="h-7 w-7 rounded-control bg-brand-gradient text-white shadow-brand flex items-center justify-center">
             <ShieldCheck className="h-4 w-4" />
           </div>
           <div>
@@ -279,7 +268,7 @@ export function AppShell() {
         >
           <span className="flex items-center gap-2 truncate">
             <Search className="h-3.5 w-3.5 shrink-0" />
-            Tìm menu...
+            Tìm nhanh...
           </span>
           <kbd className="rounded border border-line bg-surface px-1.5 py-0.5 text-[10px] font-mono text-ink-subtle">
             Ctrl K
@@ -296,7 +285,7 @@ export function AppShell() {
             {group.items.map(({ to, label, icon: Icon, end }) => (
               <NavLink
                 key={to}
-                to={activeTenant ? `${to}?tenant=${encodeURIComponent(activeTenant)}` : to}
+                to={to}
                 end={end}
                 className={({ isActive }) =>
                   `flex items-center gap-2.5 rounded-control px-2.5 py-1.5 text-[13px] transition-colors duration-150 ${
@@ -345,11 +334,11 @@ export function AppShell() {
               aria-label="Chuyển tổ chức"
               value={tenantHint || meQuery.data?.active_tenant || ''}
               onChange={(e) => handleSwitchTenant(e.target.value)}
-              className="w-full rounded border border-line bg-surface-muted px-2 py-1 text-xs text-ink focus:border-ink focus:bg-surface focus:outline-none"
+              className="w-full h-8 rounded border border-line bg-surface-muted px-2 text-xs text-ink truncate focus:border-ink focus:bg-surface focus:outline-none"
             >
               {activeMemberships.map((m) => (
                 <option key={`${m.tenant_id}:${m.workspace_id || ''}`} value={m.tenant_id}>
-                  {m.tenant_id} ({m.roles.join(', ')})
+                  {m.tenant_id} ({m.roles[0] ?? 'member'})
                 </option>
               ))}
             </select>
@@ -360,11 +349,43 @@ export function AppShell() {
               </div>
             )
           )}
+          {visibleWorkspaces.length > 0 ? (
+            <select
+              aria-label="Chuyển Workspace"
+              value={workspaceHint}
+              onChange={(e) => {
+                const nextWs = e.target.value
+                setWorkspaceHint(nextWs)
+                qc.removeQueries({
+                  predicate: (q) => q.queryKey[0] !== 'healthz' && q.queryKey[0] !== 'auth-me' && q.queryKey[0] !== 'workspaces',
+                })
+                if (location.pathname.startsWith('/workspaces/') && nextWs) {
+                  navigate(`/workspaces/${encodeURIComponent(nextWs)}${location.search}`)
+                }
+              }}
+              className="w-full h-8 rounded border border-line bg-surface-muted px-2 text-xs font-mono text-ink truncate focus:border-ink focus:bg-surface focus:outline-none"
+            >
+              {visibleWorkspaces.map((w) => (
+                <option key={w.workspace_id} value={w.workspace_id}>
+                  WS: {w.name}
+                </option>
+              ))}
+            </select>
+          ) : (
+            workspacesQuery.isSuccess && (
+              <NavLink
+                to="/workspaces"
+                className="block rounded border border-warn/30 bg-warn-soft px-2 py-1 text-[11px] text-warn hover:opacity-90"
+              >
+                Chưa có Workspace — Tạo mới
+              </NavLink>
+            )
+          )}
           <ThemeToggle />
           <button
             type="button"
             onClick={handleLogout}
-            className="w-full inline-flex items-center justify-center gap-1.5 rounded-control border border-line px-2.5 py-1.5 text-xs font-medium text-ink-muted hover:bg-surface-muted hover:text-ink transition-colors duration-150"
+            className="w-full inline-flex items-center justify-center gap-1.5 rounded-control border border-line px-2.5 py-1.5 text-xs font-medium text-ink-muted hover:bg-surface-muted hover:text-ink transition-colors duration-150 cursor-pointer"
           >
             <LogOut className="h-3.5 w-3.5" />
             Đăng xuất
@@ -387,7 +408,7 @@ export function AppShell() {
             <Menu className="h-4 w-4" />
           </button>
           <div className="flex items-center gap-2 min-w-0">
-            <div className="h-6 w-6 rounded bg-slate-900 text-white flex items-center justify-center shrink-0">
+            <div className="h-6 w-6 rounded bg-brand-gradient text-white flex items-center justify-center shrink-0">
               <ShieldCheck className="h-3.5 w-3.5" />
             </div>
             <span className="text-sm font-semibold tracking-tight truncate">EAIS Console</span>
@@ -416,7 +437,7 @@ export function AppShell() {
       {mobileOpen && (
         <div className="lg:hidden fixed inset-0 z-40 flex">
           <div
-            className="fixed inset-0 bg-slate-900/40 backdrop-blur-[1px]"
+            className="fixed inset-0 bg-ink/40 backdrop-blur-[1px]"
             onClick={() => setMobileOpen(false)}
             aria-hidden="true"
           />
@@ -426,21 +447,30 @@ export function AppShell() {
         </div>
       )}
 
-      <aside className="hidden lg:flex lg:sticky lg:top-0 lg:h-screen w-64 shrink-0 border-r border-line bg-surface flex-col">
+      <aside
+        className="hidden lg:flex lg:sticky lg:top-0 lg:h-screen shrink-0 bg-surface flex-col"
+        style={{ width: sidebarResize.width }}
+      >
         {sidebarContent}
       </aside>
+      <ResizeHandle
+        dragging={sidebarResize.dragging}
+        label="Kéo để thay đổi độ rộng thanh điều hướng (nhấp đúp để đặt lại 256px)"
+        className="lg:sticky lg:top-0 lg:h-screen"
+        {...sidebarResize.handleProps}
+      />
 
       <main className="flex-1 min-w-0 flex flex-col">
         {tenantAccessWarning && (
-          <div className="px-4 py-2.5 bg-amber-50 border-b border-amber-200 text-xs text-amber-900 flex items-center justify-between gap-2">
+          <div className="px-4 py-2.5 bg-warn-soft border-b border-warn/30 text-xs text-warn flex items-center justify-between gap-2">
             <span className="inline-flex items-center gap-2">
-              <AlertTriangle className="h-4 w-4 shrink-0 text-amber-600" />
+              <AlertTriangle className="h-4 w-4 shrink-0" />
               {tenantAccessWarning}
             </span>
             <button
               type="button"
               onClick={() => setTenantAccessWarning(null)}
-              className="text-amber-700 hover:text-amber-950 cursor-pointer"
+              className="hover:opacity-75 cursor-pointer"
             >
               <X className="h-3.5 w-3.5" />
             </button>

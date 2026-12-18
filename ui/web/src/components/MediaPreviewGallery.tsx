@@ -36,7 +36,7 @@ export function MediaPreviewGallery({
 
   return (
     <div className="pt-2 space-y-1.5">
-      <div className="flex items-center gap-1.5 text-[11px] font-medium text-slate-500">
+      <div className="flex items-center gap-1.5 text-[11px] font-medium text-ink-subtle">
         <ImageIcon className="h-3.5 w-3.5" />
         <span>Ảnh trích xuất từ bằng chứng ({visible.length})</span>
       </div>
@@ -47,7 +47,7 @@ export function MediaPreviewGallery({
             href={url}
             target="_blank"
             rel="noopener noreferrer"
-            className="group relative block h-24 w-24 overflow-hidden rounded-md border border-slate-200 bg-slate-100 hover:border-slate-400 transition-colors"
+            className="group relative block h-24 w-24 overflow-hidden rounded-md border border-line bg-surface-muted hover:border-line-strong transition-colors"
             title="Mở ảnh gốc"
           >
             <img
@@ -58,7 +58,7 @@ export function MediaPreviewGallery({
               onError={() => setFailed((prev) => ({ ...prev, [url]: true }))}
               className="h-full w-full object-cover group-hover:scale-105 transition-transform"
             />
-            <span className="absolute right-1 top-1 rounded bg-slate-900/70 p-0.5 text-white opacity-0 group-hover:opacity-100 transition-opacity">
+            <span className="absolute right-1 top-1 rounded bg-ink/70 p-0.5 text-surface opacity-0 group-hover:opacity-100 transition-opacity">
               <ExternalLink className="h-3 w-3" />
             </span>
           </a>

@@ -9,17 +9,22 @@ import {
   Search,
   Trash2,
   Upload,
-  XCircle,
 } from 'lucide-react'
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { ApiError, deleteDocument, getDocuments, getJob, postUploadDocument } from '../api/client'
-import { Button } from '../components/ui/Button'
-import { PageHeader } from '../components/ui/PageHeader'
 import type { IngestJob, UploadResponse } from '../api/types'
 import { DocumentInspectDrawer } from '../components/DocumentInspectDrawer'
 import { StatusBadge, toneForOutcome } from '../components/StatusBadge'
 import { SyncUrlCard } from '../components/SyncUrlCard'
+import { Button } from '../components/ui/Button'
+import { ConfirmDialog } from '../components/ui/ConfirmDialog'
+import { EmptyState } from '../components/ui/EmptyState'
+import { Field, TextInput } from '../components/ui/Field'
+import { InlineAlert } from '../components/ui/InlineAlert'
+import { PageHeader } from '../components/ui/PageHeader'
+import { ListSearchBar, PaginationBar, useClientPagination } from '../components/ui/PaginationBar'
+import { SectionCard } from '../components/ui/SectionCard'
 import { useSessionStore } from '../store/session'
 
 export function IngestPage() {
@@ -33,7 +38,11 @@ export function IngestPage() {
   const [uploadResult, setUploadResult] = useState<UploadResponse | null>(null)
   const [uploadError, setUploadError] = useState<ApiError | null>(null)
   const [jobLookupId, setJobLookupId] = useState('')
+  const [docSearch, setDocSearch] = useState('')
+  const [pendingDeleteDocId, setPendingDeleteDocId] = useState<string | null>(null)
   const [inspectDocId, setInspectDocId] = useState<string | null>(() => searchParams.get('doc'))
+  const [lookedUpJob, setLookedUpJob] = useState<IngestJob | null>(null)
+
   const setInspectDoc = (id: string | null) => {
     setInspectDocId(id)
     const next = new URLSearchParams(searchParams)
@@ -41,7 +50,6 @@ export function IngestPage() {
     else next.delete('doc')
     setSearchParams(next, { replace: true })
   }
-  const [lookedUpJob, setLookedUpJob] = useState<IngestJob | null>(null)
 
   const docsQuery = useQuery({
     queryKey: ['documents', baseUrl, token, tenantHint],
@@ -85,6 +93,18 @@ export function IngestPage() {
   }
 
   const documents = docsQuery.data?.documents ?? []
+  const filteredDocs = useMemo(() => {
+    const q = docSearch.trim().toLowerCase()
+    if (!q) return documents
+    return documents.filter(
+      (d) =>
+        d.id.toLowerCase().includes(q) ||
+        (d.title || '').toLowerCase().includes(q) ||
+        (d.status || '').toLowerCase().includes(q),
+    )
+  }, [documents, docSearch])
+
+  const docPager = useClientPagination(filteredDocs, 10)
 
   return (
     <div className="flex-1 flex flex-col min-h-0">
@@ -95,299 +115,322 @@ export function IngestPage() {
         actions={
           <Button
             variant="secondary"
+            size="sm"
             loading={docsQuery.isFetching}
             icon={<RefreshCw className="h-3.5 w-3.5" />}
-            onClick={() => docsQuery.refetch()}
+            onClick={() => void docsQuery.refetch()}
           >
-            Làm mới danh sách ({documents.length})
+            Làm mới ({documents.length})
           </Button>
         }
       />
 
-      <div className="p-4 sm:p-6 max-w-6xl w-full mx-auto space-y-6">
-        {gapTopic && (
-          <div className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs text-amber-900">
-            <div>
-              <strong>Bổ sung tài liệu cho khoảng trống tri thức:</strong> «{gapTopic}»
-            </div>
-            <button
-              type="button"
-              onClick={() => {
-                searchParams.delete('gap')
-                setSearchParams(searchParams, { replace: true })
-              }}
-              className="underline font-medium cursor-pointer"
-            >
-              Đóng
-            </button>
-          </div>
-        )}
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-          <section className="xl:col-span-7 space-y-4">
-            <div className="rounded-lg border border-slate-200 bg-white p-5 space-y-4">
-              <div className="flex items-center justify-between">
-                <div>
-                  <h2 className="text-sm font-semibold text-slate-900">
-                    Tải lên tài liệu / bảng số liệu mới
-                  </h2>
-                  <p className="text-xs text-slate-500 mt-0.5">
-                    Hỗ trợ 13 định dạng (Word, PDF, Excel, CSV, Markdown…) · Tối đa 20MB · Tự kiểm định chất lượng trước khi lưu vào cơ sở dữ liệu
-                  </p>
-                </div>
-              </div>
-
-              <div
-                onClick={() => fileInputRef.current?.click()}
-                className="cursor-pointer rounded-lg border border-dashed border-slate-300 bg-slate-50/70 p-6 text-center hover:border-slate-400 hover:bg-slate-50 transition-colors"
-              >
-                <input
-                  ref={fileInputRef}
-                  type="file"
-                  className="hidden"
-                  onChange={(e) => setSelectedFile(e.target.files?.[0] ?? null)}
-                />
-                <FileSpreadsheet className="h-7 w-7 mx-auto text-slate-400" />
-                {selectedFile ? (
-                  <div className="mt-2 space-y-0.5">
-                    <div className="text-sm font-medium text-slate-900">{selectedFile.name}</div>
-                    <div className="text-xs font-mono tabular-nums text-slate-500">
-                      {(selectedFile.size / 1024).toFixed(1)} KB
-                    </div>
-                  </div>
-                ) : (
-                  <div className="mt-2 text-sm text-slate-600">
-                    Chọn tệp từ máy để chạy cổng kiểm định chất lượng và nạp vào kho tenant
-                  </div>
-                )}
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                <label className="space-y-1">
-                  <span className="block font-medium text-slate-600">Hiệu lực từ (BiTemporal valid_from, tùy chọn)</span>
-                  <input
-                    type="date"
-                    value={validFrom}
-                    onChange={(e) => setValidFrom(e.target.value)}
-                    className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800"
-                  />
-                </label>
-                <label className="space-y-1">
-                  <span className="block font-medium text-slate-600">Hiệu lực đến (BiTemporal valid_to, tùy chọn)</span>
-                  <input
-                    type="date"
-                    value={validTo}
-                    onChange={(e) => setValidTo(e.target.value)}
-                    className="w-full rounded-md border border-slate-200 bg-white px-2.5 py-1.5 text-xs text-slate-800"
-                  />
-                </label>
-              </div>
-
-              <div className="flex justify-end">
+      <div className="flex-1 overflow-y-auto p-4 sm:p-6">
+        <div className="max-w-6xl mx-auto space-y-6">
+          {gapTopic && (
+            <InlineAlert tone="warning">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span>
+                  <strong>Bổ sung tài liệu cho khoảng trống tri thức:</strong> «{gapTopic}»
+                </span>
                 <button
                   type="button"
-                  onClick={handleUpload}
-                  disabled={!selectedFile || uploadMutation.isPending}
-                  className="inline-flex items-center gap-2 rounded-md bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50"
+                  onClick={() => {
+                    const next = new URLSearchParams(searchParams)
+                    next.delete('gap')
+                    setSearchParams(next, { replace: true })
+                  }}
+                  className="underline font-medium cursor-pointer"
                 >
-                  {uploadMutation.isPending ? (
-                    <Loader2 className="h-4 w-4 animate-spin" />
-                  ) : (
-                    <Upload className="h-4 w-4" />
-                  )}
-                  Tải lên &amp; Nạp dữ liệu
+                  Đóng
                 </button>
               </div>
-            </div>
+            </InlineAlert>
+          )}
 
-            {uploadError && (
-              <div className="rounded-lg border border-rose-200 bg-rose-50 p-4 space-y-2">
-                <div className="flex items-center gap-2 text-sm font-semibold text-rose-900">
-                  <XCircle className="h-4 w-4 text-rose-600" />
-                  Nạp thất bại (HTTP {uploadError.status || 'ERR'})
-                </div>
-                <div className="text-sm text-rose-800">{uploadError.body.error}</div>
-                {uploadError.body.fault && (
-                  <div className="text-xs font-mono text-rose-700">
-                    fault: {uploadError.body.fault}
-                  </div>
-                )}
-                {uploadError.body.ingest_report && (
-                  <pre className="mt-2 rounded bg-white/80 p-3 text-xs font-mono text-rose-950 overflow-auto max-h-56 border border-rose-200">
-                    {JSON.stringify(uploadError.body.ingest_report, null, 2)}
-                  </pre>
-                )}
-              </div>
-            )}
-
-            <SyncUrlCard onSynced={() => void docsQuery.refetch()} />
-
-            <div className="rounded-lg border border-slate-200 bg-white overflow-hidden">
-              <div className="px-4 py-3 border-b border-slate-200 flex items-center justify-between">
-                <div className="flex items-center gap-2 text-sm font-semibold text-slate-900">
-                  <FileText className="h-4 w-4 text-slate-500" />
-                  Tài liệu đang có trong kho ({documents.length})
-                </div>
-                {docsQuery.isLoading && <Loader2 className="h-3.5 w-3.5 animate-spin text-slate-400" />}
-              </div>
-              {documents.length === 0 ? (
-                <div className="p-6 text-center text-xs text-slate-500">
-                  Chưa có tài liệu nào trong kho của tổ chức này. Hãy tải lên file đầu tiên ở khung phía trên.
-                </div>
-              ) : (
-                <div className="divide-y divide-slate-100">
-                  {documents.map((doc) => (
-                    <div
-                      key={`${doc.id}@${doc.version}`}
-                      className="px-4 py-3 flex items-center justify-between gap-3 hover:bg-slate-50/70"
-                    >
-                      <div className="min-w-0">
-                        <div className="text-sm font-medium text-slate-900 truncate">
-                          {doc.title || doc.id}
-                        </div>
-                        <div className="text-[11px] text-slate-500 mt-0.5 flex items-center gap-2 flex-wrap">
-                          <span className="font-mono">{doc.id}</span>
-                          <span>·</span>
-                          <span>Phiên bản v{doc.version}</span>
-                          {doc.acl && doc.acl.length > 0 && (
-                            <>
-                              <span>·</span>
-                              <span>Quyền xem: {doc.acl.join(', ')}</span>
-                            </>
-                          )}
-                        </div>
-                      </div>
-                      <div className="flex items-center gap-2 shrink-0">
-                        <StatusBadge tone={doc.status === 'effective' || doc.status === 'published' ? 'success' : 'neutral'}>
-                          {doc.status === 'effective' || doc.status === 'published' ? 'Đang hiệu lực' : doc.status || 'Đã lưu'}
-                        </StatusBadge>
-                        <button
-                          type="button"
-                          onClick={() => setInspectDoc(doc.id)}
-                          title="Soi kiểm định 4 chặng, từng chunk & Vector DB"
-                          className="inline-flex items-center gap-1 rounded border border-blue-200 bg-blue-50 px-2 py-1 text-[11px] font-medium text-blue-700 hover:bg-blue-100 cursor-pointer"
-                        >
-                          <FileSearch className="h-3 w-3" />
-                          Soi kiểm định
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => deleteMutation.mutate(doc.id)}
-                          disabled={deleteMutation.isPending}
-                          title="Xóa tài liệu khỏi kho"
-                          className="inline-flex items-center gap-1 rounded border border-rose-200 bg-rose-50 px-2 py-1 text-[11px] font-medium text-rose-700 hover:bg-rose-100 disabled:opacity-50 cursor-pointer"
-                        >
-                          <Trash2 className="h-3 w-3" />
-                          Xóa
-                        </button>
+          <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+            <section className="xl:col-span-7 space-y-5">
+              <SectionCard
+                icon={Upload}
+                title="Tải lên tài liệu / bảng số liệu mới"
+                description="Hỗ trợ Word, PDF, Excel, CSV, Markdown · Tối đa 20MB · Tự kiểm định chất lượng trước khi lưu vào PostgreSQL."
+              >
+                <div
+                  onClick={() => fileInputRef.current?.click()}
+                  className="cursor-pointer rounded-card border border-dashed border-line-strong bg-surface-muted/40 p-6 text-center hover:border-accent hover:bg-surface-muted transition-colors"
+                >
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    className="hidden"
+                    onChange={(e) => setSelectedFile(e.target.files?.[0] ?? null)}
+                  />
+                  <FileSpreadsheet className="h-7 w-7 mx-auto text-ink-subtle" />
+                  {selectedFile ? (
+                    <div className="mt-2 space-y-0.5">
+                      <div className="text-sm font-medium text-ink">{selectedFile.name}</div>
+                      <div className="text-xs font-mono tabular-nums text-ink-subtle">
+                        {(selectedFile.size / 1024).toFixed(1)} KB
                       </div>
                     </div>
-                  ))}
+                  ) : (
+                    <div className="mt-2 text-xs text-ink-muted">
+                      Nhấn để chọn tệp từ máy và chạy cổng kiểm định chất lượng tài liệu
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
 
-            {uploadResult && (
-              <div className="rounded-lg border border-slate-200 bg-white divide-y divide-slate-200">
-                <div className="p-4 flex items-center justify-between">
-                  <div className="text-sm font-semibold text-slate-900">
-                    Kết quả Upload &amp; Doc Gate
-                  </div>
-                  <div className="flex items-center gap-2">
-                    <StatusBadge tone={toneForOutcome(uploadResult.ingest_report.status)} mono>
-                      {uploadResult.ingest_report.status || 'OK'}
-                    </StatusBadge>
-                    <StatusBadge tone="info" mono>
-                      {uploadResult.ingest_report.total_chunks ?? 0} chunks
-                    </StatusBadge>
-                  </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <Field label="Hiệu lực từ (BiTemporal valid_from, tùy chọn)">
+                    <TextInput
+                      type="date"
+                      value={validFrom}
+                      onChange={(e) => setValidFrom(e.target.value)}
+                    />
+                  </Field>
+                  <Field label="Hiệu lực đến (BiTemporal valid_to, tùy chọn)">
+                    <TextInput
+                      type="date"
+                      value={validTo}
+                      onChange={(e) => setValidTo(e.target.value)}
+                    />
+                  </Field>
                 </div>
-                <div className="p-4 space-y-3">
-                  <div className="text-xs font-mono text-slate-600">
+
+                <div className="flex justify-end">
+                  <Button
+                    variant="brand"
+                    size="sm"
+                    loading={uploadMutation.isPending}
+                    disabled={!selectedFile || uploadMutation.isPending}
+                    icon={<Upload className="h-3.5 w-3.5" />}
+                    onClick={handleUpload}
+                  >
+                    Tải lên &amp; Nạp dữ liệu
+                  </Button>
+                </div>
+              </SectionCard>
+
+              {uploadError && (
+                <InlineAlert tone="danger">
+                  <div className="space-y-1.5">
+                    <div className="font-semibold">
+                      Nạp thất bại (HTTP {uploadError.status || 'ERR'}): {uploadError.body.error}
+                    </div>
+                    {uploadError.body.fault && (
+                      <div className="font-mono text-[11px]">fault: {uploadError.body.fault}</div>
+                    )}
+                    {uploadError.body.ingest_report && (
+                      <pre className="rounded-control bg-surface p-2.5 text-[11px] font-mono text-ink overflow-auto max-h-48 border border-line">
+                        {JSON.stringify(uploadError.body.ingest_report, null, 2)}
+                      </pre>
+                    )}
+                  </div>
+                </InlineAlert>
+              )}
+
+              <SyncUrlCard onSynced={() => void docsQuery.refetch()} />
+
+              <SectionCard
+                icon={FileText}
+                title={`Tài liệu đang có trong kho (${documents.length})`}
+                description="Bấm Soi kiểm định để xem báo cáo 4 chặng, từng chunk và trạng thái chỉ mục Vector DB."
+              >
+                {documents.length > 0 && (
+                  <ListSearchBar
+                    value={docSearch}
+                    onChange={(v) => {
+                      setDocSearch(v)
+                      docPager.resetPage()
+                    }}
+                    placeholder="Tìm tài liệu theo tên, mã hoặc trạng thái..."
+                  />
+                )}
+
+                {docsQuery.isLoading ? (
+                  <div className="py-6 flex items-center justify-center gap-2 text-xs text-ink-subtle">
+                    <Loader2 className="h-4 w-4 animate-spin" /> Đang tải danh sách tài liệu...
+                  </div>
+                ) : documents.length === 0 ? (
+                  <EmptyState
+                    icon={FileText}
+                    title="Chưa có tài liệu nào trong kho"
+                    description="Hãy tải lên tệp đầu tiên ở khung phía trên hoặc đồng bộ từ URL công khai."
+                  />
+                ) : filteredDocs.length === 0 ? (
+                  <p className="py-6 text-center text-xs text-ink-subtle">Không tìm thấy tài liệu khớp từ khóa.</p>
+                ) : (
+                  <div className="space-y-3">
+                    <div className="divide-y divide-line -mx-5 sm:-mx-6 border-t border-line">
+                      {docPager.pageItems.map((doc) => (
+                        <div
+                          key={`${doc.id}@${doc.version}`}
+                          className="px-5 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3 hover:bg-surface-muted/40 transition-colors"
+                        >
+                          <div className="min-w-0">
+                            <div className="text-sm font-medium text-ink truncate">
+                              {doc.title || doc.id}
+                            </div>
+                            <div className="text-[11px] text-ink-subtle mt-0.5 flex items-center gap-2 flex-wrap">
+                              <span className="font-mono">{doc.id}</span>
+                              <span>·</span>
+                              <span>v{doc.version}</span>
+                              {doc.acl && doc.acl.length > 0 && (
+                                <>
+                                  <span>·</span>
+                                  <span>ACL: {doc.acl.join(', ')}</span>
+                                </>
+                              )}
+                            </div>
+                          </div>
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <StatusBadge tone={doc.status === 'effective' || doc.status === 'published' ? 'success' : 'neutral'}>
+                              {doc.status === 'effective' || doc.status === 'published' ? 'Đang hiệu lực' : doc.status || 'Đã lưu'}
+                            </StatusBadge>
+                            <Button
+                              variant="secondary"
+                              size="sm"
+                              icon={<FileSearch className="h-3 w-3" />}
+                              onClick={() => setInspectDoc(doc.id)}
+                            >
+                              Soi kiểm định
+                            </Button>
+                            <Button
+                              variant="ghost"
+                              size="sm"
+                              disabled={deleteMutation.isPending}
+                              onClick={() => setPendingDeleteDocId(doc.id)}
+                              title="Xóa tài liệu khỏi kho"
+                            >
+                              <Trash2 className="h-3.5 w-3.5 text-danger" />
+                            </Button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                    <PaginationBar
+                      page={docPager.page}
+                      totalPages={docPager.totalPages}
+                      totalItems={docPager.totalItems}
+                      startIndex={docPager.startIndex}
+                      endIndex={docPager.endIndex}
+                      onPageChange={docPager.setPage}
+                    />
+                  </div>
+                )}
+              </SectionCard>
+
+              {uploadResult && (
+                <SectionCard
+                  title="Kết quả Upload & Doc Gate"
+                  actions={
+                    <div className="flex items-center gap-1.5">
+                      <StatusBadge tone={toneForOutcome(uploadResult.ingest_report.status)} mono>
+                        {uploadResult.ingest_report.status || 'OK'}
+                      </StatusBadge>
+                      <StatusBadge tone="info" mono>
+                        {uploadResult.ingest_report.total_chunks ?? 0} chunks
+                      </StatusBadge>
+                    </div>
+                  }
+                >
+                  <div className="text-xs font-mono text-ink-muted">
                     job_id: {uploadResult.job.job_id} · doc: {uploadResult.job.document_id || '-'}
                   </div>
-                  <div className="text-xs font-medium uppercase tracking-wide text-slate-500">
-                    Markdown đã chuẩn hóa
-                  </div>
-                  <pre className="rounded-md border border-slate-200 bg-slate-50 p-3 text-xs font-mono text-slate-800 overflow-auto max-h-72 whitespace-pre-wrap">
+                  <pre className="rounded-control border border-line bg-surface-muted p-3 text-xs font-mono text-ink overflow-auto max-h-72 whitespace-pre-wrap">
                     {uploadResult.markdown}
                   </pre>
-                </div>
-              </div>
-            )}
-          </section>
+                </SectionCard>
+              )}
+            </section>
 
-          <aside className="xl:col-span-5 space-y-4">
-            <div className="rounded-lg border border-slate-200 bg-white p-4 space-y-3">
-              <h2 className="text-xs font-semibold uppercase tracking-wide text-slate-600">
-                Tra cứu tiến trình nạp tài liệu
-              </h2>
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  value={jobLookupId}
-                  onChange={(e) => setJobLookupId(e.target.value)}
-                  placeholder="Nhập job_id..."
-                  className="flex-1 rounded-md border border-slate-200 bg-slate-50 px-3 py-1.5 text-sm font-mono focus:border-slate-900 focus:bg-white focus:outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={() => jobLookupId.trim() && jobMutation.mutate(jobLookupId.trim())}
-                  disabled={jobMutation.isPending || !jobLookupId.trim()}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-800 hover:bg-slate-50 disabled:opacity-50"
+            <aside className="xl:col-span-5 space-y-5">
+              <SectionCard icon={Search} title="Tra cứu tiến trình nạp tài liệu">
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault()
+                    if (jobLookupId.trim() && !jobMutation.isPending) jobMutation.mutate(jobLookupId.trim())
+                  }}
+                  className="flex gap-2"
                 >
-                  <Search className="h-3.5 w-3.5" />
-                  Tra cứu
-                </button>
-              </div>
-              {jobMutation.isError && (
-                <div className="text-xs text-rose-700">
-                  {jobMutation.error instanceof ApiError
-                    ? jobMutation.error.body.error
-                    : 'Không tìm thấy job'}
-                </div>
-              )}
-              {lookedUpJob && (
-                <div className="rounded-md border border-slate-200 bg-slate-50 p-3 text-xs space-y-1 font-mono">
-                  <div className="flex items-center justify-between">
-                    <span className="font-semibold text-slate-900">{lookedUpJob.job_id}</span>
-                    <StatusBadge tone={toneForOutcome(lookedUpJob.status)} mono>
-                      {lookedUpJob.status}
-                    </StatusBadge>
-                  </div>
-                  <div className="text-slate-600">source: {lookedUpJob.source}</div>
-                  {lookedUpJob.error && <div className="text-rose-700">{lookedUpJob.error}</div>}
-                </div>
-              )}
-            </div>
-
-            <div className="rounded-lg border border-slate-200 bg-white">
-              <div className="px-4 py-3 border-b border-slate-200 text-xs font-semibold uppercase tracking-wide text-slate-600">
-                Jobs trong phiên ({recentJobs.length})
-              </div>
-              {recentJobs.length === 0 ? (
-                <div className="p-4 text-xs text-slate-400">Chưa có job nào trong phiên này.</div>
-              ) : (
-                <ul className="divide-y divide-slate-100">
-                  {recentJobs.map((j) => (
-                    <li key={j.job_id} className="px-4 py-3 flex items-center justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="text-xs font-mono font-medium text-slate-900 truncate">
-                          {j.job_id}
-                        </div>
-                        <div className="text-xs text-slate-500 truncate">{j.source}</div>
-                      </div>
-                      <StatusBadge tone={toneForOutcome(j.status)} mono>
-                        {j.status}
+                  <TextInput
+                    value={jobLookupId}
+                    onChange={(e) => setJobLookupId(e.target.value)}
+                    placeholder="Nhập job_id..."
+                    className="flex-1 font-mono"
+                  />
+                  <Button
+                    type="submit"
+                    variant="secondary"
+                    size="sm"
+                    loading={jobMutation.isPending}
+                    disabled={jobMutation.isPending || !jobLookupId.trim()}
+                    icon={<Search className="h-3.5 w-3.5" />}
+                  >
+                    Tra cứu
+                  </Button>
+                </form>
+                {jobMutation.isError && (
+                  <InlineAlert tone="danger">
+                    {jobMutation.error instanceof ApiError
+                      ? jobMutation.error.body.error
+                      : 'Không tìm thấy job.'}
+                  </InlineAlert>
+                )}
+                {lookedUpJob && (
+                  <div className="rounded-control border border-line bg-surface-muted p-3 text-xs space-y-1 font-mono">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-ink truncate">{lookedUpJob.job_id}</span>
+                      <StatusBadge tone={toneForOutcome(lookedUpJob.status)} mono>
+                        {lookedUpJob.status}
                       </StatusBadge>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          </aside>
+                    </div>
+                    <div className="text-ink-muted">source: {lookedUpJob.source}</div>
+                    {lookedUpJob.error && <div className="text-danger">{lookedUpJob.error}</div>}
+                  </div>
+                )}
+              </SectionCard>
+
+              <SectionCard title={`Jobs trong phiên (${recentJobs.length})`}>
+                {recentJobs.length === 0 ? (
+                  <p className="text-xs text-ink-subtle">Chưa có job nào trong phiên này.</p>
+                ) : (
+                  <ul className="divide-y divide-line rounded-control border border-line bg-surface max-h-72 overflow-y-auto">
+                    {recentJobs.map((j) => (
+                      <li key={j.job_id} className="px-3.5 py-2.5 flex items-center justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="text-xs font-mono font-medium text-ink truncate">
+                            {j.job_id}
+                          </div>
+                          <div className="text-xs text-ink-subtle truncate">{j.source}</div>
+                        </div>
+                        <StatusBadge tone={toneForOutcome(j.status)} mono>
+                          {j.status}
+                        </StatusBadge>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </SectionCard>
+            </aside>
+          </div>
         </div>
       </div>
+
       <DocumentInspectDrawer docId={inspectDocId} onClose={() => setInspectDoc(null)} />
+      <ConfirmDialog
+        open={Boolean(pendingDeleteDocId)}
+        title={`Xóa tài liệu "${pendingDeleteDocId ?? ''}"?`}
+        description="Tài liệu và các vector trích xuất tương ứng sẽ bị xóa khỏi kho tri thức của tổ chức."
+        confirmLabel="Xóa tài liệu"
+        loading={deleteMutation.isPending}
+        onCancel={() => setPendingDeleteDocId(null)}
+        onConfirm={() => {
+          if (pendingDeleteDocId) {
+            deleteMutation.mutate(pendingDeleteDocId, { onSettled: () => setPendingDeleteDocId(null) })
+          }
+        }}
+      />
     </div>
   )
 }

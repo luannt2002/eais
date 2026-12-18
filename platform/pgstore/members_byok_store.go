@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/luannt2002/eais/core/contracts"
+	"github.com/luannt2002/eais/core/policy"
 )
 
 type TenantMemberRow struct {
@@ -17,6 +18,7 @@ type TenantMemberRow struct {
 	WorkspaceID string             `json:"workspace_id"`
 	Roles       []string           `json:"roles"`
 	EntityScope string             `json:"entity_scope"`
+	OrgUnitPath string             `json:"org_unit_path,omitempty"`
 	Status      string             `json:"status"`
 	UpdatedBy   string             `json:"updated_by,omitempty"`
 	UpdatedAt   time.Time          `json:"updated_at"`
@@ -38,7 +40,7 @@ func (s *Store) ListTenantMembers(ctx context.Context, tenantID contracts.Tenant
 	out := []TenantMemberRow{}
 	err := runTenantTx(ctx, s, tenantID, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `
-			SELECT tenant_id, sso_sub, workspace_id, roles, entity_scope, status, updated_by, updated_at
+			SELECT tenant_id, sso_sub, workspace_id, roles, entity_scope, org_unit_path, status, updated_by, updated_at
 			FROM eais_tenant_members
 			WHERE tenant_id = $1
 			ORDER BY sso_sub ASC`, string(tenantID))
@@ -49,7 +51,7 @@ func (s *Store) ListTenantMembers(ctx context.Context, tenantID contracts.Tenant
 		for rows.Next() {
 			var r TenantMemberRow
 			var rawRoles []byte
-			if err := rows.Scan(&r.TenantID, &r.Subject, &r.WorkspaceID, &rawRoles, &r.EntityScope, &r.Status, &r.UpdatedBy, &r.UpdatedAt); err != nil {
+			if err := rows.Scan(&r.TenantID, &r.Subject, &r.WorkspaceID, &rawRoles, &r.EntityScope, &r.OrgUnitPath, &r.Status, &r.UpdatedBy, &r.UpdatedAt); err != nil {
 				return err
 			}
 			_ = json.Unmarshal(rawRoles, &r.Roles)
@@ -79,8 +81,20 @@ func (s *Store) UpsertTenantMember(ctx context.Context, tenantID contracts.Tenan
 		ws = "default"
 	}
 	status := strings.TrimSpace(m.Status)
-	if status != "suspended" {
+	switch status {
+	case "", "active":
 		status = "active"
+	case "suspended":
+	default:
+		return TenantMemberRow{}, contracts.Errorf(contracts.FaultInput, "trạng thái thành viên không hợp lệ (chỉ chấp nhận active hoặc suspended)")
+	}
+	orgPath := strings.TrimSpace(m.OrgUnitPath)
+	if orgPath != "" {
+		normPath, perr := policy.NormalizeOrgPath(orgPath)
+		if perr != nil {
+			return TenantMemberRow{}, contracts.Errorf(contracts.FaultInput, fmt.Sprintf("org_unit_path không hợp lệ: %v", perr))
+		}
+		orgPath = normPath
 	}
 	rawRoles, err := json.Marshal(m.Roles)
 	if err != nil {
@@ -89,17 +103,18 @@ func (s *Store) UpsertTenantMember(ctx context.Context, tenantID contracts.Tenan
 	var updatedAt time.Time
 	err = runTenantTx(ctx, s, tenantID, func(tx pgx.Tx) error {
 		return tx.QueryRow(ctx, `
-			INSERT INTO eais_tenant_members (tenant_id, sso_sub, workspace_id, roles, entity_scope, status, updated_by, updated_at)
-			VALUES ($1, $2, $3, $4::jsonb, $5, $6, $7, now())
+			INSERT INTO eais_tenant_members (tenant_id, sso_sub, workspace_id, roles, entity_scope, org_unit_path, status, updated_by, updated_at)
+			VALUES ($1, $2, $3, $4::jsonb, $5, $6, $7, $8, now())
 			ON CONFLICT (tenant_id, sso_sub) DO UPDATE
 			SET workspace_id = EXCLUDED.workspace_id,
 			    roles = EXCLUDED.roles,
 			    entity_scope = EXCLUDED.entity_scope,
+			    org_unit_path = EXCLUDED.org_unit_path,
 			    status = EXCLUDED.status,
 			    updated_by = EXCLUDED.updated_by,
 			    updated_at = now()
 			RETURNING updated_at`,
-			string(tenantID), sub, ws, string(rawRoles), strings.TrimSpace(m.EntityScope), status, strings.TrimSpace(m.UpdatedBy)).Scan(&updatedAt)
+			string(tenantID), sub, ws, string(rawRoles), strings.TrimSpace(m.EntityScope), orgPath, status, strings.TrimSpace(m.UpdatedBy)).Scan(&updatedAt)
 	})
 	if err != nil {
 		return TenantMemberRow{}, err
@@ -107,6 +122,7 @@ func (s *Store) UpsertTenantMember(ctx context.Context, tenantID contracts.Tenan
 	m.TenantID = tenantID
 	m.Subject = sub
 	m.WorkspaceID = ws
+	m.OrgUnitPath = orgPath
 	m.Status = status
 	m.UpdatedAt = updatedAt
 	return m, nil

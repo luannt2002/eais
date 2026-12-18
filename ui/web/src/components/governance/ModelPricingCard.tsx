@@ -89,14 +89,14 @@ export function ModelPricingCard() {
           type="button"
           disabled={!modelId.trim() || saveMut.isPending}
           onClick={() => saveMut.mutate()}
-          className="inline-flex items-center justify-center gap-1 rounded-control bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
+          className="inline-flex items-center justify-center gap-1 rounded-control bg-ink px-3 py-1.5 text-xs font-medium text-surface hover:opacity-90 disabled:opacity-50 cursor-pointer"
         >
           <Save className="h-3.5 w-3.5" />
           Lưu giá
         </button>
       </div>
 
-      {msg && <p className="text-xs text-emerald-700">{msg}</p>}
+      {msg && <p className="text-xs text-ok">{msg}</p>}
 
       {items.length > 0 && (
         <div className="overflow-x-auto">

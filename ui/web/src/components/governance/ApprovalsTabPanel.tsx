@@ -18,7 +18,7 @@ export function ApprovalsTabPanel({ onError }: { onError: (msg: string | null) =
   const qc = useQueryClient()
 
   const [statusFilter, setStatusFilter] = useState('')
-  const [action, setAction] = useState('policy.update')
+  const [action, setAction] = useState('')
   const [summary, setSummary] = useState('')
   const [decisionNote, setDecisionNote] = useState('')
 
@@ -82,7 +82,7 @@ export function ApprovalsTabPanel({ onError }: { onError: (msg: string | null) =
           <button
             type="submit"
             disabled={submitMutation.isPending || !action.trim() || !summary.trim()}
-            className="rounded-control bg-slate-900 px-4 py-2 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-50 cursor-pointer"
+            className="rounded-control bg-ink px-4 py-2 text-sm font-medium text-surface hover:opacity-90 disabled:opacity-50 cursor-pointer"
           >
             {submitMutation.isPending ? 'Đang gửi...' : 'Gửi duyệt 4 mắt'}
           </button>
@@ -127,7 +127,7 @@ export function ApprovalsTabPanel({ onError }: { onError: (msg: string | null) =
           <div className="p-6 text-sm text-ink-subtle">Đang tải hộp thư phê duyệt...</div>
         ) : approvalsQuery.isError ? (
           <div className="p-6 space-y-2">
-            <div className="text-sm font-medium text-rose-700">
+            <div className="text-sm font-medium text-danger">
               {approvalsQuery.error instanceof ApiError
                 ? approvalsQuery.error.message
                 : 'Không đọc được danh sách phê duyệt.'}

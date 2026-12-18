@@ -1,37 +1,46 @@
-# EAIS Frontend Architecture, SOLID & UI/UX Rules (`ui/web/`)
+# EAIS Frontend Architecture, UI/UX Flow & Design System Rules (`ui/web/`)
 
-Follow these non-negotiable invariants on every change in `ui/web/`. Pair with `.agents/skills/fe-feature-builder/SKILL.md` and `.agents/skills/fe-unslop/SKILL.md`.
+Follow these non-negotiable invariants on every change in `ui/web/`. Pair with the 4 FE skills in order:
+1. `.agents/skills/fe-ux-flow-harness/SKILL.md` (Product Flow, IA, Drill-Down, Bounded Lists, Clean URLs)
+2. `.agents/skills/fe-design-system/SKILL.md` (EAIS Brand Tokens, Light/Dark Modes, Primitives, Resizable `<SplitPane>`)
+3. `.agents/skills/fe-feature-builder/SKILL.md` (4-Tier SOLID & Backend Contract Workflow)
+4. `.agents/skills/fe-unslop/SKILL.md` (9-Pass Visual Polish Audit)
 
 ## 1. SOLID & Module Boundaries
-- **Single Responsibility (SRP) & Exact File Placement (`ui/web/src/`):** Target `<= 350` lines per module (route pages `<= 250` lines). Place every piece of code strictly by role:
-  - `src/api/<domain>.ts`: Typed fetch clients & DTOs for ONE domain, re-exported via `src/api/client.ts` (zero `any` casts — enforced by `scripts/ci/fe_gate.sh`).
-  - `src/components/ui/`: Domain-agnostic reusable primitives (`PageHeader`, `StatCard`, `CommandPalette`, `ConfigDiffDrawer`, `HourlyTimelineChart`, `StageLatencyPanel`, `KnowledgeGapsPanel`).
-  - `src/components/<domain>/`: Cohesive tab/feature panels owned by one page (e.g. `components/governance/`, `components/operations/`).
-  - `src/pages/<Name>Page.tsx`: Thin route orchestrator ONLY (reads `URLSearchParams`, renders `PageHeader` + tab switcher + delegates body to domain panels).
-  - `src/store/`: Client session & UI preference stores (`session.ts`, `theme.ts`).
+- **Single Responsibility (SRP) & Exact Placement (`ui/web/src/`):** Target `<= 350` lines per module.
+  - `src/api/<domain>.ts`: Typed fetch clients & DTOs for ONE domain, re-exported via `src/api/client.ts` (**zero `any` casts**).
+  - `src/components/ui/`: Domain-agnostic primitives (`PageHeader`, `SectionCard`, `Button`, `Field`, `InlineAlert`, `EmptyState`, `ConfirmDialog`, `Modal`, `TabNav`, `StatCard`, `SplitPane`, `PaginationBar`).
+  - `src/components/<domain>/`: Cohesive panels owned by one page (`governance/`, `operations/`, `query/`).
+  - `src/pages/<Name>Page.tsx`: Route orchestrator (`PageHeader` + tabs/split layout + domain panels), lazy-loaded via `React.lazy()` in `src/App.tsx`.
+  - `src/store/`: Client session (`session.ts`) & theme (`theme.ts`, defaults to `'light'`).
 - **Explicit State Separation:**
   - Server data & caching → `@tanstack/react-query`
-  - Tab/filter/trace navigation → `URLSearchParams`
-  - Auth token & active tenant (`tenantHint`) → `src/store/session.ts`
-- **Lazy Routes:** Keep all route pages lazy-loaded via `React.lazy()` in `src/App.tsx`.
+  - Resource/view navigation (tabs, trace, doc) → Clean semantic paths + minimal `URLSearchParams`
+  - Auth token, active tenant (`tenantHint`), active workspace (`workspaceHint`) → `src/store/session.ts`
 
-## 2. Fail-Closed Security & Multi-Tenant Parity
-- **100% Fail-Closed Auth:** Unauthenticated, `401`, `403`, or unreachable `/v1/auth/me` MUST redirect to `/login`; never render `<AppShell />` without verified identity.
-- **Zero Hardcode / Zero Mock:** Never hardcode URLs, credentials, sample presets, or tenant/company/external-project names. All tenant lists, commands, documents, and configs come live from EAIS APIs.
-- **Zero Readback Secrets:** Never persist or display raw BYOK keys or long-lived Agent API keys after creation.
+## 2. Clean Semantic URLs & Navigation Flow (Zero `?tenant=...`)
+- **NEVER** append `?tenant=...` to browser URLs or `NavLink` targets. Active tenant context stays in `session.ts` and is sent via `X-Tenant-Hint` header.
+- **Canonical Drill-Down IA:**
+  - `/workspaces` (searchable/paginated list) → click card → `/workspaces/:workspaceId` (Breadcrumb `Workspaces › <Name>` + tabs: `Danh sách Bot` | `Thành viên & Trần quyền` | `Kho tài liệu`).
+  - Never duplicate the same management screen in two different top-level tabs.
+- **Sidebar Grouping:** Follow user workflow (`Không gian làm việc` → `Giám sát` → `Quản trị`), filtered strictly by real capabilities from `/v1/auth/me`.
 
-## 3. Responsive, Accessible & Anti-Slop UI/UX
-- **Mobile-First Responsive:**
-  - Mobile/tablet (`< lg`): sticky top header + slide-over navigation drawer (auto-close on navigation, backdrop click, or `Esc`).
-  - Desktop (`>= lg`): sticky full-height sidebar (`lg:sticky lg:top-0 lg:h-screen`) + 2-column inspection splits (`xl:grid-cols-12` or `xl:grid-cols-2`).
-  - **CSS Sticky Rule:** Always use `overflow-x: clip` (NEVER `overflow-x: hidden`) on `html, body` so `position: sticky` works on all descendants with zero horizontal overflow at `390px` and `1440px`.
-  - Flexible headers (`min-h-14 flex-wrap gap-2`), wrapping tab bars, responsive padding (`p-4 sm:p-6`).
-- **Accessibility & Enterprise Precision:** Crisp `focus-visible` rings, `Esc` + backdrop close on all drawers/modals, `tabular-nums` on all metrics/IDs/durations, semantic status badges only (`emerald`, `amber`, `rose`, `sky`), zero decorative gradients or emoji chrome.
-- **4 Mandatory UI States:** Every async panel MUST handle `Loading`, `Empty`, `Error`, and `Success` explicitly.
+## 3. Semantic Design Tokens & Theme Parity (Zero Raw `bg-white` / `slate-*`)
+- **100% Semantic Tokens:** Always use EAIS CSS variables (`bg-canvas`, `bg-surface`, `bg-surface-muted`, `border-line`, `border-line-strong`, `text-ink`, `text-ink-muted`, `text-ink-subtle`, `bg-ok-soft`/`text-ok`, `bg-warn-soft`/`text-warn`, `bg-danger-soft`/`text-danger`, `bg-accent-soft`/`text-accent`, `bg-brand-gradient`, `.brand-dot`).
+- **Forbidden Raw Palette Classes:** NEVER write `bg-white`, `bg-slate-*`, `border-slate-*`, `text-slate-*`, `bg-rose-*`, `bg-amber-*`, `bg-emerald-*`, or `bg-blue-*` in pages/components (deterministically blocked by `scripts/ci/fe_gate.sh`) so both **Light Mode** and **Carbon Zinc Dark Mode** stay 100% consistent.
+- **Brand Accent Restraint:** Use `variant="brand"` (`bg-brand-gradient`) ONLY for the single primary CTA per screen/card; secondary actions use `secondary` or `ghost`.
+- **Zero Native Browser Dialogs:** NEVER call `window.confirm()` or `window.alert()` — always use `<ConfirmDialog>` or `<InlineAlert>` (enforced by `scripts/ci/fe_gate.sh`).
 
-## 4. Mandatory Verification Gate
+## 4. Collection/List, Resizable Layout & Zero-Hardcode Rules
+- **No Unbounded Plural Lists:** Every plural entity list (`Workspaces`, `Bots`, `Documents`, `Members`, `Audit Chain`) MUST include `ListSearchBar` + `PaginationBar` (or cursor `"Tải thêm"` for chat feeds). Every embedded/modal/wizard list MUST be height-bounded (`max-h-72 overflow-y-auto` or `max-h-96 overflow-y-auto`).
+- **Resizable Split Workspaces:** Use `<SplitPane>` / `ResizeHandle` (`src/components/ui/SplitPane.tsx`) with `lg:w-auto` flex sizing, pointer capture, keyboard resize (`ArrowLeft`/`ArrowRight`), double-click reset, and `localStorage` persistence for side-by-side chat/inspector views.
+- **Zero Silent Hardcoded Defaults:** Creation forms MUST start empty (`useState('')` / `useState([])`) for domain choices (`agent_type`, `port`, `sslmode`, `scopes`, `crud_rights`, `subordinate_access`, `resource_type`, `access_level`) and require explicit user selection.
+- **Fail-Closed Auth & 4 UI States:** Unauthenticated/`401`/`403` redirects to `/login`. Every async panel MUST handle `Loading`, `Empty` (`<EmptyState>`), `Error` (`<InlineAlert>`), and `Success`.
+- **Zero External Vendor Names & Zero Readback Secrets:** Keep all UI copy/tokens strictly EAIS-branded; never persist/re-display raw API keys after creation.
+
+## 5. Mandatory Verification Gate
 ```bash
 ./scripts/ci/fe_gate.sh
 cd ui/web && bun run typecheck && bun run build
 ```
-Verify live interaction across desktop (`1440x900`) and mobile (`390x844`) with **0 console errors** and **0 unexpected HTTP 4xx/5xx errors**.
+Verify live across desktop (`1440x900`) and mobile (`390x844`) in Light & Dark modes with **0 console errors**, **0 `?tenant=` URLs**, and **0 horizontal overflow**.

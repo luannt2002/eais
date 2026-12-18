@@ -25,6 +25,14 @@ type sqlConnectionUpsertBody struct {
 	TestOnly bool   `json:"test_only,omitempty"`
 }
 
+var allowedPostgresSSLModes = map[string]struct{}{
+	"disable":     {},
+	"prefer":      {},
+	"require":     {},
+	"verify-ca":   {},
+	"verify-full": {},
+}
+
 func buildPostgresDSNFromBody(b sqlConnectionUpsertBody) (string, error) {
 	if raw := strings.TrimSpace(b.DSN); raw != "" {
 		return raw, nil
@@ -33,20 +41,22 @@ func buildPostgresDSNFromBody(b sqlConnectionUpsertBody) (string, error) {
 	db := strings.TrimSpace(b.Database)
 	user := strings.TrimSpace(b.User)
 	if host == "" || db == "" || user == "" {
-		return "", contracts.Errorf(contracts.FaultInput, "cần nhập dsn hoặc đủ host, database, user")
+		return "", contracts.Errorf(contracts.FaultInput, "cần nhập dsn hoặc đủ host, port, database, user")
 	}
-	port := b.Port
-	if port <= 0 {
-		port = 5432
+	if b.Port < 1 || b.Port > 65535 {
+		return "", contracts.Errorf(contracts.FaultInput, "port kết nối DB bắt buộc trong khoảng 1..65535")
 	}
-	ssl := strings.TrimSpace(b.SSLMode)
+	ssl := strings.ToLower(strings.TrimSpace(b.SSLMode))
 	if ssl == "" {
-		ssl = "disable"
+		return "", contracts.Errorf(contracts.FaultInput, "cần chọn sslmode hợp lệ (disable, prefer, require, verify-ca, verify-full)")
+	}
+	if _, ok := allowedPostgresSSLModes[ssl]; !ok {
+		return "", contracts.Errorf(contracts.FaultInput, "sslmode không hợp lệ (chỉ hỗ trợ disable, prefer, require, verify-ca, verify-full)")
 	}
 	u := &url.URL{
 		Scheme:   "postgres",
 		User:     url.UserPassword(user, b.Password),
-		Host:     fmt.Sprintf("%s:%d", host, port),
+		Host:     fmt.Sprintf("%s:%d", host, b.Port),
 		Path:     "/" + db,
 		RawQuery: "sslmode=" + url.QueryEscape(ssl),
 	}

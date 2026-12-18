@@ -74,7 +74,7 @@ func (s *server) authMe(w http.ResponseWriter, r *http.Request, pr contracts.Pri
 		writeJSON(w, http.StatusForbidden, errBody{Error: "tenant của phiên đăng nhập chưa được cấu hình trên máy chủ", Fault: contracts.FaultPolicy})
 		return
 	}
-	caps := a.RT.Policy.CapabilitiesFor(pr)
+	caps := a.RT.Policy.EffectiveCapabilities(pr)
 	scopeAll := a.RT.Policy.HasScopeAll(pr)
 	memberships := []authMembershipView{}
 	if lister, ok := any(s.st).(auth.MemberLister); ok && !pr.IsDelegated() {
@@ -113,6 +113,7 @@ func (s *server) authMe(w http.ResponseWriter, r *http.Request, pr contracts.Pri
 		"roles":            pr.Roles,
 		"capabilities":     caps,
 		"scope_all":        scopeAll,
+		"access_explain":   a.RT.Policy.ExplainAccess(pr),
 		"attributes":       pr.Attributes,
 		"delegated":        pr.IsDelegated(),
 		"memberships":      memberships,

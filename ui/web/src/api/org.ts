@@ -48,6 +48,7 @@ export interface TenantMemberRow {
   workspace_id: string
   roles: string[]
   entity_scope: string
+  org_unit_path?: string
   status: 'active' | 'suspended'
   updated_by?: string
   updated_at: string
@@ -55,14 +56,14 @@ export interface TenantMemberRow {
 
 export async function getTenantMembers(
   cfg: ClientConfig,
-): Promise<{ tenant_id: string; members: TenantMemberRow[] }> {
+): Promise<{ tenant_id: string; members: TenantMemberRow[]; available_roles?: string[] }> {
   const res = await fetch(buildUrl(cfg.baseUrl, '/v1/members'), { headers: authHeaders(cfg) })
-  return parseResponse<{ tenant_id: string; members: TenantMemberRow[] }>(res)
+  return parseResponse<{ tenant_id: string; members: TenantMemberRow[]; available_roles?: string[] }>(res)
 }
 
 export async function putTenantMember(
   cfg: ClientConfig,
-  member: Pick<TenantMemberRow, 'sso_sub' | 'roles' | 'entity_scope' | 'status'>,
+  member: Pick<TenantMemberRow, 'sso_sub' | 'roles' | 'entity_scope' | 'status'> & { org_unit_path?: string },
 ): Promise<TenantMemberRow> {
   const res = await fetch(buildUrl(cfg.baseUrl, '/v1/members'), {
     method: 'PUT',
@@ -81,6 +82,18 @@ export async function deleteTenantMember(
     headers: authHeaders(cfg),
   })
   return parseResponse<{ deleted: boolean; sso_sub: string }>(res)
+}
+
+export async function postRevokeSubjectSessions(
+  cfg: ClientConfig,
+  subject: string,
+): Promise<{ subject: string; revoked_at: string; enforced: boolean }> {
+  const res = await fetch(buildUrl(cfg.baseUrl, '/v1/auth/sessions/revoke'), {
+    method: 'POST',
+    headers: authHeaders(cfg, { 'Content-Type': 'application/json' }),
+    body: JSON.stringify({ subject }),
+  })
+  return parseResponse<{ subject: string; revoked_at: string; enforced: boolean }>(res)
 }
 
 export interface BYOKKeyMeta {

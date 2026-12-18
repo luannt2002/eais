@@ -1,36 +1,53 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Loader2, LogOut, Trash2, UserPlus, Users } from 'lucide-react'
-import { useState } from 'react'
-import { ApiError, deleteTenantMember, getTenantMembers, putTenantMember } from '../api/client'
-import { useIsAdmin } from '../hooks/useIsAdmin'
+import { useMemo, useState } from 'react'
+import {
+  ApiError,
+  deleteTenantMember,
+  getTenantMembers,
+  postRevokeSubjectSessions,
+  putTenantMember,
+} from '../api/client'
+import { getOrgUnits } from '../api/rbac'
+import { useCan } from '../hooks/useAccess'
 import { useSessionStore } from '../store/session'
 import { StatusBadge } from './StatusBadge'
 import { Button } from './ui/Button'
 import { EmptyState } from './ui/EmptyState'
+import { InlineAlert } from './ui/InlineAlert'
 import { Modal } from './ui/Modal'
+import { ListSearchBar, PaginationBar, useClientPagination } from './ui/PaginationBar'
 import { SectionCard } from './ui/SectionCard'
-
-const PRESET_ROLES = ['admin', 'director', 'approver', 'auditor', 'accountant', 'staff', 'viewer']
 
 export function MembersPanel({ currentPrincipalId }: { currentPrincipalId?: string }) {
   const { baseUrl, token, tenantHint } = useSessionStore()
   const qc = useQueryClient()
-  const isAdmin = useIsAdmin()
+  const canManage = useCan('members.manage')
   const [addOpen, setAddOpen] = useState(false)
   const [ssoSub, setSsoSub] = useState('')
-  const [selectedRoles, setSelectedRoles] = useState<string[]>(['staff'])
+  const [selectedRoles, setSelectedRoles] = useState<string[]>([])
   const [scopeMode, setScopeMode] = useState<'all' | 'custom'>('all')
-  const [entityScope, setEntityScope] = useState('*')
+  const [entityScope, setEntityScope] = useState('')
+  const [orgUnitPath, setOrgUnitPath] = useState('')
   const [status, setStatus] = useState<'active' | 'suspended'>('active')
   const [notice, setNotice] = useState('')
   const [revokeTarget, setRevokeTarget] = useState<string | null>(null)
   const [removeTarget, setRemoveTarget] = useState<string | null>(null)
+  const [search, setSearch] = useState('')
 
   const membersQuery = useQuery({
     queryKey: ['tenant-members', baseUrl, token, tenantHint],
     queryFn: () => getTenantMembers({ baseUrl, token, tenantHint }),
-    enabled: token.trim().length > 0 && isAdmin,
+    enabled: token.trim().length > 0 && canManage,
   })
+
+  const orgUnitsQuery = useQuery({
+    queryKey: ['rbac-org-units', baseUrl, token, tenantHint],
+    queryFn: () => getOrgUnits({ baseUrl, token, tenantHint }),
+    enabled: token.trim().length > 0 && canManage,
+  })
+
+  const availableRoles = membersQuery.data?.available_roles ?? []
 
   const saveMember = useMutation({
     mutationFn: () =>
@@ -40,14 +57,16 @@ export function MembersPanel({ currentPrincipalId }: { currentPrincipalId?: stri
           sso_sub: ssoSub.trim(),
           roles: selectedRoles,
           entity_scope: scopeMode === 'all' ? '*' : entityScope.trim(),
+          org_unit_path: orgUnitPath.trim(),
           status,
         },
       ),
     onSuccess: (m) => {
       setSsoSub('')
-      setSelectedRoles(['staff'])
+      setSelectedRoles([])
       setScopeMode('all')
       setEntityScope('*')
+      setOrgUnitPath('')
       setAddOpen(false)
       setNotice(`Đã lưu phân quyền cho thành viên ${m.sso_sub} (${m.roles.join(', ')}).`)
       void qc.invalidateQueries({ queryKey: ['tenant-members'] })
@@ -66,26 +85,8 @@ export function MembersPanel({ currentPrincipalId }: { currentPrincipalId?: stri
   })
 
   const revokeSession = useMutation({
-    mutationFn: async (subject: string) => {
-      const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
-      }
-      if (tenantHint.trim()) headers['X-Tenant-Hint'] = tenantHint.trim()
-      const res = await fetch(`${baseUrl.replace(/\/+$/, '')}/v1/auth/sessions/revoke`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({ subject }),
-      })
-      const text = await res.text()
-      const body = text ? (JSON.parse(text) as Record<string, unknown>) : {}
-      if (!res.ok) {
-        throw new ApiError(res.status, {
-          error: typeof body.error === 'string' ? body.error : `HTTP ${res.status}`,
-        })
-      }
-      return body as { subject: string; revoked_at: string }
-    },
+    mutationFn: (subject: string) =>
+      postRevokeSubjectSessions({ baseUrl, token, tenantHint }, subject),
     onSuccess: (data) => {
       setRevokeTarget(null)
       setNotice(`Đã thu hồi toàn bộ phiên đăng nhập của ${data.subject} lúc ${data.revoked_at}.`)
@@ -99,15 +100,26 @@ export function MembersPanel({ currentPrincipalId }: { currentPrincipalId?: stri
     )
   }
 
-  if (!isAdmin) {
+  const members = membersQuery.data?.members ?? []
+  const filteredMembers = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    if (!q) return members
+    return members.filter(
+      (m) =>
+        m.sso_sub.toLowerCase().includes(q) ||
+        m.roles.some((r) => r.toLowerCase().includes(q)) ||
+        (m.entity_scope || '').toLowerCase().includes(q),
+    )
+  }, [members, search])
+  const pager = useClientPagination(filteredMembers, 10)
+
+  if (!canManage) {
     return (
       <SectionCard title="Thành viên & Phạm vi dữ liệu" icon={Users}>
-        <p className="text-xs text-ink-muted">Khu vực này chỉ dành cho quản trị viên toàn phạm vi.</p>
+        <p className="text-xs text-ink-muted">Cần quyền members.manage để quản lý thành viên tổ chức.</p>
       </SectionCard>
     )
   }
-
-  const members = membersQuery.data?.members ?? []
 
   return (
     <SectionCard
@@ -118,7 +130,7 @@ export function MembersPanel({ currentPrincipalId }: { currentPrincipalId?: stri
         <>
           <StatusBadge tone="info">{members.length} thành viên</StatusBadge>
           <Button
-            variant="primary"
+            variant="brand"
             icon={<UserPlus className="h-3.5 w-3.5" />}
             onClick={() => {
               saveMember.reset()
@@ -130,10 +142,17 @@ export function MembersPanel({ currentPrincipalId }: { currentPrincipalId?: stri
         </>
       }
     >
-      {notice && (
-        <div className="rounded-control border border-emerald-200 bg-emerald-50 p-3 text-xs text-emerald-800">
-          {notice}
-        </div>
+      {notice && <InlineAlert tone="success">{notice}</InlineAlert>}
+
+      {members.length > 0 && (
+        <ListSearchBar
+          value={search}
+          onChange={(v) => {
+            setSearch(v)
+            pager.resetPage()
+          }}
+          placeholder="Tìm thành viên theo SSO sub, vai trò hoặc phạm vi..."
+        />
       )}
 
       {membersQuery.isLoading ? (
@@ -142,12 +161,16 @@ export function MembersPanel({ currentPrincipalId }: { currentPrincipalId?: stri
           Đang tải danh sách thành viên...
         </div>
       ) : membersQuery.isError ? (
-        <div className="rounded-control border border-rose-200 bg-rose-50 p-3 text-xs text-rose-700">
+        <InlineAlert tone="danger">
           {membersQuery.error instanceof ApiError
             ? membersQuery.error.message
             : 'Không thể tải danh sách thành viên.'}
-        </div>
+        </InlineAlert>
       ) : members.length > 0 ? (
+        filteredMembers.length === 0 ? (
+          <p className="py-6 text-center text-xs text-ink-subtle">Không tìm thấy thành viên khớp với từ khóa.</p>
+        ) : (
+        <div className="space-y-3">
         <div className="overflow-x-auto rounded-control border border-line">
           <table className="w-full text-left text-xs border-collapse">
             <thead className="bg-surface-muted text-ink-muted border-b border-line">
@@ -160,7 +183,7 @@ export function MembersPanel({ currentPrincipalId }: { currentPrincipalId?: stri
               </tr>
             </thead>
             <tbody className="divide-y divide-line">
-              {members.map((m) => {
+              {pager.pageItems.map((m) => {
                 const isSelf = m.sso_sub === currentPrincipalId
                 return (
                   <tr key={m.sso_sub} className="hover:bg-surface-muted/40">
@@ -219,6 +242,16 @@ export function MembersPanel({ currentPrincipalId }: { currentPrincipalId?: stri
             </tbody>
           </table>
         </div>
+        <PaginationBar
+          page={pager.page}
+          totalPages={pager.totalPages}
+          totalItems={pager.totalItems}
+          startIndex={pager.startIndex}
+          endIndex={pager.endIndex}
+          onPageChange={pager.setPage}
+        />
+        </div>
+        )
       ) : (
         <EmptyState
           icon={Users}
@@ -253,7 +286,7 @@ export function MembersPanel({ currentPrincipalId }: { currentPrincipalId?: stri
       >
         <div className="space-y-4 text-xs">
           {saveMember.isError && (
-            <div className="rounded-control border border-rose-200 bg-rose-50 p-2.5 text-rose-700">
+            <div className="rounded-control border border-danger/30 bg-danger-soft p-2.5 text-danger">
               {saveMember.error instanceof ApiError
                 ? saveMember.error.message
                 : 'Lưu thành viên thất bại.'}
@@ -272,26 +305,46 @@ export function MembersPanel({ currentPrincipalId }: { currentPrincipalId?: stri
           </div>
 
           <div className="space-y-2">
-            <label className="block font-medium text-ink-muted">Vai trò</label>
+            <label className="block font-medium text-ink-muted">Vai trò (theo chính sách tổ chức)</label>
             <div className="flex flex-wrap gap-1.5">
-              {PRESET_ROLES.map((role) => {
-                const active = selectedRoles.includes(role)
-                return (
-                  <button
-                    key={role}
-                    type="button"
-                    onClick={() => toggleRole(role)}
-                    className={`rounded-control border px-2.5 py-1 font-mono text-xs transition-colors ${
-                      active
-                        ? 'border-slate-900 bg-slate-900 text-white'
-                        : 'border-line bg-surface-muted text-ink-muted hover:text-ink'
-                    }`}
-                  >
-                    {role}
-                  </button>
-                )
-              })}
+              {availableRoles.length === 0 ? (
+                <p className="text-xs text-ink-subtle">Chưa có vai trò nào trong chính sách tổ chức.</p>
+              ) : (
+                availableRoles.map((role) => {
+                  const active = selectedRoles.includes(role)
+                  return (
+                    <button
+                      key={role}
+                      type="button"
+                      onClick={() => toggleRole(role)}
+                      className={`rounded-control border px-2.5 py-1 font-mono text-xs transition-colors ${
+                        active
+                          ? 'border-ink bg-ink text-surface'
+                          : 'border-line bg-surface-muted text-ink-muted hover:text-ink'
+                      }`}
+                    >
+                      {role}
+                    </button>
+                  )
+                })
+              )}
             </div>
+          </div>
+
+          <div>
+            <label className="block font-medium text-ink-muted mb-1">Đơn vị tổ chức (Cây phân cấp)</label>
+            <select
+              value={orgUnitPath}
+              onChange={(e) => setOrgUnitPath(e.target.value)}
+              className="w-full rounded-control border border-line bg-surface-muted px-3 py-2 text-xs text-ink focus:border-ink focus:bg-surface focus:outline-none"
+            >
+              <option value="">— Không gắn đơn vị —</option>
+              {(orgUnitsQuery.data?.units ?? []).map((u) => (
+                <option key={u.unit_id} value={u.materialized_path}>
+                  {u.name} ({u.materialized_path})
+                </option>
+              ))}
+            </select>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -357,7 +410,7 @@ export function MembersPanel({ currentPrincipalId }: { currentPrincipalId?: stri
         {revokeTarget && (
           <div className="space-y-2 text-xs text-ink-muted">
             {revokeSession.isError && (
-              <div className="rounded-control border border-rose-200 bg-rose-50 p-2.5 text-rose-700">
+              <div className="rounded-control border border-danger/30 bg-danger-soft p-2.5 text-danger">
                 {revokeSession.error instanceof ApiError
                   ? revokeSession.error.message
                   : 'Thu hồi phiên thất bại.'}
@@ -394,7 +447,7 @@ export function MembersPanel({ currentPrincipalId }: { currentPrincipalId?: stri
         {removeTarget && (
           <div className="space-y-2 text-xs text-ink-muted">
             {removeMember.isError && (
-              <div className="rounded-control border border-rose-200 bg-rose-50 p-2.5 text-rose-700">
+              <div className="rounded-control border border-danger/30 bg-danger-soft p-2.5 text-danger">
                 {removeMember.error instanceof ApiError
                   ? removeMember.error.message
                   : 'Gỡ thành viên thất bại.'}

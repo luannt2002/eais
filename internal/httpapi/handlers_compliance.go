@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/luannt2002/eais/core/contracts"
+	"github.com/luannt2002/eais/core/policy"
 	"github.com/luannt2002/eais/observability/traces"
 	"github.com/luannt2002/eais/platform/pgstore"
 )
@@ -21,33 +22,31 @@ type modelPricingStore interface {
 
 func (s *server) governanceComplianceExport(w http.ResponseWriter, r *http.Request, pr contracts.Principal) {
 	a, ok := s.appFor(pr)
-	if !ok || !s.fullAccess(pr) {
-		writeJSON(w, http.StatusForbidden, errBody{Error: "cần quyền quản trị toàn phạm vi để xuất gói bằng chứng kiểm toán", Fault: contracts.FaultPolicy})
+	if !ok || !a.RT.Policy.CheckCapability(pr, policy.CapComplianceExport).Allowed {
+		writeJSON(w, http.StatusForbidden, errBody{Error: "thiếu quyền compliance.export để xuất gói bằng chứng kiểm toán", Fault: contracts.FaultPolicy})
 		return
 	}
-	auditValid := false
-	auditCount := 0
-	headHash := ""
 	if s.auditChain == nil {
-		auditValid = true
-	} else {
-		rows, err := s.auditChain.Rows(r.Context(), pr.TenantID)
-		if err != nil {
-			writeJSON(w, http.StatusInternalServerError, errBody{Error: "không đọc được chuỗi kiểm toán để xuất báo cáo tuân thủ", Fault: contracts.FaultData})
-			return
-		}
-		auditCount = len(rows)
-		if auditCount > 0 {
-			headHash = rows[auditCount-1].RowHash
-		}
-		anchor := ""
-		if anchored, ok := s.auditChain.(interface {
-			AnchorPrevHash(contracts.TenantID) string
-		}); ok {
-			anchor = anchored.AnchorPrevHash(pr.TenantID)
-		}
-		auditValid = len(traces.VerifyAuditChainFrom(rows, anchor)) == 0
+		writeJSON(w, http.StatusServiceUnavailable, errBody{Error: "chuỗi kiểm toán chưa được khởi tạo nên không thể xuất gói bằng chứng tuân thủ", Fault: contracts.FaultCode})
+		return
 	}
+	rows, err := s.auditChain.Rows(r.Context(), pr.TenantID)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, errBody{Error: "không đọc được chuỗi kiểm toán để xuất báo cáo tuân thủ", Fault: contracts.FaultData})
+		return
+	}
+	auditCount := len(rows)
+	headHash := ""
+	if auditCount > 0 {
+		headHash = rows[auditCount-1].RowHash
+	}
+	anchor := ""
+	if anchored, ok := s.auditChain.(interface {
+		AnchorPrevHash(contracts.TenantID) string
+	}); ok {
+		anchor = anchored.AnchorPrevHash(pr.TenantID)
+	}
+	auditValid := len(traces.VerifyAuditChainFrom(rows, anchor)) == 0
 	now := time.Now().UTC()
 	bundle := map[string]any{
 		"tenant_id":     pr.TenantID,
@@ -61,7 +60,11 @@ func (s *server) governanceComplianceExport(w http.ResponseWriter, r *http.Reque
 		"audit_chain":   map[string]any{"valid": auditValid, "entries": auditCount, "head_hash": headHash},
 		"roles_defined": a.RT.Policy.RoleNames(),
 	}
-	raw, _ := json.Marshal(bundle)
+	raw, err := json.Marshal(bundle)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, errBody{Error: "không thể đóng gói bằng chứng kiểm toán", Fault: contracts.FaultCode})
+		return
+	}
 	sum := sha256.Sum256(raw)
 	checksum := hex.EncodeToString(sum[:])
 	bundle["bundle_sha256"] = checksum
