@@ -42,12 +42,16 @@ func (c *opctx) settle() error {
 
 func (c *opctx) settleSlot(recs []*Record) (bool, error) {
 	changed := false
+	byKey := make(map[string]*Record, len(recs))
+	for _, r := range recs {
+		byKey[r.Key] = r
+	}
 
 	for _, b := range recs {
 		if b.Disposition != DispRejected || b.Decision != DecMarkDuplicate {
 			continue
 		}
-		kept, err := c.keptOf(b, recs)
+		kept, err := c.keptOf(b, byKey)
 		if err != nil {
 			return false, err
 		}
@@ -59,8 +63,8 @@ func (c *opctx) settleSlot(recs []*Record) (bool, error) {
 	}
 
 	w := c.opt.window()
-	groups := map[groupKey][]*Record{}
-	var order []groupKey
+	groups := make(map[groupKey][]*Record, len(recs))
+	order := make([]groupKey, 0, len(recs))
 	for _, r := range recs {
 		if !inGroup(r) {
 			continue
@@ -99,14 +103,12 @@ func (c *opctx) settleSlot(recs []*Record) (bool, error) {
 	return changed, nil
 }
 
-func (c *opctx) keptOf(b *Record, recs []*Record) (*Record, error) {
-	for _, r := range recs {
-		if r.Key == b.DuplicateOf {
-			return r, nil
-		}
-	}
+func (c *opctx) keptOf(b *Record, byKey map[string]*Record) (*Record, error) {
 	if b.DuplicateOf == "" {
 		return nil, nil
+	}
+	if r, ok := byKey[b.DuplicateOf]; ok {
+		return r, nil
 	}
 	return c.get(b.DuplicateOf)
 }

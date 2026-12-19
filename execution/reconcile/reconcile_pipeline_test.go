@@ -22,7 +22,7 @@ var specReasons = map[Reason]Outcome{
 	"duplicate_key": OutcomeDuplicate, "duplicate_fingerprint": OutcomeDuplicate,
 }
 
-func TestMaLyDo_DanhSachDongKhopBang34(t *testing.T) {
+func TestReasonCodes_CompleteClosedSet(t *testing.T) {
 	got := map[Reason]Outcome{}
 	for _, r := range AllReasons() {
 		o, ok := r.Outcome()
@@ -52,7 +52,7 @@ func TestLC07_InputWithoutFieldTenant(t *testing.T) {
 	}
 }
 
-func TestBB8_NoTenantInNguCanh_RejectUnscoredData(t *testing.T) {
+func TestBB8_MissingTenantContext_RejectsWithoutMutation(t *testing.T) {
 	forEachStore(t, func(t *testing.T, env storeEnv) {
 		bare := context.Background()
 		if _, err := env.st.Deliver(bare, "b1", 1, mk("x", 0)); contracts.FaultOf(err) != contracts.FaultPolicy {
@@ -70,7 +70,7 @@ func TestBB8_NoTenantInNguCanh_RejectUnscoredData(t *testing.T) {
 	})
 }
 
-func TestLC01_LoHonHop_SoDonViVaoBangSoDongSoBangTongKetCuc(t *testing.T) {
+func TestLC01_MixedBatch_InputEqualsLedgerEqualsOutcomes(t *testing.T) {
 	forEachStore(t, func(t *testing.T, env storeEnv) {
 		ctx, _ := newCtx("lc01")
 		items := []Item{
@@ -111,7 +111,7 @@ func TestLC01_LoHonHop_SoDonViVaoBangSoDongSoBangTongKetCuc(t *testing.T) {
 	})
 }
 
-func TestLC02_LC03_LC06_QuarantineSaveBenWithLyDoAndNguoiLabel(t *testing.T) {
+func TestLC02_LC03_LC06_QuarantinePersistedWithReasonAndRecipient(t *testing.T) {
 	forEachStore(t, func(t *testing.T, env storeEnv) {
 		ctx, _ := newCtx("lc02")
 		var items []Item
@@ -143,7 +143,7 @@ func TestLC02_LC03_LC06_QuarantineSaveBenWithLyDoAndNguoiLabel(t *testing.T) {
 	})
 }
 
-func TestNguoiLabel_ByEntityAndDefaultDirector(t *testing.T) {
+func TestRecipientRouting_ByEntityAndDefault(t *testing.T) {
 	opt := testOptions()
 	opt.Recipient = func(entity string) string {
 		if entity == "E1" {
@@ -162,7 +162,7 @@ func TestNguoiLabel_ByEntityAndDefaultDirector(t *testing.T) {
 	}
 }
 
-func TestLC04_LC05_GiuThamChieuDinhKem(t *testing.T) {
+func TestLC04_LC05_PreservesAttachmentReferences(t *testing.T) {
 	forEachStore(t, func(t *testing.T, env storeEnv) {
 		ctx, _ := newCtx("lc04")
 		att := []Attachment{{Kind: "image", Ref: "img/001.jpg"}, {Kind: "file", Ref: "doc/a.pdf"}}
@@ -179,7 +179,7 @@ func TestLC04_LC05_GiuThamChieuDinhKem(t *testing.T) {
 	})
 }
 
-func TestLC08_PeriodFromIsAndMsgRatDai_RawKeepsTungByte(t *testing.T) {
+func TestLC08_SpecialCharsAndLongMessage_RawPreservedByteExact(t *testing.T) {
 	forEachStore(t, func(t *testing.T, env storeEnv) {
 		ctx, _ := newCtx("lc08")
 		raws := map[string]string{
@@ -209,7 +209,7 @@ func TestLC08_PeriodFromIsAndMsgRatDai_RawKeepsTungByte(t *testing.T) {
 	})
 }
 
-func TestKeyUnit_PeriodFromNoSaveAllowedAllowedLamSach(t *testing.T) {
+func TestUnitKey_SanitizesInvalidCharacters(t *testing.T) {
 	forEachStore(t, func(t *testing.T, env storeEnv) {
 		ctx, _ := newCtx("khoa")
 		e := mustDeliver(t, ctx, env.st, "b1", 1, mk("f.jsonl#a\x00b\xff", 0))
@@ -222,7 +222,7 @@ func TestKeyUnit_PeriodFromNoSaveAllowedAllowedLamSach(t *testing.T) {
 	})
 }
 
-func TestDeliver_InputInvalidIsRejectNoChangeCorpus(t *testing.T) {
+func TestDeliver_InvalidInputRejectedWithoutMutation(t *testing.T) {
 	forEachStore(t, func(t *testing.T, env storeEnv) {
 		ctx, _ := newCtx("bad")
 		bad := map[string]Item{
@@ -253,7 +253,7 @@ func TestDeliver_InputInvalidIsRejectNoChangeCorpus(t *testing.T) {
 	})
 }
 
-func TestLeak_ValidMidShared_OnlyWithLineOfUnitAlreadyXong(t *testing.T) {
+func TestBatch_MidBatchFailure_CommitsCompletedUnitsOnly(t *testing.T) {
 	forEachStore(t, func(t *testing.T, env storeEnv) {
 		ctx, _ := newCtx("dung")
 		items := []Item{mk("d1", 0), mk("d2", 200, withEntity("E2")), mk("d3", 400, withValue("")), mk("d4", 600, withEntity("E4"))}
@@ -279,7 +279,7 @@ func TestLeak_ValidMidShared_OnlyWithLineOfUnitAlreadyXong(t *testing.T) {
 	})
 }
 
-func TestBB1_Conserved_OnAllowedMissingLineAndInvalidOrder(t *testing.T) {
+func TestBB1_Conservation_AcrossFailuresAndOrderings(t *testing.T) {
 	good := []DeliveryEntry{
 		{BatchID: "b", Ordinal: 1, Key: "a", Outcome: OutcomeAccepted, RecordRef: "a"},
 		{BatchID: "b", Ordinal: 2, Key: "b", Outcome: OutcomeDuplicate, Reason: ReasonDuplicateKey, RecordRef: "a"},
@@ -304,7 +304,7 @@ func TestBB1_Conserved_OnAllowedMissingLineAndInvalidOrder(t *testing.T) {
 	}
 }
 
-func TestBB3_ChiAcceptedOccurredVaoTong(t *testing.T) {
+func TestBB3_OnlyAcceptedCountsTowardTotal(t *testing.T) {
 	forEachStore(t, func(t *testing.T, env storeEnv) {
 		ctx, _ := newCtx("bb3")
 		mustBatch(t, ctx, env.st,
@@ -320,7 +320,7 @@ func TestBB3_ChiAcceptedOccurredVaoTong(t *testing.T) {
 	})
 }
 
-func TestBB8_TwoTenantSameKeyNoRoSangNhau(t *testing.T) {
+func TestBB8_TwoTenantsSameKey_Isolated(t *testing.T) {
 	forEachStore(t, func(t *testing.T, env storeEnv) {
 		ctxA, _ := newCtx("ta")
 		ctxB, _ := newCtx("tb")

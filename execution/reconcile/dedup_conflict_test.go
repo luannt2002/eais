@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-func TestLC21_TR1_SameKeySameNoiValid_Duplicate(t *testing.T) {
+func TestLC21_TR1_SameKeySameContent_Duplicate(t *testing.T) {
 	forEachStore(t, func(t *testing.T, env storeEnv) {
 		ctx, _ := newCtx("lc21")
 		first := mustDeliver(t, ctx, env.st, "b1", 1, mk("M-1", 0, withValue("1200")))
@@ -30,7 +30,7 @@ func TestLC21_TR1_SameKeySameNoiValid_Duplicate(t *testing.T) {
 	})
 }
 
-func TestLC22_TR2_DifferentCodeMsgSameNoiValidHourNguoiSend_Duplicate(t *testing.T) {
+func TestLC22_TR2_DifferentIDSameContentTimeSender_Duplicate(t *testing.T) {
 	forEachStore(t, func(t *testing.T, env storeEnv) {
 		ctx, _ := newCtx("lc22")
 		same := func(it *Item) { it.SenderID, it.Raw = "S7", "lu 02 1200 lít" }
@@ -48,7 +48,7 @@ func TestLC22_TR2_DifferentCodeMsgSameNoiValidHourNguoiSend_Duplicate(t *testing
 	})
 }
 
-func TestLC23_IngestAgainNguyenLeak_EachUnitDuplicate_StatusEndSameExhausted(t *testing.T) {
+func TestLC23_ReingestBatch_AllDuplicate_SameFinalState(t *testing.T) {
 	forEachStore(t, func(t *testing.T, env storeEnv) {
 		ctx, _ := newCtx("lc23")
 		items := []Item{
@@ -91,7 +91,7 @@ func TestLC23_IngestAgainNguyenLeak_EachUnitDuplicate_StatusEndSameExhausted(t *
 	})
 }
 
-func TestLC01_LeakWithUnitGiaoDuplicate_BaoToanAdjacentCaseDuplicate(t *testing.T) {
+func TestLC01_BatchWithDuplicates_ConservesCounts(t *testing.T) {
 	forEachStore(t, func(t *testing.T, env storeEnv) {
 		ctx, _ := newCtx("lc01d")
 		items := []Item{mk("a", 0), mk("b", 300, withEntity("E2")), mk("a", 0), mk("q", 301, quarantinedFor(ReasonUnreadableFile)), mk("b", 300, withEntity("E2"))}
@@ -116,7 +116,7 @@ func TestLC01_LeakWithUnitGiaoDuplicate_BaoToanAdjacentCaseDuplicate(t *testing.
 	})
 }
 
-func TestLC66_TR1_SameKeyDifferentNoiValid_IdConflictKeyHauTeam(t *testing.T) {
+func TestLC66_TR1_SameKeyDifferentContent_IDConflictHashSuffix(t *testing.T) {
 	forEachStore(t, func(t *testing.T, env storeEnv) {
 		for _, order := range [][2]string{{"A", "B"}, {"B", "A"}} {
 			ctx, _ := newCtx("lc66")
@@ -151,7 +151,7 @@ func TestLC66_TR1_SameKeyDifferentNoiValid_IdConflictKeyHauTeam(t *testing.T) {
 	})
 }
 
-func TestLC70_KeyUnit_MissingHoacDuplicateCodeSource_NoSharedKey(t *testing.T) {
+func TestLC70_UnitKey_MissingOrDuplicateSourceID_NoCollision(t *testing.T) {
 	forEachStore(t, func(t *testing.T, env storeEnv) {
 		ctx, _ := newCtx("lc70")
 		f := "tin.jsonl"
@@ -182,7 +182,7 @@ func TestLC70_KeyUnit_MissingHoacDuplicateCodeSource_NoSharedKey(t *testing.T) {
 	})
 }
 
-func TestLC79_TR2_UnitWithoutSentAt_NoMergeOan(t *testing.T) {
+func TestLC79_TR2_MissingSentAt_NoFalseMerge(t *testing.T) {
 	forEachStore(t, func(t *testing.T, env storeEnv) {
 		ctx, _ := newCtx("lc79")
 		line := func(file, day, seq string) Item {
@@ -209,7 +209,7 @@ func TestLC79_TR2_UnitWithoutSentAt_NoMergeOan(t *testing.T) {
 	})
 }
 
-func TestLC80_TR2_SameFilePathDifferent_EachUnitDuplicateByStillTay(t *testing.T) {
+func TestLC80_TR2_SameFileDifferentPath_DuplicateByFingerprint(t *testing.T) {
 	forEachStore(t, func(t *testing.T, env storeEnv) {
 		ctx, _ := newCtx("lc80")
 		file := func(path string) []Item {
@@ -254,7 +254,7 @@ func TestNoDedupByValue(t *testing.T) {
 	})
 }
 
-func TestLC28_TwoTenantSameMsg_NoDuplicateXuyenTenant(t *testing.T) {
+func TestLC28_TwoTenantsSameMessage_NoCrossTenantDuplicate(t *testing.T) {
 	forEachStore(t, func(t *testing.T, env storeEnv) {
 		ctxA, _ := newCtx("lc28a")
 		ctxB, _ := newCtx("lc28b")
@@ -275,7 +275,7 @@ func TestLC28_TwoTenantSameMsg_NoDuplicateXuyenTenant(t *testing.T) {
 	})
 }
 
-func TestGiaoAgain_NoWriteDeTraceIdOfVersionWithFloor(t *testing.T) {
+func TestRedeliver_PreservesOriginalTraceID(t *testing.T) {
 	forEachStore(t, func(t *testing.T, env storeEnv) {
 		ctx, _ := newCtx("trace")
 		mustDeliver(t, ctx, env.st, "b1", 1, mk("M-1", 0, func(it *Item) { it.TraceID = "vet-lan-1" }))

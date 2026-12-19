@@ -58,7 +58,7 @@ func TestMakeUnitKey_2_4(t *testing.T) {
 	}
 }
 
-func TestVanTay_TR2_TruongThamGia(t *testing.T) {
+func TestFingerprint_TR2_IncludedFields(t *testing.T) {
 	base := mk("k1", 0).sanitized()
 	fp := func(it Item) string { return fingerprintOf("ten-1", it.sanitized()) }
 	same := func(name string, mod func(*Item)) {

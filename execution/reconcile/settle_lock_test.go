@@ -28,7 +28,7 @@ func (l *lockRecorder) slotRecords(entity, day string) ([]*Record, error) {
 	return l.txn.slotRecords(entity, day)
 }
 
-func TestKeySequential_EachLaneReadGroupWithKeyBefore_KeyIncreaseDan(t *testing.T) {
+func TestOrderedLocks_AlwaysAcquiredInAscendingOrder(t *testing.T) {
 	m := NewMemory(testOptions())
 	var attempts [][]string
 	reads, multi := 0, 0
@@ -80,7 +80,7 @@ func TestKeySequential_EachLaneReadGroupWithKeyBefore_KeyIncreaseDan(t *testing.
 	}
 }
 
-func TestKeySequential_FixMsgChangeCellSangCellWithKeySmallThan_RunAgainStillValid(t *testing.T) {
+func TestOrderedLocks_AmendToSmallerSlotKey_RelockSucceeds(t *testing.T) {
 	m := NewMemory(testOptions())
 	ctx, tenant := newCtx("relock")
 	mustDeliver(t, ctx, m, "b", 1, mk("a", 0))
@@ -110,7 +110,7 @@ func TestKeySequential_FixMsgChangeCellSangCellWithKeySmallThan_RunAgainStillVal
 	}
 }
 
-func TestLC74_TwoMoneyTrinhLineThoi_ValidSingleVersionAcceptedSingleVersionHeld(t *testing.T) {
+func TestLC74_ConcurrentDeliveries_OneAcceptedOneHeld(t *testing.T) {
 	forEachStore(t, func(t *testing.T, env storeEnv) {
 		for round := 0; round < 100; round++ {
 			ctx, _ := newCtx("lc74")
@@ -157,7 +157,7 @@ type barrierSetter interface{ setAfterSlotRead(f func()) }
 
 func (m *Memory) setAfterSlotRead(f func()) { m.afterSlotRead = f }
 
-func TestDB26_DiemValidMidReadGroupAndWrite_KeyBlocksDua(t *testing.T) {
+func TestDB26_BarrierBetweenReadAndWrite_LockPreventsRace(t *testing.T) {
 	forEachStore(t, func(t *testing.T, env storeEnv) {
 		bs, ok := env.st.(barrierSetter)
 		if !ok {
@@ -188,7 +188,7 @@ func TestDB26_DiemValidMidReadGroupAndWrite_KeyBlocksDua(t *testing.T) {
 	})
 }
 
-func TestKeySequential_ApplyVersionRootOODifferentWithKeySmallThan_RunAgainStillValid(t *testing.T) {
+func TestOrderedLocks_AmendTargetInSmallerSlot_RelockSucceeds(t *testing.T) {
 	m := NewMemory(testOptions())
 	ctx, tenant := newCtx("relockap")
 	days := []string{"2026-10-19", "2026-10-20", "2026-10-21", "2026-10-22", "2026-10-23", "2026-10-24"}
@@ -222,7 +222,7 @@ func sqlState(err error) string {
 	return ""
 }
 
-func TestPG_R01_ThaoTacThanContractThoi_NoChetKey(t *testing.T) {
+func TestPG_R01_ConcurrentOperations_NoDeadlock(t *testing.T) {
 	pg := pgTestStoreFactory(t, testOptions())
 	const workers, perWorker, rounds = 6, 25, 98
 	ops, deadlocks := 0, 0

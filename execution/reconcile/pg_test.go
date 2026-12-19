@@ -245,7 +245,7 @@ func migrationSQL(t *testing.T) string {
 	return string(b)
 }
 
-func TestPGMigration_RunAgainHoiFromSideStatusDich(t *testing.T) {
+func TestPGMigration_IdempotentRerun(t *testing.T) {
 	_, admin := pgSetup(t)
 	ctx := context.Background()
 	sql := migrationSQL(t)
@@ -292,7 +292,7 @@ func rawExec(t *testing.T, st *pgstore.Store, ctx context.Context, sql string, a
 	return err
 }
 
-func TestPGRLS_TwoTenantNoRoAndPermissionOnlyAdd(t *testing.T) {
+func TestPGRLS_TenantIsolationAndAppendOnly(t *testing.T) {
 	st, admin := pgSetup(t)
 	pg := pgstore.NewPGReportStore(st, reconcile.DefaultTestOptions())
 	ctxA, tenA := newCtx("rlsa")
@@ -345,7 +345,7 @@ func TestPGRLS_TwoTenantNoRoAndPermissionOnlyAdd(t *testing.T) {
 	}
 }
 
-func TestPGRangStep_SchemaBlocksRecordInvalid(t *testing.T) {
+func TestPGConstraints_RejectInvalidRecords(t *testing.T) {
 	st, _ := pgSetup(t)
 	pg := pgstore.NewPGReportStore(st, reconcile.DefaultTestOptions())
 	ctx, _ := newCtx("check")
@@ -401,7 +401,7 @@ func adminCount(t *testing.T, admin *pgxpool.Pool, table, tenant string) int {
 	return n
 }
 
-func TestPG_LC74_MultipleLeakSameTenant_LineThoi_KeySequentialTR3(t *testing.T) {
+func TestPG_LC74_ConcurrentBatchesSameTenant_OrderedLocksTR3(t *testing.T) {
 	st, _ := pgSetup(t)
 	pg := pgstore.NewPGReportStore(st, reconcile.DefaultTestOptions())
 	ctx, _ := newCtx("nhieulo")
@@ -452,7 +452,7 @@ func TestPG_LC74_MultipleLeakSameTenant_LineThoi_KeySequentialTR3(t *testing.T) 
 	}
 }
 
-func TestPG_LC67_LC64_ErrorMidGiaoDich_NoNuaWrite_RunAgainHoiFrom(t *testing.T) {
+func TestPG_LC67_LC64_MidTxError_NoPartialWrite_IdempotentRetry(t *testing.T) {
 	st, admin := pgSetup(t)
 	items := []reconcile.Item{mk("u1", 0, withEntity("E1")), mk("u2", 0, withEntity("E2")), mk("u3", 0, withEntity("E3")), mk("u4", 0, withEntity("E4")), mk("u5", 0, withEntity("E5"))}
 
@@ -529,7 +529,7 @@ func TestPG_LC67_LC64_ErrorMidGiaoDich_NoNuaWrite_RunAgainHoiFrom(t *testing.T) 
 	}
 }
 
-func TestPG_LC53_LC64_BenVung_ViaKhoiLineAgain_HeldAndQuarantinedChildNguyen(t *testing.T) {
+func TestPG_LC53_LC64_DurabilityAcrossRestart_HeldAndQuarantinedPreserved(t *testing.T) {
 	_, app := pgstore.EnvDSN()
 	_, _ = pgSetup(t)
 	ctx, _ := newCtx("khoidong")
@@ -578,7 +578,7 @@ func normHistory(hs []reconcile.HistoryEntry) []reconcile.HistoryEntry {
 	return out
 }
 
-func TestPGNumberMatch_DropSmallAndPG_ChainNgauNhien(t *testing.T) {
+func TestPGParity_MemoryAndPG_RandomSequence(t *testing.T) {
 	st, _ := pgSetup(t)
 	pg := pgstore.NewPGReportStore(st, reconcile.DefaultTestOptions())
 	mem := reconcile.NewMemory(reconcile.DefaultTestOptions())

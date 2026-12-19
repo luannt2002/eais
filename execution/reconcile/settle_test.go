@@ -91,7 +91,7 @@ func wantTotal(t *testing.T, ctx context.Context, st Store, want string) {
 	}
 }
 
-func TestLC24_SendAgainAfterRoleMinute_SameNguoiSameText_VersionAfterHeldPossibleDuplicate(t *testing.T) {
+func TestLC24_ResendWithinWindow_HeldPossibleDuplicate(t *testing.T) {
 	forEachStore(t, func(t *testing.T, env storeEnv) {
 		ctx, _ := newCtx("lc24")
 		same := func(it *Item) { it.SenderID, it.Raw = "S1", "máy 03 cấp 1k" }
@@ -112,7 +112,7 @@ func TestLC24_SendAgainAfterRoleMinute_SameNguoiSameText_VersionAfterHeldPossibl
 	})
 }
 
-func TestLC25_NguoiDifferentBaoSameInW_VersionSendAfterHeld_BoundaryW(t *testing.T) {
+func TestLC25_DifferentSenderWithinWindow_HeldAtBoundaryW(t *testing.T) {
 	forEachStore(t, func(t *testing.T, env storeEnv) {
 		for _, c := range []struct {
 			gap    int
@@ -138,7 +138,7 @@ func TestLC25_NguoiDifferentBaoSameInW_VersionSendAfterHeld_BoundaryW(t *testing
 	})
 }
 
-func TestLC26_NoMergeOan_TwoMsgDifferentGroupHoacXaThanW_CaseTwoAccepted(t *testing.T) {
+func TestLC26_DifferentGroupOrBeyondWindow_BothAccepted(t *testing.T) {
 	forEachStore(t, func(t *testing.T, env storeEnv) {
 		ctx, _ := newCtx("lc26")
 		items := []Item{
@@ -159,7 +159,7 @@ func TestLC26_NoMergeOan_TwoMsgDifferentGroupHoacXaThanW_CaseTwoAccepted(t *test
 	})
 }
 
-func TestLC27_TwoLaneLevelThat_KeepBothAndMarkDuplicate(t *testing.T) {
+func TestLC27_HumanDecisions_KeepBothAndMarkDuplicate(t *testing.T) {
 	forEachStore(t, func(t *testing.T, env storeEnv) {
 		ctx, _ := newCtx("lc27a")
 		mustBatch(t, ctx, env.st, mk("M-1", 0), mk("M-2", 20))
@@ -211,7 +211,7 @@ func permutations(n int) [][]int {
 	return out
 }
 
-func TestLC63_DaoOrderDen_SameTotalSameSetHeld(t *testing.T) {
+func TestLC63_ReversedArrivalOrder_SameTotalSameHeldSet(t *testing.T) {
 	forEachStore(t, func(t *testing.T, env storeEnv) {
 		units := []Item{mk("p1", 0), mk("p2", 50), mk("p3", 100), mk("p4", 110, withEntity("E2")), mk("p5", 300, withValue("2000")), mk("p6", 330, withValue("2000"))}
 		want := map[string]string{
@@ -251,7 +251,7 @@ func TestLC63_DaoOrderDen_SameTotalSameSetHeld(t *testing.T) {
 	})
 }
 
-func TestLC75_VersionSendSomDenMuon_VersionAlreadyAcceptedConvertHeldWithHistory(t *testing.T) {
+func TestLC75_EarlierSentArrivesLate_PreviouslyAcceptedMovesToHeld(t *testing.T) {
 	forEachStore(t, func(t *testing.T, env storeEnv) {
 		ctx, _ := newCtx("lc75a")
 		first := mustDeliver(t, ctx, env.st, "b1", 1, mk("b", 30))
@@ -277,7 +277,7 @@ func TestLC75_VersionSendSomDenMuon_VersionAlreadyAcceptedConvertHeldWithHistory
 	})
 }
 
-func TestLC75_ChainThreeVersion_EachOrderDen_SameKetCuc(t *testing.T) {
+func TestLC75_ThreeRecordChain_AllArrivalOrdersConverge(t *testing.T) {
 	forEachStore(t, func(t *testing.T, env storeEnv) {
 		units := []Item{mk("a", 0), mk("b", 50), mk("c", 100)}
 		for _, perm := range permutations(3) {
@@ -293,7 +293,7 @@ func TestLC75_ChainThreeVersion_EachOrderDen_SameKetCuc(t *testing.T) {
 	})
 }
 
-func TestLC75_LevelAlreadyKeepBoth_NoHeldAgain_LevelEachThenKeeps(t *testing.T) {
+func TestLC75_KeepBothPairNotReheld_UnreviewedPairHeld(t *testing.T) {
 	forEachStore(t, func(t *testing.T, env storeEnv) {
 		ctx, _ := newCtx("lc75c")
 		mustBatch(t, ctx, env.st, mk("a", 0), mk("b", 30))
@@ -310,7 +310,7 @@ func TestLC75_LevelAlreadyKeepBoth_NoHeldAgain_LevelEachThenKeeps(t *testing.T) 
 	})
 }
 
-func TestLC77_DecisionOfNguoiNoMienTR3(t *testing.T) {
+func TestLC77_HumanDecisionDoesNotExemptFromTR3(t *testing.T) {
 	type variant struct {
 		name string
 		held Item
@@ -362,7 +362,7 @@ func TestLC77_DecisionOfNguoiNoMienTR3(t *testing.T) {
 	})
 }
 
-func TestLC77_DecisionWithoutVersionValidBefore_Accepted(t *testing.T) {
+func TestLC77_DecisionWithNoPriorRecord_Accepted(t *testing.T) {
 	forEachStore(t, func(t *testing.T, env storeEnv) {
 		ctx, _ := newCtx("lc77x")
 		mustBatch(t, ctx, env.st, mk("A", 0), mk("B", 200, heldFor(ReasonAmbiguousEntity), withEntity("")))
@@ -374,7 +374,7 @@ func TestLC77_DecisionWithoutVersionValidBefore_Accepted(t *testing.T) {
 	})
 }
 
-func TestLC78_VersionAlreadyQuyetIsDanhPriceAgain_VersionSendSomDenMuon(t *testing.T) {
+func TestLC78_ReviewedRecordReevaluatedWhenEarlierArrives(t *testing.T) {
 	forEachStore(t, func(t *testing.T, env storeEnv) {
 		ctx, _ := newCtx("lc78")
 		mustDeliver(t, ctx, env.st, "b1", 1, mk("B", 20, heldFor(ReasonAmbiguousEntity), withEntity("")))
@@ -414,7 +414,7 @@ func leaveWays() []leaveWay {
 	}
 }
 
-func TestLC81_i_VersionRoiGroupAfterWhenLevelAlreadyDen_VersionAfterStillHeld(t *testing.T) {
+func TestLC81_i_PriorLeavesAfterArrival_SuccessorStaysHeld(t *testing.T) {
 	forEachStore(t, func(t *testing.T, env storeEnv) {
 		for _, w := range leaveWays() {
 			ctx, _ := newCtx("lc81i")
@@ -437,7 +437,7 @@ func TestLC81_i_VersionRoiGroupAfterWhenLevelAlreadyDen_VersionAfterStillHeld(t 
 	})
 }
 
-func TestLC81_i_NguoiBacVersionValidBefore_VersionAfterNoiAgainDuplicateOf(t *testing.T) {
+func TestLC81_i_PriorRejected_SuccessorRelinksDuplicateOf(t *testing.T) {
 	forEachStore(t, func(t *testing.T, env storeEnv) {
 		ctx, _ := newCtx("lc81b")
 		mustBatch(t, ctx, env.st, mk("z", 0), mk("a", 30), mk("b", 60))
@@ -450,7 +450,7 @@ func TestLC81_i_NguoiBacVersionValidBefore_VersionAfterNoiAgainDuplicateOf(t *te
 	})
 }
 
-func TestLC81_ii_iii_VersionRoiGroupBeforeWhenVersionAfterDen_VersionAfterAccepted(t *testing.T) {
+func TestLC81_ii_iii_PriorLeavesBeforeArrival_SuccessorAccepted(t *testing.T) {
 	forEachStore(t, func(t *testing.T, env storeEnv) {
 		ctx, _ := newCtx("lc81ii")
 		mustDeliver(t, ctx, env.st, "b1", 1, mk("a", 0))
@@ -464,7 +464,7 @@ func TestLC81_ii_iii_VersionRoiGroupBeforeWhenVersionAfterDen_VersionAfterAccept
 	})
 }
 
-func TestLC81_iv_ThreeVersionNoiContinue_KeepBothRoiMRoiGroup(t *testing.T) {
+func TestLC81_iv_ThreeChain_KeepBothThenMiddleLeaves(t *testing.T) {
 	ways := append(leaveWays(), leaveWay{"MARK_DUPLICATE", func(t *testing.T, ctx context.Context, st Store, key string) { markDup(t, ctx, st, key) }, "0"})
 	forEachStore(t, func(t *testing.T, env storeEnv) {
 		for _, w := range ways {
@@ -500,7 +500,7 @@ func TestLC81_iv_ThreeVersionNoiContinue_KeepBothRoiMRoiGroup(t *testing.T) {
 	})
 }
 
-func TestLC81_iv_TotalNoGroupCaseAAndC(t *testing.T) {
+func TestLC81_iv_TotalExcludesUnreviewedOuterPair(t *testing.T) {
 	forEachStore(t, func(t *testing.T, env storeEnv) {
 		for _, near := range []bool{true, false} {
 			cMin := 70
@@ -531,7 +531,7 @@ func wantStale(t *testing.T, name string, err error, seen, current string) {
 	}
 }
 
-func TestLC83_i_VersionKiaAlreadyIsManualHoi_CommandTrenManHinhLegacyIsReject(t *testing.T) {
+func TestLC83_i_PeerRetracted_StaleDecisionRejected(t *testing.T) {
 	forEachStore(t, func(t *testing.T, env storeEnv) {
 		for _, d := range []Decision{DecMarkDuplicate, DecKeepBoth} {
 			ctx, _ := newCtx("lc83i")
@@ -566,7 +566,7 @@ func TestLC83_i_VersionKiaAlreadyIsManualHoi_CommandTrenManHinhLegacyIsReject(t 
 	})
 }
 
-func TestLC83_ii_VersionDifferentChenVaoMid_CommandTrenManHinhLegacyIsReject(t *testing.T) {
+func TestLC83_ii_PeerInsertedBetween_StaleDecisionRejected(t *testing.T) {
 	forEachStore(t, func(t *testing.T, env storeEnv) {
 		for _, d := range []Decision{DecMarkDuplicate, DecKeepBoth} {
 			ctx, _ := newCtx("lc83ii")
@@ -590,7 +590,7 @@ func TestLC83_ii_VersionDifferentChenVaoMid_CommandTrenManHinhLegacyIsReject(t *
 	})
 }
 
-func TestLC83_CommandMissingSeenDuplicateOf_IsReject(t *testing.T) {
+func TestLC83_MissingExpectedDuplicateOf_Rejected(t *testing.T) {
 	forEachStore(t, func(t *testing.T, env storeEnv) {
 		for _, d := range []Decision{DecMarkDuplicate, DecKeepBoth} {
 			ctx, _ := newCtx("lc83m")
@@ -628,7 +628,7 @@ func wantReturned(t *testing.T, ctx context.Context, st Store, key, dupOf string
 	}
 }
 
-func TestLC84_i_ii_iii_VersionAllowedKeepsRoiGroupAfterDecision_VersionIsBacQuayAgainHeld(t *testing.T) {
+func TestLC84_i_ii_iii_KeptLeavesGroup_MarkedDuplicateReturnsToHeld(t *testing.T) {
 	forEachStore(t, func(t *testing.T, env storeEnv) {
 		for _, w := range leaveWays() {
 			ctx, _ := newCtx("lc84a")
@@ -644,7 +644,7 @@ func TestLC84_i_ii_iii_VersionAllowedKeepsRoiGroupAfterDecision_VersionIsBacQuay
 	})
 }
 
-func TestLC84_iv_BanDuocGiuRoiBangChinhMarkDuplicate_BanBiBacDiTheo(t *testing.T) {
+func TestLC84_iv_KeptMarkedDuplicate_CascadesToDependent(t *testing.T) {
 	forEachStore(t, func(t *testing.T, env storeEnv) {
 		ctx, _ := newCtx("lc84iv")
 		mustBatch(t, ctx, env.st, mk("z", 0), mk("a", 30), mk("b", 60))
@@ -668,7 +668,7 @@ func TestLC84_iv_BanDuocGiuRoiBangChinhMarkDuplicate_BanBiBacDiTheo(t *testing.T
 	})
 }
 
-func TestLC84_v_TwoVersionIsBacSameBySingleVersion_SameQuayAgain(t *testing.T) {
+func TestLC84_v_TwoDuplicatesOfSameKept_BothReturnToHeld(t *testing.T) {
 	forEachStore(t, func(t *testing.T, env storeEnv) {
 		ctx, _ := newCtx("lc84v")
 		mustBatch(t, ctx, env.st, mk("a", 0), mk("b", 30), mk("c", 60))
@@ -685,7 +685,7 @@ func TestLC84_v_TwoVersionIsBacSameBySingleVersion_SameQuayAgain(t *testing.T) {
 	})
 }
 
-func TestLC84_vi_VersionAllowedKeepsAlreadyWithDecisionOfNguoi_ManualHoiThenVersionIsBacQuayAgain(t *testing.T) {
+func TestLC84_vi_KeptWithHumanDecisionRetracted_DuplicateReturnsToHeld(t *testing.T) {
 	forEachStore(t, func(t *testing.T, env storeEnv) {
 		ctx, _ := newCtx("lc84vi")
 		mustDeliver(t, ctx, env.st, "b1", 1, mk("a", 0, heldFor(ReasonAmbiguousEntity), withEntity("")))
@@ -701,7 +701,7 @@ func TestLC84_vi_VersionAllowedKeepsAlreadyWithDecisionOfNguoi_ManualHoiThenVers
 	})
 }
 
-func TestLC84_vii_VersionAllowedKeepsInProgressRejectedRoiGroup_VersionDuplicateQuayAgain(t *testing.T) {
+func TestLC84_vii_KeptRejected_DuplicateReturnsToHeld(t *testing.T) {
 	forEachStore(t, func(t *testing.T, env storeEnv) {
 		for _, w := range leaveWays() {
 			ctx, _ := newCtx("lc84vii")
@@ -723,7 +723,7 @@ func TestLC84_vii_VersionAllowedKeepsInProgressRejectedRoiGroup_VersionDuplicate
 	})
 }
 
-func TestR601_ApplyDinhChinhLamBanDuocGiuSuperseded_BanBiBacQuayLaiHeld(t *testing.T) {
+func TestR601_AmendSupersedesKept_DuplicateReturnsToHeld(t *testing.T) {
 	forEachStore(t, func(t *testing.T, env storeEnv) {
 		ctx, _ := newCtx("r601")
 		markedPair(t, ctx, env.st)
@@ -743,7 +743,7 @@ func TestR601_ApplyDinhChinhLamBanDuocGiuSuperseded_BanBiBacQuayLaiHeld(t *testi
 	})
 }
 
-func TestLC15_ApplyTopMain_VersionRootSupersededTotalChangeValid(t *testing.T) {
+func TestLC15_AmendAccepted_OriginalSupersededTotalUpdated(t *testing.T) {
 	forEachStore(t, func(t *testing.T, env storeEnv) {
 		ctx, _ := newCtx("lc15")
 		mustDeliver(t, ctx, env.st, "b1", 1, mk("o", 0, withValue("3000")))
@@ -770,7 +770,7 @@ func TestLC15_ApplyTopMain_VersionRootSupersededTotalChangeValid(t *testing.T) {
 	})
 }
 
-func TestLC16_RejectTopMain_TotalNoChange(t *testing.T) {
+func TestLC16_AmendRejected_TotalUnchanged(t *testing.T) {
 	forEachStore(t, func(t *testing.T, env storeEnv) {
 		ctx, _ := newCtx("lc16")
 		mustDeliver(t, ctx, env.st, "b1", 1, mk("o", 0, withValue("3000")))
@@ -784,7 +784,7 @@ func TestLC16_RejectTopMain_TotalNoChange(t *testing.T) {
 	})
 }
 
-func TestApply_RunTR3_TopMainNghiDuplicateVersionAlreadyWith(t *testing.T) {
+func TestAmend_TriggersTR3_DetectsPossibleDuplicate(t *testing.T) {
 	forEachStore(t, func(t *testing.T, env storeEnv) {
 		ctx, _ := newCtx("applytr3")
 		mustDeliver(t, ctx, env.st, "b1", 1, mk("o", 0, withValue("3000")))
@@ -799,7 +799,7 @@ func TestApply_RunTR3_TopMainNghiDuplicateVersionAlreadyWith(t *testing.T) {
 	})
 }
 
-func TestDecision_TableSuThat_InvalidDecisionIsRejectRecordNoChange(t *testing.T) {
+func TestDecision_TruthTable_InvalidDecisionRejected(t *testing.T) {
 	allowed := map[Reason][]Decision{
 		ReasonAmbiguousEntity:        {DecChoose, DecReject},
 		ReasonNumberReadingUncertain: {DecCorrect, DecReject},
@@ -864,7 +864,7 @@ func TestDecision_TableSuThat_InvalidDecisionIsRejectRecordNoChange(t *testing.T
 	})
 }
 
-func TestCorrect_MissingFieldOnStepForAccepted_IsReject(t *testing.T) {
+func TestAmend_MissingRequiredField_Rejected(t *testing.T) {
 	forEachStore(t, func(t *testing.T, env storeEnv) {
 		ctx, _ := newCtx("corr")
 		mustDeliver(t, ctx, env.st, "b", 1, mk("q", 0, quarantinedFor(ReasonUnparseable), withEntity(""), withDay(""), withValue("")))
@@ -876,7 +876,7 @@ func TestCorrect_MissingFieldOnStepForAccepted_IsReject(t *testing.T) {
 	})
 }
 
-func TestRetract_RecordThanhRetractedRoiKhoiTotalAndGroup(t *testing.T) {
+func TestRetract_MovesToRetractedAndLeavesTotal(t *testing.T) {
 	forEachStore(t, func(t *testing.T, env storeEnv) {
 		ctx, _ := newCtx("rtr")
 		mustDeliver(t, ctx, env.st, "b", 1, mk("a", 0))
@@ -895,7 +895,7 @@ func TestRetract_RecordThanhRetractedRoiKhoiTotalAndGroup(t *testing.T) {
 	})
 }
 
-func TestAmend_VersionEachVersionIncreaseHistoryKeeps(t *testing.T) {
+func TestAmend_IncrementsVersionAndPreservesHistory(t *testing.T) {
 	forEachStore(t, func(t *testing.T, env storeEnv) {
 		ctx, _ := newCtx("amd")
 		mustDeliver(t, ctx, env.st, "b", 1, mk("a", 0, withValue("1000")))
@@ -921,7 +921,7 @@ func TestAmend_VersionEachVersionIncreaseHistoryKeeps(t *testing.T) {
 	})
 }
 
-func TestAmend_ChangeGroup_DeleteLevelAlreadyXet(t *testing.T) {
+func TestAmend_ChangingGroup_ClearsReviewedPairs(t *testing.T) {
 	forEachStore(t, func(t *testing.T, env storeEnv) {
 		ctx, _ := newCtx("amdp")
 		mustBatch(t, ctx, env.st, mk("a", 0), mk("c", 30))
@@ -937,7 +937,7 @@ func TestAmend_ChangeGroup_DeleteLevelAlreadyXet(t *testing.T) {
 	})
 }
 
-func TestAmend_VersionKiaChangeNoiValidRoiTroAgain_LevelAlreadyXetNoSubLaneTroAgain(t *testing.T) {
+func TestAmend_PeerChangesContentAndReturns_ReviewedPairCleared(t *testing.T) {
 	forEachStore(t, func(t *testing.T, env storeEnv) {
 		ctx, _ := newCtx("amdq")
 		mustBatch(t, ctx, env.st, mk("a", 0), mk("c", 30))
@@ -953,7 +953,7 @@ func TestAmend_VersionKiaChangeNoiValidRoiTroAgain_LevelAlreadyXetNoSubLaneTroAg
 	})
 }
 
-func TestLC65_TwoMoneyTrinhIngestLineThoi_SameCodeMsg(t *testing.T) {
+func TestLC65_ConcurrentIngest_SameSourceID(t *testing.T) {
 	forEachStore(t, func(t *testing.T, env storeEnv) {
 		for round := 0; round < 60; round++ {
 			ctx, _ := newCtx("lc65")
@@ -996,7 +996,7 @@ func TestLC65_TwoMoneyTrinhIngestLineThoi_SameCodeMsg(t *testing.T) {
 	})
 }
 
-func TestAmend_VersionJustChangeGroupRoiTroAgain_LevelAlreadyXetOfMainNoNoSubLaneTroAgain(t *testing.T) {
+func TestAmend_RecordLeavesGroupAndReturns_ReviewedPairCleared(t *testing.T) {
 	forEachStore(t, func(t *testing.T, env storeEnv) {
 		ctx, _ := newCtx("amdr")
 		mustBatch(t, ctx, env.st, mk("a", 0), mk("c", 30))
