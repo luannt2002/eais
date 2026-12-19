@@ -9,7 +9,7 @@ Follow these non-negotiable invariants on every change in `eais`. Keep this rule
 
 ## 1. Canonical 7-Layer Topology (Zero Drift)
 - Reference `docs/repo_structure_blueprint.md` before adding or moving files.
-- Layers: `core/` (immutable kernel & S0–S10 orchestrator) · `data/` (ingestion/normalization/entity/truth) · `intelligence/` (intent/router/rag/models) · `reliability/` (S9 validation) · `execution/` (commands/reports) · `platform/` + `db/migrations/` (PostgreSQL RLS) · `observability/` (traces/sanitize) · `cmd/` (`eais`).
+- Layers: `core/` (immutable kernel & S0–S10 orchestrator) · `data/` (ingestion/normalization/entity/truth) · `intelligence/` (intent/router/rag/models) · `reliability/` (guard/validation/grader) · `execution/` (approvals/dataguard/discrepancy/mcp/quota/reconcile/sqlguard/toolcalling) · `platform/` + `db/migrations/` (PostgreSQL RLS) · `observability/` (traces/metrics) · `cmd/` (`eais`).
 - Pure domain logic (`core/contracts`, `core/decimal`, `core/policy`, `intelligence/router`, `data/sourceoftruth`) MUST NOT import concrete infra (`pgx`, `net/http` servers, file-format drivers). Depend on consumer-defined interfaces (DIP).
 
 ## 2. Hard Size, Style & Naming Ceilings
@@ -17,6 +17,7 @@ Follow these non-negotiable invariants on every change in `eais`. Keep this rule
 - **100% English identifiers & filenames:** All directories, `.go` files, `*_test.go` files, types, functions, variables, and `Test*` names MUST be idiomatic English. Vietnamese is permitted **only** in user-facing messages/errors and Vietnamese tenant YAML packs/fixtures.
 - **Zero comment slop:** Do NOT add explanatory/historical/issue-ID comments. Only compiler directives (`//go:build`, `//go:embed`) are allowed. Encode constraints in types, names, and tests.
 - **Zero band-aid/versioned/historical filenames:** NEVER name files `*_fix*`, `*_fixes*`, `*_hotfix*`, `*_patch*`, `*_phase1*`, `*_tier1*`, `*_tier2*`, `*_wave*`, `*_v1*`, `*_v2*`, `*_tmp*`, or milestone tags (`*_0e*`, `*_u1*`). Always name files strictly by their canonical domain responsibility (deterministically enforced by `gatecheck` via `.repo-gates.json`).
+- **Zero test-file spam (1:1 `<file>.go` → `<file>_test.go` default):** Append bugfix/edge/hardening cases into the existing `<file>_test.go`; NEVER spawn ad-hoc `*_regression*_test.go`, `*_hardening_test.go`, `*_edge_cases_test.go`, or `*_fix_test.go` files. Separate test files are allowed ONLY for `*_fuzz_test.go`, `*_bench_test.go`, `*_pg_test.go` / `*_integration_test.go`, or when `<file>_test.go` exceeds 500 lines.
 - **Zero 1-line pass-through wrappers, dead code, or legacy type aliases.**
 
 ## 3. Correctness, SOLID & Big-O Invariants
