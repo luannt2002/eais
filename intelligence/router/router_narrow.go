@@ -51,7 +51,9 @@ func narrowByParent(it contracts.Intent, slot string, cur *contracts.EntityRef, 
 	if len(keep) != 1 {
 		delete(slots, slot)
 		it.Slots = slots
-		it.Missing = append(slices.Clone(it.Missing), slot)
+		if !slices.Contains(it.Missing, slot) {
+			it.Missing = append(slices.Clone(it.Missing), slot)
+		}
 		return it, nar
 	}
 	return assignNarrowedSlot(it, slots, slot, keep[0], nar)

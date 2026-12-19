@@ -57,6 +57,9 @@ func Route(set *intent.Set, cls intent.Result, in contracts.NormalizedInput, pr 
 	var narrowed contracts.Narrowing
 	defer func() { plan.Checked, plan.Narrowed = checked, narrowed }()
 
+	if lineage == nil {
+		lineage = func(e contracts.EntityRef) []string { return []string{e.Key} }
+	}
 	check := func(rule string, route contracts.RouteKind, fired bool, detail string) bool {
 		checked = append(checked, contracts.RouteCheck{Rule: rule, Route: route, Fired: fired, Detail: detail})
 		return fired
@@ -68,17 +71,20 @@ func Route(set *intent.Set, cls intent.Result, in contracts.NormalizedInput, pr 
 
 	def, ok := set.Def(cls.Intent.Name)
 	if !ok {
-		return contracts.RoutePlan{
-			Route:   contracts.RouteReject,
-			Intent:  cls.Intent,
-			Reason:  "ý định không tồn tại trong bộ định nghĩa: " + cls.Intent.Name,
-			Outcome: contracts.OutcomeOutOfScope,
-		}
+		return unknownIntentPlan(cls.Intent, cls.Intent.Name)
 	}
 	held := pol.Holding(pr, def.Capability)
 	if cls.Compare != "" {
-		cdef, _ := set.Def(cls.Compare)
+		cdef, ok := set.Def(cls.Compare)
+		if !ok {
+			return unknownIntentPlan(cls.Intent, cls.Compare)
+		}
 		held = pol.Holding(held, cdef.Capability)
+	}
+	if cls.Knowledge != "" {
+		if _, ok := set.Def(cls.Knowledge); !ok {
+			return unknownIntentPlan(cls.Intent, cls.Knowledge)
+		}
 	}
 
 	cls.Intent, narrowed = narrow(cls, def, held, pol, st.NarrowParent, lineage)
@@ -97,18 +103,28 @@ func Route(set *intent.Set, cls intent.Result, in contracts.NormalizedInput, pr 
 	return resolveFinalPlan(plan, cls, def, check)
 }
 
+func unknownIntentPlan(it contracts.Intent, name string) contracts.RoutePlan {
+	return contracts.RoutePlan{
+		Route:   contracts.RouteReject,
+		Intent:  it,
+		Reason:  "ý định không tồn tại trong bộ định nghĩa: " + name,
+		Outcome: contracts.OutcomeOutOfScope,
+	}
+}
+
 func applyBlocked(plan, blocked contracts.RoutePlan) contracts.RoutePlan {
 	plan.Route, plan.Template, plan.Outcome, plan.Reason = blocked.Route, blocked.Template, blocked.Outcome, blocked.Reason
 	return plan
 }
 
 func checkMissingSlots(cls intent.Result, in contracts.NormalizedInput, check checkFn) (contracts.RoutePlan, bool) {
-	if !check("thiếu khe bắt buộc", contracts.RouteClarification, len(cls.Intent.Missing) > 0, orNone(strings.Join(cls.Intent.Missing, ", "), "mọi khe bắt buộc đã có")) {
+	joined := strings.Join(cls.Intent.Missing, ", ")
+	if !check("thiếu khe bắt buộc", contracts.RouteClarification, len(cls.Intent.Missing) > 0, orNone(joined, "mọi khe bắt buộc đã có")) {
 		return contracts.RoutePlan{}, false
 	}
-	reason := "thiếu khe bắt buộc: " + strings.Join(cls.Intent.Missing, ", ")
+	reason := "thiếu khe bắt buộc: " + joined
 	if cls.Unclear.Any() {
-		reason = "câu nêu nhiều giá trị khác nhau hoặc ngày hỏng cho khe: " + strings.Join(cls.Intent.Missing, ", ")
+		reason = "câu nêu nhiều giá trị khác nhau hoặc ngày hỏng cho khe: " + joined
 	}
 	if len(in.Ambiguities) > 0 {
 		reason += " (có viết tắt mơ hồ)"
@@ -175,7 +191,10 @@ func routeNeedMeaning(set *intent.Set, cls intent.Result, pr contracts.Principal
 	for _, e := range cls.Mentioned {
 		keys := lineage(e)
 		out := !slices.ContainsFunc(cls.NeedMeaning, func(m string) bool {
-			d, _ := set.Def(m)
+			d, ok := set.Def(m)
+			if !ok {
+				return false
+			}
 			return pol.InScope(pol.Holding(pr, d.Capability), keys)
 		})
 		if check("phạm vi dữ liệu (câu hỏi nghĩa số liệu)", contracts.RouteReject, out, e.Key+": "+pick(out, "ngoài phạm vi", "trong phạm vi")) {
