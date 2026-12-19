@@ -29,7 +29,7 @@ func ngay(s string) func() time.Time {
 
 const cauDinhMuc = "Định mức nhiên liệu của máy xúc bánh xích 1,2 m³ theo quy định nội bộ là bao nhiêu?"
 
-func TestRetrieveChiBanDangHieuLuc(t *testing.T) {
+func TestRetrieveOnlyEffectiveVersion(t *testing.T) {
 	ix := NewMemoryIndex("a", []Document{
 		dinhMuc("SOP-NL-ĐM-01", 2, StatusApproved, "2025-01-01", "2026-03-01", "16"),
 		dinhMuc("SOP-NL-ĐM-01", 3, StatusApproved, "2026-03-01", "", "17"),
@@ -96,7 +96,7 @@ func TestRetrieveWithoutVersionDiffLuc(t *testing.T) {
 	}
 }
 
-func TestRetrieveStatusNotYetDuyetNoPhucVu(t *testing.T) {
+func TestRetrieveUnapprovedStatusNotServed(t *testing.T) {
 	for _, st := range []string{StatusDraft, StatusNeedsReview, StatusSuperseded} {
 		ix := NewMemoryIndex("a", []Document{dinhMuc("SOP-X", 1, st, "2026-01-01", "", "17")})
 		ix.Now = ngay("2026-10-19")
@@ -150,7 +150,7 @@ func TestRetrieveDocumentNoVersionPreserves(t *testing.T) {
 	}
 }
 
-func TestLoadMarkdownPhanDau(t *testing.T) {
+func TestLoadMarkdownFrontMatter(t *testing.T) {
 	dir := t.TempDir()
 	write := func(name, s string) {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(s), 0o600); err != nil {
@@ -214,7 +214,7 @@ func versionsOf(n *VersionNotice) string {
 	return strings.Join(s, ",")
 }
 
-func TestLoadMarkdownCRLFvaBOM(t *testing.T) {
+func TestLoadMarkdownCRLFAndBOM(t *testing.T) {
 	for name, s := range map[string]string{
 		"crlf.md": "---\r\nid: SOP-X\r\nversion: 1\r\nstatus: draft\r\n---\r\n# Định mức\r\nMáy xúc 99 L/giờ\r\n",
 		"bom.md":  "\ufeff---\nid: SOP-X\nversion: 1\nstatus: draft\n---\n# Định mức\nMáy xúc 99 L/giờ\n",
@@ -230,7 +230,7 @@ func TestLoadMarkdownCRLFvaBOM(t *testing.T) {
 	}
 }
 
-func TestLoadMarkdownKhaiSaiKhac(t *testing.T) {
+func TestLoadMarkdownInvalidFrontMatter(t *testing.T) {
 	for name, files := range map[string]map[string]string{
 		"vừa không phiên bản vừa có bản": {"SOP-X.md": "# T\nb", "v3.md": "---\nid: SOP-X\nversion: 3\nstatus: approved\n---\n# T\nb"},
 		"bản không nguyên":               {"x.md": "---\nid: X\nversion: 2.7\nstatus: approved\n---\n# T\nb"},
@@ -308,7 +308,7 @@ func TestRetrieveNoticeMidTwoDocument(t *testing.T) {
 	}
 }
 
-func TestRetrieveNgayChuyenBan(t *testing.T) {
+func TestRetrieveVersionTransitionDate(t *testing.T) {
 	ix := NewMemoryIndex("a", []Document{
 		dinhMuc("SOP-NL-ĐM-01", 2, StatusApproved, "2025-01-01", "2026-03-01", "16"),
 		dinhMuc("SOP-NL-ĐM-01", 3, StatusApproved, "2026-03-01", "", "17"),

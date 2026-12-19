@@ -226,7 +226,11 @@ func CosineSim32(a, b []float32) float64 {
 	if na == 0 || nb == 0 {
 		return 0
 	}
-	return dot / (math.Sqrt(na) * math.Sqrt(nb))
+	res := dot / (math.Sqrt(na) * math.Sqrt(nb))
+	if math.IsNaN(res) || math.IsInf(res, 0) {
+		return 0
+	}
+	return res
 }
 
 func charTrigrams(s string) map[string]struct{} {

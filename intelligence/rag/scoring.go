@@ -56,19 +56,22 @@ func (ix *MemoryIndex) retrieveUncached(ctx context.Context, pr contracts.Princi
 	}
 	today := ix.today()
 	serving := map[string]int{}
-	live := map[string]bool{}
-	vis := map[*Document]bool{}
+	live := map[string]struct{}{}
+	vis := map[*Document]struct{}{}
 	seen, totalLen := 0, 0
 	for _, d := range ix.docs {
-		if vis[d] = ix.visible(d, pr); !vis[d] {
+		if !ix.visible(d, pr) {
 			continue
 		}
+		vis[d] = struct{}{}
 		seen += ix.docChunks[d]
 		totalLen += ix.docLens[d]
 		if servable(d, today) {
 			serving[d.ID]++
 		}
-		live[d.ID] = live[d.ID] || d.Status != StatusSuperseded
+		if d.Status != StatusSuperseded {
+			live[d.ID] = struct{}{}
+		}
 	}
 
 	avgDocLen := 0.0
@@ -85,12 +88,10 @@ func (ix *MemoryIndex) retrieveUncached(ctx context.Context, pr contracts.Princi
 			rep.Path = "lai, xếp lại"
 		}
 	}
-	for d, v := range vis {
-		if v {
-			rep.Docs++
-			if !servable(d, today) {
-				rep.NotServable++
-			}
+	for d := range vis {
+		rep.Docs++
+		if !servable(d, today) {
+			rep.NotServable++
 		}
 	}
 	if miss := ix.missingSections(query, vis); miss != "" {
@@ -102,16 +103,17 @@ func (ix *MemoryIndex) retrieveUncached(ctx context.Context, pr contracts.Princi
 	}
 
 	if tq := queryTerms(topic); len(tq) > 0 {
-		docs, in := map[string]bool{}, map[string]map[string]bool{}
+		docs, in := map[string]struct{}{}, map[string]map[string]struct{}{}
 		for i := range ix.chunks {
-			if c := &ix.chunks[i]; vis[c.doc] {
-				docs[c.doc.ID] = true
+			c := &ix.chunks[i]
+			if _, ok := vis[c.doc]; ok {
+				docs[c.doc.ID] = struct{}{}
 				for t := range tq {
 					if c.terms[t] > 0 {
 						if in[t] == nil {
-							in[t] = map[string]bool{}
+							in[t] = map[string]struct{}{}
 						}
-						in[t][c.doc.ID] = true
+						in[t][c.doc.ID] = struct{}{}
 					}
 				}
 			}
@@ -155,9 +157,11 @@ func (ix *MemoryIndex) retrieveUncached(ctx context.Context, pr contracts.Princi
 		switch id := c.doc.ID; {
 		case serving[id] == 1 && servable(c.doc, today):
 			hits = append(hits, scored{c, s})
-		case serving[id] != 1 && live[id] && (s > noticeScore || s == noticeScore && id < noticeID):
-			noticeID, noticeScore = id, s
-			noticeExpired = serving[id] == 0 && c.doc.Status == StatusApproved && c.doc.EffectiveTo != "" && c.doc.EffectiveTo <= today
+		case serving[id] != 1:
+			if _, isLive := live[id]; isLive && (s > noticeScore || s == noticeScore && id < noticeID) {
+				noticeID, noticeScore = id, s
+				noticeExpired = serving[id] == 0 && c.doc.Status == StatusApproved && c.doc.EffectiveTo != "" && c.doc.EffectiveTo <= today
+			}
 		}
 	}
 	if ix.Booster == nil && len(ix.postings) > 0 {
@@ -169,7 +173,7 @@ func (ix *MemoryIndex) retrieveUncached(ctx context.Context, pr contracts.Princi
 				}
 				candSeen[pos] = struct{}{}
 				c := &ix.chunks[pos]
-				if vis[c.doc] {
+				if _, ok := vis[c.doc]; ok {
 					scoreChunk(c)
 				}
 			}
@@ -177,7 +181,7 @@ func (ix *MemoryIndex) retrieveUncached(ctx context.Context, pr contracts.Princi
 	} else {
 		for i := range ix.chunks {
 			c := &ix.chunks[i]
-			if vis[c.doc] {
+			if _, ok := vis[c.doc]; ok {
 				scoreChunk(c)
 			}
 		}
@@ -219,7 +223,8 @@ func (ix *MemoryIndex) retrieveUncached(ctx context.Context, pr contracts.Princi
 		out, cs = append(out, evidenceOf(h.c, h.s)), append(cs, h.c)
 	}
 	cs, out = ix.extend(ctx, query, df, seen, func(c *chunk) bool {
-		return vis[c.doc] && serving[c.doc.ID] == 1 && servable(c.doc, today)
+		_, ok := vis[c.doc]
+		return ok && serving[c.doc.ID] == 1 && servable(c.doc, today)
 	}, cs, out)
 	return widen(ctx, cs, out), nil
 }
@@ -231,12 +236,12 @@ func report(ctx context.Context) *contracts.RetrievalReport {
 	return &contracts.RetrievalReport{}
 }
 
-func (ix *MemoryIndex) queryDF(q []string, vis map[*Document]bool) map[string]int {
+func (ix *MemoryIndex) queryDF(q []string, vis map[*Document]struct{}) map[string]int {
 	df := make(map[string]int, len(q))
 	for _, t := range q {
 		n := 0
 		for _, pos := range ix.postings[t] {
-			if vis[ix.chunks[pos].doc] {
+			if _, ok := vis[ix.chunks[pos].doc]; ok {
 				n++
 			}
 		}
@@ -265,13 +270,13 @@ func idfScore(c *chunk, q []string, df map[string]int, seen int) float64 {
 }
 
 func dupText() func(*chunk) bool {
-	seen := map[string]bool{}
+	seen := map[string]struct{}{}
 	return func(c *chunk) bool {
 		k := strings.ToLower(normalization.CollapseSpaces(normalization.NFC(c.text)))
-		if seen[k] {
+		if _, dup := seen[k]; dup {
 			return true
 		}
-		seen[k] = true
+		seen[k] = struct{}{}
 		return false
 	}
 }

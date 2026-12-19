@@ -9,7 +9,6 @@ import (
 	ragchunk "github.com/luannt2002/eais/intelligence/rag/chunk"
 	"github.com/luannt2002/eais/intelligence/rag/retrieve"
 	"maps"
-	"math"
 	"slices"
 	"strings"
 
@@ -71,38 +70,19 @@ func stripSyntheticPathLine(text, title string) string {
 func releasable(d *Document) bool { return d.Status == "" || d.Status == StatusApproved }
 
 func (ix *MemoryIndex) EmbedTexts() []string {
-	seen := map[string]bool{}
+	seen := map[string]struct{}{}
 	var out []string
 	for i := range ix.chunks {
 		if !releasable(ix.chunks[i].doc) {
 			continue
 		}
-		if t := embedText(&ix.chunks[i]); !seen[t] {
-			seen[t] = true
+		t := embedText(&ix.chunks[i])
+		if _, dup := seen[t]; !dup {
+			seen[t] = struct{}{}
 			out = append(out, t)
 		}
 	}
 	return out
-}
-
-func cosine(a, b []float32) float64 {
-	if len(a) == 0 || len(a) != len(b) {
-		return 0
-	}
-	var dot, na, nb float64
-	for i := range a {
-		dot += float64(a[i]) * float64(b[i])
-		na += float64(a[i]) * float64(a[i])
-		nb += float64(b[i]) * float64(b[i])
-	}
-	if na == 0 || nb == 0 {
-		return 0
-	}
-	res := dot / math.Sqrt(na*nb)
-	if math.IsNaN(res) || math.IsInf(res, 0) {
-		return 0
-	}
-	return res
 }
 
 type hybridCand struct {
@@ -129,7 +109,7 @@ func candOrder(score func(*hybridCand) float64) func(a, b *hybridCand) int {
 }
 
 func (ix *MemoryIndex) hybrid(ctx context.Context, pr contracts.Principal, query string, k int, today string,
-	vis map[*Document]bool, serving map[string]int, live map[string]bool, df map[string]int, seen int, avgDocLen float64) ([]contracts.Evidence, error) {
+	vis map[*Document]struct{}, serving map[string]int, live map[string]struct{}, df map[string]int, seen int, avgDocLen float64) ([]contracts.Evidence, error) {
 	sem := ix.Semantic
 	q := slices.Sorted(maps.Keys(queryTerms(query)))
 
@@ -137,7 +117,9 @@ func (ix *MemoryIndex) hybrid(ctx context.Context, pr contracts.Principal, query
 	for i := range ix.chunks {
 		c := &ix.chunks[i]
 		id := c.doc.ID
-		if vis[c.doc] && releasable(c.doc) && (serving[id] == 1 && servable(c.doc, today) || serving[id] != 1 && live[id]) {
+		_, isVis := vis[c.doc]
+		_, isLive := live[id]
+		if isVis && releasable(c.doc) && (serving[id] == 1 && servable(c.doc, today) || serving[id] != 1 && isLive) {
 			cs = append(cs, &hybridCand{c: c, kw: ix.lexicalScore(c, q, df, seen, avgDocLen)})
 		}
 	}
@@ -246,7 +228,7 @@ func scoreCosine(ctx context.Context, sem *Semantic, query string, cs []*hybridC
 		if len(v) != len(qv[0]) {
 			return nil, contracts.Errorf(contracts.FaultData, fmt.Sprintf("vector đã lưu %d chiều, câu hỏi %d chiều (không gian %s) — chạy nhúng lại kho", len(v), len(qv[0]), sem.Embedder.Name()))
 		}
-		x.cos = cosine(qv[0], v)
+		x.cos = retrieve.CosineSim32(qv[0], v)
 	}
 	return qv[0], nil
 }
@@ -309,20 +291,21 @@ func (ix *MemoryIndex) fuseAndRerank(ctx context.Context, sem *Semantic, query s
 }
 
 func (ix *MemoryIndex) selectHybridResults(ctx context.Context, sem *Semantic, query string, k int, today string, gate float64,
-	pool []*hybridCand, vis map[*Document]bool, serving map[string]int, df map[string]int, seen int) []contracts.Evidence {
+	pool []*hybridCand, vis map[*Document]struct{}, serving map[string]int, df map[string]int, seen int) []contracts.Evidence {
 	out, picked, rep, dup := []contracts.Evidence{}, []*chunk{}, report(ctx), dupText()
 	kq, _ := contracts.KnowledgeQueryFrom(ctx)
 
 	floor := kq.Answer && sem.ChunkFloor > 0
 	var floored []string
-	drop := map[*chunk]bool{}
+	drop := map[*chunk]struct{}{}
 	for _, x := range pool {
 		below := floor && (x.score < sem.ChunkFloor || x.score < sem.MinRatio*gate)
 		switch {
 		case serving[x.c.doc.ID] != 1 || !servable(x.c.doc, today):
 		case dup(x.c):
 		case len(out)+len(floored) < k && below:
-			floored, drop[x.c] = append(floored, fmt.Sprintf("%s %.3f", evidenceID(x.c.doc, x.c.seq), x.score)), true
+			floored = append(floored, fmt.Sprintf("%s %.3f", evidenceID(x.c.doc, x.c.seq), x.score))
+			drop[x.c] = struct{}{}
 		case len(out)+len(floored) < k:
 			out, picked = append(out, evidenceOf(x.c, x.score)), append(picked, x.c)
 		case x.score >= sem.MinScore && !below:
@@ -337,7 +320,9 @@ func (ix *MemoryIndex) selectHybridResults(ctx context.Context, sem *Semantic, q
 		rep.Floored = fmt.Sprintf("sàn từng đoạn loại %d đoạn khỏi ngữ cảnh (sàn %.3f%s): %s", len(floored), sem.ChunkFloor, drops, strings.Join(floored, ", "))
 	}
 	picked, out = ix.extend(ctx, query, df, seen, func(c *chunk) bool {
-		return vis[c.doc] && releasable(c.doc) && serving[c.doc.ID] == 1 && servable(c.doc, today) && !drop[c]
+		_, isVis := vis[c.doc]
+		_, isDrop := drop[c]
+		return isVis && releasable(c.doc) && serving[c.doc.ID] == 1 && servable(c.doc, today) && !isDrop
 	}, picked, out)
 	return widen(ctx, picked, out)
 }

@@ -157,6 +157,9 @@ func (a *AdaptiveRetriever) collectVisibleCorpus(ctx context.Context, pr contrac
 		}
 		docs = append(docs, d)
 		totalRunes += utf8.RuneCountInString(d.Body)
+		if s := strings.TrimSpace(d.Summary); s != "" {
+			totalRunes += utf8.RuneCountInString(s) + 1
+		}
 	}
 	slices.SortFunc(docs, func(x, y *Document) int {
 		if c := strings.Compare(x.ID, y.ID); c != 0 {

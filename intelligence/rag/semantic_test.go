@@ -4,12 +4,11 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/luannt2002/eais/core/contracts"
+	"github.com/luannt2002/eais/data/normalization"
 	"strings"
 	"testing"
 	"time"
-
-	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/data/normalization"
 )
 
 type nhungGia struct {
@@ -270,4 +269,111 @@ func containsPrefix(ev []contracts.Evidence, p string) bool {
 		}
 	}
 	return false
+}
+
+type stubEmbedder struct{ vec []float32 }
+
+func (s stubEmbedder) Embed(_ context.Context, texts []string, _ bool) ([][]float32, error) {
+	out := make([][]float32, len(texts))
+	for i := range texts {
+		out[i] = s.vec
+	}
+	return out, nil
+}
+func (s stubEmbedder) Name() string { return "stub/embed" }
+
+type stubVectorSearcher struct {
+	hits  map[string]float64
+	calls int
+}
+
+func (s *stubVectorSearcher) SearchTopK(_ context.Context, _ []float32, _ int) (map[string]float64, error) {
+	s.calls++
+	return s.hits, nil
+}
+
+func TestScoreCosineUsesDBVectorSearcherWhenVectorsEmpty(t *testing.T) {
+	c1 := &hybridCand{c: &chunk{key: "hash-a"}}
+	c2 := &hybridCand{c: &chunk{key: "hash-b"}}
+	searcher := &stubVectorSearcher{hits: map[string]float64{"hash-a": 0.91}}
+	sem := &Semantic{
+		Embedder: stubEmbedder{vec: []float32{0.5, 0.5}},
+		Searcher: searcher,
+		Pool:     10,
+	}
+	qvec, err := scoreCosine(context.Background(), sem, "test query", []*hybridCand{c1, c2})
+	if err != nil {
+		t.Fatalf("scoreCosine with DB searcher failed: %v", err)
+	}
+	if len(qvec) != 2 || searcher.calls != 1 {
+		t.Fatalf("expected DB searcher to be called once, calls=%d len(qvec)=%d", searcher.calls, len(qvec))
+	}
+	if c1.cos != 0.91 || c2.cos != 0 {
+		t.Fatalf("unexpected cosine scores: c1=%v c2=%v", c1.cos, c2.cos)
+	}
+}
+
+type nhungGhi struct {
+	nhungGia
+	da []string
+}
+
+func (e *nhungGhi) Embed(ctx context.Context, texts []string, q bool) ([][]float32, error) {
+	e.da = append(e.da, texts...)
+	return e.nhungGia.Embed(ctx, texts, q)
+}
+
+type xepGhi struct{ da []string }
+
+func (r *xepGhi) Rerank(_ context.Context, _ string, docs []string) ([]float64, error) {
+	r.da = append(r.da, docs...)
+	out := make([]float64, len(docs))
+	for i := range out {
+		out[i] = 0.5
+	}
+	return out, nil
+}
+
+func TestEmbedTextsExcludesDrafts(t *testing.T) {
+	const canary = "CANARY-7F3"
+	ks := []string{"ks"}
+	docs := []Document{
+		{ID: "QT", Tenant: "t", Version: 1, Status: StatusApproved, ACL: ks, Title: "Quy trình nghiệm thu", Body: "1. Biên bản nghiệm thu do tư vấn giám sát lập."},
+		{ID: "QT", Tenant: "t", Version: 2, Status: StatusDraft, ACL: ks, Title: "Quy trình nghiệm thu", Body: "1. Biên bản nghiệm thu do " + canary + "-qt lập."},
+		{ID: "NHAP", Tenant: "t", Version: 1, Status: StatusDraft, ACL: ks, Title: "Quy trình nghiệm thu mới", Body: "1. Biên bản nghiệm thu " + canary + "-nhap."},
+		{ID: "SOAT", Tenant: "t", Version: 1, Status: StatusNeedsReview, Hold: "bảng không đủ ô", ACL: ks, Title: "Quy trình nghiệm thu khác", Body: "1. Biên bản nghiệm thu " + canary + "-soat."},
+	}
+	ix := NewMemoryIndex("t", docs)
+	ix.Now = func() time.Time { return time.Date(2026, 10, 20, 10, 0, 0, 0, time.UTC) }
+	e := &nhungGhi{nhungGia: nhungGia{khaiNiem: khaiNiemThu}}
+	texts := ix.EmbedTexts()
+	vs, err := e.Embed(context.Background(), texts, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(strings.Join(e.da, "\n"), "tư vấn giám sát") {
+		t.Fatalf("tiền đề: bản đã duyệt phải được nhúng: %q", e.da)
+	}
+
+	sem := &Semantic{Embedder: e, Vectors: map[string][]float32{}, Reranker: &xepGhi{}}
+	for i, x := range texts {
+		sem.Vectors[EmbedKey(x)] = vs[i]
+	}
+	cu := &nhungGia{khaiNiem: khaiNiemThu}
+	for i := range ix.chunks {
+		x := embedText(&ix.chunks[i])
+		v, _ := cu.Embed(context.Background(), []string{x}, false)
+		sem.Vectors[EmbedKey(x)] = v[0]
+	}
+	ix.Semantic = sem
+	ev, err := ix.Retrieve(context.Background(), ksLai(""), "Biên bản nghiệm thu do ai lập?", 3)
+	if err != nil || len(ev) == 0 || ev[0].ID != "QT@v1#0" {
+		t.Errorf("bản đã duyệt phải được trả: %v %v", ids(ev), err)
+	}
+	if s := strings.Join(e.da, "\n"); strings.Contains(s, canary) {
+		t.Errorf("chữ của bản chưa duyệt đã gửi ra embedder: %q", e.da)
+	}
+	if s := strings.Join(sem.Reranker.(*xepGhi).da, "\n"); strings.Contains(s, canary) {
+		t.Errorf("chữ của bản chưa duyệt đã gửi ra reranker: %q", sem.Reranker.(*xepGhi).da)
+	}
 }

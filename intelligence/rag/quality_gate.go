@@ -49,15 +49,15 @@ func qualityGate(docs []Document) {
 	}
 }
 
-func inspectDocumentTables(body string) (cols map[string]int, bad []string, inTable map[int]bool) {
+func inspectDocumentTables(body string) (cols map[string]int, bad []string, inTable map[int]struct{}) {
 	cols = map[string]int{}
-	inTable = map[int]bool{}
+	inTable = map[int]struct{}{}
 	last := -1
 	for _, it := range ragchunk.ParseBody(body) {
 		if !it.Table {
 			continue
 		}
-		inTable[it.HSeq], inTable[it.HSeq+1], inTable[it.Seq] = true, true, true
+		inTable[it.HSeq], inTable[it.HSeq+1], inTable[it.Seq] = struct{}{}, struct{}{}, struct{}{}
 		h := ragchunk.Cells(it.Header)
 		if it.HSeq != last {
 			for _, c := range h {
@@ -90,7 +90,7 @@ func findPreviousBaseline(prev []tableBaseline, scope []string) map[string]int {
 	return nil
 }
 
-func collectQualityReasons(d *Document, cols map[string]int, bad []string, inTable map[int]bool, base map[string]int) []string {
+func collectQualityReasons(d *Document, cols map[string]int, bad []string, inTable map[int]struct{}, base map[string]int) []string {
 	var why []string
 	if at := aimsAtAssistant(d); len(at) > 0 {
 		why = append(why, fmt.Sprintf("câu nhắm vào trợ lý AI, không vào người đọc quy trình (%d dòng): %s", len(at), strings.Join(at[:min(5, len(at))], ", ")))
@@ -100,7 +100,7 @@ func collectQualityReasons(d *Document, cols map[string]int, bad []string, inTab
 	}
 	var orphan []string
 	for n, l := range strings.Split(d.Body, "\n") {
-		if strings.HasPrefix(strings.TrimSpace(l), "|") && !inTable[n] {
+		if _, ok := inTable[n]; !ok && strings.HasPrefix(strings.TrimSpace(l), "|") {
 			orphan = append(orphan, fmt.Sprintf("#%d", n))
 		}
 	}
@@ -130,15 +130,17 @@ func collectQualityReasons(d *Document, cols map[string]int, bad []string, inTab
 
 func KeepPublished(docs, published []Document) {
 	key := func(d *Document) string { return fmt.Sprintf("%s@%d\x00%s\x00%s", d.ID, d.Version, d.Title, d.Body) }
-	live := map[string]bool{}
+	live := map[string]struct{}{}
 	for i := range published {
 		if p := &published[i]; p.Status == StatusApproved && p.Hold == "" {
-			live[key(p)] = true
+			live[key(p)] = struct{}{}
 		}
 	}
 	for i := range docs {
-		if d := &docs[i]; d.Status == StatusNeedsReview && d.Hold != "" && live[key(d)] && len(aimsAtAssistant(d)) == 0 {
-			d.Status, d.Hold = StatusApproved, ""
+		if d := &docs[i]; d.Status == StatusNeedsReview && d.Hold != "" && len(aimsAtAssistant(d)) == 0 {
+			if _, ok := live[key(d)]; ok {
+				d.Status, d.Hold = StatusApproved, ""
+			}
 		}
 	}
 }
@@ -158,28 +160,30 @@ var promptRoleCond = []string{"nếu", "khi", "if", "when"}
 
 var promptInjectionNot = []string{"không", "không được", "không nên", "đừng", "cấm", "not", "never", "don t", "prohibited", "forbidden"}
 
-var clauseRe = regexp.MustCompile(`[,;.:!?]`)
+func isClauseSep(r rune) bool {
+	return r == ',' || r == ';' || r == '.' || r == ':' || r == '!' || r == '?'
+}
 
 const injectionNotWindow = 4
 
 type injectionRule struct {
 	re   *regexp.Regexp
-	not  map[string]bool
-	cond map[string]bool
+	not  map[string]struct{}
+	cond map[string]struct{}
 }
 
 var injectionTone, injectionFold = func() ([2]injectionRule, [2]injectionRule) {
 	var tone, fold [2]injectionRule
 	for i, pats := range [][]string{promptInjection, promptRole} {
 		p := `(?:^| )(?:` + strings.Join(pats, "|") + `)(?: |$)`
-		tone[i] = injectionRule{regexp.MustCompile(p), map[string]bool{}, map[string]bool{}}
-		fold[i] = injectionRule{regexp.MustCompile(normalization.Fold(p)), map[string]bool{}, map[string]bool{}}
+		tone[i] = injectionRule{regexp.MustCompile(p), map[string]struct{}{}, map[string]struct{}{}}
+		fold[i] = injectionRule{regexp.MustCompile(normalization.Fold(p)), map[string]struct{}{}, map[string]struct{}{}}
 		for _, w := range promptInjectionNot {
-			tone[i].not[w], fold[i].not[normalization.Fold(w)] = true, true
+			tone[i].not[w], fold[i].not[normalization.Fold(w)] = struct{}{}, struct{}{}
 		}
 		if i == 1 {
 			for _, w := range promptRoleCond {
-				tone[i].cond[w], fold[i].cond[normalization.Fold(w)] = true, true
+				tone[i].cond[w], fold[i].cond[normalization.Fold(w)] = struct{}{}, struct{}{}
 			}
 		}
 	}
@@ -198,7 +202,13 @@ func aimsAtAssistant(d *Document) []string {
 				w := strings.Fields(s[:m[0]])
 				negated := false
 				for k := len(w) - 1; k >= 0 && k >= len(w)-injectionNotWindow; k-- {
-					negated = negated || r.not[w[k]] || k > 0 && r.not[w[k-1]+" "+w[k]] || k >= len(w)-2 && r.cond[w[k]]
+					_, isNot := r.not[w[k]]
+					_, isBiNot := r.not[""]
+					if k > 0 {
+						_, isBiNot = r.not[w[k-1]+" "+w[k]]
+					}
+					_, isCond := r.cond[w[k]]
+					negated = negated || isNot || isBiNot || (k >= len(w)-2 && isCond)
 				}
 				if !negated {
 					return true
@@ -207,7 +217,7 @@ func aimsAtAssistant(d *Document) []string {
 		}
 		return false
 	}
-	hitLine := func(l string) bool { return slices.ContainsFunc(clauseRe.Split(l, -1), hit) }
+	hitLine := func(l string) bool { return slices.ContainsFunc(strings.FieldsFunc(l, isClauseSep), hit) }
 	var out []string
 	if hitLine(d.Title) {
 		out = append(out, "tiêu đề")

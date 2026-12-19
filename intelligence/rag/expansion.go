@@ -7,7 +7,6 @@ import (
 	"github.com/luannt2002/eais/data/normalization"
 	ragchunk "github.com/luannt2002/eais/intelligence/rag/chunk"
 	"maps"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -20,9 +19,9 @@ func (ix *MemoryIndex) extend(ctx context.Context, query string, df map[string]i
 	if !has || (kq.AdjacentChunks <= 0 && (kq.TableSlots <= 0 || !kq.WholeTables)) || len(cs) == 0 {
 		return cs, out
 	}
-	in := map[*chunk]bool{}
+	in := map[*chunk]struct{}{}
 	for _, c := range cs {
-		in[c] = true
+		in[c] = struct{}{}
 	}
 
 	floor := out[len(out)-1].Confidence
@@ -35,7 +34,7 @@ func (ix *MemoryIndex) extend(ctx context.Context, query string, df map[string]i
 				return nil
 			}
 			x := &ix.chunks[p]
-			if x.doc != c.doc || x.path != c.path || x.label != "" || x.whole != nil || in[x] || !ok(x) {
+			if _, seen := in[x]; seen || x.doc != c.doc || x.path != c.path || x.label != "" || x.whole != nil || !ok(x) {
 				return nil
 			}
 			return x
@@ -51,14 +50,14 @@ func (ix *MemoryIndex) extend(ctx context.Context, query string, df map[string]i
 				if x == nil {
 					break
 				}
-				before, in[x], budget = append([]*chunk{x}, before...), true, budget-1
+				before, in[x], budget = append([]*chunk{x}, before...), struct{}{}, budget-1
 			}
 			for d := 1; d <= n && budget > 0; d++ {
 				x := near(c, d)
 				if x == nil {
 					break
 				}
-				after, in[x], budget = append(after, x), true, budget-1
+				after, in[x], budget = append(after, x), struct{}{}, budget-1
 			}
 			for _, x := range before {
 				ncs = append(ncs, x)
@@ -74,10 +73,10 @@ func (ix *MemoryIndex) extend(ctx context.Context, query string, df map[string]i
 		}
 	}
 	if n := kq.TableSlots; n > 0 && kq.WholeTables {
-		have := map[*wholeTable]bool{}
+		have := map[*wholeTable]struct{}{}
 		for _, c := range cs {
 			if c.whole != nil {
-				have[c.whole] = true
+				have[c.whole] = struct{}{}
 			}
 		}
 		q := slices.Sorted(maps.Keys(queryTerms(query)))
@@ -85,7 +84,7 @@ func (ix *MemoryIndex) extend(ctx context.Context, query string, df map[string]i
 		score := map[*wholeTable]float64{}
 		for i := range ix.chunks {
 			c := &ix.chunks[i]
-			if c.label == "" || c.whole == nil || c.whole.text == "" || have[c.whole] || !labelAsked(c.label, query) || !ok(c) {
+			if _, exists := have[c.whole]; exists || c.label == "" || c.whole == nil || c.whole.text == "" || !labelAsked(c.label, query) || !ok(c) {
 				continue
 			}
 			if s := idfScore(c, q, df, seen); best[c.whole] == nil || s > score[c.whole] {
@@ -131,13 +130,6 @@ func labelAsked(label, query string) bool {
 
 const commonMinDocs = 3
 
-var (
-	numbered      = regexp.MustCompile(`(\pL+)\s+([0-9]+|[IVXLCDM]+|[A-Z])(?:$|[^\pL\pN])`)
-	numberedRange = regexp.MustCompile(`(\pL+)\s+([0-9]+)\s*[-–—]\s*([0-9]+)(?:$|[^\pL\pN])`)
-	subRef        = regexp.MustCompile(`(\pL+)\s+([0-9]+)\s+(\pL+)\s+([0-9]+|[IVXLCDM]+|[A-Z])(?:$|[^\pL\pN])`)
-	itemNo        = regexp.MustCompile(`^([0-9]{1,3})[.)]\s`)
-)
-
 var romanValues = map[byte]int{'I': 1, 'V': 5, 'X': 10, 'L': 50, 'C': 100, 'D': 500, 'M': 1000}
 
 func sectionRef(word, label string) string {
@@ -165,47 +157,48 @@ func sectionRef(word, label string) string {
 type lazySections struct {
 	once     sync.Once
 	prefixes map[*Document]map[string]int
-	occurs   map[*Document]map[string]bool
-	subs     map[*Document]map[string]bool
-	items    map[*Document]map[string]map[string]bool
+	occurs   map[*Document]map[string]struct{}
+	subs     map[*Document]map[string]struct{}
+	items    map[*Document]map[string]map[string]struct{}
 }
 
 func (ix *MemoryIndex) sectionsOf() *lazySections {
 	s := ix.sections
 	s.once.Do(func() {
-		s.prefixes, s.occurs = map[*Document]map[string]int{}, map[*Document]map[string]bool{}
-		s.subs, s.items = map[*Document]map[string]bool{}, map[*Document]map[string]map[string]bool{}
+		s.prefixes, s.occurs = map[*Document]map[string]int{}, map[*Document]map[string]struct{}{}
+		s.subs, s.items = map[*Document]map[string]struct{}{}, map[*Document]map[string]map[string]struct{}{}
 		for _, d := range ix.docs {
-			ps, oc, sub, its := map[string]int{}, map[string]bool{}, map[string]bool{}, map[string]map[string]bool{}
+			ps, oc, sub, its := map[string]int{}, map[string]struct{}{}, map[string]struct{}{}, map[string]map[string]struct{}{}
 			cur := ""
 			for _, l := range strings.Split(d.Body, "\n") {
-				if h := ragchunk.HeadingRe.FindStringSubmatch(strings.TrimSpace(l)); h != nil {
+				trimmed := strings.TrimSpace(l)
+				if h := ragchunk.HeadingRe.FindStringSubmatch(trimmed); h != nil {
 					cur = ""
-					if m := numbered.FindStringSubmatchIndex(h[2]); m != nil && m[0] == 0 {
-						cur = sectionRef(h[2][m[2]:m[3]], h[2][m[4]:m[5]])
+					if ms := findNumberedRefs(h[2]); len(ms) > 0 && ms[0].start == 0 {
+						cur = sectionRef(ms[0].word, ms[0].label)
 						ps[strings.Fields(cur)[0]]++
 					}
-				} else if m := itemNo.FindStringSubmatch(strings.TrimSpace(l)); m != nil && cur != "" {
+				} else if num, ok := parseItemNo(trimmed); ok && cur != "" {
 					if its[cur] == nil {
-						its[cur] = map[string]bool{}
+						its[cur] = map[string]struct{}{}
 					}
-					its[cur][strings.Fields(sectionRef("x", m[1]))[1]] = true
+					its[cur][strings.Fields(sectionRef("x", num))[1]] = struct{}{}
 				}
 			}
 			text := normalization.NFC(d.Title + "\n" + d.Body)
-			for _, m := range numbered.FindAllStringSubmatch(text, -1) {
-				oc[sectionRef(m[1], m[2])] = true
+			for _, m := range findNumberedRefs(text) {
+				oc[sectionRef(m.word, m.label)] = struct{}{}
 			}
-			for _, m := range numberedRange.FindAllStringSubmatch(text, -1) {
-				a, _ := strconv.Atoi(m[2])
-				b, _ := strconv.Atoi(m[3])
+			for _, m := range findNumberedRanges(text) {
+				a, _ := strconv.Atoi(m.lo)
+				b, _ := strconv.Atoi(m.hi)
 				for n := a; n <= b && b-a <= 500; n++ {
-					oc[sectionRef(m[1], strconv.Itoa(n))] = true
+					oc[sectionRef(m.word, strconv.Itoa(n))] = struct{}{}
 				}
 			}
-			for _, m := range subRef.FindAllStringSubmatch(text, -1) {
-				if p := strings.Fields(sectionRef(m[3], m[4]))[0]; ps[p] > 0 {
-					sub[strings.Fields(sectionRef(m[1], m[2]))[0]+" "+p] = true
+			for _, m := range findSubRefs(text) {
+				if p := strings.Fields(sectionRef(m.w2, m.label))[0]; ps[p] > 0 {
+					sub[strings.Fields(sectionRef(m.w1, m.n1))[0]+" "+p] = struct{}{}
 				}
 			}
 			s.prefixes[d], s.occurs[d], s.subs[d], s.items[d] = ps, oc, sub, its
@@ -214,39 +207,41 @@ func (ix *MemoryIndex) sectionsOf() *lazySections {
 	return s
 }
 
-func (ix *MemoryIndex) missingSections(query string, vis map[*Document]bool) string {
+func (ix *MemoryIndex) missingSections(query string, vis map[*Document]struct{}) string {
 	q := normalization.NFC(query)
 	allCaps := strings.ToUpper(q) == q
 	sec := ix.sectionsOf()
 	var refs []string
 
-	for _, m := range subRef.FindAllStringSubmatchIndex(q, -1) {
-		if allCaps && (q[m[8]] < '0' || q[m[8]] > '9') {
+	for _, m := range findSubRefs(q) {
+		if allCaps && (q[m.labelStart] < '0' || q[m.labelStart] > '9') {
 			continue
 		}
-		child, parent := sectionRef(q[m[2]:m[3]], q[m[4]:m[5]]), sectionRef(q[m[6]:m[7]], q[m[8]:m[9]])
+		child, parent := sectionRef(m.w1, m.n1), sectionRef(m.w2, m.label)
 		c, p := strings.Fields(child), strings.Fields(parent)[0]
 		known, listed, has := false, false, false
 		for d, sub := range sec.subs {
-			if vis[d] {
-				known = known || sub[c[0]+" "+p]
+			if _, ok := vis[d]; ok {
+				_, isSub := sub[c[0]+" "+p]
+				_, hasItem := sec.items[d][parent][c[1]]
+				known = known || isSub
 				listed = listed || len(sec.items[d][parent]) > 0
-				has = has || sec.items[d][parent][c[1]]
+				has = has || hasItem
 			}
 		}
 		if known && listed && !has {
 			refs = append(refs, child+" "+parent)
-			q = q[:m[0]] + strings.Repeat(" ", m[1]-m[0]) + q[m[1]:]
+			q = q[:m.start] + strings.Repeat(" ", m.end-m.start) + q[m.end:]
 		}
 	}
-	for _, m := range numbered.FindAllStringSubmatch(q, -1) {
-		if allCaps && (m[2][0] < '0' || m[2][0] > '9') {
+	for _, m := range findNumberedRefs(q) {
+		if allCaps && (m.label[0] < '0' || m.label[0] > '9') {
 			continue
 		}
-		ref := sectionRef(m[1], m[2])
+		ref := sectionRef(m.word, m.label)
 		p, n := strings.Fields(ref)[0], 0
 		for d, ps := range sec.prefixes {
-			if vis[d] {
+			if _, ok := vis[d]; ok {
 				n += ps[p]
 			}
 		}
@@ -254,8 +249,10 @@ func (ix *MemoryIndex) missingSections(query string, vis map[*Document]bool) str
 			continue
 		}
 		for d, oc := range sec.occurs {
-			if vis[d] && oc[ref] {
-				return ""
+			if _, ok := vis[d]; ok {
+				if _, found := oc[ref]; found {
+					return ""
+				}
 			}
 		}
 		refs = append(refs, ref)

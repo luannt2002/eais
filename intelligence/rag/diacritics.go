@@ -1,7 +1,6 @@
 package rag
 
 import (
-	"regexp"
 	"strings"
 	"sync"
 	"unicode"
@@ -12,7 +11,24 @@ import (
 
 const maxRestoreWords = 64
 
-var wordRe = regexp.MustCompile(`[\p{L}\p{N}]+`)
+func wordSpans(s string) [][2]int {
+	var out [][2]int
+	start := -1
+	for i, r := range s {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			if start < 0 {
+				start = i
+			}
+		} else if start >= 0 {
+			out = append(out, [2]int{start, i})
+			start = -1
+		}
+	}
+	if start >= 0 {
+		out = append(out, [2]int{start, len(s)})
+	}
+	return out
+}
 
 type docVocab map[[2]string]map[[2]string]int
 
@@ -33,7 +49,7 @@ func (ix *MemoryIndex) vocabs() map[*Document]docVocab {
 
 func vocabOf(text string) docVocab {
 	t := strings.ToLower(normalization.NFC(text))
-	loc := wordRe.FindAllStringIndex(t, -1)
+	loc := wordSpans(t)
 	v := docVocab{}
 	for i := 1; i < len(loc); i++ {
 		if strings.Trim(t[loc[i-1][1]:loc[i][0]], " \t") != "" {
@@ -49,7 +65,7 @@ func vocabOf(text string) docVocab {
 	return v
 }
 
-func restorable(q string, l []int) bool {
+func restorable(q string, l [2]int) bool {
 	w := q[l[0]:l[1]]
 	if strings.ContainsFunc(w, unicode.IsDigit) || utf8.RuneCountInString(w) > 1 && strings.ToUpper(w) == w {
 		return false
@@ -60,12 +76,12 @@ func restorable(q string, l []int) bool {
 	return !(l[0] > 0 && code(before)) && !(l[1] < len(q) && code(after))
 }
 
-func (ix *MemoryIndex) restoreDiacritics(query string, vis map[*Document]bool) (string, string, bool) {
+func (ix *MemoryIndex) restoreDiacritics(query string, vis map[*Document]struct{}) (string, string, bool) {
 	q := normalization.NFC(query)
 	if normalization.Fold(q) != strings.ToLower(q) {
 		return query, "", false
 	}
-	loc := wordRe.FindAllStringIndex(q, -1)
+	loc := wordSpans(q)
 	if len(loc) > maxRestoreWords {
 		return query, "", false
 	}
@@ -83,7 +99,7 @@ func (ix *MemoryIndex) restoreDiacritics(query string, vis map[*Document]bool) (
 		}
 		counts := map[[2]string]int{}
 		for d, v := range ix.vocabs() {
-			if vis[d] {
+			if _, ok := vis[d]; ok {
 				for form, n := range v[k] {
 					counts[form] += n
 				}

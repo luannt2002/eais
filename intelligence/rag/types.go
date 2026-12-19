@@ -97,10 +97,10 @@ var stopWords = []string{"là", "gì", "của", "và", "thì", "có", "không", 
 
 var questionPhrases = []string{"làm gì", "là gì", "như thế nào", "thế nào", "ra sao", "bao lâu", "bao nhiêu", "ở đâu", "khi nào"}
 
-var stopTone, stopFold = func() (map[string]bool, map[string]bool) {
-	tone, fold := map[string]bool{}, map[string]bool{}
+var stopTone, stopFold = func() (map[string]struct{}, map[string]struct{}) {
+	tone, fold := map[string]struct{}{}, map[string]struct{}{}
 	for _, w := range stopWords {
-		tone[normalization.ToneKey(w)], fold[normalization.Fold(w)] = true, true
+		tone[normalization.ToneKey(w)], fold[normalization.Fold(w)] = struct{}{}, struct{}{}
 	}
 	return tone, fold
 }()
@@ -116,7 +116,9 @@ func indexTerms(s string) (map[string]int, int) {
 	docLen := 0
 	for _, w := range words(s) {
 		f, k := normalization.Fold(w), normalization.ToneKey(w)
-		if stopFold[f] && (f == w || stopTone[k]) {
+		_, isFold := stopFold[f]
+		_, isTone := stopTone[k]
+		if isFold && (f == w || isTone) {
 			continue
 		}
 		out["="+k]++
@@ -126,23 +128,25 @@ func indexTerms(s string) (map[string]int, int) {
 	return out, docLen
 }
 
-func queryTerms(s string) map[string]bool {
+func queryTerms(s string) map[string]struct{} {
 	s = normalization.NFC(s)
 	for _, p := range questionPhrases {
 		for _, sp := range normalization.PhraseSpans(s, p) {
 			s = s[:sp[0]] + strings.Repeat(" ", sp[1]-sp[0]) + s[sp[1]:]
 		}
 	}
-	out := map[string]bool{}
+	out := map[string]struct{}{}
 	for _, w := range words(s) {
 		f, k := normalization.Fold(w), normalization.ToneKey(w)
 		switch {
 		case f == w:
-			if !stopFold[f] {
-				out["~"+f] = true
+			if _, stop := stopFold[f]; !stop {
+				out["~"+f] = struct{}{}
 			}
-		case !stopTone[k]:
-			out["="+k] = true
+		default:
+			if _, stop := stopTone[k]; !stop {
+				out["="+k] = struct{}{}
+			}
 		}
 	}
 	return out

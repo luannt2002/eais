@@ -3,12 +3,13 @@ package rag
 import (
 	"context"
 	"fmt"
-	"github.com/luannt2002/eais/intelligence/rag/parse"
 	"math"
 	"strings"
 	"testing"
 
 	"github.com/luannt2002/eais/core/contracts"
+	"github.com/luannt2002/eais/intelligence/rag/parse"
+	"github.com/luannt2002/eais/intelligence/rag/retrieve"
 )
 
 func TestPreLLMWorldClassInvariants(t *testing.T) {
@@ -82,19 +83,19 @@ func TestPreLLMWorldClassInvariants(t *testing.T) {
 	})
 
 	t.Run("Pillar4_VectorCosineFailClosedOnZeroAndNaN", func(t *testing.T) {
-		if s := cosine([]float32{1, 0}, []float32{1, 0}); math.Abs(s-1.0) > 1e-6 {
+		if s := retrieve.CosineSim32([]float32{1, 0}, []float32{1, 0}); math.Abs(s-1.0) > 1e-6 {
 			t.Fatalf("identical unit vector cosine = %v, want 1.0", s)
 		}
-		if s := cosine([]float32{1, 0}, []float32{0, 1}); math.Abs(s) > 1e-6 {
+		if s := retrieve.CosineSim32([]float32{1, 0}, []float32{0, 1}); math.Abs(s) > 1e-6 {
 			t.Fatalf("orthogonal cosine = %v, want 0.0", s)
 		}
-		if s := cosine([]float32{0, 0}, []float32{1, 0}); s != 0 {
+		if s := retrieve.CosineSim32([]float32{0, 0}, []float32{1, 0}); s != 0 {
 			t.Fatalf("zero vector cosine must be 0, got %v", s)
 		}
-		if s := cosine([]float32{float32(math.NaN()), 1}, []float32{1, 0}); s != 0 {
+		if s := retrieve.CosineSim32([]float32{float32(math.NaN()), 1}, []float32{1, 0}); s != 0 {
 			t.Fatalf("NaN vector cosine must fail-closed to 0, got %v", s)
 		}
-		if s := cosine([]float32{1, 0, 0}, []float32{1, 0}); s != 0 {
+		if s := retrieve.CosineSim32([]float32{1, 0, 0}, []float32{1, 0}); s != 0 {
 			t.Fatalf("mismatched dimension cosine must fail-closed to 0, got %v", s)
 		}
 	})

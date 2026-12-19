@@ -16,10 +16,12 @@ func TestRestoreDiacriticsOnUnaccentedQuery(t *testing.T) {
 	ix.Now = func() time.Time { return time.Date(2026, 10, 20, 10, 0, 0, 0, time.UTC) }
 	ks := ksLai("")
 	gd := contracts.Principal{ID: "g", TenantID: "t", Kind: contracts.PrincipalUser, Roles: []string{"giam-doc"}}
-	thay := func(pr contracts.Principal) map[*Document]bool {
-		vis := map[*Document]bool{}
+	thay := func(pr contracts.Principal) map[*Document]struct{} {
+		vis := map[*Document]struct{}{}
 		for _, d := range ix.docs {
-			vis[d] = ix.visible(d, pr)
+			if ix.visible(d, pr) {
+				vis[d] = struct{}{}
+			}
 		}
 		return vis
 	}
@@ -43,7 +45,7 @@ func TestRestoreDiacriticsOnUnaccentedQuery(t *testing.T) {
 
 	bg := NewMemoryIndex("t", []Document{{ID: "BG", Tenant: "t", Title: "Bàn giao", ACL: []string{"ks"},
 		Body: "1. Bàn giao mặt bằng.\n2. Bàn giao hồ sơ.\n3. Bàn giao thiết bị.\n4. Lập biên bản.\n5. Bán giao dịch.\n6. Kiểm tra giàn. Giáo dục an toàn."}})
-	all := map[*Document]bool{bg.docs[0]: true}
+	all := map[*Document]struct{}{bg.docs[0]: {}}
 
 	for q, want := range map[string]string{"Bien ban do ai lap?": "Biên bản do ai lap?", "ban giao mat bang": "bàn giao mặt bằng", "Ban nao lap?": "Ban nao lap?",
 		"Bien ban theo TT-NHNN cho EX-03, gui nguyen.van@x.vn": "Biên bản theo TT-NHNN cho EX-03, gui nguyen.van@x.vn",
@@ -55,7 +57,7 @@ func TestRestoreDiacriticsOnUnaccentedQuery(t *testing.T) {
 
 	mt := NewMemoryIndex("t", []Document{{ID: "MT", Tenant: "t", Title: "Nghiệm thu", ACL: []string{"ks"},
 		Body: "1. Nghiệm thu công trình.\n2. Cảm thụ đo lường.\n3. Cảm thụ đo đạc.\n4. Thu độ ẩm.\n5. Có số liệu.\n6. Cơ sở vật chất."}})
-	mtVis := map[*Document]bool{mt.docs[0]: true}
+	mtVis := map[*Document]struct{}{mt.docs[0]: {}}
 	for q, want := range map[string]string{"nghiem thu do ai ky": "nghiệm thu do ai ky", "co so phap ly": "co so phap ly", `D:\Bien ban\nghiem thu`: `D:\Bien ban\nghiem thu`,
 		strings.Repeat("nghiem thu ", 33): strings.Repeat("nghiem thu ", 33)} {
 		if got, _, _ := mt.restoreDiacritics(q, mtVis); got != want {
@@ -100,7 +102,7 @@ func (xepCanDau) Rerank(_ context.Context, q string, docs []string) ([]float64, 
 	return out, nil
 }
 
-func BenchmarkKhoiPhucDau(b *testing.B) {
+func BenchmarkRestoreDiacritics(b *testing.B) {
 	goc, err := LoadMarkdown("../../internal/testkit/knowledge/s7/kho", "abc-infra")
 	if err != nil {
 		b.Fatal(err)
@@ -114,9 +116,9 @@ func BenchmarkKhoiPhucDau(b *testing.B) {
 			}
 		}
 		ix := NewMemoryIndex("abc-infra", docs)
-		vis := map[*Document]bool{}
+		vis := map[*Document]struct{}{}
 		for _, d := range ix.docs {
-			vis[d] = true
+			vis[d] = struct{}{}
 		}
 		b.Run(fmt.Sprintf("%dtai-lieu/dung-tu-vung", len(docs)), func(b *testing.B) {
 			for range b.N {
