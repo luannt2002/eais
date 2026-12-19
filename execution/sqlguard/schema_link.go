@@ -11,11 +11,28 @@ import (
 )
 
 var (
-	isoDateRE  = regexp.MustCompile(`\b(\d{4}-\d{2}-\d{2})\b`)
-	relDaysRE  = regexp.MustCompile(`(?i)\b(\d{1,3})\s*(?:ngày|ngay|days?|d)\b`)
-	identColRE = regexp.MustCompile(`^[a-zA-Z_][a-zA-Z0-9_]*$`)
-	defaultTZ  = loadDefaultLocation()
+	isoDateRE = regexp.MustCompile(`\b(\d{4}-\d{2}-\d{2})\b`)
+	relDaysRE = regexp.MustCompile(`(?i)\b(\d{1,3})\s*(?:ngày|ngay|days?|d)\b`)
+	defaultTZ = loadDefaultLocation()
 )
+
+func isASCIIIdent(s string) bool {
+	if len(s) == 0 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		letter := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_'
+		digit := c >= '0' && c <= '9'
+		if i == 0 && !letter {
+			return false
+		}
+		if !letter && !digit {
+			return false
+		}
+	}
+	return true
+}
 
 func loadDefaultLocation() *time.Location {
 	if loc, err := time.LoadLocation("Asia/Ho_Chi_Minh"); err == nil {
@@ -267,17 +284,17 @@ func checkSemanticGuardrails(sql string, usedTables []string, snap SchemaSnapsho
 		return err
 	}
 	low := strings.ToLower(sql)
-	hasDeleted := make(map[string]bool, len(snap.Tables))
+	hasDeleted := make(map[string]struct{}, len(snap.Tables))
 	for _, tbl := range snap.Tables {
 		for _, c := range tbl.Columns {
 			if strings.EqualFold(c.Name, "deleted") {
-				hasDeleted[strings.ToLower(tbl.Name)] = true
+				hasDeleted[strings.ToLower(tbl.Name)] = struct{}{}
 				break
 			}
 		}
 	}
 	for _, t := range usedTables {
-		if hasDeleted[strings.ToLower(t)] && !strings.Contains(low, "deleted") {
+		if _, ok := hasDeleted[strings.ToLower(t)]; ok && !strings.Contains(low, "deleted") {
 			return fmt.Errorf("%w: query on table %s must filter (deleted = false OR deleted IS NULL)", ErrMissingSoftDelete, t)
 		}
 	}

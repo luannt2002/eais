@@ -44,11 +44,13 @@ func NewAdapter(retriever pipeline.KnowledgeRetriever, asker func(context.Contex
 }
 
 func (a *Adapter) RegisterTool(spec ToolSpec) error {
-	if strings.TrimSpace(spec.Schema.Name) == "" || spec.Handler == nil {
+	name := strings.TrimSpace(spec.Schema.Name)
+	if name == "" || spec.Handler == nil {
 		return fmt.Errorf("mcp: tool name and handler are required")
 	}
+	spec.Schema.Name = name
 	a.mu.Lock()
-	a.tools[spec.Schema.Name] = spec
+	a.tools[name] = spec
 	a.mu.Unlock()
 	return nil
 }
@@ -210,7 +212,7 @@ func (a *Adapter) handleCalculateTable(ctx context.Context, pr contracts.Princip
 		if err != nil {
 			return nil, err
 		}
-		var parts []string
+		parts := make([]string, 0, len(ev))
 		for _, e := range ev {
 			parts = append(parts, e.Text)
 		}

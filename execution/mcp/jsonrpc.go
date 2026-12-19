@@ -51,9 +51,13 @@ func (a *Adapter) HandleJSONRPC(ctx context.Context, pr contracts.Principal, raw
 		return nil, false
 	}
 
+	return a.dispatchRPCMethod(ctx, pr, id, method, req.Params), true
+}
+
+func (a *Adapter) dispatchRPCMethod(ctx context.Context, pr contracts.Principal, id json.RawMessage, method string, params json.RawMessage) []byte {
 	switch method {
 	case "ping":
-		return marshalRPC(rpcResponse{JSONRPC: "2.0", ID: id, Result: map[string]any{}}), true
+		return marshalRPC(rpcResponse{JSONRPC: "2.0", ID: id, Result: map[string]any{}})
 	case "initialize":
 		return marshalRPC(rpcResponse{
 			JSONRPC: "2.0",
@@ -63,24 +67,24 @@ func (a *Adapter) HandleJSONRPC(ctx context.Context, pr contracts.Principal, raw
 				"capabilities":    map[string]any{"tools": map[string]any{"listChanged": false}},
 				"serverInfo":      map[string]any{"name": "eais-mcp", "version": "1.0.0"},
 			},
-		}), true
+		})
 	case "tools/list":
 		if err := pr.Validate(); err != nil {
-			return marshalRPC(rpcResponse{JSONRPC: "2.0", ID: id, Error: &rpcError{Code: -32001, Message: "unauthorized"}}), true
+			return marshalRPC(rpcResponse{JSONRPC: "2.0", ID: id, Error: &rpcError{Code: -32001, Message: "unauthorized"}})
 		}
 		return marshalRPC(rpcResponse{
 			JSONRPC: "2.0",
 			ID:      id,
 			Result:  map[string]any{"tools": a.ListTools()},
-		}), true
+		})
 	case "tools/call":
-		return a.handleRPCToolsCall(ctx, pr, id, req.Params), true
+		return a.handleRPCToolsCall(ctx, pr, id, params)
 	default:
 		return marshalRPC(rpcResponse{
 			JSONRPC: "2.0",
 			ID:      id,
 			Error:   &rpcError{Code: -32601, Message: fmt.Sprintf("method not found: %s", method)},
-		}), true
+		})
 	}
 }
 

@@ -99,12 +99,12 @@ func resolveEntityCandidate(ctx context.Context, req SQLWorkflowRequest, ov Sess
 }
 
 func lookupEntityCandidates(ctx context.Context, spec EntityLookupSpec, query string, runner ReadOnlyRunner) ([]EntityCandidate, error) {
-	if !identColRE.MatchString(spec.Table) || !identColRE.MatchString(spec.IDColumn) || !identColRE.MatchString(spec.NameColumn) {
+	if !isASCIIIdent(spec.Table) || !isASCIIIdent(spec.IDColumn) || !isASCIIIdent(spec.NameColumn) {
 		return nil, ErrInvalidParamCtx
 	}
 	cols := []string{spec.IDColumn, spec.NameColumn}
 	for _, mc := range spec.MetaColumns {
-		if !identColRE.MatchString(mc) || IsSensitiveColumn(mc) {
+		if !isASCIIIdent(mc) || IsSensitiveColumn(mc) {
 			continue
 		}
 		cols = append(cols, mc)
