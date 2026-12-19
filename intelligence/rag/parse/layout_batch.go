@@ -1,4 +1,4 @@
-package rag
+package parse
 
 import (
 	"context"
@@ -45,16 +45,19 @@ func (b *BatchLayoutParser) ParseLayout(ctx context.Context, filename string, da
 	if len(batches) == 0 {
 		return "", fmt.Errorf("batch_layout_parser: splitter returned zero batches")
 	}
+	return b.runBatches(ctx, filename, batches, limit)
+}
+
+func (b *BatchLayoutParser) runBatches(ctx context.Context, filename string, batches [][]byte, limit int) (string, error) {
 	parts := make([]string, 0, len(batches))
-	for i, chunk := range batches {
+	for i, batch := range batches {
 		if err := ctx.Err(); err != nil {
 			return "", err
 		}
-		if len(chunk) > limit {
-			return "", fmt.Errorf("batch_layout_parser: batch %d size %d exceeds limit %d", i+1, len(chunk), limit)
+		if len(batch) > limit {
+			return "", fmt.Errorf("batch_layout_parser: batch %d size %d exceeds limit %d", i+1, len(batch), limit)
 		}
-		partName := fmt.Sprintf("%s.part%d", filename, i+1)
-		md, err := b.Inner.ParseLayout(ctx, partName, chunk)
+		md, err := b.Inner.ParseLayout(ctx, fmt.Sprintf("%s.part%d", filename, i+1), batch)
 		if err != nil {
 			return "", fmt.Errorf("batch_layout_parser: batch %d/%d failed: %w", i+1, len(batches), err)
 		}

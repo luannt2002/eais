@@ -10,13 +10,26 @@ import (
 	"unicode/utf8"
 )
 
-var pdfMarkerRes = []*regexp.Regexp{
-	regexp.MustCompile(`^\d{1,3}[.)]\s`),
-	regexp.MustCompile(`^[a-zđ]\)\s`),
-	regexp.MustCompile(`^\([ivx]+\)\s`),
-	regexp.MustCompile(`^[-*•–]\s`),
-	regexp.MustCompile(`^\+\s`),
-}
+const (
+	pdfWrap        = 0.85
+	pdfIndent      = 10
+	pdfPageSeq     = 2
+	pdfRepeatPages = 3
+)
+
+var (
+	pdfMarkerRes = []*regexp.Regexp{
+		regexp.MustCompile(`^\d{1,3}[.)]\s`),
+		regexp.MustCompile(`^[a-zđ]\)\s`),
+		regexp.MustCompile(`^\([ivx]+\)\s`),
+		regexp.MustCompile(`^[-*•–]\s`),
+		regexp.MustCompile(`^\+\s`),
+	}
+	pageNumber = regexp.MustCompile(`^(?i:(?:trang|page|p\.?)\s*)?[-–—]?\s*(\d{1,4})\s*(?:(?:/|of|trên)\s*\d{1,4})?\s*[-–—]?$`)
+	layoutGap  = regexp.MustCompile(`\S {3,}\S`)
+	numberedHd = regexp.MustCompile(`^\d{1,3}(?:\.\d{1,3})+\.?\s`)
+	pdfBullet  = regexp.MustCompile(`^[o◦▪▫■□●○·]\s`)
+)
 
 func pdfMarkerRank(line string) int {
 	for i, re := range pdfMarkerRes {
@@ -33,22 +46,35 @@ func PDFClean(text string, headings []*regexp.Regexp) (string, []string) {
 	for i, p := range pages {
 		lines[i] = strings.Split(p, "\n")
 	}
-	drop := map[[2]int]string{}
-	edges := func(i int) (first, last int) {
-		first, last = -1, -1
-		for j, l := range lines[i] {
-			if strings.TrimSpace(l) != "" && drop[[2]int{i, j}] == "" {
-				if first < 0 {
-					first = j
-				}
-				last = j
+	drop := make(map[[2]int]string)
+	markSequentialPageNumbers(lines, drop)
+	markRepeatingPageEdges(lines, drop)
+	wrap := computeWrapThreshold(lines, drop)
+	return joinCleanedLines(lines, drop, wrap, headings)
+}
+
+func PDFLines(text string, headings []*regexp.Regexp) string {
+	s, _ := PDFClean(text, headings)
+	return s
+}
+
+func pageEdges(pageLines []string, pageIdx int, drop map[[2]int]string) (first, last int) {
+	first, last = -1, -1
+	for j, l := range pageLines {
+		if strings.TrimSpace(l) != "" && drop[[2]int{pageIdx, j}] == "" {
+			if first < 0 {
+				first = j
 			}
+			last = j
 		}
-		return first, last
 	}
-	seq := map[[2]int][][2]int{}
+	return first, last
+}
+
+func markSequentialPageNumbers(lines [][]string, drop map[[2]int]string) {
+	seq := make(map[[2]int][][2]int)
 	for i := range lines {
-		first, last := edges(i)
+		first, last := pageEdges(lines[i], i, drop)
 		for at, j := range []int{first, last} {
 			if j < 0 {
 				continue
@@ -66,20 +92,23 @@ func PDFClean(text string, headings []*regexp.Regexp) (string, []string) {
 			}
 		}
 	}
+}
 
-	type pos struct {
+func markRepeatingPageEdges(lines [][]string, drop map[[2]int]string) {
+	type edgeKey struct {
 		top bool
 		key string
 	}
-	at := map[pos][][2]int{}
+	at := make(map[edgeKey][][2]int)
 	for i := range lines {
-		first, last := edges(i)
+		first, last := pageEdges(lines[i], i, drop)
 		if first < 0 {
 			continue
 		}
-		top, bottom := pos{true, strings.Join(strings.Fields(lines[i][first]), " ")}, pos{false, strings.Join(strings.Fields(lines[i][last]), " ")}
+		top := edgeKey{true, strings.Join(strings.Fields(lines[i][first]), " ")}
 		at[top] = append(at[top], [2]int{i, first})
 		if last != first {
+			bottom := edgeKey{false, strings.Join(strings.Fields(lines[i][last]), " ")}
 			at[bottom] = append(at[bottom], [2]int{i, last})
 		}
 	}
@@ -90,7 +119,9 @@ func PDFClean(text string, headings []*regexp.Regexp) (string, []string) {
 			}
 		}
 	}
+}
 
+func computeWrapThreshold(lines [][]string, drop map[[2]int]string) int {
 	var widths []int
 	for i := range lines {
 		for j, l := range lines[i] {
@@ -99,16 +130,19 @@ func PDFClean(text string, headings []*regexp.Regexp) (string, []string) {
 			}
 		}
 	}
-	slices.Sort(widths)
-	wrap := 0
-	if len(widths) > 0 {
-		wrap = int(pdfWrap * float64(widths[len(widths)/2]))
+	if len(widths) == 0 {
+		return 0
 	}
+	slices.Sort(widths)
+	return int(pdfWrap * float64(widths[len(widths)/2]))
+}
+
+func joinCleanedLines(lines [][]string, drop map[[2]int]string, wrap int, headings []*regexp.Regexp) (string, []string) {
 	var out, dropped []string
 	blank := false
 	lastW, lastIndent := 0, 0
 	for i := range lines {
-		first, last := edges(i)
+		first, last := pageEdges(lines[i], i, drop)
 		for j, l := range lines[i] {
 			if why := drop[[2]int{i, j}]; why != "" {
 				dropped = append(dropped, fmt.Sprintf("trang %d: %s %q", i+1, why, strings.TrimSpace(l)))
@@ -121,8 +155,8 @@ func PDFClean(text string, headings []*regexp.Regexp) (string, []string) {
 				}
 				continue
 			}
-			w, indent := utf8.RuneCountInString(strings.TrimRight(l, " \t")), utf8.RuneCountInString(l)-utf8.RuneCountInString(strings.TrimLeft(l, " \t"))
-
+			w := utf8.RuneCountInString(strings.TrimRight(l, " \t"))
+			indent := utf8.RuneCountInString(l) - utf8.RuneCountInString(strings.TrimLeft(l, " \t"))
 			full := lastW >= wrap && indent < lastIndent+pdfIndent
 			lastW, lastIndent = w, indent
 			if n := len(out); n > 0 && !blank && continues(strings.TrimSpace(out[n-1]), t, full, headings) {
@@ -137,26 +171,6 @@ func PDFClean(text string, headings []*regexp.Regexp) (string, []string) {
 	}
 	return strings.Join(out, "\n") + "\n", dropped
 }
-
-func PDFLines(text string, headings []*regexp.Regexp) string {
-	s, _ := PDFClean(text, headings)
-	return s
-}
-
-const pdfWrap = 0.85
-
-const pdfIndent = 10
-
-const pdfPageSeq = 2
-
-const pdfRepeatPages = 3
-
-var (
-	pageNumber = regexp.MustCompile(`^(?i:(?:trang|page|p\.?)\s*)?[-–—]?\s*(\d{1,4})\s*(?:(?:/|of|trên)\s*\d{1,4})?\s*[-–—]?$`)
-	layoutGap  = regexp.MustCompile(`\S {3,}\S`)
-	numberedHd = regexp.MustCompile(`^\d{1,3}(?:\.\d{1,3})+\.?\s`)
-	pdfBullet  = regexp.MustCompile(`^[o◦▪▫■□●○·]\s`)
-)
 
 func continues(prev, next string, full bool, headings []*regexp.Regexp) bool {
 	last, _ := utf8.DecodeLastRuneInString(prev)

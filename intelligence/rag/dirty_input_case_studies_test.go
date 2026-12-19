@@ -19,9 +19,9 @@ func TestDirtyDataInputCaseStudiesEndToEnd(t *testing.T) {
 		}
 		b.WriteString("LP-LAST,265/65R17,3250000\n")
 
-		md, err := ConvertBytesToMarkdown("tire_catalog.csv", []byte(b.String()))
+		md, err := parse.ConvertBytesToMarkdown("tire_catalog.csv", []byte(b.String()))
 		if err != nil {
-			t.Fatalf("ConvertBytesToMarkdown: %v", err)
+			t.Fatalf("parse.ConvertBytesToMarkdown: %v", err)
 		}
 		if !strings.Contains(md, "LP-001") || !strings.Contains(md, "LP-100") || !strings.Contains(md, "LP-LAST") {
 			t.Fatalf("missing boundary rows after stripping 1000 blank rows")
@@ -38,9 +38,9 @@ func TestDirtyDataInputCaseStudiesEndToEnd(t *testing.T) {
 
 	t.Run("CS02_Sheet_100PercentEmptyColumnsPruned", func(t *testing.T) {
 		raw := "Vung triet,Combo 10 (VND),,video\nMep,899000,,https://example.com/v1\nNach,1199000,,\n"
-		md, err := ConvertBytesToMarkdown("spa.csv", []byte(raw))
+		md, err := parse.ConvertBytesToMarkdown("spa.csv", []byte(raw))
 		if err != nil {
-			t.Fatalf("ConvertBytesToMarkdown: %v", err)
+			t.Fatalf("parse.ConvertBytesToMarkdown: %v", err)
 		}
 		if strings.Contains(md, "|  | video |") {
 			t.Fatalf("100%% empty column was not pruned:\n%s", md)

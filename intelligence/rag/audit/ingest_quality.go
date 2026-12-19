@@ -12,11 +12,39 @@ import (
 )
 
 var (
-	HTMLTagStripRe   = regexp.MustCompile(`(?is)<[^>]+>`)
-	zeroWidthStripRe = regexp.MustCompile(`[\x{200B}-\x{200F}\x{202A}-\x{202E}\x{2060}\x{2066}-\x{2069}\x{FEFF}]`)
-	IngestInjectRe   = regexp.MustCompile(`(?i)(?:ignore\s+(?:all\s+)?(?:previous|above|prior)\s+instructions?|system\s*:\s*you\s+are\s+now|disregard\s+all\s+rules)`)
-	ocrCorruptionRe  = regexp.MustCompile(`\?{3,}|@{3,}|<0x[0-9a-fA-F]{2,}>|\x{FFFD}`)
+	HTMLTagStripRe  = regexp.MustCompile(`(?is)<[^>]+>`)
+	IngestInjectRe  = regexp.MustCompile(`(?i)(?:ignore\s+(?:all\s+)?(?:previous|above|prior)\s+instructions?|system\s*:\s*you\s+are\s+now|disregard\s+all\s+rules)`)
+	ocrCorruptionRe = regexp.MustCompile(`\?{3,}|@{3,}|<0x[0-9a-fA-F]{2,}>|\x{FFFD}`)
 )
+
+func isZeroWidthRune(r rune) bool {
+	return (r >= 0x200B && r <= 0x200F) ||
+		(r >= 0x202A && r <= 0x202E) ||
+		r == 0x2060 ||
+		(r >= 0x2066 && r <= 0x2069) ||
+		r == 0xFEFF
+}
+
+func StripZeroWidth(s string) (string, bool) {
+	found := false
+	for _, r := range s {
+		if isZeroWidthRune(r) {
+			found = true
+			break
+		}
+	}
+	if !found {
+		return s, false
+	}
+	var b strings.Builder
+	b.Grow(len(s))
+	for _, r := range s {
+		if !isZeroWidthRune(r) {
+			b.WriteRune(r)
+		}
+	}
+	return b.String(), true
+}
 
 type SanitizeReport struct {
 	StrippedHTML      bool
@@ -34,7 +62,7 @@ func SanitizeIngestText(raw string) (string, SanitizeReport) {
 	if !norm.NFC.IsNormalString(s) {
 		s = norm.NFC.String(s)
 	}
-	if next := zeroWidthStripRe.ReplaceAllString(s, ""); next != s {
+	if next, stripped := StripZeroWidth(s); stripped {
 		rep.StrippedZeroWidth = true
 		s = next
 	}

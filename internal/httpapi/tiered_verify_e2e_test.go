@@ -12,6 +12,7 @@ import (
 	"github.com/luannt2002/eais/core/contracts"
 	evalrag "github.com/luannt2002/eais/evals/rag"
 	"github.com/luannt2002/eais/intelligence/rag"
+	ragparse "github.com/luannt2002/eais/intelligence/rag/parse"
 	"github.com/luannt2002/eais/reliability/grader"
 )
 
@@ -45,7 +46,7 @@ func TestTieredParserSidecarWithBatchLayoutFeeds5StepGate(t *testing.T) {
 	parser := runtime.BuildTieredParser(cfg, func(_ string) (string, error) {
 		return "", nil
 	})
-	bp, ok := parser.Sidecar.(*rag.BatchLayoutParser)
+	bp, ok := parser.Sidecar.(*ragparse.BatchLayoutParser)
 	if !ok || bp.MaxBatchBytes != 1024 {
 		t.Fatalf("expected BatchLayoutParser with MaxBatchBytes=1024, got %#v", parser.Sidecar)
 	}

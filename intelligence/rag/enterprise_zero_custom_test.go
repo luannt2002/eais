@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"github.com/luannt2002/eais/intelligence/rag/parse"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -21,7 +22,10 @@ func TestTieredParserAutomaticSidecarEscalation(t *testing.T) {
 			http.Error(w, "unauthorized", http.StatusUnauthorized)
 			return
 		}
-		var req layoutParseRequest
+		var req struct {
+			Filename      string `json:"filename"`
+			ContentBase64 string `json:"content_base64"`
+		}
 		if err := json.NewDecoder(r.Body).Decode(&req); err != nil || req.Filename == "" || req.ContentBase64 == "" {
 			http.Error(w, "bad request", http.StatusBadRequest)
 			return
@@ -33,7 +37,7 @@ func TestTieredParserAutomaticSidecarEscalation(t *testing.T) {
 
 	parser := &TieredParser{
 		LocalPDF: func(string) (string, error) { return "   \f   ", nil },
-		Sidecar: &HTTPLayoutParser{
+		Sidecar: &parse.HTTPLayoutParser{
 			Endpoint: srv.URL,
 			APIKey:   "secret-key",
 			Client:   srv.Client(),

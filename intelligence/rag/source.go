@@ -210,7 +210,7 @@ func filesSource(pdfText func(string) (string, error)) SourceFactory {
 		if err != nil {
 			return "", err
 		}
-		if err := RejectBinaryText(b, strings.ToLower(filepath.Ext(p))); err != nil {
+		if err := parse.RejectBinaryText(b, strings.ToLower(filepath.Ext(p))); err != nil {
 			return "", err
 		}
 		return string(b), nil

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"github.com/luannt2002/eais/core/contracts"
+	"github.com/luannt2002/eais/intelligence/rag/parse"
 	"os"
 	"path/filepath"
 	"slices"
@@ -408,25 +409,25 @@ func TestBM25ScorerNormalizesChunkLengthAndTFSaturation(t *testing.T) {
 }
 
 func TestConvertBytesToMarkdownSupportsAllFormatsAndRejectsBadInput(t *testing.T) {
-	md, err := ConvertBytesToMarkdown("guide.md", []byte("# Guide\nBody text"))
+	md, err := parse.ConvertBytesToMarkdown("guide.md", []byte("# Guide\nBody text"))
 	if err != nil || !strings.Contains(md, "# Guide") {
 		t.Fatalf("md conversion failed: %q err=%v", md, err)
 	}
-	csvMD, err := ConvertBytesToMarkdown("prices.csv", []byte("Item,Price\nPro,100\n"))
+	csvMD, err := parse.ConvertBytesToMarkdown("prices.csv", []byte("Item,Price\nPro,100\n"))
 	if err != nil || !strings.Contains(csvMD, "| Item | Price |") || !strings.Contains(csvMD, "| Pro | 100 |") {
 		t.Fatalf("csv conversion failed: %q err=%v", csvMD, err)
 	}
-	jsonMD, err := ConvertBytesToMarkdown("ocr.json", []byte(`{"markdown":"# OCR Title\nExtracted"}`))
+	jsonMD, err := parse.ConvertBytesToMarkdown("ocr.json", []byte(`{"markdown":"# OCR Title\nExtracted"}`))
 	if err != nil || !strings.Contains(jsonMD, "# OCR Title") {
 		t.Fatalf("json conversion failed: %q err=%v", jsonMD, err)
 	}
-	if _, err := ConvertBytesToMarkdown("bad.md", []byte{0x41, 0x00, 0x42}); err == nil {
+	if _, err := parse.ConvertBytesToMarkdown("bad.md", []byte{0x41, 0x00, 0x42}); err == nil {
 		t.Fatal("expected binary NUL rejection")
 	}
-	if _, err := ConvertBytesToMarkdown("evil.exe", []byte("MZ")); err == nil {
+	if _, err := parse.ConvertBytesToMarkdown("evil.exe", []byte("MZ")); err == nil {
 		t.Fatal("expected unsupported extension error")
 	}
-	pdfMD, err := ConvertBytesToMarkdownWithPDF("doc.pdf", []byte("%PDF-1.4"), func(string) (string, error) {
+	pdfMD, err := parse.ConvertBytesToMarkdownWithPDF("doc.pdf", []byte("%PDF-1.4"), func(string) (string, error) {
 		return "Header\nLine 1\fHeader\nLine 2", nil
 	})
 	if err != nil || !strings.Contains(pdfMD, "Line 1") || !strings.Contains(pdfMD, "Line 2") {
@@ -489,18 +490,18 @@ func TestCSVToMarkdownPartitionsLargeTables(t *testing.T) {
 
 func TestParseJSONHandlesOCRPagesAndStructuredObjects(t *testing.T) {
 	ocr := `{"pages":[{"markdown":"# Page 1\nHello"},{"markdown":"## Page 2\nWorld"}]}`
-	md, err := ParseJSON([]byte(ocr))
+	md, err := parse.ParseJSON([]byte(ocr))
 	if err != nil || !strings.Contains(md, "# Page 1") || !strings.Contains(md, "## Page 2") {
 		t.Fatalf("unexpected OCR JSON markdown: %q err=%v", md, err)
 	}
 
 	nested := `{"policy":{"code":"POL-10","days":14},"tags":["hr","leave"]}`
-	md2, err := ParseJSON([]byte(nested))
+	md2, err := parse.ParseJSON([]byte(nested))
 	if err != nil || !strings.Contains(md2, "- **policy.code:** POL-10") || !strings.Contains(md2, "- **tags[1]:** hr") {
 		t.Fatalf("unexpected flattened JSON markdown:\n%s (err=%v)", md2, err)
 	}
 
-	if _, err := ParseJSON([]byte{0x7b, 0x00, 0x7d}); err == nil {
+	if _, err := parse.ParseJSON([]byte{0x7b, 0x00, 0x7d}); err == nil {
 		t.Fatal("expected binary NUL-byte rejection")
 	}
 }

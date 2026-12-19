@@ -1,4 +1,4 @@
-package rag
+package parse
 
 import (
 	"context"
@@ -43,6 +43,13 @@ func TestBatchLayoutParserSplitsLargeDocumentAndTracksProgress(t *testing.T) {
 	if len(progress) != 3 || progress[2] != 3 {
 		t.Fatalf("expected 3 progress ticks, got %v", progress)
 	}
+
+	singleDone, singleTotal := 0, 0
+	bp.OnProgress = func(done, total int) { singleDone, singleTotal = done, total }
+	smallOut, err := bp.ParseLayout(context.Background(), "small.pdf", []byte("tiny"))
+	if err != nil || smallOut != "# Section tiny" || singleDone != 1 || singleTotal != 1 {
+		t.Fatalf("unexpected single-batch result: out=%q done=%d/%d err=%v", smallOut, singleDone, singleTotal, err)
+	}
 }
 
 func TestBatchLayoutParserFailClosedGuards(t *testing.T) {
@@ -67,5 +74,31 @@ func TestBatchLayoutParserFailClosedGuards(t *testing.T) {
 	}
 	if _, err := bp.ParseLayout(context.Background(), "big.pdf", []byte("0123456789")); err == nil {
 		t.Fatalf("expected splitter error to propagate")
+	}
+	bp.Splitter = func(_ context.Context, _ string, _ []byte, _ int) ([][]byte, error) {
+		return nil, nil
+	}
+	if _, err := bp.ParseLayout(context.Background(), "big.pdf", []byte("0123456789")); err == nil {
+		t.Fatalf("expected error on zero batches")
+	}
+	bp.Splitter = func(_ context.Context, _ string, _ []byte, _ int) ([][]byte, error) {
+		return [][]byte{[]byte("toolong")}, nil
+	}
+	if _, err := bp.ParseLayout(context.Background(), "big.pdf", []byte("0123456789")); err == nil {
+		t.Fatalf("expected error on oversized batch from splitter")
+	}
+	canceledCtx, cancel := context.WithCancel(context.Background())
+	cancel()
+	bp.Splitter = func(_ context.Context, _ string, _ []byte, _ int) ([][]byte, error) {
+		return [][]byte{[]byte("ok")}, nil
+	}
+	if _, err := bp.ParseLayout(canceledCtx, "big.pdf", []byte("0123456789")); err == nil {
+		t.Fatalf("expected context cancellation error")
+	}
+	bp.Inner = stubBatchLayout{fn: func(_ context.Context, _ string, _ []byte) (string, error) {
+		return "   ", nil
+	}}
+	if _, err := bp.ParseLayout(context.Background(), "big.pdf", []byte("0123456789")); err == nil {
+		t.Fatalf("expected error when all batches return empty output")
 	}
 }

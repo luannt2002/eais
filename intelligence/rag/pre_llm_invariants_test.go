@@ -3,6 +3,7 @@ package rag
 import (
 	"context"
 	"fmt"
+	"github.com/luannt2002/eais/intelligence/rag/parse"
 	"math"
 	"strings"
 	"testing"
@@ -24,9 +25,9 @@ func TestPreLLMWorldClassInvariants(t *testing.T) {
 			}
 			fmt.Fprintf(&b, "LP-%03d,205/55R16,StandardTire,%d\n", i, 1500000+i*1000)
 		}
-		md, err := ConvertBytesToMarkdown("tires_200.csv", []byte(b.String()))
+		md, err := parse.ConvertBytesToMarkdown("tires_200.csv", []byte(b.String()))
 		if err != nil {
-			t.Fatalf("ConvertBytesToMarkdown: %v", err)
+			t.Fatalf("parse.ConvertBytesToMarkdown: %v", err)
 		}
 		for _, mustExist := range []string{"LP-001", "LP-NEEDLE-999", "4850000", "LP-200"} {
 			if !strings.Contains(md, mustExist) {
@@ -43,7 +44,7 @@ func TestPreLLMWorldClassInvariants(t *testing.T) {
 	})
 
 	t.Run("Pillar2_MetamorphicPerturbationDiacriticsCaseWhitespace", func(t *testing.T) {
-		md, _ := ConvertBytesToMarkdown("spa.csv", []byte("Vùng triệt,Combo 10 (VND)\nMép,899000\nToàn thân,11999000\n"))
+		md, _ := parse.ConvertBytesToMarkdown("spa.csv", []byte("Vùng triệt,Combo 10 (VND)\nMép,899000\nToàn thân,11999000\n"))
 		ix := NewMemoryIndex("t1", []Document{{ID: "spa", Tenant: "t1", Title: "Bảng giá triệt lông", Body: md, ACL: []string{"staff"}, Status: StatusApproved}})
 		ix.LexicalScorer = DefaultBM25Scorer()
 
@@ -73,8 +74,8 @@ func TestPreLLMWorldClassInvariants(t *testing.T) {
 	t.Run("Pillar3_IdempotencyWithBOMAndExtraBlankLines", func(t *testing.T) {
 		clean := "Code,Price\nA1,100\nA2,200\n"
 		dirty := "\ufeffCode,Price\r\n\r\nA1,100\r\n,\r\nA2,200\r\n\r\n"
-		md1, err1 := ConvertBytesToMarkdown("p.csv", []byte(clean))
-		md2, err2 := ConvertBytesToMarkdown("p.csv", []byte(dirty))
+		md1, err1 := parse.ConvertBytesToMarkdown("p.csv", []byte(clean))
+		md2, err2 := parse.ConvertBytesToMarkdown("p.csv", []byte(dirty))
 		if err1 != nil || err2 != nil || md1 != md2 {
 			t.Fatalf("idempotency failed:\nclean=%q\ndirty=%q\nerrs=%v/%v", md1, md2, err1, err2)
 		}

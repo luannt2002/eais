@@ -14,6 +14,7 @@ import (
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/core/pipeline"
 	"github.com/luannt2002/eais/intelligence/rag"
+	ragparse "github.com/luannt2002/eais/intelligence/rag/parse"
 	"github.com/luannt2002/eais/observability/traces"
 	"github.com/luannt2002/eais/platform/safenet"
 	"github.com/luannt2002/eais/reliability/guard"
@@ -108,14 +109,14 @@ func ApplyTenantRAGOverrides(base EnterpriseRAGConfig, extra map[string]any) Ent
 }
 
 func BuildTieredParser(cfg EnterpriseRAGConfig, localPDF func(string) (string, error)) *rag.TieredParser {
-	var sidecar rag.LayoutParser
+	var sidecar ragparse.LayoutParser
 	if cfg.LayoutParserURL != "" {
 		client := &http.Client{Timeout: 30 * time.Second}
 		if cfg.EgressSSRFGuard {
 			client = safenet.NewClient(safenet.Options{Timeout: 30 * time.Second})
 		}
-		sidecar = &rag.BatchLayoutParser{
-			Inner: &rag.HTTPLayoutParser{
+		sidecar = &ragparse.BatchLayoutParser{
+			Inner: &ragparse.HTTPLayoutParser{
 				Endpoint: cfg.LayoutParserURL,
 				APIKey:   cfg.LayoutParserKey,
 				Client:   client,
