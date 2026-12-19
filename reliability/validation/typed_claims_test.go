@@ -64,7 +64,7 @@ func TestTypedClaims_PositiveCases(t *testing.T) {
 	}
 }
 
-func TestTypedClaimsCaAm(t *testing.T) {
+func TestTypedClaims_NegativeCases(t *testing.T) {
 	type ca struct {
 		yCoKieuCa
 		ma string
@@ -163,7 +163,7 @@ func TestTypedClaimsCaAm(t *testing.T) {
 	}
 }
 
-func TestTypedClaimsKyHieuThuatNguPack(t *testing.T) {
+func TestTypedClaims_PackTermSymbols(t *testing.T) {
 	coThuatNgu := func(t *testing.T) *normalization.Engine {
 		e, err := normalization.Compile(normalization.Lexicon{
 			Terms:         []normalization.TermDef{{Term: "do_axit", Label: "pH", Aliases: []string{"độ axit"}}, {Term: "nhiet_tao_mang", Label: "MFT", Aliases: []string{"nhiệt tạo màng"}}},
@@ -199,7 +199,7 @@ func TestTypedClaimsExpertKnowledgeNoNumber(t *testing.T) {
 	}
 }
 
-func TestBoundYTyped(t *testing.T) {
+func TestBound_TypedClaims(t *testing.T) {
 	ev := []contracts.Evidence{{ID: "doc:1", Text: "Mẫu đạt."}}
 	if v := Bound(contracts.Draft{Claims: []contracts.Claim{yNghe("Do ẩm."), yNghe("Nên khuấy chậm.")}}, nil); len(v) != 0 {
 		t.Errorf("ý kiến thức nghề không cần id đoạn: %+v", v)

@@ -12,7 +12,7 @@ func litres(number string) contracts.ContextPackage {
 		Values: []contracts.Value{{Kind: contracts.ValueQuantity, Number: number, Unit: "L"}}}}}
 }
 
-func TestFidelityIgnoreNoTrimMidSingleNumber(t *testing.T) {
+func TestFidelityIgnore_DoesNotTrimMidNumber(t *testing.T) {
 	e := testEngine(t)
 	for _, c := range []struct{ name, text, claimed, truth string }{
 		{"0 L nằm cuối 3.850 L", "Không. Dầu kho xuất của máy xúc hôm nay là 3.850 L, không phải 0 L.", "0 L", "3850"},
@@ -32,7 +32,7 @@ func TestFidelityIgnoreNoTrimMidSingleNumber(t *testing.T) {
 	}
 }
 
-func TestFidelityIgnoreNoLamNumberIsThanhNumberWithEvidence(t *testing.T) {
+func TestFidelityIgnore_DoesNotTurnUnverifiedIntoVerifiedNumber(t *testing.T) {
 	e := testEngine(t)
 	v := Fidelity(e, contracts.Draft{Text: "Chênh 30 L, người hỏi nói 0 L."}, litres("3"), []string{"0 L"}, now)
 	if len(v) != 1 || v[0].Code != "number_without_evidence" {
@@ -40,7 +40,7 @@ func TestFidelityIgnoreNoLamNumberIsThanhNumberWithEvidence(t *testing.T) {
 	}
 }
 
-func TestFidelityIgnoreDropLaneTronVen(t *testing.T) {
+func TestFidelityIgnore_DropsWholeMatchOnly(t *testing.T) {
 	e := testEngine(t)
 	text := "Máy xúc EX-03 (EX-03): 3.850 L; người hỏi 0 L, 0 L."
 	if v := Fidelity(e, contracts.Draft{Text: text}, litres("3850"), []string{"Máy xúc EX-03", "EX-03", "0 L"}, now); len(v) != 0 {
@@ -52,7 +52,7 @@ func TestFidelityIgnoreDropLaneTronVen(t *testing.T) {
 	}
 }
 
-func TestFidelityIgnoreNoTrimStartAm(t *testing.T) {
+func TestFidelityIgnore_PreservesLeadingMinusSign(t *testing.T) {
 	e := testEngine(t)
 	v := Fidelity(e, contracts.Draft{Text: "Chênh -50 L, người hỏi 50 L."}, litres("50"), []string{"50 L"}, now)
 	if len(v) != 1 || v[0].Code != "number_without_evidence" || !strings.Contains(v[0].Detail, "-50") {
@@ -60,7 +60,7 @@ func TestFidelityIgnoreNoTrimStartAm(t *testing.T) {
 	}
 }
 
-func TestFidelityIgnoreNoTrimStartNumberWithStartNghin(t *testing.T) {
+func TestFidelityIgnore_PreservesThousandsSeparator(t *testing.T) {
 	e := testEngine(t)
 	if v := Fidelity(e, contracts.Draft{Text: "Dầu hôm nay 3.850 L; mục 3."}, litres("3850"), []string{"3"}, now); len(v) != 0 {
 		t.Errorf("\"3\" đứng một mình là ignore, \"3.850\" phải còn nguyên: %+v", v)
