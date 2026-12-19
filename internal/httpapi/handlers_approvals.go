@@ -95,104 +95,140 @@ func (s *server) approvalsDecide(w http.ResponseWriter, r *http.Request, pr cont
 		"decided_by": pr.ID,
 		"status":     string(rec.Status),
 	}, time.Now().UTC())
-	var toolExecResult any
-	var toolExecErr error
-	if decision == "approve" && strings.HasPrefix(rec.Action, "tool.execute:") {
-		toolName := strings.TrimPrefix(rec.Action, "tool.execute:")
-		argsRaw, _ := rec.Payload["arguments"].(string)
-		toolExecResult, toolExecErr = s.executeApprovedTool(r.Context(), pr.TenantID, toolName, argsRaw)
-		auditMeta := map[string]any{
-			"approval_id": rec.ID,
-			"tool_name":   toolName,
-			"decided_by":  pr.ID,
-			"ok":          toolExecErr == nil,
-		}
-		if toolExecErr != nil {
-			auditMeta["error"] = toolExecErr.Error()
-		}
-		s.recordAudit(r.Context(), pr.TenantID, "tool-exec-apr-"+rec.ID, "tool.execute_after_approval", auditMeta, time.Now().UTC())
-	} else if decision == "approve" && strings.HasPrefix(rec.Action, "sql.write:") {
-		renderedWrite, _ := rec.Payload["rendered_write"].(string)
-		dsnEnv, _ := rec.Payload["dsn_env"].(string)
-		var allowedTables []string
-		if rawTables, ok := rec.Payload["allowed_tables"].([]string); ok {
-			allowedTables = rawTables
-		} else if rawSlice, ok := rec.Payload["allowed_tables"].([]any); ok {
-			for _, item := range rawSlice {
-				if s, ok := item.(string); ok {
-					allowedTables = append(allowedTables, s)
-				}
-			}
-		}
-		var writeArgs []any
-		if rawArgs, ok := rec.Payload["write_args"].([]any); ok {
-			writeArgs = rawArgs
-		}
-		if strings.EqualFold(strings.TrimSpace(rec.RequestedBy), strings.TrimSpace(pr.ID)) {
-			toolExecErr = contracts.Errorf(contracts.FaultPolicy, "người tạo phiếu không thể tự duyệt lệnh ghi SQL")
-		} else if err := sqlguard.ValidateApprovedWriteSQL(renderedWrite, allowedTables...); err != nil {
-			toolExecErr = err
-		} else if strings.TrimSpace(dsnEnv) != "" {
-			affected, werr := pgstore.ExecApprovedWriteSQL(r.Context(), dsnEnv, renderedWrite, allowedTables, writeArgs...)
-			toolExecErr = werr
-			if werr == nil {
-				toolExecResult = map[string]any{"status": "executed", "rows_affected": affected}
-			}
-		} else {
-			toolExecResult = map[string]any{"status": "approved_dry_run", "sql": renderedWrite, "args": len(writeArgs)}
-		}
-		auditMeta := map[string]any{
-			"approval_id": rec.ID,
-			"action":      rec.Action,
-			"decided_by":  pr.ID,
-			"ok":          toolExecErr == nil,
-		}
-		if toolExecErr != nil {
-			auditMeta["error"] = toolExecErr.Error()
-		}
-		s.recordAudit(r.Context(), pr.TenantID, "sql-write-apr-"+rec.ID, "sql.write_after_approval", auditMeta, time.Now().UTC())
+
+	var execOut any
+	var execErr error
+	if decision == "approve" {
+		execOut, execErr = s.runApprovedAction(r.Context(), pr, rec)
 	}
-	if ws, ok := any(s.st).(workflowRunStore); ok && ws != nil {
-		if run, found, werr := ws.GetWorkflowRunByApproval(r.Context(), pr.TenantID, rec.ID); werr != nil {
-			s.log.Warn("không đọc được workflow run gắn approval", "tenant", pr.TenantID, "approval_id", rec.ID, "err", werr)
-		} else if found {
-			if decision == "approve" {
-				if toolExecErr != nil {
-					run.Status = string(pgstore.WorkflowFailed)
-					run.ErrorText = toolExecErr.Error()
-				} else if toolExecResult != nil {
-					run.Status = string(pgstore.WorkflowCompleted)
-				} else {
-					run.Status = string(pgstore.WorkflowResumed)
-				}
-			} else {
-				run.Status = string(pgstore.WorkflowRejected)
-				run.ErrorText = strings.TrimSpace(req.Reason)
-			}
-			if serr := ws.SaveWorkflowRun(r.Context(), run); serr != nil {
-				s.log.Warn("không cập nhật được trạng thái workflow run", "tenant", pr.TenantID, "run_id", run.RunID, "err", serr)
-			} else {
-				w.Header().Set("X-Workflow-Run-Id", run.RunID)
-				w.Header().Set("X-Workflow-Status", run.Status)
-				s.recordAudit(r.Context(), pr.TenantID, run.RunID, "workflow."+run.Status, map[string]any{
-					"approval_id": rec.ID,
-					"graph_id":    run.GraphID,
-					"decided_by":  pr.ID,
-				}, time.Now().UTC())
-			}
-		}
-	}
-	if toolExecResult != nil || toolExecErr != nil {
+	s.syncApprovalWorkflow(w, r.Context(), pr, rec, decision, req.Reason, execOut, execErr)
+	if execOut != nil || execErr != nil {
 		resp := map[string]any{"approval": rec, "id": rec.ID, "status": rec.Status}
-		if toolExecErr != nil {
-			resp["execution_error"] = toolExecErr.Error()
+		if execErr != nil {
+			resp["execution_error"] = execErr.Error()
 		} else {
-			resp["execution"] = toolExecResult
+			resp["execution"] = execOut
 		}
 		writeJSON(w, http.StatusOK, resp)
 		return
 	}
 	writeJSON(w, http.StatusOK, rec)
+}
+
+func (s *server) approvalActionRegistry() *approvals.ActionRegistry {
+	reg := approvals.NewActionRegistry()
+	reg.RegisterPrefix("tool.execute:", s.execApprovedToolAction)
+	reg.RegisterPrefix("sql.write:", s.execApprovedSQLWriteAction)
+	return reg
+}
+
+func (s *server) runApprovedAction(ctx context.Context, pr contracts.Principal, rec approvals.Record) (any, error) {
+	res, matched, err := s.approvalActionRegistry().Execute(ctx, pr, rec)
+	if !matched {
+		return nil, nil
+	}
+	meta := res.AuditMeta
+	if meta == nil {
+		meta = map[string]any{}
+	}
+	meta["ok"] = err == nil
+	if err != nil {
+		meta["error"] = err.Error()
+	}
+	s.recordAudit(ctx, pr.TenantID, res.AuditID, res.AuditKind, meta, time.Now().UTC())
+	return res.Output, err
+}
+
+func (s *server) execApprovedToolAction(ctx context.Context, pr contracts.Principal, rec approvals.Record, toolName string) (approvals.ActionResult, error) {
+	argsRaw, _ := rec.Payload["arguments"].(string)
+	out, err := s.executeApprovedTool(ctx, pr.TenantID, toolName, argsRaw)
+	return approvals.ActionResult{
+		Output:    out,
+		AuditID:   "tool-exec-apr-" + rec.ID,
+		AuditKind: "tool.execute_after_approval",
+		AuditMeta: map[string]any{"approval_id": rec.ID, "tool_name": toolName, "decided_by": pr.ID},
+	}, err
+}
+
+func (s *server) execApprovedSQLWriteAction(ctx context.Context, pr contracts.Principal, rec approvals.Record, _ string) (approvals.ActionResult, error) {
+	res := approvals.ActionResult{
+		AuditID:   "sql-write-apr-" + rec.ID,
+		AuditKind: "sql.write_after_approval",
+		AuditMeta: map[string]any{"approval_id": rec.ID, "action": rec.Action, "decided_by": pr.ID},
+	}
+	renderedWrite, _ := rec.Payload["rendered_write"].(string)
+	dsnEnv, _ := rec.Payload["dsn_env"].(string)
+	allowedTables := extractStringSlice(rec.Payload["allowed_tables"])
+	writeArgs, _ := rec.Payload["write_args"].([]any)
+
+	if err := sqlguard.ValidateApprovedWriteSQL(renderedWrite, allowedTables...); err != nil {
+		return res, err
+	}
+	if strings.TrimSpace(dsnEnv) == "" {
+		res.Output = map[string]any{"status": "approved_dry_run", "sql": renderedWrite, "args": len(writeArgs)}
+		return res, nil
+	}
+	affected, err := pgstore.ExecApprovedWriteSQL(ctx, dsnEnv, renderedWrite, allowedTables, writeArgs...)
+	if err != nil {
+		return res, err
+	}
+	res.Output = map[string]any{"status": "executed", "rows_affected": affected}
+	return res, nil
+}
+
+func extractStringSlice(raw any) []string {
+	if ss, ok := raw.([]string); ok {
+		return ss
+	}
+	items, ok := raw.([]any)
+	if !ok {
+		return nil
+	}
+	out := make([]string, 0, len(items))
+	for _, item := range items {
+		if s, ok := item.(string); ok {
+			out = append(out, s)
+		}
+	}
+	return out
+}
+
+func (s *server) syncApprovalWorkflow(w http.ResponseWriter, ctx context.Context, pr contracts.Principal, rec approvals.Record, decision, reason string, execOut any, execErr error) {
+	ws, ok := any(s.st).(workflowRunStore)
+	if !ok || ws == nil {
+		return
+	}
+	run, found, err := ws.GetWorkflowRunByApproval(ctx, pr.TenantID, rec.ID)
+	if err != nil {
+		s.log.Warn("không đọc được workflow run gắn approval", "tenant", pr.TenantID, "approval_id", rec.ID, "err", err)
+		return
+	}
+	if !found {
+		return
+	}
+	if decision == "approve" {
+		switch {
+		case execErr != nil:
+			run.Status, run.ErrorText = string(pgstore.WorkflowFailed), execErr.Error()
+		case execOut != nil:
+			run.Status = string(pgstore.WorkflowCompleted)
+		default:
+			run.Status = string(pgstore.WorkflowResumed)
+		}
+	} else {
+		run.Status, run.ErrorText = string(pgstore.WorkflowRejected), strings.TrimSpace(reason)
+	}
+	if err := ws.SaveWorkflowRun(ctx, run); err != nil {
+		s.log.Warn("không cập nhật được trạng thái workflow run", "tenant", pr.TenantID, "run_id", run.RunID, "err", err)
+		return
+	}
+	w.Header().Set("X-Workflow-Run-Id", run.RunID)
+	w.Header().Set("X-Workflow-Status", run.Status)
+	s.recordAudit(ctx, pr.TenantID, run.RunID, "workflow."+run.Status, map[string]any{
+		"approval_id": rec.ID,
+		"graph_id":    run.GraphID,
+		"decided_by":  pr.ID,
+	}, time.Now().UTC())
 }
 
 func mapApprovalErr(err error) (int, string) {
