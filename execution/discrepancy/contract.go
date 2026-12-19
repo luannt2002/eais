@@ -2,7 +2,6 @@ package discrepancy
 
 import (
 	"encoding/json"
-	"net/http"
 	"strings"
 
 	"github.com/luannt2002/eais/core/contracts"
@@ -92,7 +91,7 @@ type Result struct {
 
 func (r Result) HTTPStatus() int {
 	if r.Status == StatusDone {
-		return http.StatusOK
+		return 200
 	}
 	return contracts.HTTPStatus(contracts.Errorf(r.Fault, string(r.ReasonCode)))
 }

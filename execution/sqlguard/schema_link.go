@@ -16,24 +16,6 @@ var (
 	defaultTZ = loadDefaultLocation()
 )
 
-func isASCIIIdent(s string) bool {
-	if len(s) == 0 {
-		return false
-	}
-	for i := 0; i < len(s); i++ {
-		c := s[i]
-		letter := (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '_'
-		digit := c >= '0' && c <= '9'
-		if i == 0 && !letter {
-			return false
-		}
-		if !letter && !digit {
-			return false
-		}
-	}
-	return true
-}
-
 func loadDefaultLocation() *time.Location {
 	if loc, err := time.LoadLocation("Asia/Ho_Chi_Minh"); err == nil {
 		return loc

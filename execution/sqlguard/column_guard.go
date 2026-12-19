@@ -89,10 +89,10 @@ func explainIfSupported(ctx context.Context, runner ReadOnlyRunner, sql string) 
 var (
 	tableAliasRe = regexp.MustCompile(`(?i)\b(?:from|join)\s+([a-z_][a-z0-9_]*)(?:\s+(?:as\s+)?([a-z_][a-z0-9_]*))?`)
 	qualColRe    = regexp.MustCompile(`(?i)\b([a-z_][a-z0-9_]*)\.([a-z_][a-z0-9_]*)\b`)
-	sqlAliasStop = map[string]bool{
-		"where": true, "on": true, "group": true, "order": true, "limit": true,
-		"having": true, "left": true, "right": true, "inner": true, "outer": true,
-		"join": true, "cross": true, "union": true, "and": true, "or": true, "as": true,
+	sqlAliasStop = map[string]struct{}{
+		"where": {}, "on": {}, "group": {}, "order": {}, "limit": {},
+		"having": {}, "left": {}, "right": {}, "inner": {}, "outer": {},
+		"join": {}, "cross": {}, "union": {}, "and": {}, "or": {}, "as": {},
 	}
 )
 
@@ -181,28 +181,28 @@ func validateQualifiedColumns(sql string, snap SchemaSnapshot) error {
 		return ErrChainedFilter
 	}
 	cteNames := extractCTENames(sql)
-	colsByTable := make(map[string]map[string]bool, len(snap.Tables))
+	colsByTable := make(map[string]map[string]struct{}, len(snap.Tables))
 	for _, t := range snap.Tables {
-		m := make(map[string]bool, len(t.Columns))
+		m := make(map[string]struct{}, len(t.Columns))
 		for _, c := range t.Columns {
-			m[strings.ToLower(strings.TrimSpace(c.Name))] = true
+			m[strings.ToLower(strings.TrimSpace(c.Name))] = struct{}{}
 		}
 		colsByTable[strings.ToLower(strings.TrimSpace(t.Name))] = m
 	}
 	aliasToTable := make(map[string]string)
-	ambiguousAlias := make(map[string]bool)
+	ambiguousAlias := make(map[string]struct{})
 	for _, m := range tableAliasRe.FindAllStringSubmatch(sql, -1) {
 		tbl := strings.ToLower(m[1])
 		al := ""
 		if len(m) > 2 && m[2] != "" {
 			cand := strings.ToLower(m[2])
-			if !sqlAliasStop[cand] {
+			if _, stop := sqlAliasStop[cand]; !stop {
 				al = cand
 			}
 		}
 		if _, isCTE := cteNames[tbl]; isCTE {
 			if al != "" {
-				ambiguousAlias[al] = true
+				ambiguousAlias[al] = struct{}{}
 			}
 			continue
 		}
@@ -212,7 +212,7 @@ func validateQualifiedColumns(sql string, snap SchemaSnapshot) error {
 		aliasToTable[tbl] = tbl
 		if al != "" {
 			if prev, exists := aliasToTable[al]; exists && prev != tbl {
-				ambiguousAlias[al] = true
+				ambiguousAlias[al] = struct{}{}
 			} else {
 				aliasToTable[al] = tbl
 			}
@@ -220,14 +220,14 @@ func validateQualifiedColumns(sql string, snap SchemaSnapshot) error {
 	}
 	for _, m := range qualColRe.FindAllStringSubmatch(sql, -1) {
 		al, col := strings.ToLower(m[1]), strings.ToLower(m[2])
-		if ambiguousAlias[al] {
+		if _, amb := ambiguousAlias[al]; amb {
 			continue
 		}
 		tbl, ok := aliasToTable[al]
 		if !ok {
 			continue
 		}
-		if !colsByTable[tbl][col] {
+		if _, exists := colsByTable[tbl][col]; !exists {
 			return fmt.Errorf("%w: column %q does not exist on table %q", ErrUnknownColumn, col, tbl)
 		}
 	}
