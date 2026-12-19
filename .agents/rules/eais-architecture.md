@@ -9,7 +9,7 @@ Follow these non-negotiable invariants on every change in `eais`. Keep this rule
 
 ## 1. Canonical 7-Layer Topology (Zero Drift)
 - Reference `docs/repo_structure_blueprint.md` before adding or moving files.
-- Layers: `core/` (immutable kernel & S0–S10 orchestrator) · `data/` (ingestion/normalization/entity/truth) · `intelligence/` (intent/router/rag/models) · `reliability/` (guard/validation/grader) · `execution/` (approvals/dataguard/discrepancy/mcp/quota/reconcile/sqlguard/toolcalling) · `platform/` + `db/migrations/` (PostgreSQL RLS) · `observability/` (traces/metrics) · `cmd/` (`eais`).
+- Layers: `core/` (immutable kernel & S0–S10 orchestrator) · `data/` (ingestion/normalization/entity/truth) · `intelligence/` (intent/router/rag/models) · `reliability/` (guard/validation/grader) · `execution/` (approvals/dataguard/discrepancy/mcp/quota/reconcile/sqlguard/toolcalling/workflow) · `platform/` + `db/migrations/` (PostgreSQL RLS) · `observability/` (traces/metrics) · `cmd/` (`eais`).
 - Pure domain logic (`core/contracts`, `core/decimal`, `core/policy`, `intelligence/router`, `data/sourceoftruth`) MUST NOT import concrete infra (`pgx`, `net/http` servers, file-format drivers). Depend on consumer-defined interfaces (DIP).
 
 ## 2. Hard Size, Style & Naming Ceilings
