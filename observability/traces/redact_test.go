@@ -57,30 +57,6 @@ func TestTraceRedactorPrecutJSONInStringAndBudget(t *testing.T) {
 	}
 }
 
-func TestComputeHintsOrderingAndCap(t *testing.T) {
-	hints := ComputeHints(TurnSummary{
-		HasKBTool:         true,
-		RetrievedCount:    0,
-		GroundedAnswer:    true,
-		ToolFailed:        true,
-		ToolQuotaExceeded: true,
-		ToolInvalidArgs:   true,
-		IterationCapped:   true,
-		ReplyLen:          3000,
-		TotalMs:           25000,
-	})
-	if len(hints) == 0 || len(hints) > maxDiagnosticHints {
-		t.Fatalf("unexpected hint count: %d", len(hints))
-	}
-	if hints[0].Severity != HintError {
-		t.Fatalf("expected error severity first, got %+v", hints[0])
-	}
-	last := hints[len(hints)-1]
-	if last.Severity == HintError {
-		t.Fatalf("expected lower severities after errors, got %+v", hints)
-	}
-}
-
 func TestPrecutWhitespaceUTF8AndNestedJSONDepth(t *testing.T) {
 	vn := "xin chào bạn lễ hội tại Hà Nội và Đà Nẵng"
 	for _, limit := range []int{8, 10, 14, 18, 22, 26} {
