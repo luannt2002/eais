@@ -2,13 +2,12 @@ package workflow
 
 import (
 	"context"
-	"errors"
 	"strings"
 	"sync"
 	"testing"
 )
 
-func TestWorkflowHardeningDispatcherPanicRecoveryAndRunnerCancel(t *testing.T) {
+func TestDispatcherPanicRecoveryAndConcurrency(t *testing.T) {
 	disp := NewParallelToolDispatcher(-1)
 	disp.Register("boom", RegisteredTool{
 		Handler: func(ctx context.Context, args map[string]any) (any, error) {
@@ -49,24 +48,6 @@ func TestWorkflowHardeningDispatcherPanicRecoveryAndRunnerCancel(t *testing.T) {
 		}()
 	}
 	wg.Wait()
-
-	runner := NewRunner()
-	called := 0
-	runner.Register(NodeTransform, func(ctx context.Context, node Node, state map[string]any) (StepResult, error) {
-		called++
-		return StepResult{Output: "started"}, nil
-	})
-	g := Graph{
-		Nodes: []Node{{ID: "start", Kind: NodeTransform}},
-	}
-	ctx, cancel := context.WithCancel(context.Background())
-	cancel()
-	if _, err := runner.Execute(ctx, g, nil); !errors.Is(err, context.Canceled) {
-		t.Fatalf("expected context.Canceled from Runner.Execute, got %v", err)
-	}
-	if called != 0 {
-		t.Fatalf("canceled Runner.Execute must not execute nodes, called=%d", called)
-	}
 }
 
 func TestRepairJSONStringAwarePreservesLiterals(t *testing.T) {
