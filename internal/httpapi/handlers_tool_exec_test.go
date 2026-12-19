@@ -8,7 +8,7 @@ import (
 
 	"github.com/luannt2002/eais/execution/quota"
 	"github.com/luannt2002/eais/execution/sqlguard"
-	"github.com/luannt2002/eais/execution/workflow"
+	"github.com/luannt2002/eais/execution/tooldispatch"
 	"github.com/luannt2002/eais/intelligence/models"
 )
 
@@ -36,13 +36,13 @@ func TestSQLGuardBlocksInjectionAndAllowsReadOnlySelect(t *testing.T) {
 }
 
 func TestWorkflowDispatcherExecutesAndRepairsJSON(t *testing.T) {
-	d := workflow.NewParallelToolDispatcher(1)
-	d.Register("order_lookup", workflow.RegisteredTool{
+	d := tooldispatch.NewParallelToolDispatcher(1)
+	d.Register("order_lookup", tooldispatch.RegisteredTool{
 		Handler: func(_ context.Context, args map[string]any) (any, error) {
 			return map[string]any{"order_id": args["order_id"], "ok": true}, nil
 		},
 	})
-	res := d.Dispatch(context.Background(), []workflow.ToolCallRequest{
+	res := d.Dispatch(context.Background(), []tooldispatch.ToolCallRequest{
 		{CallID: "c1", ToolName: "order_lookup", Arguments: `{"order_id": "ORD-100",}`},
 	}, 0)
 	if len(res) != 1 || res[0].Err != nil {

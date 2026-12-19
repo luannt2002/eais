@@ -1,4 +1,4 @@
-package workflow
+package tooldispatch
 
 import (
 	"context"
@@ -55,27 +55,37 @@ func (d *ParallelToolDispatcher) Register(name string, tool RegisteredTool) {
 }
 
 func (d *ParallelToolDispatcher) Dispatch(ctx context.Context, calls []ToolCallRequest, attempt int) []ToolCallResult {
+	switch len(calls) {
+	case 0:
+		return nil
+	case 1:
+		return []ToolCallResult{d.executeSafe(ctx, calls[0], attempt)}
+	}
 	results := make([]ToolCallResult, len(calls))
 	var wg sync.WaitGroup
 	for i, call := range calls {
 		wg.Add(1)
 		go func(idx int, req ToolCallRequest) {
 			defer wg.Done()
-			defer func() {
-				if r := recover(); r != nil {
-					results[idx] = ToolCallResult{
-						CallID:    req.CallID,
-						ToolName:  req.ToolName,
-						Err:       fmt.Errorf("tool panic: %v", r),
-						Retriable: false,
-					}
-				}
-			}()
-			results[idx] = d.executeOne(ctx, req, attempt)
+			results[idx] = d.executeSafe(ctx, req, attempt)
 		}(i, call)
 	}
 	wg.Wait()
 	return results
+}
+
+func (d *ParallelToolDispatcher) executeSafe(ctx context.Context, req ToolCallRequest, attempt int) (res ToolCallResult) {
+	defer func() {
+		if r := recover(); r != nil {
+			res = ToolCallResult{
+				CallID:    req.CallID,
+				ToolName:  req.ToolName,
+				Err:       fmt.Errorf("tool panic: %v", r),
+				Retriable: false,
+			}
+		}
+	}()
+	return d.executeOne(ctx, req, attempt)
 }
 
 func (d *ParallelToolDispatcher) executeOne(ctx context.Context, req ToolCallRequest, attempt int) ToolCallResult {
@@ -91,16 +101,14 @@ func (d *ParallelToolDispatcher) executeOne(ctx context.Context, req ToolCallReq
 			Retriable:          attempt < d.maxRetries,
 		}
 	}
-	var args map[string]any
-	if err := json.Unmarshal([]byte(req.Arguments), &args); err != nil {
-		if rErr := RepairAndUnmarshal(req.Arguments, &args); rErr != nil {
-			return ToolCallResult{
-				CallID:             req.CallID,
-				ToolName:           req.ToolName,
-				Err:                err,
-				CorrectionFeedback: fmt.Sprintf("malformed JSON arguments for %q: %v; return valid JSON object", req.ToolName, err),
-				Retriable:          attempt < d.maxRetries,
-			}
+	args, err := parseToolArguments(req.Arguments)
+	if err != nil {
+		return ToolCallResult{
+			CallID:             req.CallID,
+			ToolName:           req.ToolName,
+			Err:                err,
+			CorrectionFeedback: fmt.Sprintf("malformed JSON arguments for %q: %v; return valid JSON object", req.ToolName, err),
+			Retriable:          attempt < d.maxRetries,
 		}
 	}
 	if tool.Validate != nil {
@@ -114,6 +122,9 @@ func (d *ParallelToolDispatcher) executeOne(ctx context.Context, req ToolCallReq
 			}
 		}
 	}
+	if err := ctx.Err(); err != nil {
+		return ToolCallResult{CallID: req.CallID, ToolName: req.ToolName, Err: err}
+	}
 	out, err := tool.Handler(ctx, args)
 	if err != nil {
 		return ToolCallResult{
@@ -125,4 +136,14 @@ func (d *ParallelToolDispatcher) executeOne(ctx context.Context, req ToolCallReq
 		}
 	}
 	return ToolCallResult{CallID: req.CallID, ToolName: req.ToolName, Output: out}
+}
+
+func parseToolArguments(raw string) (map[string]any, error) {
+	var args map[string]any
+	if err := json.Unmarshal([]byte(raw), &args); err != nil {
+		if rErr := RepairAndUnmarshal(raw, &args); rErr != nil {
+			return nil, err
+		}
+	}
+	return args, nil
 }

@@ -14,7 +14,7 @@ import (
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/execution/commands/catalog"
 	"github.com/luannt2002/eais/execution/sqlguard"
-	"github.com/luannt2002/eais/execution/workflow"
+	"github.com/luannt2002/eais/execution/tooldispatch"
 	"github.com/luannt2002/eais/observability/traces"
 	"github.com/luannt2002/eais/platform/safenet"
 	"github.com/luannt2002/eais/reliability/validation"
@@ -181,8 +181,8 @@ func (s *server) executeApprovedTool(ctx context.Context, tenantID contracts.Ten
 }
 
 func (s *server) dispatchBoundTool(ctx context.Context, toolName string, kind catalog.ToolKind, targetURL, argsRaw string, dryRun bool) (any, error, string, string) {
-	dispatcher := workflow.NewParallelToolDispatcher(1)
-	dispatcher.Register(toolName, workflow.RegisteredTool{
+	dispatcher := tooldispatch.NewParallelToolDispatcher(1)
+	dispatcher.Register(toolName, tooldispatch.RegisteredTool{
 		Handler: func(hctx context.Context, args map[string]any) (any, error) {
 			if dryRun || targetURL == "" {
 				return map[string]any{
@@ -228,7 +228,7 @@ func (s *server) dispatchBoundTool(ctx context.Context, toolName string, kind ca
 			}, nil
 		},
 	})
-	res := dispatcher.Dispatch(ctx, []workflow.ToolCallRequest{
+	res := dispatcher.Dispatch(ctx, []tooldispatch.ToolCallRequest{
 		{CallID: "exec-" + toolName, ToolName: toolName, Arguments: argsRaw},
 	}, 0)
 	if len(res) == 0 || res[0].Err != nil {
