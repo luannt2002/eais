@@ -2,11 +2,70 @@ package sourceoftruth
 
 import (
 	"context"
+	"github.com/luannt2002/eais/core/contracts"
+	"slices"
 	"testing"
 	"time"
-
-	"github.com/luannt2002/eais/core/contracts"
 )
+
+func TestSourceOfTruthCatalogAndErrorEdgeCases(t *testing.T) {
+	var nilCat *Catalog
+	if got := nilCat.SourceLabel("fuel", "erp"); got != "erp" {
+		t.Fatalf("nil Catalog.SourceLabel = %q", got)
+	}
+
+	cat, err := Compile(
+		[]MetricDef{
+			{
+				ID: "fuel_issued", Label: "Dầu cấp", Unit: "L", EntityTypes: []string{"equipment"}, Min: "0", Max: "10000",
+				Sources: []SourceRank{{Type: "warehouse", Authority: 1, Label: "Phiếu kho"}},
+			},
+			{
+				ID: "hours_worked", Label: "Giờ chạy", Unit: "h", EntityTypes: []string{"equipment"},
+				Sources: []SourceRank{{Type: "sensor", Authority: 1}},
+			},
+		},
+		nil,
+		func(u string) bool { return u == "L" || u == "h" },
+	)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ids := cat.MetricIDs(); !slices.Equal(ids, []string{"fuel_issued", "hours_worked"}) {
+		t.Fatalf("MetricIDs = %v", ids)
+	}
+	if lbl := cat.SourceLabel("fuel_issued", "warehouse"); lbl != "Phiếu kho" {
+		t.Fatalf("SourceLabel = %q", lbl)
+	}
+	if lbl := cat.SourceLabel("fuel_issued", "unknown"); lbl != "unknown" {
+		t.Fatalf("SourceLabel fallback = %q", lbl)
+	}
+
+	def, _ := cat.Metric("fuel_issued")
+	if err := def.InRange("500"); err != nil {
+		t.Fatalf("InRange valid = %v", err)
+	}
+	if err := def.InRange("-1"); err == nil {
+		t.Error("InRange below min should error")
+	}
+	if err := def.InRange("10001"); err == nil {
+		t.Error("InRange above max should error")
+	}
+	if err := def.InRange("not-a-num"); err == nil {
+		t.Error("InRange non-numeric should error")
+	}
+
+	now := time.Date(2026, 10, 20, 0, 0, 0, 0, time.UTC)
+	if _, err := cat.Derive(context.Background(), MemoryStore{}, "missing", nil, now, now); err == nil {
+		t.Error("Derive unknown metric should error")
+	}
+	if _, err := cat.Compare(context.Background(), MemoryStore{}, "fuel_issued", "hours_worked", nil, now, now); err == nil {
+		t.Error("Compare different units should error")
+	}
+	if _, err := cat.Compare(context.Background(), MemoryStore{}, "fuel_issued", "missing", nil, now, now); err == nil {
+		t.Error("Compare unknown metric should error")
+	}
+}
 
 func TestSourceOfTruthBoundsDerivedCollisionsCalendarAndTieBreak(t *testing.T) {
 	unitOK := func(u string) bool { return u == "L" || u == "kg" }
@@ -88,5 +147,27 @@ func TestReconcileGroupApproxDoesNotPolluteHigherAuthorityExact(t *testing.T) {
 	}
 	if res.Approx {
 		t.Fatal("lower-authority approximate source must not mark authoritative exact result as Approx")
+	}
+}
+
+func TestNilCatalogFailClosedGuards(t *testing.T) {
+	var c *Catalog
+	if ids := c.MetricIDs(); ids != nil {
+		t.Fatalf("expected nil MetricIDs, got %v", ids)
+	}
+	if _, ok := c.Metric("m"); ok {
+		t.Fatalf("expected Metric=false on nil catalog")
+	}
+	if _, ok := c.Derived("d"); ok {
+		t.Fatalf("expected Derived=false on nil catalog")
+	}
+	if _, err := c.Query(context.Background(), MemoryStore{}, MetricQuery{Metric: "m"}); err == nil {
+		t.Fatalf("expected error on nil catalog Query")
+	}
+	if _, err := c.Derive(context.Background(), MemoryStore{}, "d", nil, time.Now(), time.Now()); err == nil {
+		t.Fatalf("expected error on nil catalog Derive")
+	}
+	if _, err := c.Compare(context.Background(), MemoryStore{}, "a", "b", nil, time.Now(), time.Now()); err == nil {
+		t.Fatalf("expected error on nil catalog Compare")
 	}
 }

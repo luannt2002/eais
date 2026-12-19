@@ -13,7 +13,7 @@ import (
 	"time"
 )
 
-func finalizeQueryResult(res *Result, def MetricDef, q MetricQuery, totalRat *big.Rat, used []string, usedSources map[string]bool) {
+func finalizeQueryResult(res *Result, def MetricDef, q MetricQuery, totalRat *big.Rat, used []string, usedSources map[string]struct{}) {
 	total := decimal.Format(totalRat)
 	v := contracts.Value{Kind: contracts.ValueQuantity, Number: total, Unit: def.Unit, Approx: res.Approx}
 	res.Total = &v
@@ -98,6 +98,9 @@ func PeriodKey(from, to time.Time) string {
 }
 
 func (c *Catalog) Derive(ctx context.Context, store Store, id string, entityIDs []string, from, to time.Time) (Result, error) {
+	if c == nil {
+		return Result{}, contracts.Errorf(contracts.FaultCode, "catalog chưa khởi tạo")
+	}
 	d, ok := c.derived[id]
 	if !ok {
 		return Result{}, contracts.Errorf(contracts.FaultCode, "chỉ số dẫn xuất chưa khai báo: "+id)
@@ -108,6 +111,9 @@ func (c *Catalog) Derive(ctx context.Context, store Store, id string, entityIDs 
 func CompareID(left, right string) string { return "compare:" + left + ":" + right }
 
 func (c *Catalog) Compare(ctx context.Context, store Store, left, right string, entityIDs []string, from, to time.Time) (Result, error) {
+	if c == nil {
+		return Result{}, contracts.Errorf(contracts.FaultCode, "catalog chưa khởi tạo")
+	}
 	l, okL := c.metrics[left]
 	r, okR := c.metrics[right]
 	switch {
@@ -184,15 +190,20 @@ func subjects(ev []contracts.Evidence) []string {
 type MemoryStore []Fact
 
 func (m MemoryStore) Facts(_ context.Context, metric string, entityIDs []string, from, to time.Time) ([]Fact, error) {
-	allowed := make(map[string]bool, len(entityIDs))
+	allowed := make(map[string]struct{}, len(entityIDs))
 	for _, id := range entityIDs {
-		allowed[id] = true
+		allowed[id] = struct{}{}
 	}
 	fromDay, toDay := from.Format(time.DateOnly), to.Format(time.DateOnly)
 	var out []Fact
 	for _, f := range m {
-		if f.Metric != metric || (len(allowed) > 0 && !allowed[f.EntityID]) {
+		if f.Metric != metric {
 			continue
+		}
+		if len(allowed) > 0 {
+			if _, ok := allowed[f.EntityID]; !ok {
+				continue
+			}
 		}
 		day := f.OccurredOn.Format(time.DateOnly)
 		if day < fromDay || day > toDay {

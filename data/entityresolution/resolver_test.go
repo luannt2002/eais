@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"github.com/luannt2002/eais/core/contracts"
+	"slices"
 	"testing"
 )
 
@@ -142,4 +143,97 @@ func TestResolveLongestPhraseWins(t *testing.T) {
 	if len(res.Entities) != 1 || res.Entities[0].Key != "DZ-03" || len(res.Ambiguous) != 0 {
 		t.Errorf("muốn nhận cụm dài \"máy 03 ủi\" = DZ-03, không mơ hồ; được thực thể %+v, mơ hồ %+v", res.Entities, res.Ambiguous)
 	}
+}
+
+func TestEntityResolutionExpandLineageCycleAndEdgeCases(t *testing.T) {
+	var nilIdx *CompiledIndex
+	if got := nilIdx.Resolve(contracts.NormalizedInput{Raw: "EX-03"}); len(got.Entities) != 0 {
+		t.Fatalf("nil CompiledIndex should return empty resolution")
+	}
+
+	dir := MemoryDirectory{
+		{ID: "PRJ-A", Type: "project", Key: "PRJ-A", Name: "Dự án A"},
+		{ID: "EX-03", Type: "machine", Key: "EX-03", Name: "Máy xúc 03", Parent: "PRJ-A"},
+		{ID: "CYC-1", Type: "machine", Key: "CYC-1", Name: "C1", Parent: "CYC-2"},
+		{ID: "CYC-2", Type: "machine", Key: "CYC-2", Name: "C2", Parent: "CYC-1"},
+	}
+
+	ctx := context.Background()
+	if got, err := Expand(ctx, dir, ""); err != nil || len(got) != 0 {
+		t.Fatalf("Expand empty id = %v %v", got, err)
+	}
+	if got, err := Lineage(ctx, dir, ""); err != nil || len(got) != 0 {
+		t.Fatalf("Lineage empty id = %v %v", got, err)
+	}
+
+	expanded, err := Expand(ctx, dir, "PRJ-A")
+	if err != nil || !slices.Equal(expanded, []string{"PRJ-A", "EX-03"}) {
+		t.Fatalf("Expand(PRJ-A) = %v %v", expanded, err)
+	}
+	lin, err := Lineage(ctx, dir, "EX-03")
+	if err != nil || !slices.Equal(lin, []string{"EX-03", "PRJ-A"}) {
+		t.Fatalf("Lineage(EX-03) = %v %v", lin, err)
+	}
+
+	cycExp, err := Expand(ctx, dir, "CYC-1")
+	if err != nil || len(cycExp) != 2 {
+		t.Fatalf("Expand cyclic graph = %v %v", cycExp, err)
+	}
+	cycLin, err := Lineage(ctx, dir, "CYC-1")
+	if err != nil || len(cycLin) != 2 {
+		t.Fatalf("Lineage cyclic graph = %v %v", cycLin, err)
+	}
+
+	machines, err := dir.Entities(ctx, "machine")
+	if err != nil || len(machines) != 3 {
+		t.Fatalf("MemoryDirectory filter = %d %v", len(machines), err)
+	}
+}
+
+func TestResolveAmbiguousMentionBytes(t *testing.T) {
+	for _, c := range []struct {
+		text      string
+		ambiguous []string
+		entities  []string
+	}{
+		{"cấp 2k cho máy 03 hôm nay", []string{"máy 03"}, nil},
+		{"Hôm nay MÁY 03 lấy dầu", []string{"MÁY 03"}, nil},
+		{"MX-03 (máy 03) hôm nay được cấp 3850 L", []string{"máy 03"}, []string{"MX-03"}},
+		{"máy 03 và máy 03", []string{"máy 03", "máy 03"}, nil},
+		{"máy 07 rồi máy 03", []string{"máy 03"}, []string{"máy 07"}},
+	} {
+		res, err := Resolve(context.Background(), dir, contracts.NormalizedInput{Raw: c.text})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var amb, ent []string
+		for _, m := range res.Ambiguous {
+			if m.End <= m.Start || m.End > len(c.text) {
+				t.Errorf("%q: cụm mơ hồ %q không có vị trí hợp lệ [%d,%d)", c.text, m.Mention, m.Start, m.End)
+				continue
+			}
+			amb = append(amb, c.text[m.Start:m.End])
+		}
+		for _, e := range res.Entities {
+			ent = append(ent, c.text[e.Start:e.End])
+		}
+		if len(amb) != len(c.ambiguous) || (len(amb) > 0 && !equalStrings(amb, c.ambiguous)) {
+			t.Errorf("%q: cụm mơ hồ = %q, muốn %q", c.text, amb, c.ambiguous)
+		}
+		if !equalStrings(ent, c.entities) {
+			t.Errorf("%q: cụm rõ = %q, muốn %q", c.text, ent, c.entities)
+		}
+	}
+}
+
+func equalStrings(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
 }

@@ -221,15 +221,24 @@ func (d MetricDef) InRange(n string) error {
 }
 
 func (c *Catalog) MetricIDs() []string {
+	if c == nil {
+		return nil
+	}
 	return slices.Clone(c.metricIDs)
 }
 
 func (c *Catalog) Metric(id string) (MetricDef, bool) {
+	if c == nil {
+		return MetricDef{}, false
+	}
 	m, ok := c.metrics[id]
 	return m, ok
 }
 
 func (c *Catalog) Derived(id string) (DerivedDef, bool) {
+	if c == nil {
+		return DerivedDef{}, false
+	}
 	d, ok := c.derived[id]
 	return d, ok
 }

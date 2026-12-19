@@ -66,6 +66,9 @@ type sourceCandidate struct {
 }
 
 func (c *Catalog) Query(ctx context.Context, store Store, q MetricQuery) (Result, error) {
+	if c == nil {
+		return Result{}, contracts.Errorf(contracts.FaultCode, "catalog chưa khởi tạo")
+	}
 	def, ok := c.metrics[q.Metric]
 	if !ok {
 		return Result{}, contracts.Errorf(contracts.FaultCode, "chỉ số chưa khai báo: "+q.Metric)
@@ -89,7 +92,7 @@ func (c *Catalog) Query(ctx context.Context, store Store, q MetricQuery) (Result
 	}
 	lastByEntity := make(map[string]lastEntry, len(keys))
 	var used []string
-	usedSources := make(map[string]bool, 4)
+	usedSources := make(map[string]struct{}, 4)
 
 	for _, k := range keys {
 		best, unresolved, err := reconcileGroup(&res, def, q.Metric, k, groups[k])
@@ -109,7 +112,7 @@ func (c *Catalog) Query(ctx context.Context, store Store, q MetricQuery) (Result
 		} else {
 			totalRat.Add(totalRat, bv)
 			used = append(used, best.ids...)
-			usedSources[best.source] = true
+			usedSources[best.source] = struct{}{}
 			if best.approx {
 				res.Approx = true
 			}
@@ -125,7 +128,7 @@ func (c *Catalog) Query(ctx context.Context, store Store, q MetricQuery) (Result
 			e := lastByEntity[ent]
 			totalRat.Add(totalRat, e.val)
 			used = append(used, e.ids...)
-			usedSources[e.source] = true
+			usedSources[e.source] = struct{}{}
 			if e.approx {
 				res.Approx = true
 			}

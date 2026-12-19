@@ -2,6 +2,7 @@ package entityresolution
 
 import (
 	"context"
+	"slices"
 	"sort"
 	"strings"
 	"unicode"
@@ -224,11 +225,11 @@ func Expand(ctx context.Context, dir Directory, id string) ([]string, error) {
 		}
 	}
 	out := []string{id}
-	seen := map[string]bool{id: true}
+	seen := map[string]struct{}{id: {}}
 	for i := 0; i < len(out); i++ {
 		for _, c := range children[out[i]] {
-			if !seen[c] {
-				seen[c] = true
+			if _, ok := seen[c]; !ok {
+				seen[c] = struct{}{}
 				out = append(out, c)
 			}
 		}
@@ -249,9 +250,12 @@ func Lineage(ctx context.Context, dir Directory, id string) ([]string, error) {
 		byID[e.ID] = e
 	}
 	var keys []string
-	seen := map[string]bool{}
-	for cur, ok := byID[id]; ok && !seen[cur.ID]; cur, ok = byID[cur.Parent] {
-		seen[cur.ID] = true
+	seen := map[string]struct{}{}
+	for cur, ok := byID[id]; ok; cur, ok = byID[cur.Parent] {
+		if _, dup := seen[cur.ID]; dup {
+			break
+		}
+		seen[cur.ID] = struct{}{}
 		keys = append(keys, cur.Key)
 	}
 	return keys, nil
@@ -265,11 +269,8 @@ func (m MemoryDirectory) Entities(_ context.Context, types ...string) ([]Entity,
 	}
 	var out []Entity
 	for _, e := range m {
-		for _, t := range types {
-			if e.Type == t {
-				out = append(out, e)
-				break
-			}
+		if slices.Contains(types, e.Type) {
+			out = append(out, e)
 		}
 	}
 	return out, nil
