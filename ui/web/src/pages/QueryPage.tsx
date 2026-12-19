@@ -213,7 +213,7 @@ export function QueryPage() {
     <div className="flex-1 flex flex-col min-h-0">
       <PageHeader
         icon={MessageSquareText}
-        title="Hỏi đáp AI có kiểm soát"
+        title="Bot Playground (Admin Test)"
         subtitle="Truy vấn tài liệu & số liệu DB qua chuỗi kiểm định S0–S10."
         actions={
           <div className="flex flex-wrap items-center gap-2 text-xs">
