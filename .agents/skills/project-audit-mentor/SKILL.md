@@ -126,7 +126,11 @@ Use this workflow whenever auditing a codebase with the user so they deeply unde
    - **Consolidate (DRY):** Centralize duplicated utilities (`meta.DecodeStrict`, `normalization.Fold`, `decimal`, redaction helpers), registries (`RouteHandler`, `ValueValidator`), and scattered historical mutation scripts into one unified catalog/runner.
    - **Split (SRP):** Any production file >350–400 lines mixing ≥2 distinct responsibilities must be decomposed into cohesive domain modules (e.g., `rag`: `visibility.go` + `scoring.go` + `expansion.go`; `ingress`: `burst.go` + `dedup.go` + `speaker.go`; `commands`: `pipeline.go` + `idempotency.go` + `executor.go`).
 
-3. **Deletion & Cleanup Gate:**
+3. **Deletion & Cleanup Gate (Unwired vs Dead Code Guard):**
+   - **NEVER equate `0 external callers` with `dead/junk code`:** Before proposing deletion of ANY file/function, ALWAYS run a 3-point check:
+     1. *Intra-package callers:* Check whether another file in the SAME package calls it (e.g., `vision_preflight.go` → `AssessImageQuality`).
+     2. *Adjacent infrastructure/routes/tables:* Check whether HTTP routes, PG tables/stores, or UI tabs already exist waiting to wire it (e.g., `handlers_workflows.go` + `eais_workflow_runs`).
+     3. *Explicit 3-way classification:* Label every file honestly as **Live**, **Unwired Building Block** (tested value not yet wired — KEEP or wire, do not call "junk"), or **Duplicate/Obsolete** (extract unique value first, then delete).
    - Remove huge binary/SQL dumps (`.dump`, `.sql.gz`) from Git tracking and block them in `.gitignore`.
    - Keep only essential markdowns (`README.md`, `repo_structure_blueprint.md`, mandatory test fixtures, and 1 audit report).
    - Standardize all `*_test.go` test function names to descriptive English and enforce via automated architecture gates.
