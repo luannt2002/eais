@@ -18,7 +18,7 @@ import (
 	"github.com/luannt2002/eais/core/tenant/meta"
 	"github.com/luannt2002/eais/core/tenant/overlay"
 	"github.com/luannt2002/eais/data/ingestion"
-	"github.com/luannt2002/eais/execution/commands"
+	"github.com/luannt2002/eais/execution/discrepancy"
 	"github.com/luannt2002/eais/intelligence/models"
 	"github.com/luannt2002/eais/intelligence/rag"
 	"github.com/luannt2002/eais/platform/pgstore"
@@ -273,7 +273,7 @@ func (a *App) IngestUploadedDocument(ctx context.Context, docStem, markdown stri
 }
 
 func (a *App) loadCommandsFS(fsys fs.FS, label string) error {
-	tools, err := commands.LoadToolsFS(fsys, label, a.RT.Policy, a.RT.Metrics)
+	tools, err := discrepancy.LoadToolsFS(fsys, label, a.RT.Policy, a.RT.Metrics)
 	if err != nil {
 		return err
 	}
@@ -287,10 +287,10 @@ func (a *App) loadCommandsFS(fsys fs.FS, label string) error {
 	if ts == nil {
 		return nil
 	}
-	a.Cmds = map[string]*commands.Pipeline{}
+	a.Cmds = map[string]*discrepancy.Pipeline{}
 	for _, name := range tools.Names() {
 		tool, _ := tools.Get(name)
-		p, err := commands.New(commands.Deps{
+		p, err := discrepancy.New(discrepancy.Deps{
 			Tenant: a.TenantID(), Location: a.RT.Location, Tool: tool, Policy: a.RT.Policy, Catalog: a.RT.Metrics,
 			Facts: a.Store, Directory: a.Store, Store: ts, PackVersion: a.RT.PackVersion, CodeVersion: BuildRevision(), Now: a.Now,
 		})

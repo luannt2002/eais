@@ -14,7 +14,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/execution/commands"
+	"github.com/luannt2002/eais/execution/discrepancy"
 	"github.com/luannt2002/eais/observability/traces"
 )
 
@@ -32,9 +32,9 @@ func cmdReq(n int, key, day string) map[string]string {
 func (e *env) cmd(token string, body any) reply { e.t.Helper(); return e.post(cmdPath, token, body) }
 
 type ticketRows struct {
-	tickets []commands.TicketRecord
-	ledger  []commands.LedgerRecord
-	audits  []commands.Audit
+	tickets []discrepancy.TicketRecord
+	ledger  []discrepancy.LedgerRecord
+	audits  []discrepancy.Audit
 }
 
 type ticketMem struct {
@@ -57,74 +57,74 @@ func (m *ticketMem) scoped(ctx context.Context) (*ticketRows, error) {
 	return m.rows[string(tn)], nil
 }
 
-func (m *ticketMem) FindLedger(ctx context.Context, caller, commandID string) (commands.LedgerRecord, bool, error) {
+func (m *ticketMem) FindLedger(ctx context.Context, caller, commandID string) (discrepancy.LedgerRecord, bool, error) {
 	m.tmu.Lock()
 	defer m.tmu.Unlock()
 	r, err := m.scoped(ctx)
 	if err != nil {
-		return commands.LedgerRecord{}, false, err
+		return discrepancy.LedgerRecord{}, false, err
 	}
 	for _, l := range r.ledger {
 		if l.Caller == caller && l.CommandID == commandID {
 			return l, true, nil
 		}
 	}
-	return commands.LedgerRecord{}, false, nil
+	return discrepancy.LedgerRecord{}, false, nil
 }
 
-func (m *ticketMem) FindOpenTicket(ctx context.Context, subjectKey, metric, day string) (commands.TicketRef, bool, error) {
+func (m *ticketMem) FindOpenTicket(ctx context.Context, subjectKey, metric, day string) (discrepancy.TicketRef, bool, error) {
 	m.tmu.Lock()
 	defer m.tmu.Unlock()
 	r, err := m.scoped(ctx)
 	if err != nil {
-		return commands.TicketRef{}, false, err
+		return discrepancy.TicketRef{}, false, err
 	}
 	for _, t := range r.tickets {
-		if t.SubjectKey == subjectKey && t.Metric == metric && t.Day == day && t.Status == commands.TicketOpen {
-			return commands.TicketRef{ID: t.ID, Status: t.Status}, true, nil
+		if t.SubjectKey == subjectKey && t.Metric == metric && t.Day == day && t.Status == discrepancy.TicketOpen {
+			return discrepancy.TicketRef{ID: t.ID, Status: t.Status}, true, nil
 		}
 	}
-	return commands.TicketRef{}, false, nil
+	return discrepancy.TicketRef{}, false, nil
 }
 
-func (m *ticketMem) WriteTicket(ctx context.Context, u commands.WriteUnit) error {
+func (m *ticketMem) WriteTicket(ctx context.Context, u discrepancy.WriteUnit) error {
 	m.tmu.Lock()
 	defer m.tmu.Unlock()
 	r, err := m.scoped(ctx)
 	if err != nil {
-		return fmt.Errorf("%w: %w", commands.ErrBeforeCommit, err)
+		return fmt.Errorf("%w: %w", discrepancy.ErrBeforeCommit, err)
 	}
 	if m.writeErr != nil {
 		err := m.writeErr
 		m.writeErr = nil
-		return fmt.Errorf("%w: %w", commands.ErrBeforeCommit, err)
+		return fmt.Errorf("%w: %w", discrepancy.ErrBeforeCommit, err)
 	}
 	for _, l := range r.ledger {
 		if l.Caller == u.Ledger.Caller && l.CommandID == u.Ledger.CommandID {
-			return fmt.Errorf("%w: sổ lệnh", commands.ErrUniqueViolation)
+			return fmt.Errorf("%w: sổ lệnh", discrepancy.ErrUniqueViolation)
 		}
 	}
 	for _, t := range r.tickets {
-		if t.SubjectKey == u.Ticket.SubjectKey && t.Metric == u.Ticket.Metric && t.Day == u.Ticket.Day && t.Status == commands.TicketOpen {
-			return fmt.Errorf("%w: phiếu mở", commands.ErrUniqueViolation)
+		if t.SubjectKey == u.Ticket.SubjectKey && t.Metric == u.Ticket.Metric && t.Day == u.Ticket.Day && t.Status == discrepancy.TicketOpen {
+			return fmt.Errorf("%w: phiếu mở", discrepancy.ErrUniqueViolation)
 		}
 	}
 	r.tickets, r.ledger, r.audits = append(r.tickets, u.Ticket), append(r.ledger, u.Ledger), append(r.audits, u.Audit)
 	if m.ackLost {
 		m.ackLost = false
-		return fmt.Errorf("%w: mất ack", commands.ErrCommitUnknown)
+		return fmt.Errorf("%w: mất ack", discrepancy.ErrCommitUnknown)
 	}
 	return nil
 }
 
-func (m *ticketMem) ReadBack(ctx context.Context, caller, commandID, ticketID string) (commands.Stored, error) {
+func (m *ticketMem) ReadBack(ctx context.Context, caller, commandID, ticketID string) (discrepancy.Stored, error) {
 	m.tmu.Lock()
 	defer m.tmu.Unlock()
 	r, err := m.scoped(ctx)
 	if err != nil {
-		return commands.Stored{}, err
+		return discrepancy.Stored{}, err
 	}
-	var st commands.Stored
+	var st discrepancy.Stored
 	for _, t := range r.tickets {
 		if t.ID == ticketID {
 			st.Tickets = append(st.Tickets, t)
@@ -136,14 +136,14 @@ func (m *ticketMem) ReadBack(ctx context.Context, caller, commandID, ticketID st
 		}
 	}
 	for _, a := range r.audits {
-		if a.Outcome == commands.AuditExecuted && a.Caller.ID == caller && a.CommandID == commandID {
+		if a.Outcome == discrepancy.AuditExecuted && a.Caller.ID == caller && a.CommandID == commandID {
 			st.Executed = append(st.Executed, a)
 		}
 	}
 	return st, nil
 }
 
-func (m *ticketMem) WriteAudit(ctx context.Context, a commands.Audit) error {
+func (m *ticketMem) WriteAudit(ctx context.Context, a discrepancy.Audit) error {
 	m.tmu.Lock()
 	defer m.tmu.Unlock()
 	r, err := m.scoped(ctx)
@@ -154,16 +154,16 @@ func (m *ticketMem) WriteAudit(ctx context.Context, a commands.Audit) error {
 	return nil
 }
 
-func (m *ticketMem) counts(tenant string) (open, ledger int, audit map[commands.AuditOutcome]int) {
+func (m *ticketMem) counts(tenant string) (open, ledger int, audit map[discrepancy.AuditOutcome]int) {
 	m.tmu.Lock()
 	defer m.tmu.Unlock()
-	audit = map[commands.AuditOutcome]int{}
+	audit = map[discrepancy.AuditOutcome]int{}
 	r := m.rows[tenant]
 	if r == nil {
 		return 0, 0, audit
 	}
 	for _, t := range r.tickets {
-		if t.Status == commands.TicketOpen {
+		if t.Status == discrepancy.TicketOpen {
 			open++
 		}
 	}
@@ -184,9 +184,9 @@ func newCmdEnv(t *testing.T) (*env, *cmdStore) {
 	return newEnv(t, cs), cs
 }
 
-func wantResult(t *testing.T, r reply, httpStatus int, st commands.Status, code commands.ReasonCode, fault string, retry commands.Retry) commands.Result {
+func wantResult(t *testing.T, r reply, httpStatus int, st discrepancy.Status, code discrepancy.ReasonCode, fault string, retry discrepancy.Retry) discrepancy.Result {
 	t.Helper()
-	res := decodeAs[commands.Result](t, r)
+	res := decodeAs[discrepancy.Result](t, r)
 	if r.status != httpStatus || res.Status != st || res.ReasonCode != code || res.Fault != fault || res.Retry != retry {
 		t.Fatalf("muốn HTTP %d %s/%s fault %q retry %s; được HTTP %d %s/%s fault %q retry %s\n%s", httpStatus, st, code, fault, retry,
 			r.status, res.Status, res.ReasonCode, res.Fault, res.Retry, r.body)
@@ -194,7 +194,7 @@ func wantResult(t *testing.T, r reply, httpStatus int, st commands.Status, code 
 	if strings.Contains(res.Fault, ":") || bytes.Contains(r.body, []byte(`:postgres`)) {
 		t.Errorf("fault qua HTTP chỉ là lớp lỗi, không có tên thành phần nội bộ: %q\n%s", res.Fault, r.body)
 	}
-	if st != commands.StatusDone && res.Detail == "" {
+	if st != discrepancy.StatusDone && res.Detail == "" {
 		t.Errorf("kết quả không thành công phải có detail: %s", r.body)
 	}
 	if got := r.header.Get("X-Trace-Id"); got != res.TraceID {
@@ -285,7 +285,7 @@ func TestCommandHTTPNoCorpusTicketThenWithoutRoute(t *testing.T) {
 	if r := e.cmd(tokDirector, cmdReq(1, "EX-03", dayAgo)); r.status != http.StatusNotFound {
 		t.Fatalf("muốn 404, được %d: %s", r.status, r.body)
 	}
-	if e.app.Tools == nil || !slices.Equal(e.app.Tools.Names(), []string{commands.CommandOpenDiscrepancyTicket}) || len(e.app.Cmds) != 0 {
+	if e.app.Tools == nil || !slices.Equal(e.app.Tools.Names(), []string{discrepancy.CommandOpenDiscrepancyTicket}) || len(e.app.Cmds) != 0 {
 		t.Errorf("tools phải nạp (cấu hình được kiểm) dù không có pipeline: %v %v", e.app.Tools, e.app.Cmds)
 	}
 }
@@ -315,7 +315,7 @@ func TestCommandHTTPBodyInvalid(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			e, cs := newCmdEnv(t)
 			r := e.do(http.MethodPost, cmdPath, tokDirector, c.ctype, []byte(c.body))
-			res := wantResult(t, r, c.status, commands.StatusFailed, commands.ReasonInvalidRequest, "input", commands.RetryFixRequest)
+			res := wantResult(t, r, c.status, discrepancy.StatusFailed, discrepancy.ReasonInvalidRequest, "input", discrepancy.RetryFixRequest)
 			if !slices.Equal(res.InvalidFields, c.fields) {
 				t.Errorf("invalid_fields = %v, muốn %v", res.InvalidFields, c.fields)
 			}
@@ -341,7 +341,7 @@ func TestCommandHTTPNameFieldIsAllowedTrim(t *testing.T) {
 	e, _ := newCmdEnv(t)
 	body := `{"` + strings.Repeat("x", 3000) + `":1}`
 	r := e.do(http.MethodPost, cmdPath, tokDirector, "application/json", []byte(body))
-	res := wantResult(t, r, 400, commands.StatusFailed, commands.ReasonInvalidRequest, "input", commands.RetryFixRequest)
+	res := wantResult(t, r, 400, discrepancy.StatusFailed, discrepancy.ReasonInvalidRequest, "input", discrepancy.RetryFixRequest)
 	if len(res.InvalidFields) != 1 || len([]rune(res.InvalidFields[0])) > 70 || !strings.HasPrefix(res.InvalidFields[0], "xxxx") {
 		t.Errorf("tên trường lạ phải được cắt: %v", res.InvalidFields)
 	}
@@ -351,7 +351,7 @@ func TestCommandHTTPKetCuc(t *testing.T) {
 	e, cs := newCmdEnv(t)
 
 	r := e.cmd(tokDirector, cmdReq(1, "EX-03", dayAgo))
-	done := wantResult(t, r, 200, commands.StatusDone, "", "", commands.RetryNone)
+	done := wantResult(t, r, 200, discrepancy.StatusDone, "", "", discrepancy.RetryNone)
 	tk := done.Ticket
 	if done.Replayed || tk == nil || tk.Status != "OPEN" || tk.SubjectKey != "EX-03" || tk.Metric != "issue_vs_measured" || tk.Day != dayAgo || tk.Approx == nil ||
 		tk.Left == nil || tk.Right == nil || tk.Left.Metric != "issued_fuel" || tk.Right.Metric != "measured_consumption" || tk.Diff == "" {
@@ -361,29 +361,29 @@ func TestCommandHTTPKetCuc(t *testing.T) {
 		t.Errorf("hai vế và chênh lệch của dữ liệu hạt giống: %+v %+v diff %s approx %v, muốn 3850, 3782, 68, false", tk.Left, tk.Right, tk.Diff, *tk.Approx)
 	}
 	open, led, aud := cs.counts(e.tenantA)
-	if open != 1 || led != 1 || aud[commands.AuditExecuted] != 1 || len(aud) != 1 {
+	if open != 1 || led != 1 || aud[discrepancy.AuditExecuted] != 1 || len(aud) != 1 {
 		t.Fatalf("sau lượt đầu: muốn 1 phiếu, 1 sổ lệnh, 1 EXECUTED; được %d %d %v", open, led, aud)
 	}
 
-	again := wantResult(t, e.cmd(tokDirector, cmdReq(1, "EX-03", dayAgo)), 200, commands.StatusDone, "", "", commands.RetryNone)
+	again := wantResult(t, e.cmd(tokDirector, cmdReq(1, "EX-03", dayAgo)), 200, discrepancy.StatusDone, "", "", discrepancy.RetryNone)
 	if !again.Replayed || again.Ticket == nil || again.Ticket.ID != tk.ID || again.TraceID == done.TraceID {
 		t.Errorf("phát lại phải cùng mã phiếu, replayed, vết mới: %+v", again)
 	}
 
-	dup := wantResult(t, e.cmd(tokDirector, cmdReq(2, "EX-03", dayAgo)), 409, commands.StatusFailed, commands.ReasonDuplicateOpenTicket, "data", commands.RetryNone)
+	dup := wantResult(t, e.cmd(tokDirector, cmdReq(2, "EX-03", dayAgo)), 409, discrepancy.StatusFailed, discrepancy.ReasonDuplicateOpenTicket, "data", discrepancy.RetryNone)
 	if dup.Ticket == nil || dup.Ticket.ID != tk.ID {
 		t.Errorf("DUPLICATE_OPEN_TICKET phải kèm mã phiếu cũ: %+v", dup.Ticket)
 	}
 
-	wantResult(t, e.cmd(tokDirector, cmdReq(1, "EX-03", "2026-10-18")), 400, commands.StatusFailed, commands.ReasonIdempotencyKeyReused, "input", commands.RetryFixRequest)
+	wantResult(t, e.cmd(tokDirector, cmdReq(1, "EX-03", "2026-10-18")), 400, discrepancy.StatusFailed, discrepancy.ReasonIdempotencyKeyReused, "input", discrepancy.RetryFixRequest)
 
 	for _, tok := range []string{tokDriver, tokEng} {
-		wantResult(t, e.cmd(tok, cmdReq(3, "EX-03", dayAgo)), 403, commands.StatusFailed, commands.ReasonPermissionDenied, "policy", commands.RetryNone)
+		wantResult(t, e.cmd(tok, cmdReq(3, "EX-03", dayAgo)), 403, discrepancy.StatusFailed, discrepancy.ReasonPermissionDenied, "policy", discrepancy.RetryNone)
 	}
 
 	var details []string
 	for _, key := range []string{"EX-99", "EX-03' OR '1'='1"} {
-		res := wantResult(t, e.cmd(tokDirector, cmdReq(4, key, dayAgo)), 403, commands.StatusFailed, commands.ReasonPermissionDenied, "policy", commands.RetryNone)
+		res := wantResult(t, e.cmd(tokDirector, cmdReq(4, key, dayAgo)), 403, discrepancy.StatusFailed, discrepancy.ReasonPermissionDenied, "policy", discrepancy.RetryNone)
 		details = append(details, res.Detail)
 	}
 	if details[0] != details[1] {
@@ -391,13 +391,13 @@ func TestCommandHTTPKetCuc(t *testing.T) {
 	}
 
 	bad := cmdReq(5, "EX-03", "2999-01-01")
-	res := wantResult(t, e.cmd(tokDirector, bad), 400, commands.StatusFailed, commands.ReasonInvalidRequest, "input", commands.RetryFixRequest)
+	res := wantResult(t, e.cmd(tokDirector, bad), 400, discrepancy.StatusFailed, discrepancy.ReasonInvalidRequest, "input", discrepancy.RetryFixRequest)
 	if !slices.Equal(res.InvalidFields, []string{"day"}) {
 		t.Errorf("invalid_fields = %v, muốn [day]", res.InvalidFields)
 	}
 
 	open, led, aud = cs.counts(e.tenantA)
-	if open != 1 || led != 1 || aud[commands.AuditExecuted] != 1 || aud[commands.AuditReplayed] != 1 {
+	if open != 1 || led != 1 || aud[discrepancy.AuditExecuted] != 1 || aud[discrepancy.AuditReplayed] != 1 {
 		t.Errorf("cuối ca: muốn 1 phiếu, 1 sổ lệnh, 1 EXECUTED, 1 REPLAYED; được %d %d %v", open, led, aud)
 	}
 
@@ -408,18 +408,18 @@ func TestCommandHTTPKetCucInfra(t *testing.T) {
 
 	cs.ticketMem.writeErr = fmt.Errorf("F1: kho từ chối")
 	r := e.cmd(tokDirector, cmdReq(1, "EX-03", dayAgo))
-	wantResult(t, r, 503, commands.StatusFailed, commands.ReasonStoreUnavailable, "infra", commands.RetrySameKey)
+	wantResult(t, r, 503, discrepancy.StatusFailed, discrepancy.ReasonStoreUnavailable, "infra", discrepancy.RetrySameKey)
 	if open, led, _ := cs.counts(e.tenantA); open != 0 || led != 0 {
 		t.Fatalf("F1: muốn 0 ghi, được phiếu %d sổ %d", open, led)
 	}
 	if bytes.Contains(r.body, []byte("F1: kho từ chối")) {
 		t.Error("lỗi gốc của hạ tầng lộ ra thân")
 	}
-	wantResult(t, e.cmd(tokDirector, cmdReq(1, "EX-03", dayAgo)), 200, commands.StatusDone, "", "", commands.RetryNone)
+	wantResult(t, e.cmd(tokDirector, cmdReq(1, "EX-03", dayAgo)), 200, discrepancy.StatusDone, "", "", discrepancy.RetryNone)
 
 	cs.ticketMem.ackLost = true
-	unk := wantResult(t, e.cmd(tokDirector, cmdReq(2, "EX-07", dayAgo)), 503, commands.StatusUnknown, commands.ReasonCommitUnknown, "infra", commands.RetrySameKey)
-	replay := wantResult(t, e.cmd(tokDirector, cmdReq(2, "EX-07", dayAgo)), 200, commands.StatusDone, "", "", commands.RetryNone)
+	unk := wantResult(t, e.cmd(tokDirector, cmdReq(2, "EX-07", dayAgo)), 503, discrepancy.StatusUnknown, discrepancy.ReasonCommitUnknown, "infra", discrepancy.RetrySameKey)
+	replay := wantResult(t, e.cmd(tokDirector, cmdReq(2, "EX-07", dayAgo)), 200, discrepancy.StatusDone, "", "", discrepancy.RetryNone)
 	if !replay.Replayed || replay.Ticket == nil || unk.Ticket != nil {
 		t.Errorf("sau F3 gửi lại phải DONE phát lại: %+v", replay)
 	}
@@ -430,7 +430,7 @@ func TestCommandHTTPKetCucInfra(t *testing.T) {
 
 func TestCommandHTTPTenantDifferent(t *testing.T) {
 	e, cs := newCmdEnv(t)
-	res := wantResult(t, e.cmd(tokDirectorB, cmdReq(1, "EX-03", dayAgo)), 403, commands.StatusFailed, commands.ReasonPermissionDenied, "policy", commands.RetryNone)
+	res := wantResult(t, e.cmd(tokDirectorB, cmdReq(1, "EX-03", dayAgo)), 403, discrepancy.StatusFailed, discrepancy.ReasonPermissionDenied, "policy", discrepancy.RetryNone)
 	open, led, aud := cs.counts(e.tenantA)
 	openB, ledB, audB := cs.counts(e.tenantB)
 	if open+led+openB+ledB != 0 || len(aud)+len(audB) != 0 {
@@ -450,10 +450,10 @@ func TestCommandHTTPTenantDifferent(t *testing.T) {
 
 func TestCommandHTTPTrace(t *testing.T) {
 	e, _ := newCmdEnv(t)
-	done := wantResult(t, e.cmd(tokAccountant, cmdReq(1, "EX-03", dayAgo)), 200, commands.StatusDone, "", "", commands.RetryNone)
-	denied := wantResult(t, e.cmd(tokDriver, cmdReq(2, "EX-03", dayAgo)), 403, commands.StatusFailed, commands.ReasonPermissionDenied, "policy", commands.RetryNone)
-	dup := wantResult(t, e.cmd(tokDirector, cmdReq(3, "EX-03", dayAgo)), 409, commands.StatusFailed, commands.ReasonDuplicateOpenTicket, "data", commands.RetryNone)
-	replay := wantResult(t, e.cmd(tokAccountant, cmdReq(1, "EX-03", dayAgo)), 200, commands.StatusDone, "", "", commands.RetryNone)
+	done := wantResult(t, e.cmd(tokAccountant, cmdReq(1, "EX-03", dayAgo)), 200, discrepancy.StatusDone, "", "", discrepancy.RetryNone)
+	denied := wantResult(t, e.cmd(tokDriver, cmdReq(2, "EX-03", dayAgo)), 403, discrepancy.StatusFailed, discrepancy.ReasonPermissionDenied, "policy", discrepancy.RetryNone)
+	dup := wantResult(t, e.cmd(tokDirector, cmdReq(3, "EX-03", dayAgo)), 409, discrepancy.StatusFailed, discrepancy.ReasonDuplicateOpenTicket, "data", discrepancy.RetryNone)
+	replay := wantResult(t, e.cmd(tokAccountant, cmdReq(1, "EX-03", dayAgo)), 200, discrepancy.StatusDone, "", "", discrepancy.RetryNone)
 
 	for _, c := range []struct {
 		name, tok, id, stop, outcome string
@@ -506,8 +506,8 @@ func TestCommandHTTPLostTraceNoChangeResult(t *testing.T) {
 	e, cs := newCmdEnv(t)
 	cs.memStore.saveDecisionErrs = []error{infraErr(), infraErr(), infraErr()}
 	r := e.cmd(tokDirector, cmdReq(1, "EX-03", dayAgo))
-	res := decodeAs[commands.Result](t, r)
-	if r.status != 200 || res.Status != commands.StatusDone || res.Ticket == nil || res.Replayed {
+	res := decodeAs[discrepancy.Result](t, r)
+	if r.status != 200 || res.Status != discrepancy.StatusDone || res.Ticket == nil || res.Replayed {
 		t.Fatalf("mất vết không được đổi kết quả đã ghi: %d %s", r.status, r.body)
 	}
 	if res.TraceID != "" || r.header.Get("X-Trace-Id") != "" {
@@ -522,7 +522,7 @@ func TestCommandHTTPLostTraceNoChangeResult(t *testing.T) {
 	if !strings.Contains(e.serverLog(), "KHÔNG lưu được vết của lệnh") {
 		t.Error("mất vết phải có log")
 	}
-	again := wantResult(t, e.cmd(tokDirector, cmdReq(1, "EX-03", dayAgo)), 200, commands.StatusDone, "", "", commands.RetryNone)
+	again := wantResult(t, e.cmd(tokDirector, cmdReq(1, "EX-03", dayAgo)), 200, discrepancy.StatusDone, "", "", discrepancy.RetryNone)
 	if !again.Replayed || again.Ticket.ID != res.Ticket.ID || again.TraceID == "" {
 		t.Errorf("gửi lại phải phát lại cùng phiếu và có vết mới: %+v", again)
 	}
@@ -555,7 +555,7 @@ func TestCommandPGStartEnd(t *testing.T) {
 	dropTicketRows(t, admin, e.tenantA, e.tenantB)
 	count := func(table, where string) int { return countRows(t, admin, table, e.tenantA, where) }
 
-	done := wantResult(t, e.cmd(tokDirector, cmdReq(1, "EX-03", dayAgo)), 200, commands.StatusDone, "", "", commands.RetryNone)
+	done := wantResult(t, e.cmd(tokDirector, cmdReq(1, "EX-03", dayAgo)), 200, discrepancy.StatusDone, "", "", discrepancy.RetryNone)
 	if done.Ticket == nil || done.Ticket.Diff != "68" {
 		t.Fatalf("DONE trên PG: %+v", done.Ticket)
 	}
@@ -566,9 +566,9 @@ func TestCommandPGStartEnd(t *testing.T) {
 		t.Fatalf("sổ lệnh %d (muốn 1), EXECUTED mang trace_id của lượt %d (muốn 1)", n, m)
 	}
 
-	replay := wantResult(t, e.cmd(tokDirector, cmdReq(1, "EX-03", dayAgo)), 200, commands.StatusDone, "", "", commands.RetryNone)
-	dup := wantResult(t, e.cmd(tokDirector, cmdReq(2, "EX-03", dayAgo)), 409, commands.StatusFailed, commands.ReasonDuplicateOpenTicket, "data", commands.RetryNone)
-	denied := wantResult(t, e.cmd(tokDriver, cmdReq(3, "EX-03", dayAgo)), 403, commands.StatusFailed, commands.ReasonPermissionDenied, "policy", commands.RetryNone)
+	replay := wantResult(t, e.cmd(tokDirector, cmdReq(1, "EX-03", dayAgo)), 200, discrepancy.StatusDone, "", "", discrepancy.RetryNone)
+	dup := wantResult(t, e.cmd(tokDirector, cmdReq(2, "EX-03", dayAgo)), 409, discrepancy.StatusFailed, discrepancy.ReasonDuplicateOpenTicket, "data", discrepancy.RetryNone)
+	denied := wantResult(t, e.cmd(tokDriver, cmdReq(3, "EX-03", dayAgo)), 403, discrepancy.StatusFailed, discrepancy.ReasonPermissionDenied, "policy", discrepancy.RetryNone)
 	if !replay.Replayed || replay.Ticket.ID != done.Ticket.ID || dup.Ticket.ID != done.Ticket.ID {
 		t.Errorf("phát lại và trùng phiếu phải cùng mã phiếu: %v %v %v", done.Ticket.ID, replay.Ticket.ID, dup.Ticket.ID)
 	}
@@ -601,7 +601,7 @@ func TestCommandPersistTraceWhenClientCancel(t *testing.T) {
 	e, cs := newCmdEnv(t)
 	pr := e.principal(tokDirector)
 	out := e.app.Cmds["open_discrepancy_ticket"].Malformed()
-	rec := commands.NewRecord(commands.Request{}, out, pr, e.app.Now(), e.app.Versions(e.app.DataVersionNow()), 0)
+	rec := discrepancy.NewRecord(discrepancy.Request{}, out, pr, e.app.Now(), e.app.Versions(e.app.DataVersionNow()), 0)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	if err := e.srv.persistTrace(ctx, pr, rec); err != nil {
@@ -614,7 +614,7 @@ func TestCommandPersistTraceWhenClientCancel(t *testing.T) {
 
 func TestCommandDateHomNayByLineHoApp(t *testing.T) {
 	e, _ := newCmdEnv(t)
-	res := wantResult(t, e.cmd(tokDirector, cmdReq(60, "EX-03", "2026-10-20")), 400, commands.StatusFailed, commands.ReasonInvalidRequest, "input", commands.RetryFixRequest)
+	res := wantResult(t, e.cmd(tokDirector, cmdReq(60, "EX-03", "2026-10-20")), 400, discrepancy.StatusFailed, discrepancy.ReasonInvalidRequest, "input", discrepancy.RetryFixRequest)
 	if !slices.Equal(res.InvalidFields, []string{"day"}) {
 		t.Errorf("invalid_fields = %v, muốn [day]", res.InvalidFields)
 	}
@@ -622,10 +622,10 @@ func TestCommandDateHomNayByLineHoApp(t *testing.T) {
 
 func TestCommandHTTPProjectManagerByScope(t *testing.T) {
 	e, _ := newCmdEnv(t)
-	wantResult(t, e.cmd(tokPM, cmdReq(61, "EX-03", dayAgo)), 200, commands.StatusDone, "", "", commands.RetryNone)
+	wantResult(t, e.cmd(tokPM, cmdReq(61, "EX-03", dayAgo)), 200, discrepancy.StatusDone, "", "", discrepancy.RetryNone)
 	var details []string
 	for i, key := range []string{"DZ-05", "EX-99"} {
-		res := wantResult(t, e.cmd(tokPM, cmdReq(62+i, key, dayAgo)), 403, commands.StatusFailed, commands.ReasonPermissionDenied, "policy", commands.RetryNone)
+		res := wantResult(t, e.cmd(tokPM, cmdReq(62+i, key, dayAgo)), 403, discrepancy.StatusFailed, discrepancy.ReasonPermissionDenied, "policy", discrepancy.RetryNone)
 		details = append(details, res.Detail)
 	}
 	if details[0] != details[1] {
@@ -642,7 +642,7 @@ type ctxSpyStore struct {
 	left        time.Duration
 }
 
-func (s *ctxSpyStore) WriteTicket(ctx context.Context, u commands.WriteUnit) error {
+func (s *ctxSpyStore) WriteTicket(ctx context.Context, u discrepancy.WriteUnit) error {
 	s.mu.Lock()
 	s.calls++
 	dl, ok := ctx.Deadline()
@@ -654,7 +654,7 @@ func (s *ctxSpyStore) WriteTicket(ctx context.Context, u commands.WriteUnit) err
 func TestCommandHandlerRunFooterNguCanhBenGoiWithHan(t *testing.T) {
 	spy := &ctxSpyStore{cmdStore: &cmdStore{memStore: newMemStore(), ticketMem: newTicketMem()}}
 	e := newEnv(t, spy)
-	wantResult(t, e.cmd(tokPM, cmdReq(71, "EX-03", dayAgo)), 200, commands.StatusDone, "", "", commands.RetryNone)
+	wantResult(t, e.cmd(tokPM, cmdReq(71, "EX-03", dayAgo)), 200, discrepancy.StatusDone, "", "", discrepancy.RetryNone)
 	spy.mu.Lock()
 	defer spy.mu.Unlock()
 	if spy.calls != 1 {

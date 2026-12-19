@@ -1,4 +1,4 @@
-package commands
+package discrepancy
 
 import (
 	"context"
@@ -23,7 +23,7 @@ import (
 	"unicode/utf8"
 )
 
-func TestA25QueryCommandVaoQuantityHoiNoNoiAlreadyCreateTicket(t *testing.T) {
+func TestA25_QueryPipeline_DoesNotClaimTicketCreated(t *testing.T) {
 	wd := loadDevWorld(t)
 	td := wd.tenants["abc-infra"]
 	ask := &pipeline.Ask{RT: wd.rt, Deps: pipeline.Deps{
@@ -62,7 +62,7 @@ func TestA25QueryCommandVaoQuantityHoiNoNoiAlreadyCreateTicket(t *testing.T) {
 	}
 }
 
-func TestA29CTracePermissionDeniedNoSplitNoBalanceLoadAndOutOfScope(t *testing.T) {
+func TestA29C_PermissionDeniedTrace_HidesMissingVsOutOfScope(t *testing.T) {
 	w := newWorld(t)
 	pm := user("p-3", "project_manager", "PRJ-A")
 	notFound := w.run(pm, req(1, "EX-99", day1))
@@ -136,7 +136,7 @@ func twinWorld(t *testing.T) (*world, *twinStore, *Pipeline) {
 	return w, hook, twin
 }
 
-func TestR5ThayTicketOfVersionSinhChangeThenReplay(t *testing.T) {
+func TestR5_OpenTicketOwnedBySameCommand_Replays(t *testing.T) {
 	w, hook, twin := twinWorld(t)
 	p, r := user("p-1", "director", ""), req(900, "EX-03", day1)
 	var first Outcome
@@ -163,7 +163,7 @@ func TestR5ThayTicketOfVersionSinhChangeThenReplay(t *testing.T) {
 	w.counters(1, 1)
 }
 
-func TestR5ThayTicketOpenWhenKeyJustIsValidForNoiValidDifferentThenIsKeyValidAgain(t *testing.T) {
+func TestR5_OpenTicketWithSameKeyDifferentPayload_KeyReused(t *testing.T) {
 	w, hook, twin := twinWorld(t)
 	other := user("p-0", "accountant", "")
 	wantDone(t, w.run(other, req(899, "EX-04", day1)), false)
@@ -183,7 +183,7 @@ func TestR5ThayTicketOpenWhenKeyJustIsValidForNoiValidDifferentThenIsKeyValidAga
 	}
 }
 
-func TestR5NoReturnAgainAllowedNumberCommandThenStoreUnavailable(t *testing.T) {
+func TestR5_LedgerLookupFailure_StoreUnavailable(t *testing.T) {
 	w, hook, _ := twinWorld(t)
 	wantDone(t, w.run(user("p-0", "accountant", ""), req(901, "EX-03", day1)), false)
 	boom := errors.New("lỗi thô: kho không trả lời lần tra thứ hai")
@@ -222,7 +222,7 @@ func (j *jitterReads) FindOpenTicket(ctx context.Context, subjectKey, metric, da
 	return j.Store.FindOpenTicket(ctx, subjectKey, metric, day)
 }
 
-func TestSendAgainLineThoiNoRaoEachTurnAllDone(t *testing.T) {
+func TestConcurrentResend_NoBarrier_AllDone(t *testing.T) {
 	const lanes, rounds = 6, 100
 	p, r := user("p-1", "director", ""), req(903, "EX-03", day1)
 	for round := range rounds {
@@ -253,7 +253,7 @@ func TestSendAgainLineThoiNoRaoEachTurnAllDone(t *testing.T) {
 	}
 }
 
-func TestTurnDoneAfterPhanKindAgainWithoutStepLech(t *testing.T) {
+func TestReclassifiedDone_HasConsistentSteps(t *testing.T) {
 	w := newWorld(t)
 	const n = 4
 	var prs []contracts.Principal
@@ -278,7 +278,7 @@ func TestTurnDoneAfterPhanKindAgainWithoutStepLech(t *testing.T) {
 	}
 }
 
-func TestErrorArrayStartCommitUnknownLuonIsUnknown(t *testing.T) {
+func TestWrappedCommitUnknown_AlwaysReturnsUnknown(t *testing.T) {
 	cases := map[string]error{
 		"trước COMMIT cộng từ COMMIT":     errors.Join(ErrBeforeCommit, ErrCommitUnknown),
 		"từ COMMIT cộng trước COMMIT":     errors.Join(ErrCommitUnknown, ErrBeforeCommit),
@@ -366,7 +366,7 @@ func codeIndex(t *testing.T, o Outcome, code string) int {
 	return -1
 }
 
-func TestRunOnPanicAndPhanKindByDiemWrite(t *testing.T) {
+func TestRun_RecoversPanicAndClassifiesByWritePoint(t *testing.T) {
 	boomNow := func() time.Time { panic("panic của đồng hồ") }
 	boomID := func() string { panic("panic của bộ sinh mã") }
 	director, engineer := user("p-1", "director", ""), user("p-se", "site_engineer", "PRJ-A")
@@ -435,7 +435,7 @@ func TestRunOnPanicAndPhanKindByDiemWrite(t *testing.T) {
 	}
 }
 
-func TestAfterPanicReplaySendAgainSameKeyReplay(t *testing.T) {
+func TestAfterPanic_ResendSameKey_Replays(t *testing.T) {
 	w := newWorld(t, func(d *Deps) { d.Store = panicAt{Store: d.Store, method: "ReadBack"} })
 	p, r := user("p-1", "director", ""), req(951, "EX-03", day1)
 	if _, leaked := runBatPanic(w, p, r); leaked != nil {
@@ -450,7 +450,7 @@ func TestAfterPanicReplaySendAgainSameKeyReplay(t *testing.T) {
 	}
 }
 
-func TestPanicWhenReplayReplayIsUnknown(t *testing.T) {
+func TestPanicDuringReplay_ReturnsUnknown(t *testing.T) {
 	w := newWorld(t)
 	p, r := user("p-1", "director", ""), req(952, "EX-03", day1)
 	wantDone(t, w.run(p, r), false)
@@ -470,7 +470,7 @@ func TestPanicWhenReplayReplayIsUnknown(t *testing.T) {
 	w.check(tenantA, want{tickets: 1, ledger: 1, executed: 1})
 }
 
-func TestPanicIsErrorThenCauseBocTableW(t *testing.T) {
+func TestPanicError_WrapsOriginalCause(t *testing.T) {
 	sentinel := errors.New("lỗi mốc của panic")
 	w := newWorld(t, func(d *Deps) { d.Directory = panicDir{sentinel} })
 	o, leaked := runBatPanic(w, user("p-1", "director", ""), req(953, "EX-03", day1))
@@ -506,7 +506,7 @@ func countedWorld(t *testing.T) (*world, *dirCounter) {
 	return w, dc
 }
 
-func TestC4ReadDanhSectionValidSingleLaneForEachKindKey(t *testing.T) {
+func TestC4_ReadsDirectoryOncePerCommand(t *testing.T) {
 	w, dc := countedWorld(t)
 	pm := user("p-pm", "project_manager", "PRJ-A")
 	keys := map[string]string{
@@ -524,14 +524,14 @@ func TestC4ReadDanhSectionValidSingleLaneForEachKindKey(t *testing.T) {
 	}
 }
 
-func TestC4ComputeScopeTrenSameAnhChupWithLaneReadDanhSection(t *testing.T) {
+func TestC4_ComputesScopeOnSameDirectorySnapshot(t *testing.T) {
 	w, dc := countedWorld(t)
 	dc.flipAfter = 1
 	pm := user("p-pm", "project_manager", "PRJ-A")
 	wantDone(t, w.run(pm, req(1110, "EX-03", day1)), false)
 }
 
-func TestStepFaultArrayLabelThatOfThanhPhanHong(t *testing.T) {
+func TestStepFault_CarriesActualComponentLabel(t *testing.T) {
 	cases := []struct {
 		name     string
 		arm      func(*world)
@@ -578,7 +578,7 @@ func TestStepFaultArrayLabelThatOfThanhPhanHong(t *testing.T) {
 	}
 }
 
-func TestResultJSONChiInLopLoi(t *testing.T) {
+func TestResultJSON_EmitsFaultClassOnly(t *testing.T) {
 	for code := range reasons {
 		r := resultFor(code)
 		for how, v := range map[string]any{"giá trị": r, "con trỏ": &r} {
@@ -603,7 +603,7 @@ func TestResultJSONChiInLopLoi(t *testing.T) {
 	}
 }
 
-func TestResultJSONGiuHinhMuc25(t *testing.T) {
+func TestResultJSON_PreservesContractShape(t *testing.T) {
 	w := newWorld(t)
 	p := user("p-1", "director", "")
 	decode := func(r Result) map[string]any {
@@ -650,7 +650,7 @@ func TestResultJSONGiuHinhMuc25(t *testing.T) {
 	}
 }
 
-func TestC0RejectChainUTF8Hong(t *testing.T) {
+func TestC0_RejectsInvalidUTF8(t *testing.T) {
 	const bad = "\xff\xfe"
 	good := req(1140, "EX-03", day1)
 	with := func(f func(*Request)) Request { r := good; f(&r); return r }
@@ -698,7 +698,7 @@ func TestC0RejectChainUTF8Hong(t *testing.T) {
 	})
 }
 
-func TestC3RejectDateYearNo(t *testing.T) {
+func TestC3_RejectsZeroYearDate(t *testing.T) {
 	for _, day := range []string{"0000-01-01", "0000-06-15", "0000-12-31"} {
 		t.Run("từ chối "+day, func(t *testing.T) {
 			w := newWorld(t)
@@ -744,7 +744,7 @@ func TestNewRejectsNegativeOrNonNumericMinAbsDiff(t *testing.T) {
 	}
 }
 
-func TestLoadToolsRejectNameToolUninstalledInGoi(t *testing.T) {
+func TestLoadTools_RejectsUninstalledToolName(t *testing.T) {
 	pol, cat := loadFakePack(t)
 	const body = "    capability: tickets.create\n    metrics: [issue_vs_measured]\n"
 	cases := []struct {
@@ -772,7 +772,7 @@ func TestLoadToolsRejectNameToolUninstalledInGoi(t *testing.T) {
 	}
 }
 
-func TestR4ValidBeforeR5WhenCaseTwoSameValid(t *testing.T) {
+func TestR4_EvaluatedBeforeR5_WhenBothTrigger(t *testing.T) {
 	w := newWorld(t)
 	p := user("p-1", "director", "")
 	wantDone(t, w.run(p, req(1160, "EX-03", day1)), false)
@@ -787,7 +787,7 @@ func TestR4ValidBeforeR5WhenCaseTwoSameValid(t *testing.T) {
 	assertSteps(t, o, "C5")
 }
 
-func TestC0TranDoDaiSubjectKey(t *testing.T) {
+func TestC0_RejectsOverlongSubjectKey(t *testing.T) {
 	good := req(1141, "EX-03", day1)
 	for _, c := range []struct {
 		name string
@@ -829,7 +829,7 @@ func TestC0TranDoDaiSubjectKey(t *testing.T) {
 	}
 }
 
-func TestC3FieldDaiNoVaoTraceAndEcho(t *testing.T) {
+func TestC3_TruncatesOverlongFieldInTraceAndEcho(t *testing.T) {
 	for _, c := range []struct {
 		name  string
 		field string
@@ -954,7 +954,7 @@ func readWorld(t *testing.T) (*world, *readMutator) {
 	return w, m
 }
 
-func TestReplayTicketEachLechValidSingleForThenVerifyMismatch(t *testing.T) {
+func TestReplay_TicketFieldMismatch_VerifyMismatch(t *testing.T) {
 	rows := append(ticketFieldRows(), bookkeepingRows("sổ lệnh: có 0 dòng", "sổ lệnh: có 2 dòng", "sổ lệnh: lệch trường")...)
 	t.Run("đối chứng: không lệch gì thì DONE", func(t *testing.T) {
 		w, _ := readWorld(t)
@@ -991,7 +991,7 @@ func replayRows() []readRow {
 	return append(rows, bookkeepingRows(msgLedger, msgLedger, msgLedger)...)
 }
 
-func TestReplayWhenReplayLechValidSingleForThenVerifyMismatch(t *testing.T) {
+func TestReplay_AuditMismatch_VerifyMismatch(t *testing.T) {
 	p, r := user("p-1", "director", ""), req(1002, "EX-03", day1)
 	t.Run("đối chứng: không lệch gì thì phát lại DONE", func(t *testing.T) {
 		w, _ := readWorld(t)
@@ -1033,7 +1033,7 @@ func twoMetricCatalog(t *testing.T) *sourceoftruth.Catalog {
 	return cat
 }
 
-func TestSameKeyDifferentMetricIsKeyValidAgain(t *testing.T) {
+func TestSameKeyDifferentMetric_KeyReused(t *testing.T) {
 	w := newWorld(t, func(d *Deps) {
 		d.Catalog = twoMetricCatalog(t)
 		d.Tool.Metrics = []string{"issue_vs_measured", "measured_vs_issue"}
@@ -1057,7 +1057,7 @@ func TestSameKeyDifferentMetricIsKeyValidAgain(t *testing.T) {
 	w.check(tenantA, want{tickets: 2, ledger: 2, executed: 2, refused: 1})
 }
 
-func TestStillTayPhanBietTungFieldOfNoiValid(t *testing.T) {
+func TestFingerprint_DistinguishesEveryPayloadField(t *testing.T) {
 	base := Request{SubjectKey: "EX-03", Metric: "issue_vs_measured", Day: day1}
 	seen := map[string]string{fingerprint(base): "gốc"}
 	for name, r := range map[string]Request{
@@ -1079,7 +1079,7 @@ func TestStillTayPhanBietTungFieldOfNoiValid(t *testing.T) {
 	}
 }
 
-func TestGhimTextOfTableCodeLyDoSection24(t *testing.T) {
+func TestReasonTable_PinsCanonicalDetails(t *testing.T) {
 	rows := []struct {
 		code                string
 		status, fault, retr string
@@ -1123,7 +1123,7 @@ func TestGhimTextOfTableCodeLyDoSection24(t *testing.T) {
 	}
 }
 
-func TestCodeEvidenceOfOutcomeNoValidSharedArrayWithStepC5(t *testing.T) {
+func TestOutcomeEvidence_DoesNotAliasStepC5Slice(t *testing.T) {
 	w := newWorld(t)
 	o := w.run(user("p-1", "director", ""), req(1006, "EX-03", day1))
 	wantDone(t, o, false)
@@ -1139,7 +1139,7 @@ func TestCodeEvidenceOfOutcomeNoValidSharedArrayWithStepC5(t *testing.T) {
 	}
 }
 
-func TestQ11PermissionAndScopeSameSingleRole(t *testing.T) {
+func TestQ11_PermissionAndScopeOnSameRole(t *testing.T) {
 	for _, c := range []struct {
 		name  string
 		extra []string

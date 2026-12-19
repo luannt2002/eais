@@ -1,4 +1,4 @@
-package commands
+package discrepancy
 
 import (
 	"encoding/json"
@@ -37,7 +37,7 @@ func firstDeviant(rec traces.Record) string {
 	return "?"
 }
 
-func TestNewRecordLuotDone(t *testing.T) {
+func TestNewRecord_DoneOutcome(t *testing.T) {
 	w := newWorld(t)
 	pr, rq := user("u-dir", "director", ""), req(1, "EX-03", day1)
 	out := w.run(pr, rq)
@@ -97,7 +97,7 @@ func evidenceIDs(s traces.Step) []string {
 	return ids
 }
 
-func TestNewRecordEachKetCuc(t *testing.T) {
+func TestNewRecord_AllOutcomes(t *testing.T) {
 	dir, eng := user("u-dir", "director", ""), user("u-eng", "site_engineer", "PRJ-A")
 	other := user("u-other", "director", "")
 	other.TenantID = tenantB
@@ -209,7 +209,7 @@ func TestNewRecordEachKetCuc(t *testing.T) {
 	}
 }
 
-func TestNewRecordNoLeakPhanBietMachineAndValue(t *testing.T) {
+func TestNewRecord_DoesNotLeakSensitiveValues(t *testing.T) {
 	pm := user("u-pm", "project_manager", "PRJ-A")
 	render := func(key string, n int) (string, traces.Record) {
 		w := newWorld(t)
@@ -239,7 +239,7 @@ func TestNewRecordNoLeakPhanBietMachineAndValue(t *testing.T) {
 	}
 }
 
-func TestNewRecordErrorInfraWithLabelAndThongDiepAlreadyLamSach(t *testing.T) {
+func TestNewRecord_SanitizesInfraErrorMessage(t *testing.T) {
 	w := newWorld(t)
 	pr := user("u-dir", "director", "")
 	w.probe.f1 = 1

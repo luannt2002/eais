@@ -1,4 +1,4 @@
-package commands
+package discrepancy
 
 import (
 	"os"

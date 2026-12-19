@@ -18,7 +18,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/execution/commands"
+	"github.com/luannt2002/eais/execution/discrepancy"
 )
 
 const u1HazardSQL = `
@@ -103,7 +103,7 @@ func (l *u1Lab) newPG(app string, session map[string]string) *PGTicketStore {
 	return NewPGTicketStore(st)
 }
 
-func (l *u1Lab) unit(n int, key, marker string) commands.WriteUnit {
+func (l *u1Lab) unit(n int, key, marker string) discrepancy.WriteUnit {
 	u := richUnit(n, "p-1", key)
 	u.Audit.ReasonDetail = marker
 	return u
@@ -185,7 +185,7 @@ func chain(err error) string {
 	var parts []string
 	var walk func(error)
 	walk = func(e error) {
-		if e == nil || e == commands.ErrBeforeCommit || e == commands.ErrCommitUnknown || e == commands.ErrUniqueViolation {
+		if e == nil || e == discrepancy.ErrBeforeCommit || e == discrepancy.ErrCommitUnknown || e == discrepancy.ErrUniqueViolation {
 			return
 		}
 		if pe, ok := e.(*pgconn.PgError); ok {
@@ -215,12 +215,12 @@ func sentinel(err error) string {
 	switch {
 	case err == nil:
 		return "nil"
-	case errors.Is(err, commands.ErrUniqueViolation):
-		return "commands.ErrUniqueViolation"
-	case errors.Is(err, commands.ErrBeforeCommit):
-		return "commands.ErrBeforeCommit"
-	case errors.Is(err, commands.ErrCommitUnknown):
-		return "commands.ErrCommitUnknown"
+	case errors.Is(err, discrepancy.ErrUniqueViolation):
+		return "discrepancy.ErrUniqueViolation"
+	case errors.Is(err, discrepancy.ErrBeforeCommit):
+		return "discrepancy.ErrBeforeCommit"
+	case errors.Is(err, discrepancy.ErrCommitUnknown):
+		return "discrepancy.ErrCommitUnknown"
 	}
 	return "KHÔNG PHÂN LOẠI"
 }
@@ -246,7 +246,7 @@ func TestU1BoundaryCommit(t *testing.T) {
 		if !errors.Is(got, want) {
 			t.Errorf("%s: muốn %v, được %s (%v)", id, want, sentinel(got), chain(got))
 		}
-		for _, other := range []error{commands.ErrBeforeCommit, commands.ErrCommitUnknown, commands.ErrUniqueViolation} {
+		for _, other := range []error{discrepancy.ErrBeforeCommit, discrepancy.ErrCommitUnknown, discrepancy.ErrUniqueViolation} {
 			if other != want && errors.Is(got, other) {
 				t.Errorf("%s: không được vừa là %v vừa là %v", id, want, other)
 			}
@@ -264,7 +264,7 @@ func TestU1BoundaryCommit(t *testing.T) {
 		lab.use(t)
 		st, tn := lab.newPG("k2_u1_a1", nil), lab.tenant("a1")
 		err := st.WriteTicket(ctxOf(tn), lab.unit(1, "EX-03", "k2:kill-self"))
-		wantClass(t, "a1", err, commands.ErrBeforeCommit)
+		wantClass(t, "a1", err, discrepancy.ErrBeforeCommit)
 		lab.record("a1", "trigger BEFORE INSERT audit gọi pg_terminate_backend(pg_backend_pid())", err, err, truthOf(lab.settle(tn, 100*time.Millisecond)))
 		if lab.ticketsOf(tn) != 0 {
 			t.Errorf("a1: backend chết trước COMMIT mà còn phiếu")
@@ -284,7 +284,7 @@ func TestU1BoundaryCommit(t *testing.T) {
 		}
 		_ = tx.Rollback(ctx)
 		got := classifyTicketStatement(raw)
-		wantClass(t, "a1b", got, commands.ErrBeforeCommit)
+		wantClass(t, "a1b", got, discrepancy.ErrBeforeCommit)
 		lab.record("a1b", "admin pg_terminate_backend khi giao dịch rảnh; câu INSERT kế tiếp", raw, got, truthOf(lab.ticketsOf(tn)))
 	})
 	t.Run("a2 backend bị kết thúc giữa INSERT cuối và COMMIT", func(t *testing.T) {
@@ -308,7 +308,7 @@ func TestU1BoundaryCommit(t *testing.T) {
 		if pe := asPg(raw); pe == nil || pe.SeverityUnlocalized != "FATAL" || pe.Code != "57P01" || pgconn.SafeToRetry(raw) {
 			t.Errorf("a2: muốn PgError FATAL 57P01, không SafeToRetry; được %v (SafeToRetry=%v)", chain(raw), pgconn.SafeToRetry(raw))
 		}
-		wantClass(t, "a2", got, commands.ErrCommitUnknown)
+		wantClass(t, "a2", got, discrepancy.ErrCommitUnknown)
 		if lab.ticketsOf(tn) != 0 {
 			t.Errorf("a2: backend chết trước COMMIT mà còn phiếu")
 		}
@@ -327,7 +327,7 @@ func TestU1BoundaryCommit(t *testing.T) {
 		case <-time.After(10 * time.Second):
 			t.Fatal("b: WriteTicket không trả sau khi backend bị kết thúc")
 		}
-		wantClass(t, "b", err, commands.ErrCommitUnknown)
+		wantClass(t, "b", err, discrepancy.ErrCommitUnknown)
 		lab.record("b", "trigger hoãn pg_sleep(10) trong COMMIT; admin pg_terminate_backend giữa lúc ngủ", err, err, truthOf(lab.settle(tn, 300*time.Millisecond)))
 		if lab.ticketsOf(tn) != 0 {
 			t.Errorf("b: backend chết trong COMMIT trước khi xong mà còn phiếu")
@@ -350,7 +350,7 @@ func TestU1BoundaryCommit(t *testing.T) {
 			t.Fatalf("c1: COMMIT với ngữ cảnh đã huỷ phải lỗi và SafeToRetry (chưa gửi gì), được %v", chain(raw))
 		}
 		got := classifyTicketCommit(raw)
-		wantClass(t, "c1", got, commands.ErrBeforeCommit)
+		wantClass(t, "c1", got, discrepancy.ErrBeforeCommit)
 		lab.record("c1", "cancel() rồi tx.Commit (ngữ cảnh đã xong trước khi gửi COMMIT)", raw, got, truthOf(lab.settle(tn, 200*time.Millisecond)))
 		if lab.ticketsOf(tn) != 0 {
 			t.Errorf("c1: COMMIT chưa gửi mà còn phiếu")
@@ -364,7 +364,7 @@ func TestU1BoundaryCommit(t *testing.T) {
 		start := time.Now()
 		err := st.WriteTicket(ctx, lab.unit(6, "EX-03", "k2:commit-sleep:6"))
 		took := time.Since(start)
-		wantClass(t, "c2", err, commands.ErrCommitUnknown)
+		wantClass(t, "c2", err, discrepancy.ErrCommitUnknown)
 		if !errors.Is(err, context.DeadlineExceeded) || asPg(err) != nil || pgconn.SafeToRetry(err) {
 			t.Errorf("c2: muốn errTimeout bọc DeadlineExceeded (không PgError, không SafeToRetry), được %v", chain(err))
 		}
@@ -398,7 +398,7 @@ func TestU1BoundaryCommit(t *testing.T) {
 			ctx, cancel := context.WithTimeout(ctxOf(tn), c.timeout)
 			defer cancel()
 			err := st.WriteTicket(ctx, lab.unit(14, "EX-03", ""))
-			wantClass(t, c.id, err, commands.ErrCommitUnknown)
+			wantClass(t, c.id, err, discrepancy.ErrCommitUnknown)
 			if asPg(err) != nil {
 				t.Errorf("%s: muốn lỗi mạng / hết hạn, không phải PgError: %v", c.id, chain(err))
 			}
@@ -440,7 +440,7 @@ func TestU1BoundaryCommit(t *testing.T) {
 		start := time.Now()
 		err := st.WriteTicket(ctxOf(tn), lab.unit(8, "EX-03", ""))
 		took := time.Since(start)
-		wantClass(t, "d1", err, commands.ErrBeforeCommit)
+		wantClass(t, "d1", err, discrepancy.ErrBeforeCommit)
 		if pe := asPg(err); pe == nil || pe.Code != "55P03" {
 			t.Errorf("d1: muốn PgError 55P03 (lock_not_available), được %v", chain(err))
 		}
@@ -461,7 +461,7 @@ func TestU1BoundaryCommit(t *testing.T) {
 		blk := blocker(t, tn)
 		defer blk.Rollback(ctx)
 		err := st.WriteTicket(ctxOf(tn), lab.unit(9, "EX-03", ""))
-		wantClass(t, "d2", err, commands.ErrBeforeCommit)
+		wantClass(t, "d2", err, discrepancy.ErrBeforeCommit)
 		if pe := asPg(err); pe == nil || pe.Code != "57014" {
 			t.Errorf("d2: muốn PgError 57014 (query_canceled), được %v", chain(err))
 		}
@@ -478,7 +478,7 @@ func TestU1BoundaryCommit(t *testing.T) {
 		cctx, cancel := context.WithTimeout(ctxOf(tn), 400*time.Millisecond)
 		defer cancel()
 		err := st.WriteTicket(cctx, lab.unit(10, "EX-03", ""))
-		wantClass(t, "d3", err, commands.ErrBeforeCommit)
+		wantClass(t, "d3", err, discrepancy.ErrBeforeCommit)
 		if !errors.Is(err, context.DeadlineExceeded) {
 			t.Errorf("d3: lỗi phải mở ra được context.DeadlineExceeded: %v", chain(err))
 		}
@@ -509,7 +509,7 @@ func TestU1BoundaryCommit(t *testing.T) {
 		case <-time.After(10 * time.Second):
 			t.Fatal("d4: WriteTicket không trả sau khi khoá được nhả")
 		}
-		wantClass(t, "d4", err, commands.ErrUniqueViolation)
+		wantClass(t, "d4", err, discrepancy.ErrUniqueViolation)
 		if pe := asPg(err); pe == nil || pe.Code != "23505" {
 			t.Errorf("d4: muốn PgError 23505, được %v", chain(err))
 		}
@@ -524,8 +524,8 @@ func TestU1BoundaryCommit(t *testing.T) {
 		want            error
 		code            string
 	}{
-		{"e1", "k2:commit-raise", "trigger hoãn báo lỗi P0001 ở COMMIT", commands.ErrBeforeCommit, "P0001"},
-		{"e2", "k2:commit-raise-23505", "trigger hoãn báo 23505 ở COMMIT", commands.ErrUniqueViolation, "23505"},
+		{"e1", "k2:commit-raise", "trigger hoãn báo lỗi P0001 ở COMMIT", discrepancy.ErrBeforeCommit, "P0001"},
+		{"e2", "k2:commit-raise-23505", "trigger hoãn báo 23505 ở COMMIT", discrepancy.ErrUniqueViolation, "23505"},
 	} {
 		t.Run(c.id+" "+c.how, func(t *testing.T) {
 			lab.use(t)
@@ -561,7 +561,7 @@ func TestU1BoundaryCommit(t *testing.T) {
 		cctx, cancel := context.WithCancel(ctxOf(tn))
 		cancel()
 		err := st.WriteTicket(cctx, lab.unit(13, "EX-03", ""))
-		wantClass(t, "g", err, commands.ErrBeforeCommit)
+		wantClass(t, "g", err, discrepancy.ErrBeforeCommit)
 		lab.record("g", "ngữ cảnh đã huỷ trước WriteTicket", err, err, truthOf(lab.ticketsOf(tn)))
 	})
 
@@ -570,7 +570,7 @@ func TestU1BoundaryCommit(t *testing.T) {
 
 func renderU1(rows []u1Row) string {
 	var b strings.Builder
-	b.WriteString("BẢNG ĐO U1 (cột: ca | cách dựng | pgx trả (chuỗi kiểu lỗi, trong ra ngoài) | SafeToRetry | phân loại của commands.Store | sự thật ở DB)\n")
+	b.WriteString("BẢNG ĐO U1 (cột: ca | cách dựng | pgx trả (chuỗi kiểu lỗi, trong ra ngoài) | SafeToRetry | phân loại của discrepancy.Store | sự thật ở DB)\n")
 	for _, r := range rows {
 		fmt.Fprintf(&b, "%-4s | %s | %s | %s | %s | %s\n", r.id, r.how, r.raw, r.safe, r.class, r.truth)
 	}

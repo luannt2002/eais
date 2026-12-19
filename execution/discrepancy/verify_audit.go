@@ -1,4 +1,4 @@
-package commands
+package discrepancy
 
 import (
 	"context"
@@ -208,5 +208,8 @@ func echo(s string) string {
 }
 
 func clean(s string) string {
+	if strings.IndexByte(s, 0) < 0 && utf8.ValidString(s) {
+		return s
+	}
 	return strings.ToValidUTF8(strings.ReplaceAll(s, "\x00", "<NUL>"), string(utf8.RuneError))
 }

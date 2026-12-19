@@ -16,7 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/execution/commands"
+	"github.com/luannt2002/eais/execution/discrepancy"
 )
 
 var tenantSeq atomic.Int64
@@ -172,7 +172,7 @@ func (e *pgEnv) ledgerRows(tn contracts.TenantID) int {
 	return e.countWhere("eais_commands", tn, "")
 }
 
-func (e *pgEnv) auditRows(tn contracts.TenantID, outcome commands.AuditOutcome, reason commands.ReasonCode, caller string) int {
+func (e *pgEnv) auditRows(tn contracts.TenantID, outcome discrepancy.AuditOutcome, reason discrepancy.ReasonCode, caller string) int {
 	e.t.Helper()
 	return e.countWhere("eais_audit_log", tn,
 		"($2 = '' OR outcome = $2) AND ($3 = '' OR reason_code = $3) AND ($4 = '' OR caller_id = $4)",

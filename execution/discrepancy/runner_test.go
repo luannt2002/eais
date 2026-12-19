@@ -1,4 +1,4 @@
-package commands
+package discrepancy
 
 import (
 	"bytes"
@@ -1561,14 +1561,14 @@ func reportPath(label string) string {
 	return ""
 }
 
-func TestCasePhatTrienDropSmall(t *testing.T) {
+func TestRunner_DevCasesMemory(t *testing.T) {
 	cs, wd := loadDev(t)
 	rp := runCaseSet(t, cs, wd, newMemBackend(wd))
 	t.Log("\n" + rp.render())
 	writeReport(t, reportPath(rp.Backend), []*chayReport{rp})
 }
 
-func TestCaPhatTrienPG(t *testing.T) {
+func TestRunner_DevCasesPG(t *testing.T) {
 	cs, wd := loadDev(t)
 	e := newScratchEnv(t, "chay")
 	be := newPGBackend(e, wd)
@@ -1582,7 +1582,7 @@ func TestCaPhatTrienPG(t *testing.T) {
 	writeReport(t, reportPath(rp.Backend), []*chayReport{rp})
 }
 
-func TestTraceC0NoWriteNameFieldIs(t *testing.T) {
+func TestTraceC0_DoesNotEchoUnknownFieldNames(t *testing.T) {
 	w := newWorld(t)
 	pr := user("u-dir", "director", "")
 	c0 := func(o Outcome) []string { return o.Steps[0].Output }

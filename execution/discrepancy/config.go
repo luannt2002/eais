@@ -1,4 +1,4 @@
-package commands
+package discrepancy
 
 import (
 	"errors"
@@ -74,13 +74,12 @@ func LoadToolsFS(fsys fs.FS, label string, pol policy.Policy, catalog *sourceoft
 	for i := range tf.Tools {
 		t := &tf.Tools[i]
 		label := t.Name
-		switch {
-		case t.Name == "":
+		if t.Name == "" {
 			label = fmt.Sprintf("#%d", i+1)
 			problems = append(problems, fmt.Sprintf("tool %s: thiếu name", label))
-		case func() bool { _, dup := byName[t.Name]; return dup }():
+		} else if _, dup := byName[t.Name]; dup {
 			problems = append(problems, fmt.Sprintf("tool %s: tên trùng", label))
-		case func() bool { _, ok := installedCommands[t.Name]; return !ok }():
+		} else if _, ok := installedCommands[t.Name]; !ok {
 			problems = append(problems, fmt.Sprintf("tool %s: chưa cài trong gói (đã cài: %s)", label, strings.Join(slices.Sorted(maps.Keys(installedCommands)), ", ")))
 		}
 		if t.MinAbsDiff == "" {

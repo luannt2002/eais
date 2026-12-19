@@ -7,7 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/execution/commands"
+	"github.com/luannt2002/eais/execution/discrepancy"
 	"github.com/luannt2002/eais/observability/traces"
 	"github.com/luannt2002/eais/platform/pgstore"
 	"io"
@@ -37,7 +37,7 @@ func (s *server) commandsList(w http.ResponseWriter, _ *http.Request, pr contrac
 	})
 }
 
-func (s *server) command(p *commands.Pipeline) func(http.ResponseWriter, *http.Request, contracts.Principal) {
+func (s *server) command(p *discrepancy.Pipeline) func(http.ResponseWriter, *http.Request, contracts.Principal) {
 	return func(w http.ResponseWriter, r *http.Request, pr contracts.Principal) {
 		deadline(w, 2*s.askTimeout)
 		start := time.Now()
@@ -53,7 +53,7 @@ func (s *server) command(p *commands.Pipeline) func(http.ResponseWriter, *http.R
 			s.log.Error("không đọc được phiên bản dữ liệu của lượt lệnh (vết khai không biết)", "tenant", pr.TenantID, "principal", pr.ID, "lỗi", traces.Sanitize(verr.Error()))
 		}
 		req, status, bad, err := decodeCommand(w, r)
-		var out commands.Outcome
+		var out discrepancy.Outcome
 		if err != nil {
 			s.log.Warn("thân lệnh bị từ chối ở lớp HTTP", "lý do", traces.Sanitize(err.Error()), "tenant", pr.TenantID, "principal", pr.ID)
 			out = p.Malformed(bad...)
@@ -67,7 +67,7 @@ func (s *server) command(p *commands.Pipeline) func(http.ResponseWriter, *http.R
 			fault, msg := traces.SanitizeError(out.Cause)
 			s.log.Error("lệnh gặp lỗi hạ tầng hoặc mã", "trace_id", out.Result.TraceID, "tenant", pr.TenantID, "principal", pr.ID, "fault", fault, "lỗi", msg)
 		}
-		rec := commands.NewRecord(req, out, pr, targetApp.Now(), targetApp.Versions(dv), time.Since(start).Milliseconds())
+		rec := discrepancy.NewRecord(req, out, pr, targetApp.Now(), targetApp.Versions(dv), time.Since(start).Milliseconds())
 		res := out.Result
 		if s.persistTrace(r.Context(), pr, rec) == nil {
 			w.Header().Set("X-Trace-Id", res.TraceID)
@@ -90,7 +90,7 @@ func (s *server) persistTrace(ctx context.Context, pr contracts.Principal, rec t
 	return err
 }
 
-func decodeCommand(w http.ResponseWriter, r *http.Request) (req commands.Request, status int, bad []string, err error) {
+func decodeCommand(w http.ResponseWriter, r *http.Request) (req discrepancy.Request, status int, bad []string, err error) {
 	if mt, _, perr := mime.ParseMediaType(r.Header.Get("Content-Type")); perr != nil || mt != "application/json" {
 		return req, http.StatusUnsupportedMediaType, nil, inputErr("Content-Type phải là application/json")
 	}

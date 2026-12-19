@@ -1,4 +1,4 @@
-package commands
+package discrepancy
 
 import (
 	"context"
@@ -25,7 +25,7 @@ func (s *auditCtxStore) WriteAudit(ctx context.Context, a Audit) error {
 	return s.Store.WriteAudit(ctx, a)
 }
 
-func TestAuditSeparateNoCancelByBenGoiAndWithHanSeparate(t *testing.T) {
+func TestAuditWrite_IgnoresCallerCancelWithOwnTimeout(t *testing.T) {
 	var spy *auditCtxStore
 	w := newWorld(t, func(d *Deps) { spy = &auditCtxStore{Store: d.Store}; d.Store = spy })
 	ctx, cancel := context.WithCancel(context.Background())

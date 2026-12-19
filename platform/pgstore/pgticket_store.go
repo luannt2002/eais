@@ -10,7 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/execution/commands"
+	"github.com/luannt2002/eais/execution/discrepancy"
 )
 
 type TenantTxBeginner interface {
@@ -25,7 +25,7 @@ type PGTicketStore struct {
 
 func NewPGTicketStore(db TenantTxBeginner) *PGTicketStore { return &PGTicketStore{db: db} }
 
-var _ commands.Store = (*PGTicketStore)(nil)
+var _ discrepancy.Store = (*PGTicketStore)(nil)
 
 const (
 	sqlFindLedger = `SELECT caller_id, command_id, fingerprint, ticket_id FROM eais_commands WHERE caller_id = $1 AND command_id = $2`
@@ -87,8 +87,8 @@ func (s *PGTicketStore) read(ctx context.Context, fn func(tx pgx.Tx) error) erro
 	return fn(tx)
 }
 
-func (s *PGTicketStore) FindLedger(ctx context.Context, caller, commandID string) (commands.LedgerRecord, bool, error) {
-	var out commands.LedgerRecord
+func (s *PGTicketStore) FindLedger(ctx context.Context, caller, commandID string) (discrepancy.LedgerRecord, bool, error) {
+	var out discrepancy.LedgerRecord
 	found := false
 	err := s.read(ctx, func(tx pgx.Tx) error {
 		err := tx.QueryRow(ctx, sqlFindLedger, caller, commandID).Scan(&out.Caller, &out.CommandID, &out.Fingerprint, &out.TicketID)
@@ -99,13 +99,13 @@ func (s *PGTicketStore) FindLedger(ctx context.Context, caller, commandID string
 		return err
 	})
 	if err != nil || !found {
-		return commands.LedgerRecord{}, false, err
+		return discrepancy.LedgerRecord{}, false, err
 	}
 	return out, true, nil
 }
 
-func (s *PGTicketStore) FindOpenTicket(ctx context.Context, subjectKey, metric, day string) (commands.TicketRef, bool, error) {
-	var out commands.TicketRef
+func (s *PGTicketStore) FindOpenTicket(ctx context.Context, subjectKey, metric, day string) (discrepancy.TicketRef, bool, error) {
+	var out discrepancy.TicketRef
 	found := false
 	err := s.read(ctx, func(tx pgx.Tx) error {
 		err := tx.QueryRow(ctx, sqlFindOpenTicket, subjectKey, metric, day).Scan(&out.ID, &out.Status)
@@ -116,18 +116,18 @@ func (s *PGTicketStore) FindOpenTicket(ctx context.Context, subjectKey, metric, 
 		return err
 	})
 	if err != nil || !found {
-		return commands.TicketRef{}, false, err
+		return discrepancy.TicketRef{}, false, err
 	}
 	return out, true, nil
 }
 
-func (s *PGTicketStore) WriteTicket(ctx context.Context, u commands.WriteUnit) error {
+func (s *PGTicketStore) WriteTicket(ctx context.Context, u discrepancy.WriteUnit) error {
 	if err := requireTicketTenant(ctx); err != nil {
-		return fmt.Errorf("%w: %w", commands.ErrBeforeCommit, err)
+		return fmt.Errorf("%w: %w", discrepancy.ErrBeforeCommit, err)
 	}
 	tx, err := s.db.BeginTenantTx(ctx)
 	if err != nil {
-		return fmt.Errorf("%w: mở giao dịch: %w", commands.ErrBeforeCommit, err)
+		return fmt.Errorf("%w: mở giao dịch: %w", discrepancy.ErrBeforeCommit, err)
 	}
 	sent := false
 	defer func() {
@@ -142,7 +142,7 @@ func (s *PGTicketStore) WriteTicket(ctx context.Context, u commands.WriteUnit) e
 	return classifyTicketCommit(tx.Commit(ctx))
 }
 
-func (s *PGTicketStore) insertUnit(ctx context.Context, tx pgx.Tx, u commands.WriteUnit) error {
+func (s *PGTicketStore) insertUnit(ctx context.Context, tx pgx.Tx, u discrepancy.WriteUnit) error {
 	t := u.Ticket
 	ev := make([]ticketEvidenceRow, 0, len(t.Evidence))
 	for _, e := range t.Evidence {
@@ -172,7 +172,7 @@ func (s *PGTicketStore) insertUnit(ctx context.Context, tx pgx.Tx, u commands.Wr
 	return nil
 }
 
-func insertTicketAudit(ctx context.Context, tx pgx.Tx, a commands.Audit) error {
+func insertTicketAudit(ctx context.Context, tx pgx.Tx, a discrepancy.Audit) error {
 	roles := a.Caller.Roles
 	if roles == nil {
 		roles = []string{}
@@ -182,10 +182,10 @@ func insertTicketAudit(ctx context.Context, tx pgx.Tx, a commands.Audit) error {
 	return err
 }
 
-func (s *PGTicketStore) ReadBack(ctx context.Context, caller, commandID, ticketID string) (commands.Stored, error) {
-	var st commands.Stored
+func (s *PGTicketStore) ReadBack(ctx context.Context, caller, commandID, ticketID string) (discrepancy.Stored, error) {
+	var st discrepancy.Stored
 	err := s.read(ctx, func(tx pgx.Tx) error {
-		var t commands.TicketRecord
+		var t discrepancy.TicketRecord
 		var ev string
 		err := tx.QueryRow(ctx, sqlReadTicket, ticketID).Scan(&t.ID, &t.Status, &t.EntityID, &t.SubjectKey, &t.Metric, &t.Day,
 			&t.Left.Metric, &t.Left.Value, &t.Left.Unit, &t.Right.Metric, &t.Right.Value, &t.Right.Unit, &t.Diff, &t.Approx, &t.Formula,
@@ -197,14 +197,14 @@ func (s *PGTicketStore) ReadBack(ctx context.Context, caller, commandID, ticketI
 				return fmt.Errorf("giải mã bằng chứng của phiếu %s: %w", ticketID, err)
 			}
 			for _, r := range rows {
-				t.Evidence = append(t.Evidence, commands.EvidenceSnap{ID: r.ID, Kind: r.Kind, SourceType: r.SourceType, SourceRef: r.SourceRef, Value: r.Value, Unit: r.Unit, Day: r.Day, Authority: r.Authority})
+				t.Evidence = append(t.Evidence, discrepancy.EvidenceSnap{ID: r.ID, Kind: r.Kind, SourceType: r.SourceType, SourceRef: r.SourceRef, Value: r.Value, Unit: r.Unit, Day: r.Day, Authority: r.Authority})
 			}
 			st.Tickets = append(st.Tickets, t)
 		case !errors.Is(err, pgx.ErrNoRows):
 			return err
 		}
 
-		var l commands.LedgerRecord
+		var l discrepancy.LedgerRecord
 		switch err := tx.QueryRow(ctx, sqlFindLedger, caller, commandID).Scan(&l.Caller, &l.CommandID, &l.Fingerprint, &l.TicketID); {
 		case err == nil:
 			st.Ledger = append(st.Ledger, l)
@@ -218,13 +218,13 @@ func (s *PGTicketStore) ReadBack(ctx context.Context, caller, commandID, ticketI
 		}
 		defer rows.Close()
 		for rows.Next() {
-			var a commands.Audit
+			var a discrepancy.Audit
 			var outcome, code string
 			if err := rows.Scan(&outcome, &code, &a.Caller.ID, &a.Caller.Roles, &a.Caller.EntityScope, &a.CommandID, &a.Action,
 				&a.SubjectKey, &a.Metric, &a.Day, &a.TicketID, &a.Fingerprint, &a.PackVersion, &a.CodeVersion, &a.TraceID); err != nil {
 				return err
 			}
-			a.Outcome, a.ReasonCode = commands.AuditOutcome(outcome), commands.ReasonCode(code)
+			a.Outcome, a.ReasonCode = discrepancy.AuditOutcome(outcome), discrepancy.ReasonCode(code)
 			if len(a.Caller.Roles) == 0 {
 				a.Caller.Roles = nil
 			}
@@ -233,16 +233,16 @@ func (s *PGTicketStore) ReadBack(ctx context.Context, caller, commandID, ticketI
 		return rows.Err()
 	})
 	if err != nil {
-		return commands.Stored{}, err
+		return discrepancy.Stored{}, err
 	}
 	return st, nil
 }
 
-func (s *PGTicketStore) WriteAudit(ctx context.Context, a commands.Audit) error {
+func (s *PGTicketStore) WriteAudit(ctx context.Context, a discrepancy.Audit) error {
 	if err := requireTicketTenant(ctx); err != nil {
 		return err
 	}
-	if a.Outcome == commands.AuditExecuted {
+	if a.Outcome == discrepancy.AuditExecuted {
 		return errors.New("audit EXECUTED chỉ được ghi trong đơn vị ghi phiếu (WriteTicket), không ghi riêng")
 	}
 	tx, err := s.db.BeginTenantTx(ctx)
@@ -285,9 +285,9 @@ func isTicketStatementError(err error) bool {
 
 func classifyTicketStatement(err error) error {
 	if isTicketUniqueViolation(err) {
-		return fmt.Errorf("%w: %w", commands.ErrUniqueViolation, err)
+		return fmt.Errorf("%w: %w", discrepancy.ErrUniqueViolation, err)
 	}
-	return fmt.Errorf("%w: %w", commands.ErrBeforeCommit, err)
+	return fmt.Errorf("%w: %w", discrepancy.ErrBeforeCommit, err)
 }
 
 func classifyTicketCommit(err error) error {
@@ -295,11 +295,11 @@ func classifyTicketCommit(err error) error {
 	case err == nil:
 		return nil
 	case isTicketUniqueViolation(err):
-		return fmt.Errorf("%w: %w", commands.ErrUniqueViolation, err)
+		return fmt.Errorf("%w: %w", discrepancy.ErrUniqueViolation, err)
 	case errors.Is(err, pgx.ErrTxCommitRollback), isTicketStatementError(err), ticketNotSentYet(err):
-		return fmt.Errorf("%w: %w", commands.ErrBeforeCommit, err)
+		return fmt.Errorf("%w: %w", discrepancy.ErrBeforeCommit, err)
 	}
-	return fmt.Errorf("%w: %w", commands.ErrCommitUnknown, err)
+	return fmt.Errorf("%w: %w", discrepancy.ErrCommitUnknown, err)
 }
 
 func ticketNotSentYet(err error) bool {

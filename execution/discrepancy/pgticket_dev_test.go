@@ -1,4 +1,4 @@
-package commands
+package discrepancy
 
 import (
 	"context"
@@ -21,7 +21,7 @@ func reclassified(outs []Outcome) int {
 	return n
 }
 
-func TestPGA01SendChangeSequential(t *testing.T) {
+func TestPG_A01_SequentialResend_Replays(t *testing.T) {
 	w := newPGWorld(t)
 	p, r := w.user("p-1", "director", ""), req(1, "EX-03", day1)
 
@@ -41,7 +41,7 @@ func TestPGA01SendChangeSequential(t *testing.T) {
 	w.counters(1, 1)
 }
 
-func TestPGA02SendChangeLineThoiF7(t *testing.T) {
+func TestPG_A02_ConcurrentResendF7_SingleTicket(t *testing.T) {
 	w := newPGWorld(t)
 	const n = 6
 	var prs []contracts.Principal
@@ -68,7 +68,7 @@ func TestPGA02SendChangeLineThoiF7(t *testing.T) {
 	w.counters(n, n-1)
 }
 
-func TestPGA02bDuaDifferentNoiValidF7(t *testing.T) {
+func TestPG_A02b_ConcurrentDifferentPayloadF7_KeyReused(t *testing.T) {
 	w := newPGWorld(t)
 	prs := []contracts.Principal{w.user("p-1", "director", ""), w.user("p-1", "director", ""), w.user("p-1", "director", "")}
 	reqs := []Request{req(3, "EX-03", day1), req(3, "EX-04", day1), req(3, "EX-05", day1)}
@@ -95,7 +95,7 @@ func TestPGA02bDuaDifferentNoiValidF7(t *testing.T) {
 	w.check(w.tenant, want{tickets: 1, ledger: 1, executed: 1, refused: 2})
 }
 
-func TestPGA03SameKeyDifferentNoiValid(t *testing.T) {
+func TestPG_A03_SameKeyDifferentPayload_KeyReused(t *testing.T) {
 	for name, second := range map[string]Request{"khác máy": req(4, "EX-04", day1), "khác ngày": req(4, "EX-03", day2)} {
 		t.Run(name, func(t *testing.T) {
 			w := newPGWorld(t)
@@ -112,7 +112,7 @@ func TestPGA03SameKeyDifferentNoiValid(t *testing.T) {
 	}
 }
 
-func TestPGA04DifferentKeySameViecSequential(t *testing.T) {
+func TestPG_A04_DifferentKeySameBusinessKey_DuplicateOpen(t *testing.T) {
 	w := newPGWorld(t)
 	p := w.user("p-1", "director", "")
 	first := wantDone(t, w.run(p, req(5, "EX-03", day1)), false)
@@ -129,7 +129,7 @@ func TestPGA04DifferentKeySameViecSequential(t *testing.T) {
 	}
 }
 
-func TestPGA04bDuaDifferentKeyF7(t *testing.T) {
+func TestPG_A04b_ConcurrentDifferentKeysF7_SingleOpen(t *testing.T) {
 	w := newPGWorld(t)
 	const n = 6
 	var prs []contracts.Principal
@@ -165,7 +165,7 @@ func TestPGA04bDuaDifferentKeyF7(t *testing.T) {
 	w.check(w.tenant, want{tickets: 1, ledger: 1, executed: 1, refused: n - 1})
 }
 
-func TestPGA05NguoiGoiDifferentSameKey(t *testing.T) {
+func TestPG_A05_DifferentCallerSameKey_Isolated(t *testing.T) {
 	w := newPGWorld(t)
 	first := wantDone(t, w.run(w.user("p-1", "director", ""), req(7, "EX-03", day1)), false)
 	o := w.run(w.user("p-2", "accountant", ""), req(7, "EX-03", day1))
@@ -182,7 +182,7 @@ func TestPGA05NguoiGoiDifferentSameKey(t *testing.T) {
 	w.check(w.tenant, want{tickets: 1, ledger: 1, executed: 1, refused: 1})
 }
 
-func TestPGA06TwoTenantSameKey(t *testing.T) {
+func TestPG_A06_TwoTenantsSameKey_Isolated(t *testing.T) {
 	w := newPGWorld(t)
 	tb, pb := w.other()
 	pa := w.user("p-1", "director", "")
@@ -201,7 +201,7 @@ func TestPGA06TwoTenantSameKey(t *testing.T) {
 	}
 }
 
-func TestPGA19F1BeforeWhenOpenGiaoDich(t *testing.T) {
+func TestPG_A19_F1_BeforeOpenTx(t *testing.T) {
 	w := newPGWorld(t)
 	w.probe.f1 = 1
 	p, r := w.user("p-1", "director", ""), req(70, "EX-03", day1)
@@ -214,7 +214,7 @@ func TestPGA19F1BeforeWhenOpenGiaoDich(t *testing.T) {
 	w.check(w.tenant, want{tickets: 1, ledger: 1, executed: 1})
 }
 
-func TestPGA20F2ErrorInsertAuditCancelCaseThreeLine(t *testing.T) {
+func TestPG_A20_F2_AuditInsertError_RollsBackAllThree(t *testing.T) {
 	w := newPGWorld(t)
 	w.env.pg.failAuditInsertTimes(1)
 	p, r := w.user("p-1", "director", ""), req(71, "EX-03", day1)
@@ -229,7 +229,7 @@ func TestPGA20F2ErrorInsertAuditCancelCaseThreeLine(t *testing.T) {
 	w.check(w.tenant, want{tickets: 1, ledger: 1, executed: 1})
 }
 
-func TestPGA21TimeoutAfterWhenWrite(t *testing.T) {
+func TestPG_A21_TimeoutAfterWrite_CommitUnknown(t *testing.T) {
 	t.Run("F3 mất ack", func(t *testing.T) {
 		w := newPGWorld(t)
 		w.probe.f3 = 1
@@ -259,7 +259,7 @@ func TestPGA21TimeoutAfterWhenWrite(t *testing.T) {
 	})
 }
 
-func TestPGA22CommitDenMuon(t *testing.T) {
+func TestPG_A22_LateCommit_RetryReplays(t *testing.T) {
 	t.Run("commit đến trước lần gửi lại", func(t *testing.T) {
 		w := newPGWorld(t)
 		w.probe.f5 = 1
@@ -282,7 +282,7 @@ func TestPGA22CommitDenMuon(t *testing.T) {
 	})
 }
 
-func TestPGA23ReplayHong(t *testing.T) {
+func TestPG_A23_ReadBackCorrupted_VerifyMismatch(t *testing.T) {
 	t.Run("F6 lỗi khi đọc lại", func(t *testing.T) {
 		w := newPGWorld(t)
 		p := w.user("p-1", "director", "")
@@ -327,7 +327,7 @@ func TestPGA23ReplayHong(t *testing.T) {
 	}
 }
 
-func TestPGBaoDuaKeepsInvariant(t *testing.T) {
+func TestPG_RaceStorm_PreservesInvariants(t *testing.T) {
 	const rounds = 4
 	for round := range rounds {
 		w := newPGWorld(t)
@@ -384,7 +384,7 @@ func TestPGBaoDuaKeepsInvariant(t *testing.T) {
 	}
 }
 
-func TestPGMultipleTenantWriteParallel(t *testing.T) {
+func TestPG_MultiTenantParallelWrites(t *testing.T) {
 	env := newPGEnv(t)
 	const tenants = 4
 	ws := make([]*pgWorld, tenants)
@@ -409,7 +409,7 @@ func TestPGMultipleTenantWriteParallel(t *testing.T) {
 	}
 }
 
-func TestPGA07MissingTicketsCreate(t *testing.T) {
+func TestPG_A07_MissingTicketsCreate(t *testing.T) {
 	w := newPGWorld(t)
 	for i, role := range []string{"site_engineer", "driver"} {
 		o := w.run(w.user("p-"+role, role, "PRJ-A"), req(20+i, "EX-03", day1))
@@ -426,7 +426,7 @@ func TestPGA07MissingTicketsCreate(t *testing.T) {
 	}
 }
 
-func TestPGA08NoBalanceLoadOutOfScopePeriodFromIs(t *testing.T) {
+func TestPG_A08_MissingVsOutOfScope_Indistinguishable(t *testing.T) {
 	w := newPGWorld(t)
 	pm := w.user("p-pm", "project_manager", "PRJ-A")
 	keys := []string{"EX-09", "EX-99", "EX-03'; DROP TABLE eais_discrepancy_tickets; --", `EX-03"`}
@@ -472,7 +472,7 @@ func TestPGA08NoBalanceLoadOutOfScopePeriodFromIs(t *testing.T) {
 	}
 }
 
-func TestPGA09MissingMetricsRead(t *testing.T) {
+func TestPG_A09_MissingMetricsRead(t *testing.T) {
 	w := newPGWorld(t, func(d *Deps) {
 		d.Policy.SetRole("writer", routerRole("tickets.create"))
 	})
@@ -483,7 +483,7 @@ func TestPGA09MissingMetricsRead(t *testing.T) {
 	w.counters(0, 1)
 }
 
-func TestPGA10TenantDifferentWithRuntime(t *testing.T) {
+func TestPG_A10_TenantMismatch(t *testing.T) {
 	w := newPGWorld(t)
 	otherTenant := w.env.tenant("khac")
 	other := contracts.Principal{ID: "p-x", TenantID: otherTenant, Kind: contracts.PrincipalUser, Roles: []string{"director"}}
@@ -501,7 +501,7 @@ func TestPGA10TenantDifferentWithRuntime(t *testing.T) {
 	w.counters(0, 0)
 }
 
-func TestPGAuditRejectNoLostWhenBenGoiCancel(t *testing.T) {
+func TestPG_RefusalAuditPreservedOnCallerCancel(t *testing.T) {
 	w := newPGWorld(t)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()

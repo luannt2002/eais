@@ -1,6 +1,6 @@
 //go:build giulai
 
-package commands
+package discrepancy
 
 import (
 	"os"
@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-func TestDropRunHoldout(t *testing.T) {
+func TestRunner_HoldoutSuite(t *testing.T) {
 	need := func(name string) string {
 		v := os.Getenv(name)
 		if v == "" {

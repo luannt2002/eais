@@ -1,4 +1,4 @@
-package commands
+package discrepancy
 
 import (
 	"context"
@@ -16,7 +16,7 @@ import (
 	"github.com/luannt2002/eais/core/contracts"
 )
 
-func TestA01SendChangeSequential(t *testing.T) {
+func TestA01_SequentialResend_Replays(t *testing.T) {
 	w := newWorld(t)
 	p, r := user("p-1", "director", ""), req(1, "EX-03", day1)
 
@@ -52,7 +52,7 @@ func TestA01SendChangeSequential(t *testing.T) {
 	w.counters(1, 1)
 }
 
-func TestA02SendChangeLineThoiF7(t *testing.T) {
+func TestA02_ConcurrentResendF7_SingleTicket(t *testing.T) {
 	w := newWorld(t)
 	const n = 4
 	var prs []contracts.Principal
@@ -76,7 +76,7 @@ func TestA02SendChangeLineThoiF7(t *testing.T) {
 	w.counters(n, n-1)
 }
 
-func TestA02bDuaDifferentNoiValidF7(t *testing.T) {
+func TestA02b_ConcurrentDifferentPayloadF7_KeyReused(t *testing.T) {
 	w := newWorld(t)
 	prs := []contracts.Principal{user("p-1", "director", ""), user("p-1", "director", ""), user("p-1", "director", "")}
 	reqs := []Request{req(3, "EX-03", day1), req(3, "EX-04", day1), req(3, "EX-05", day1)}
@@ -100,7 +100,7 @@ func TestA02bDuaDifferentNoiValidF7(t *testing.T) {
 	w.check(tenantA, want{tickets: 1, ledger: 1, executed: 1, refused: 2})
 }
 
-func TestA03SameKeyDifferentNoiValid(t *testing.T) {
+func TestA03_SameKeyDifferentPayload_KeyReused(t *testing.T) {
 	for name, second := range map[string]Request{
 		"khác máy":  req(4, "EX-04", day1),
 		"khác ngày": req(4, "EX-03", day2),
@@ -124,7 +124,7 @@ func TestA03SameKeyDifferentNoiValid(t *testing.T) {
 	}
 }
 
-func TestA04DifferentKeySameViecSequential(t *testing.T) {
+func TestA04_DifferentKeySameBusinessKey_DuplicateOpen(t *testing.T) {
 	w := newWorld(t)
 	p := user("p-1", "director", "")
 	first := wantDone(t, w.run(p, req(5, "EX-03", day1)), false)
@@ -145,7 +145,7 @@ func TestA04DifferentKeySameViecSequential(t *testing.T) {
 	}
 }
 
-func TestA04bDuaDifferentKeyF7(t *testing.T) {
+func TestA04b_ConcurrentDifferentKeysF7_SingleOpen(t *testing.T) {
 	w := newWorld(t)
 	const n = 4
 	var prs []contracts.Principal
@@ -178,7 +178,7 @@ func TestA04bDuaDifferentKeyF7(t *testing.T) {
 	w.check(tenantA, want{tickets: 1, ledger: 1, executed: 1, refused: n - 1})
 }
 
-func TestA05NguoiGoiDifferentSameKey(t *testing.T) {
+func TestA05_DifferentCallerSameKey_Isolated(t *testing.T) {
 	w := newWorld(t)
 	first := wantDone(t, w.run(user("p-1", "director", ""), req(7, "EX-03", day1)), false)
 	o := w.run(user("p-2", "accountant", ""), req(7, "EX-03", day1))
@@ -196,7 +196,7 @@ func TestA05NguoiGoiDifferentSameKey(t *testing.T) {
 	w.counters(1, 1)
 }
 
-func TestA06TwoTenantSameKey(t *testing.T) {
+func TestA06_TwoTenantsSameKey_Isolated(t *testing.T) {
 	w := newWorld(t)
 	pb := w.other(tenantB)
 	pa := user("p-1", "director", "")
@@ -217,7 +217,7 @@ func TestA06TwoTenantSameKey(t *testing.T) {
 	}
 }
 
-func TestA07MissingTicketsCreate(t *testing.T) {
+func TestA07_MissingTicketsCreate(t *testing.T) {
 	w := newWorld(t)
 	for i, role := range []string{"site_engineer", "driver"} {
 		o := w.run(user("p-"+role, role, "PRJ-A"), req(20+i, "EX-03", day1))
@@ -251,7 +251,7 @@ func scrub(o Outcome, typed string) []Step {
 	return steps
 }
 
-func TestA08NoBalanceLoadOutOfScopePeriodFromIs(t *testing.T) {
+func TestA08_MissingVsOutOfScope_Indistinguishable(t *testing.T) {
 	w := newWorld(t)
 	pm := user("p-pm", "project_manager", "PRJ-A")
 	keys := []string{"EX-09", "EX-99", "EX-03'; DROP TABLE eais_discrepancy_tickets; --", `EX-03"`}
@@ -301,7 +301,7 @@ func TestA08NoBalanceLoadOutOfScopePeriodFromIs(t *testing.T) {
 	}
 }
 
-func TestA09MissingMetricsRead(t *testing.T) {
+func TestA09_MissingMetricsRead(t *testing.T) {
 	w := newWorld(t, func(d *Deps) {
 		d.Policy.SetRole("writer", routerRole("tickets.create"))
 	})
@@ -312,7 +312,7 @@ func TestA09MissingMetricsRead(t *testing.T) {
 	w.counters(0, 1)
 }
 
-func TestA10TenantDifferentWithRuntime(t *testing.T) {
+func TestA10_TenantMismatch(t *testing.T) {
 	w := newWorld(t)
 	other := contracts.Principal{ID: "p-x", TenantID: tenantB, Kind: contracts.PrincipalUser, Roles: []string{"director"}}
 	noID := contracts.Principal{TenantID: tenantA, Kind: contracts.PrincipalUser, Roles: []string{"director"}}
@@ -329,7 +329,7 @@ func TestA10TenantDifferentWithRuntime(t *testing.T) {
 	w.counters(0, 0)
 }
 
-func TestA13YeuCauSai(t *testing.T) {
+func TestA13_InvalidRequest(t *testing.T) {
 	good := req(50, "EX-03", day1)
 	with := func(f func(*Request)) Request { r := good; f(&r); return r }
 	cases := []struct {
@@ -394,7 +394,7 @@ func TestA13YeuCauSai(t *testing.T) {
 	})
 }
 
-func TestA14WithoutChenhLech(t *testing.T) {
+func TestA14_NoDiscrepancy(t *testing.T) {
 	for name, c := range map[string]struct {
 		min, key string
 		code     ReasonCode
@@ -428,7 +428,7 @@ func TestA14WithoutChenhLech(t *testing.T) {
 	}
 }
 
-func TestA15MissingSingleSide(t *testing.T) {
+func TestA15_MissingOneSide_InsufficientEvidence(t *testing.T) {
 	for _, key := range []string{"EX-02", "EX-11"} {
 		w := newWorld(t)
 		o := w.run(user("p-1", "director", ""), req(61, key, day1))
@@ -441,7 +441,7 @@ func TestA15MissingSingleSide(t *testing.T) {
 	}
 }
 
-func TestA16TwoSourceNgangThamPermissionLech(t *testing.T) {
+func TestA16_PeerAuthorityConflict_HumanReviewRequired(t *testing.T) {
 	for _, key := range []string{"EX-06", "EX-07"} {
 		w := newWorld(t)
 		o := w.run(user("p-1", "director", ""), req(62, key, day1))
@@ -457,7 +457,7 @@ func TestA16TwoSourceNgangThamPermissionLech(t *testing.T) {
 	}
 }
 
-func TestA17NumberUocQuantityKeepsWithApprox(t *testing.T) {
+func TestA17_EstimatedValue_PreservesApproxFlag(t *testing.T) {
 	w := newWorld(t)
 	o := w.run(user("p-1", "director", ""), req(63, "EX-08", day1))
 	tk := wantDone(t, o, false)
@@ -469,7 +469,7 @@ func TestA17NumberUocQuantityKeepsWithApprox(t *testing.T) {
 	}
 }
 
-func TestA18LoadThayDataStillReplay(t *testing.T) {
+func TestA18_DataChangedAfterWrite_StillReplays(t *testing.T) {
 	w := newWorld(t)
 	p, r := user("p-1", "director", ""), req(64, "EX-03", day1)
 	first := wantDone(t, w.run(p, r), false)
@@ -498,7 +498,7 @@ func TestA18LoadThayDataStillReplay(t *testing.T) {
 	w.check(tenantA, want{tickets: 1, ledger: 1, executed: 1, replayed: 2, refused: 1})
 }
 
-func TestA19F1BeforeWhenOpenGiaoDich(t *testing.T) {
+func TestA19_F1_BeforeOpenTx(t *testing.T) {
 	w := newWorld(t)
 	w.probe.f1 = 1
 	p, r := user("p-1", "director", ""), req(70, "EX-03", day1)
@@ -514,7 +514,7 @@ func TestA19F1BeforeWhenOpenGiaoDich(t *testing.T) {
 	w.check(tenantA, want{tickets: 1, ledger: 1, executed: 1})
 }
 
-func TestA20F2ErrorInsertAuditCancelCaseThreeLine(t *testing.T) {
+func TestA20_F2_AuditInsertError_RollsBackAllThree(t *testing.T) {
 	w := newWorld(t)
 	w.store.failAuditInTx = 1
 	p, r := user("p-1", "director", ""), req(71, "EX-03", day1)
@@ -526,7 +526,7 @@ func TestA20F2ErrorInsertAuditCancelCaseThreeLine(t *testing.T) {
 	w.check(tenantA, want{tickets: 1, ledger: 1, executed: 1})
 }
 
-func TestA21TimeoutAfterWhenWrite(t *testing.T) {
+func TestA21_TimeoutAfterWrite_CommitUnknown(t *testing.T) {
 	t.Run("F3 mất ack", func(t *testing.T) {
 		w := newWorld(t)
 		w.probe.f3 = 1
@@ -562,7 +562,7 @@ func TestA21TimeoutAfterWhenWrite(t *testing.T) {
 	})
 }
 
-func TestA22CommitDenMuon(t *testing.T) {
+func TestA22_LateCommit_RetryReplays(t *testing.T) {
 	t.Run("commit đến trước lần gửi lại", func(t *testing.T) {
 		w := newWorld(t)
 		w.probe.f5 = 1
@@ -585,7 +585,7 @@ func TestA22CommitDenMuon(t *testing.T) {
 	})
 }
 
-func TestA23ReplayHong(t *testing.T) {
+func TestA23_ReadBackCorrupted_VerifyMismatch(t *testing.T) {
 	p := user("p-1", "director", "")
 	t.Run("F6 lỗi khi đọc lại", func(t *testing.T) {
 		w := newWorld(t)
@@ -650,7 +650,7 @@ func TestA23ReplayHong(t *testing.T) {
 	}
 }
 
-func TestA24AndRangStepImport(t *testing.T) {
+func TestA24_StepTraceCompleteness(t *testing.T) {
 	files, err := filepath.Glob("*.go")
 	if err != nil || len(files) == 0 {
 		t.Fatalf("không đọc được mã của gói: %v", err)
@@ -677,7 +677,7 @@ func TestA24AndRangStepImport(t *testing.T) {
 	}
 }
 
-func TestKeyCommandVietHoaAndQuotientIsSameSingleKey(t *testing.T) {
+func TestCommandID_CaseInsensitive(t *testing.T) {
 	w := newWorld(t)
 	p := user("p-1", "director", "")
 	upper := Request{CommandID: "6F1C0D52-0000-4000-8000-00000000ABCD", SubjectKey: "EX-03", Metric: "issue_vs_measured", Day: day1}
@@ -693,7 +693,7 @@ func TestKeyCommandVietHoaAndQuotientIsSameSingleKey(t *testing.T) {
 	}
 }
 
-func TestMalformedIsTurnValidOC0(t *testing.T) {
+func TestMalformed_StopsAtC0(t *testing.T) {
 	w := newWorld(t)
 	o := w.pipe.Malformed("tenant")
 	wantFail(t, o, StatusFailed, ReasonInvalidRequest)
@@ -706,7 +706,7 @@ func TestMalformedIsTurnValidOC0(t *testing.T) {
 	}
 }
 
-func TestErrorReadOffTopIsInternalError(t *testing.T) {
+func TestReadError_CodeFault_InternalError(t *testing.T) {
 	boom := contracts.Label(contracts.FaultData, errors.New("lỗi thô: 23514 vi phạm ràng buộc ở db-noi-bo"))
 	cases := []struct {
 		name string
@@ -740,7 +740,7 @@ func TestErrorReadOffTopIsInternalError(t *testing.T) {
 	}
 }
 
-func TestErrorReadIsStoreUnavailable(t *testing.T) {
+func TestReadError_InfraFault_StoreUnavailable(t *testing.T) {
 	boom := errors.New("lỗi thô: máy chủ nội bộ db-noi-bo không trả lời")
 	cases := []struct {
 		name string
@@ -774,7 +774,7 @@ func TestErrorReadIsStoreUnavailable(t *testing.T) {
 	}
 }
 
-func TestErrorNoPhanKindOfUnitWriteIsUnknown(t *testing.T) {
+func TestUnclassifiedWriteError_ReturnsUnknown(t *testing.T) {
 	w := newWorld(t, func(d *Deps) {
 		d.Store = &failReads{Store: d.Store, write: errors.New("lỗi lạ, không rõ đã ghi chưa")}
 	})
@@ -789,7 +789,7 @@ func TestErrorNoPhanKindOfUnitWriteIsUnknown(t *testing.T) {
 	}
 }
 
-func TestViPhamKeyEmbedNoThayGi(t *testing.T) {
+func TestUniqueViolation_EmptyReclassify_InternalError(t *testing.T) {
 	w := newWorld(t, func(d *Deps) { d.Store = &failReads{Store: d.Store, write: ErrUniqueViolation} })
 	o := w.run(user("p-1", "director", ""), req(82, "EX-03", day1))
 	wantFail(t, o, StatusFailed, ReasonInternalError)
@@ -800,7 +800,7 @@ func TestViPhamKeyEmbedNoThayGi(t *testing.T) {
 	w.check(tenantA, want{})
 }
 
-func TestHanFinalizeOfTool(t *testing.T) {
+func TestToolTimeout_Enforced(t *testing.T) {
 	w := newWorld(t, func(d *Deps) {
 		d.Tool.Timeout = 50 * time.Millisecond
 		d.Store = &failReads{Store: d.Store, block: true}
@@ -813,7 +813,7 @@ func TestHanFinalizeOfTool(t *testing.T) {
 	}
 }
 
-func TestNewRejectMissingSubBelongsTo(t *testing.T) {
+func TestNew_RejectsMissingDependencies(t *testing.T) {
 	w := newWorld(t)
 	for name, mut := range map[string]func(*Deps){
 		"Tenant":     func(d *Deps) { d.Tenant = "" },
@@ -833,7 +833,7 @@ func TestNewRejectMissingSubBelongsTo(t *testing.T) {
 	}
 }
 
-func TestA29TraceTurnDoneMatchVersionChup(t *testing.T) {
+func TestA29_DoneTraceMatchesSnapshot(t *testing.T) {
 	w := newWorld(t)
 	o := w.run(user("p-1", "director", ""), req(84, "EX-03", day1))
 	tk := wantDone(t, o, false)

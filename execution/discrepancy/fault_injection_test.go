@@ -1,4 +1,4 @@
-package commands
+package discrepancy
 
 import (
 	"context"
@@ -281,7 +281,7 @@ func (w *faultWorld) run(pr contracts.Principal, r Request) Outcome {
 	return w.pipe.Run(context.Background(), pr, r)
 }
 
-func TestFaultInjectionChinNameDiem(t *testing.T) {
+func TestFaultInjection_NinePoints(t *testing.T) {
 	want := []string{"before_begin", "in_tx_audit_insert", "commit_ack_lost", "reply_lost", "commit_delayed",
 		"readback_fail", "readback_stale", "race_barrier", "trace_save_fail"}
 	if len(faultPoints) != len(want) {
@@ -308,7 +308,7 @@ func TestFaultInjectionChinNameDiem(t *testing.T) {
 	}
 }
 
-func TestFaultInjectionReachValidSingleLane(t *testing.T) {
+func TestFaultInjection_TriggersOnce(t *testing.T) {
 	c, err := newFaultCtl(fpReadbackFail, 0, time.Second)
 	if err != nil {
 		t.Fatal(err)
@@ -327,7 +327,7 @@ func TestFaultInjectionReachValidSingleLane(t *testing.T) {
 	}
 }
 
-func TestFaultInjectionF1VersionBeforeWhenOpenGiaoDich(t *testing.T) {
+func TestFaultInjection_F1_BeforeOpenTx(t *testing.T) {
 	w := newFaultWorld(t, fpBeforeBegin, 0, time.Second)
 	dir := user("p-1", "director", "")
 	o := w.run(dir, req(1, "EX-03", day1))
@@ -347,7 +347,7 @@ func TestFaultInjectionF1VersionBeforeWhenOpenGiaoDich(t *testing.T) {
 	}
 }
 
-func TestFaultInjectionErrorGoiRejectedBeforeNoLamLostTurnVersion(t *testing.T) {
+func TestFaultInjection_PriorRefusalDoesNotConsumeTrigger(t *testing.T) {
 	w := newFaultWorld(t, fpBeforeBegin, 0, time.Second)
 	wantFail(t, w.run(user("p-7", "site_engineer", "PRJ-A"), req(1, "EX-03", day1)), StatusFailed, ReasonPermissionDenied)
 	if w.ctl.didFire() || w.ctl.reachedCount(fpBeforeBegin) != 0 {
@@ -359,7 +359,7 @@ func TestFaultInjectionErrorGoiRejectedBeforeNoLamLostTurnVersion(t *testing.T) 
 	}
 }
 
-func TestFaultInjectionF2VersionInUnitWrite(t *testing.T) {
+func TestFaultInjection_F2_InsideWriteUnit(t *testing.T) {
 	w := newFaultWorld(t, fpInTxAuditInsert, 0, time.Second)
 	dir := user("p-1", "director", "")
 	wantFail(t, w.run(dir, req(1, "EX-03", day1)), StatusFailed, ReasonStoreUnavailable)
@@ -381,7 +381,7 @@ func TestFaultInjectionF2VersionInUnitWrite(t *testing.T) {
 	}
 }
 
-func TestFaultInjectionF2NoVersionWhenNotYetToiInsertAudit(t *testing.T) {
+func TestFaultInjection_F2_SkipsBeforeAuditInsert(t *testing.T) {
 	w := newFaultWorld(t, fpInTxAuditInsert, 0, time.Second)
 	dir := user("p-1", "director", "")
 
@@ -407,7 +407,7 @@ func TestFaultInjectionF2NoVersionWhenNotYetToiInsertAudit(t *testing.T) {
 	}
 }
 
-func TestFaultInjectionF3CommitRoiEachBaoError(t *testing.T) {
+func TestFaultInjection_F3_CommittedThenReturnsError(t *testing.T) {
 	w := newFaultWorld(t, fpCommitAckLost, 0, time.Second)
 	dir := user("p-1", "director", "")
 	wantFail(t, w.run(dir, req(1, "EX-03", day1)), StatusUnknown, ReasonCommitUnknown)
@@ -420,7 +420,7 @@ func TestFaultInjectionF3CommitRoiEachBaoError(t *testing.T) {
 	}
 }
 
-func TestFaultInjectionF5CommitDenMuon(t *testing.T) {
+func TestFaultInjection_F5_LateCommit(t *testing.T) {
 	w := newFaultWorld(t, fpCommitDelayed, 0, time.Second)
 	dir := user("p-1", "director", "")
 	wantFail(t, w.run(dir, req(1, "EX-03", day1)), StatusUnknown, ReasonCommitUnknown)
@@ -437,7 +437,7 @@ func TestFaultInjectionF5CommitDenMuon(t *testing.T) {
 	}
 }
 
-func TestFaultInjectionF6ReplayError(t *testing.T) {
+func TestFaultInjection_F6_ReadBackError(t *testing.T) {
 	w := newFaultWorld(t, fpReadbackFail, 0, time.Second)
 	dir := user("p-1", "director", "")
 	wantFail(t, w.run(dir, req(1, "EX-03", day1)), StatusUnknown, ReasonReadbackUnavailable)
@@ -450,7 +450,7 @@ func TestFaultInjectionF6ReplayError(t *testing.T) {
 	}
 }
 
-func TestFaultInjectionF6ReplayLegacy(t *testing.T) {
+func TestFaultInjection_F6_ReadBackStale(t *testing.T) {
 	w := newFaultWorld(t, fpReadbackStale, 0, time.Second)
 	dir := user("p-1", "director", "")
 	wantFail(t, w.run(dir, req(1, "EX-03", day1)), StatusUnknown, ReasonVerifyMismatch)
@@ -462,7 +462,7 @@ func TestFaultInjectionF6ReplayLegacy(t *testing.T) {
 	}
 }
 
-func TestFaultInjectionF7ThaSameLuc(t *testing.T) {
+func TestFaultInjection_F7_SimultaneousRelease(t *testing.T) {
 	const n = 3
 	w := newFaultWorld(t, fpRaceBarrier, n, 5*time.Second)
 	out := make([]Outcome, n)
@@ -495,7 +495,7 @@ func TestFaultInjectionF7ThaSameLuc(t *testing.T) {
 	}
 }
 
-func TestFaultInjectionF7NoFullErrorGoiIsDo(t *testing.T) {
+func TestFaultInjection_F7_InsufficientCallersFails(t *testing.T) {
 	w := newFaultWorld(t, fpRaceBarrier, 2, 150*time.Millisecond)
 	o := w.run(user("p-1", "director", ""), req(1, "EX-03", day1))
 	if !w.ctl.rao.timedOut.Load() {
@@ -507,7 +507,7 @@ func TestFaultInjectionF7NoFullErrorGoiIsDo(t *testing.T) {
 	}
 }
 
-func TestFaultInjectionF2PGVersionMidInsertNumberCommandAndInsertAudit(t *testing.T) {
+func TestFaultInjection_F2PG_BetweenLedgerAndAuditInsert(t *testing.T) {
 	e := newScratchEnv(t, "chenloi")
 	tn := e.tenant("f2")
 	ctl, err := newFaultCtl(fpInTxAuditInsert, 0, time.Second)
@@ -545,7 +545,7 @@ func TestFaultInjectionF2PGVersionMidInsertNumberCommandAndInsertAudit(t *testin
 	}
 }
 
-func TestFaultInjectionF8VersionCellLaneSaveTraceStartMoney(t *testing.T) {
+func TestFaultInjection_F8_FailsOnTraceWrite(t *testing.T) {
 	ctl, err := newFaultCtl(fpTraceSaveFail, 0, time.Second)
 	if err != nil {
 		t.Fatal(err)

@@ -12,7 +12,7 @@ import (
 
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/core/tenant"
-	"github.com/luannt2002/eais/execution/commands"
+	"github.com/luannt2002/eais/execution/discrepancy"
 )
 
 func TestPackThatWithToolCommand(t *testing.T) {
@@ -21,14 +21,14 @@ func TestPackThatWithToolCommand(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	tools, err := commands.LoadTools(pack, rt.Policy, rt.Metrics)
+	tools, err := discrepancy.LoadTools(pack, rt.Policy, rt.Metrics)
 	if err != nil {
 		t.Fatalf("tools.yaml của pack thật phải nạp được: %v", err)
 	}
-	if got := tools.Names(); !slices.Equal(got, []string{commands.CommandOpenDiscrepancyTicket}) {
-		t.Fatalf("tool của pack thật = %v, muốn đúng [%s] (Q-P1-3: Phase 1 chỉ một lệnh)", got, commands.CommandOpenDiscrepancyTicket)
+	if got := tools.Names(); !slices.Equal(got, []string{discrepancy.CommandOpenDiscrepancyTicket}) {
+		t.Fatalf("tool của pack thật = %v, muốn đúng [%s] (Q-P1-3: Phase 1 chỉ một lệnh)", got, discrepancy.CommandOpenDiscrepancyTicket)
 	}
-	tool, _ := tools.Get(commands.CommandOpenDiscrepancyTicket)
+	tool, _ := tools.Get(discrepancy.CommandOpenDiscrepancyTicket)
 	if tool.Capability != "tickets.create" || !slices.Equal(tool.Metrics, []string{"issue_vs_measured"}) || tool.MinAbsDiff != "0" || tool.Timeout != 0 {
 		t.Fatalf("tool %+v: muốn capability tickets.create, metrics [issue_vs_measured] (Q-P1-3), min_abs_diff 0 (Q-P1-2), chưa có timeout", tool)
 	}
@@ -39,8 +39,8 @@ func TestPackThatWithToolCommand(t *testing.T) {
 		if got := slices.Contains(def.Capabilities, tool.Capability); got != wantCreate {
 			t.Errorf("vai %s: có %s = %v, muốn %v (Q-P1-1)", role, tool.Capability, got, wantCreate)
 		}
-		if wantCreate && !slices.Contains(def.Capabilities, commands.CapMetricsRead) {
-			t.Errorf("vai %s có %s mà thiếu %s", role, tool.Capability, commands.CapMetricsRead)
+		if wantCreate && !slices.Contains(def.Capabilities, discrepancy.CapMetricsRead) {
+			t.Errorf("vai %s có %s mà thiếu %s", role, tool.Capability, discrepancy.CapMetricsRead)
 		}
 	}
 }

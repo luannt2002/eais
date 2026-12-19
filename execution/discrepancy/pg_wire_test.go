@@ -1,4 +1,4 @@
-package commands_test
+package discrepancy_test
 
 import (
 	"context"
@@ -17,7 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/execution/commands"
+	"github.com/luannt2002/eais/execution/discrepancy"
 	"github.com/luannt2002/eais/platform/pgstore"
 )
 
@@ -80,11 +80,11 @@ func (a adminPoolAdapter) Exec(ctx context.Context, sql string, args ...any) (an
 	return a.pool.Exec(ctx, sql, args...)
 }
 
-func (a adminPoolAdapter) QueryRow(ctx context.Context, sql string, args ...any) commands.PGRowScanner {
+func (a adminPoolAdapter) QueryRow(ctx context.Context, sql string, args ...any) discrepancy.PGRowScanner {
 	return a.pool.QueryRow(ctx, sql, args...)
 }
 
-func (a adminPoolAdapter) Query(ctx context.Context, sql string, args ...any) (commands.PGRowsIter, error) {
+func (a adminPoolAdapter) Query(ctx context.Context, sql string, args ...any) (discrepancy.PGRowsIter, error) {
 	return a.pool.Query(ctx, sql, args...)
 }
 
@@ -119,10 +119,10 @@ func (a appStoreAdapter) CrossRows(ctx context.Context) (int, error) {
 }
 
 func init() {
-	commands.RegisterPGTestOpeners(openSharedPG, openScratchPG)
+	discrepancy.RegisterPGTestOpeners(openSharedPG, openScratchPG)
 }
 
-func openSharedPG(t *testing.T) (commands.PGAdminTestDB, commands.PGAppTestStore, commands.PGTicketTestStore, func(string) contracts.TenantID) {
+func openSharedPG(t *testing.T) (discrepancy.PGAdminTestDB, discrepancy.PGAppTestStore, discrepancy.PGTicketTestStore, func(string) contracts.TenantID) {
 	t.Helper()
 	adminDSN, appDSN := pgstore.EnvDSN()
 	if adminDSN == "" || appDSN == "" {
@@ -166,7 +166,7 @@ func openSharedPG(t *testing.T) (commands.PGAdminTestDB, commands.PGAppTestStore
 	return adminPoolAdapter{admin}, appStoreAdapter{st}, newF2TicketAdapter(st), newID
 }
 
-func openScratchPG(t *testing.T, tag string) (commands.PGAdminTestDB, commands.PGAppTestStore, commands.PGTicketTestStore, func(string) contracts.TenantID) {
+func openScratchPG(t *testing.T, tag string) (discrepancy.PGAdminTestDB, discrepancy.PGAppTestStore, discrepancy.PGTicketTestStore, func(string) contracts.TenantID) {
 	t.Helper()
 	adminDSN, appDSN := pgstore.EnvDSN()
 	if adminDSN == "" || appDSN == "" {

@@ -22,7 +22,7 @@ import (
 
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/db"
-	"github.com/luannt2002/eais/execution/commands"
+	"github.com/luannt2002/eais/execution/discrepancy"
 )
 
 const (
@@ -43,51 +43,51 @@ func (s *PGTicketStore) failAuditInsertTimes(n int) {
 	}
 }
 
-func req(n int, key, day string) commands.Request {
-	return commands.Request{CommandID: fmt.Sprintf("cmd-%04d", n), SubjectKey: key, Metric: "fuel_discrepancy", Day: day}
+func req(n int, key, day string) discrepancy.Request {
+	return discrepancy.Request{CommandID: fmt.Sprintf("cmd-%04d", n), SubjectKey: key, Metric: "fuel_discrepancy", Day: day}
 }
 
-func fingerprint(r commands.Request) string {
+func fingerprint(r discrepancy.Request) string {
 	sum := sha256.Sum256([]byte(r.SubjectKey + "\x00" + r.Metric + "\x00" + r.Day))
 	return fmt.Sprintf("%x", sum)
 }
 
-func richUnit(cmd int, caller, key string) commands.WriteUnit {
+func richUnit(cmd int, caller, key string) discrepancy.WriteUnit {
 	r := req(cmd, key, day1)
 	tid := uuid.NewString()
 	fp := fingerprint(r)
-	tk := commands.TicketRecord{
-		ID: tid, Status: commands.TicketOpen, EntityID: "g7-" + key, SubjectKey: key, Metric: r.Metric, Day: r.Day,
-		Left:    commands.Operand{Metric: "issued_fuel", Value: "123456789012345678901234567890.123456789012345678", Unit: "L"},
-		Right:   commands.Operand{Metric: "measured_consumption", Value: "0.10", Unit: "L"},
+	tk := discrepancy.TicketRecord{
+		ID: tid, Status: discrepancy.TicketOpen, EntityID: "g7-" + key, SubjectKey: key, Metric: r.Metric, Day: r.Day,
+		Left:    discrepancy.Operand{Metric: "issued_fuel", Value: "123456789012345678901234567890.123456789012345678", Unit: "L"},
+		Right:   discrepancy.Operand{Metric: "measured_consumption", Value: "0.10", Unit: "L"},
 		Diff:    "123456789012345678901234567890.023456789012345678",
 		Approx:  true,
 		Formula: "issued_fuel − measured_consumption (đơn vị L)",
-		Evidence: []commands.EvidenceSnap{
+		Evidence: []discrepancy.EvidenceSnap{
 			{ID: "fact:z-9", Kind: "fact", SourceType: "warehouse_slip", SourceRef: "phiếu-xuất #7 «ký»", Value: "3850.50", Unit: "L", Day: day1, Authority: 2},
 			{ID: "calc:issued_fuel", Kind: "calc", SourceType: "", SourceRef: "", Value: "123456789012345678901234567890.123456789012345678", Unit: "L", Day: day1, Authority: 0},
 			{ID: "fact:a-1", Kind: "fact", SourceType: "fuel_sensor", SourceRef: "cảm-biến-3", Value: "0.10", Unit: "L", Day: day1, Authority: 1},
 		},
 		CreatedBy: caller, PackVersion: "pack-ké", CodeVersion: "code-ü", CommandID: r.CommandID,
 	}
-	return commands.WriteUnit{
+	return discrepancy.WriteUnit{
 		Ticket: tk,
-		Ledger: commands.LedgerRecord{Caller: caller, CommandID: r.CommandID, Fingerprint: fp, TicketID: tid},
-		Audit: commands.Audit{
-			Outcome: commands.AuditExecuted, Caller: commands.Caller{ID: caller, Roles: []string{"director", "accountant"}, EntityScope: "PRJ-A"},
-			CommandID: r.CommandID, Action: commands.CommandOpenDiscrepancyTicket, SubjectKey: key, Metric: r.Metric, Day: r.Day,
+		Ledger: discrepancy.LedgerRecord{Caller: caller, CommandID: r.CommandID, Fingerprint: fp, TicketID: tid},
+		Audit: discrepancy.Audit{
+			Outcome: discrepancy.AuditExecuted, Caller: discrepancy.Caller{ID: caller, Roles: []string{"director", "accountant"}, EntityScope: "PRJ-A"},
+			CommandID: r.CommandID, Action: discrepancy.CommandOpenDiscrepancyTicket, SubjectKey: key, Metric: r.Metric, Day: r.Day,
 			TicketID: tid, Fingerprint: fp, PackVersion: "pack-ké", CodeVersion: "code-ü", TraceID: "trace-" + tid[:8],
 		},
 	}
 }
 
-func sameTicket(a, b commands.TicketRecord) bool {
+func sameTicket(a, b discrepancy.TicketRecord) bool {
 	ea, eb := a.Evidence, b.Evidence
 	a.Evidence, b.Evidence = nil, nil
 	return reflect.DeepEqual(a, b) && slices.Equal(ea, eb)
 }
 
-func mustWrite(t *testing.T, e *pgEnv, tn contracts.TenantID, u commands.WriteUnit) {
+func mustWrite(t *testing.T, e *pgEnv, tn contracts.TenantID, u discrepancy.WriteUnit) {
 	t.Helper()
 	if err := e.pg.WriteTicket(ctxOf(tn), u); err != nil {
 		t.Fatalf("WriteTicket: %v", err)
@@ -157,10 +157,10 @@ func TestPGTicketReplayOnlyGetValidKey(t *testing.T) {
 	tn := e.tenant("rb")
 	u := richUnit(3, "p-1", "EX-03")
 	mustWrite(t, e, tn, u)
-	for _, o := range []commands.AuditOutcome{commands.AuditRefused, commands.AuditReplayed, commands.AuditVerifyFailed} {
+	for _, o := range []discrepancy.AuditOutcome{discrepancy.AuditRefused, discrepancy.AuditReplayed, discrepancy.AuditVerifyFailed} {
 		a := u.Audit
-		a.Outcome, a.ReasonCode, a.ReasonDetail = o, commands.ReasonVerifyMismatch, "chi tiết thật "+string(o)
-		if o == commands.AuditReplayed {
+		a.Outcome, a.ReasonCode, a.ReasonDetail = o, discrepancy.ReasonVerifyMismatch, "chi tiết thật "+string(o)
+		if o == discrepancy.AuditReplayed {
 			a.ReasonCode = ""
 		}
 		if err := e.pg.WriteAudit(ctxOf(tn), a); err != nil {
@@ -168,7 +168,7 @@ func TestPGTicketReplayOnlyGetValidKey(t *testing.T) {
 		}
 	}
 	st, err := e.pg.ReadBack(ctxOf(tn), "p-1", u.Ledger.CommandID, u.Ticket.ID)
-	if err != nil || len(st.Executed) != 1 || st.Executed[0].Outcome != commands.AuditExecuted {
+	if err != nil || len(st.Executed) != 1 || st.Executed[0].Outcome != discrepancy.AuditExecuted {
 		t.Fatalf("chỉ audit EXECUTED được trả: %+v, %v", st.Executed, err)
 	}
 	for name, c := range map[string]struct{ caller, cmd, ticket string }{
@@ -224,7 +224,7 @@ func TestPGTicketFindNumberCommandAndTicketOpen(t *testing.T) {
 	}
 
 	ref, ok, err := e.pg.FindOpenTicket(ctx, "EX-03", u.Ticket.Metric, day1)
-	if err != nil || !ok || ref.ID != u.Ticket.ID || ref.Status != commands.TicketOpen {
+	if err != nil || !ok || ref.ID != u.Ticket.ID || ref.Status != discrepancy.TicketOpen {
 		t.Fatalf("FindOpenTicket: %+v %v %v", ref, ok, err)
 	}
 	for name, c := range map[string]struct {
@@ -250,15 +250,15 @@ func TestPGTicketTicketOpenManualTwoRejected(t *testing.T) {
 
 	second := richUnit(6, "p-2", "EX-03")
 	err := e.pg.WriteTicket(ctxOf(tn), second)
-	if !errors.Is(err, commands.ErrUniqueViolation) || errors.Is(err, commands.ErrBeforeCommit) || errors.Is(err, commands.ErrCommitUnknown) {
-		t.Fatalf("muốn đúng commands.ErrUniqueViolation, được %v", err)
+	if !errors.Is(err, discrepancy.ErrUniqueViolation) || errors.Is(err, discrepancy.ErrBeforeCommit) || errors.Is(err, discrepancy.ErrCommitUnknown) {
+		t.Fatalf("muốn đúng discrepancy.ErrUniqueViolation, được %v", err)
 	}
 	var pe *pgconn.PgError
 	if !errors.As(err, &pe) || pe.Code != "23505" {
 		t.Errorf("phải giữ lỗi PG gốc 23505 trong chuỗi lỗi để tra: %v", err)
 	}
-	if e.openTickets(tn) != 1 || e.ledgerRows(tn) != 1 || e.auditRows(tn, commands.AuditExecuted, "", "") != 1 {
-		t.Errorf("giao dịch thua phải huỷ cả ba dòng: phiếu %d, sổ lệnh %d, EXECUTED %d", e.openTickets(tn), e.ledgerRows(tn), e.auditRows(tn, commands.AuditExecuted, "", ""))
+	if e.openTickets(tn) != 1 || e.ledgerRows(tn) != 1 || e.auditRows(tn, discrepancy.AuditExecuted, "", "") != 1 {
+		t.Errorf("giao dịch thua phải huỷ cả ba dòng: phiếu %d, sổ lệnh %d, EXECUTED %d", e.openTickets(tn), e.ledgerRows(tn), e.auditRows(tn, discrepancy.AuditExecuted, "", ""))
 	}
 	mustWrite(t, e, other, richUnit(6, "p-2", "EX-03"))
 	if e.openTickets(other) != 1 {
@@ -274,8 +274,8 @@ func TestPGTicketKeyMainNumberCommand(t *testing.T) {
 
 	clash := richUnit(7, "p-1", "EX-04")
 	err := e.pg.WriteTicket(ctxOf(tn), clash)
-	if !errors.Is(err, commands.ErrUniqueViolation) {
-		t.Fatalf("muốn commands.ErrUniqueViolation, được %v", err)
+	if !errors.Is(err, discrepancy.ErrUniqueViolation) {
+		t.Fatalf("muốn discrepancy.ErrUniqueViolation, được %v", err)
 	}
 	var pe *pgconn.PgError
 	if !errors.As(err, &pe) || pe.Code != "23505" || !strings.Contains(pe.ConstraintName, "pkey") {
@@ -294,8 +294,8 @@ func TestPGTicketRejectWhenMissingTenant(t *testing.T) {
 	e := newPGEnv(t)
 	u := richUnit(8, "p-1", "EX-03")
 	bare := context.Background()
-	if err := e.pg.WriteTicket(bare, u); !errors.Is(err, commands.ErrBeforeCommit) || contracts.FaultOf(err) != contracts.FaultPolicy {
-		t.Errorf("WriteTicket không tenant: muốn commands.ErrBeforeCommit mang nhãn %s, được %v", contracts.FaultPolicy, err)
+	if err := e.pg.WriteTicket(bare, u); !errors.Is(err, discrepancy.ErrBeforeCommit) || contracts.FaultOf(err) != contracts.FaultPolicy {
+		t.Errorf("WriteTicket không tenant: muốn discrepancy.ErrBeforeCommit mang nhãn %s, được %v", contracts.FaultPolicy, err)
 	}
 	if _, _, err := e.pg.FindLedger(bare, "p-1", u.Ledger.CommandID); contracts.FaultOf(err) != contracts.FaultPolicy {
 		t.Errorf("FindLedger không tenant: %v", err)
@@ -317,17 +317,17 @@ func TestPGTicketWriteAuditGiaoDichRieng(t *testing.T) {
 	base := richUnit(9, "p-1", "EX-03").Audit
 	base.TicketID = ""
 	for _, c := range []struct {
-		outcome commands.AuditOutcome
-		code    commands.ReasonCode
+		outcome discrepancy.AuditOutcome
+		code    discrepancy.ReasonCode
 		detail  string
 	}{
-		{commands.AuditRefused, commands.ReasonPermissionDenied, "khoá thực thể không có trong danh mục"},
-		{commands.AuditReplayed, "", "phát lại: cùng khoá, cùng nội dung"},
-		{commands.AuditVerifyFailed, commands.ReasonVerifyMismatch, "đọc lại không khớp: phiếu.diff"},
+		{discrepancy.AuditRefused, discrepancy.ReasonPermissionDenied, "khoá thực thể không có trong danh mục"},
+		{discrepancy.AuditReplayed, "", "phát lại: cùng khoá, cùng nội dung"},
+		{discrepancy.AuditVerifyFailed, discrepancy.ReasonVerifyMismatch, "đọc lại không khớp: phiếu.diff"},
 	} {
 		a := base
 		a.Outcome, a.ReasonCode, a.ReasonDetail = c.outcome, c.code, c.detail
-		if c.outcome != commands.AuditRefused {
+		if c.outcome != discrepancy.AuditRefused {
 			a.TicketID = uuid.NewString()
 		}
 		if err := e.pg.WriteAudit(ctxOf(tn), a); err != nil {
@@ -344,11 +344,11 @@ func TestPGTicketWriteAuditGiaoDichRieng(t *testing.T) {
 		}
 	}
 	exec := base
-	exec.Outcome, exec.TicketID = commands.AuditExecuted, uuid.NewString()
+	exec.Outcome, exec.TicketID = discrepancy.AuditExecuted, uuid.NewString()
 	if err := e.pg.WriteAudit(ctxOf(tn), exec); err == nil {
 		t.Errorf("WriteAudit phải từ chối EXECUTED (chỉ nằm trong đơn vị ghi phiếu)")
 	}
-	if n := e.auditRows(tn, commands.AuditExecuted, "", ""); n != 0 {
+	if n := e.auditRows(tn, discrepancy.AuditExecuted, "", ""); n != 0 {
 		t.Errorf("không dòng EXECUTED nào được ghi ngoài đơn vị ghi phiếu: %d", n)
 	}
 	if e.openTickets(tn) != 0 || e.ledgerRows(tn) != 0 {
@@ -377,19 +377,19 @@ func TestPGTicketNoRoKetNoiAfterError(t *testing.T) {
 		t.Fatal(err)
 	}
 	usable("sau khi ghi thành công")
-	if err := pg.WriteTicket(ctxOf(tn), richUnit(21, "p-1", "EX-03")); !errors.Is(err, commands.ErrUniqueViolation) {
-		t.Fatalf("muốn commands.ErrUniqueViolation, được %v", err)
+	if err := pg.WriteTicket(ctxOf(tn), richUnit(21, "p-1", "EX-03")); !errors.Is(err, discrepancy.ErrUniqueViolation) {
+		t.Fatalf("muốn discrepancy.ErrUniqueViolation, được %v", err)
 	}
 	usable("sau vi phạm khoá duy nhất")
 	pg.failAuditInsertTimes(1)
-	if err := pg.WriteTicket(ctxOf(tn), richUnit(22, "p-1", "EX-04")); !errors.Is(err, commands.ErrBeforeCommit) {
-		t.Fatalf("muốn commands.ErrBeforeCommit, được %v", err)
+	if err := pg.WriteTicket(ctxOf(tn), richUnit(22, "p-1", "EX-04")); !errors.Is(err, discrepancy.ErrBeforeCommit) {
+		t.Fatalf("muốn discrepancy.ErrBeforeCommit, được %v", err)
 	}
 	usable("sau núm F2")
 	cancelled, cancel := context.WithCancel(ctxOf(tn))
 	cancel()
-	if err := pg.WriteTicket(cancelled, richUnit(23, "p-1", "EX-05")); !errors.Is(err, commands.ErrBeforeCommit) {
-		t.Fatalf("muốn commands.ErrBeforeCommit, được %v", err)
+	if err := pg.WriteTicket(cancelled, richUnit(23, "p-1", "EX-05")); !errors.Is(err, discrepancy.ErrBeforeCommit) {
+		t.Fatalf("muốn discrepancy.ErrBeforeCommit, được %v", err)
 	}
 	usable("sau ngữ cảnh đã huỷ")
 	if e.openTickets(tn) != 1 {
@@ -440,7 +440,7 @@ func TestPGTicketRLSCanaryB(t *testing.T) {
 	mustWrite(t, e, a, ua)
 	mustWrite(t, e, b, ub)
 	refusedB := ub.Audit
-	refusedB.Outcome, refusedB.ReasonCode, refusedB.TicketID = commands.AuditRefused, commands.ReasonPermissionDenied, ""
+	refusedB.Outcome, refusedB.ReasonCode, refusedB.TicketID = discrepancy.AuditRefused, discrepancy.ReasonPermissionDenied, ""
 	if err := e.pg.WriteAudit(ctxOf(b), refusedB); err != nil {
 		t.Fatal(err)
 	}
@@ -619,8 +619,8 @@ func TestPGTicketPermissionOnlyAddAndRead(t *testing.T) {
 			}
 		}
 	}
-	if e.openTickets(tn) != 1 || e.ledgerRows(tn) != 1 || e.auditRows(tn, commands.AuditExecuted, "", "") != 1 {
-		t.Errorf("các lệnh bị từ chối không được để lại dấu: phiếu %d, sổ lệnh %d, audit %d", e.openTickets(tn), e.ledgerRows(tn), e.auditRows(tn, commands.AuditExecuted, "", ""))
+	if e.openTickets(tn) != 1 || e.ledgerRows(tn) != 1 || e.auditRows(tn, discrepancy.AuditExecuted, "", "") != 1 {
+		t.Errorf("các lệnh bị từ chối không được để lại dấu: phiếu %d, sổ lệnh %d, audit %d", e.openTickets(tn), e.ledgerRows(tn), e.auditRows(tn, discrepancy.AuditExecuted, "", ""))
 	}
 }
 
@@ -973,36 +973,36 @@ func TestPGTicketPhanLoaiLoi(t *testing.T) {
 		commit error
 	}
 	for _, c := range []row{
-		{"23505", pgErr("23505", "ERROR"), commands.ErrUniqueViolation, commands.ErrUniqueViolation},
-		{"23505 bọc nhiều lớp", fmt.Errorf("lớp ngoài: %w", fmt.Errorf("lớp giữa: %w", pgErr("23505", "ERROR"))), commands.ErrUniqueViolation, commands.ErrUniqueViolation},
-		{"lỗi PG thường (22P02)", pgErr("22P02", "ERROR"), commands.ErrBeforeCommit, commands.ErrBeforeCommit},
-		{"lock_timeout (55P03)", pgErr("55P03", "ERROR"), commands.ErrBeforeCommit, commands.ErrBeforeCommit},
-		{"statement_timeout (57014)", pgErr("57014", "ERROR"), commands.ErrBeforeCommit, commands.ErrBeforeCommit},
-		{"FATAL 57P01 (kết thúc backend)", pgErr("57P01", "FATAL"), commands.ErrBeforeCommit, commands.ErrCommitUnknown},
-		{"PANIC", pgErr("XX000", "PANIC"), commands.ErrBeforeCommit, commands.ErrCommitUnknown},
-		{"hết hạn khi đang chờ", fmt.Errorf("timeout: %w", deadline), commands.ErrBeforeCommit, commands.ErrCommitUnknown},
-		{"ngữ cảnh bị huỷ giữa chừng", context.Canceled, commands.ErrBeforeCommit, commands.ErrCommitUnknown},
-		{"đứt kết nối", errors.New("unexpected EOF"), commands.ErrBeforeCommit, commands.ErrCommitUnknown},
-		{"chưa gửi gì (SafeToRetry)", retryableErr{safe: true}, commands.ErrBeforeCommit, commands.ErrBeforeCommit},
-		{"conn closed mang SafeToRetry (không đáng tin sau khi gửi COMMIT)", lockLikeErr{}, commands.ErrBeforeCommit, commands.ErrCommitUnknown},
-		{"conn closed bọc nhiều lớp", fmt.Errorf("COMMIT: %w", lockLikeErr{}), commands.ErrBeforeCommit, commands.ErrCommitUnknown},
-		{"đã gửi một phần (không SafeToRetry)", retryableErr{safe: false}, commands.ErrBeforeCommit, commands.ErrCommitUnknown},
-		{"COMMIT trả tag ROLLBACK", pgx.ErrTxCommitRollback, commands.ErrBeforeCommit, commands.ErrBeforeCommit},
+		{"23505", pgErr("23505", "ERROR"), discrepancy.ErrUniqueViolation, discrepancy.ErrUniqueViolation},
+		{"23505 bọc nhiều lớp", fmt.Errorf("lớp ngoài: %w", fmt.Errorf("lớp giữa: %w", pgErr("23505", "ERROR"))), discrepancy.ErrUniqueViolation, discrepancy.ErrUniqueViolation},
+		{"lỗi PG thường (22P02)", pgErr("22P02", "ERROR"), discrepancy.ErrBeforeCommit, discrepancy.ErrBeforeCommit},
+		{"lock_timeout (55P03)", pgErr("55P03", "ERROR"), discrepancy.ErrBeforeCommit, discrepancy.ErrBeforeCommit},
+		{"statement_timeout (57014)", pgErr("57014", "ERROR"), discrepancy.ErrBeforeCommit, discrepancy.ErrBeforeCommit},
+		{"FATAL 57P01 (kết thúc backend)", pgErr("57P01", "FATAL"), discrepancy.ErrBeforeCommit, discrepancy.ErrCommitUnknown},
+		{"PANIC", pgErr("XX000", "PANIC"), discrepancy.ErrBeforeCommit, discrepancy.ErrCommitUnknown},
+		{"hết hạn khi đang chờ", fmt.Errorf("timeout: %w", deadline), discrepancy.ErrBeforeCommit, discrepancy.ErrCommitUnknown},
+		{"ngữ cảnh bị huỷ giữa chừng", context.Canceled, discrepancy.ErrBeforeCommit, discrepancy.ErrCommitUnknown},
+		{"đứt kết nối", errors.New("unexpected EOF"), discrepancy.ErrBeforeCommit, discrepancy.ErrCommitUnknown},
+		{"chưa gửi gì (SafeToRetry)", retryableErr{safe: true}, discrepancy.ErrBeforeCommit, discrepancy.ErrBeforeCommit},
+		{"conn closed mang SafeToRetry (không đáng tin sau khi gửi COMMIT)", lockLikeErr{}, discrepancy.ErrBeforeCommit, discrepancy.ErrCommitUnknown},
+		{"conn closed bọc nhiều lớp", fmt.Errorf("COMMIT: %w", lockLikeErr{}), discrepancy.ErrBeforeCommit, discrepancy.ErrCommitUnknown},
+		{"đã gửi một phần (không SafeToRetry)", retryableErr{safe: false}, discrepancy.ErrBeforeCommit, discrepancy.ErrCommitUnknown},
+		{"COMMIT trả tag ROLLBACK", pgx.ErrTxCommitRollback, discrepancy.ErrBeforeCommit, discrepancy.ErrBeforeCommit},
 
-		{"mức nghiêm trọng rỗng", pgErr("40001", ""), commands.ErrBeforeCommit, commands.ErrCommitUnknown},
-		{"mức nghiêm trọng lạ", pgErr("XX000", "WEIRD"), commands.ErrBeforeCommit, commands.ErrCommitUnknown},
-		{"WARNING", pgErr("01000", "WARNING"), commands.ErrBeforeCommit, commands.ErrCommitUnknown},
-		{"chỉ có mức đã dịch", &pgconn.PgError{Code: "40001", Severity: "LỖI", Message: "lỗi giả"}, commands.ErrBeforeCommit, commands.ErrCommitUnknown},
+		{"mức nghiêm trọng rỗng", pgErr("40001", ""), discrepancy.ErrBeforeCommit, discrepancy.ErrCommitUnknown},
+		{"mức nghiêm trọng lạ", pgErr("XX000", "WEIRD"), discrepancy.ErrBeforeCommit, discrepancy.ErrCommitUnknown},
+		{"WARNING", pgErr("01000", "WARNING"), discrepancy.ErrBeforeCommit, discrepancy.ErrCommitUnknown},
+		{"chỉ có mức đã dịch", &pgconn.PgError{Code: "40001", Severity: "LỖI", Message: "lỗi giả"}, discrepancy.ErrBeforeCommit, discrepancy.ErrCommitUnknown},
 
-		{"bản dịch FEHLER, bản gốc ERROR", &pgconn.PgError{Code: "40001", Severity: "FEHLER", SeverityUnlocalized: "ERROR", Message: "lỗi giả"}, commands.ErrBeforeCommit, commands.ErrBeforeCommit},
-		{"chỉ có Severity ERROR (không bản gốc)", &pgconn.PgError{Code: "40001", Severity: "ERROR", Message: "lỗi giả"}, commands.ErrBeforeCommit, commands.ErrBeforeCommit},
+		{"bản dịch FEHLER, bản gốc ERROR", &pgconn.PgError{Code: "40001", Severity: "FEHLER", SeverityUnlocalized: "ERROR", Message: "lỗi giả"}, discrepancy.ErrBeforeCommit, discrepancy.ErrBeforeCommit},
+		{"chỉ có Severity ERROR (không bản gốc)", &pgconn.PgError{Code: "40001", Severity: "ERROR", Message: "lỗi giả"}, discrepancy.ErrBeforeCommit, discrepancy.ErrBeforeCommit},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			got := classifyTicketStatement(c.err)
 			if !errors.Is(got, c.stmt) || !errors.Is(got, c.err) {
 				t.Errorf("câu lệnh: muốn %v và còn lỗi gốc, được %v", c.stmt, got)
 			}
-			for _, other := range []error{commands.ErrBeforeCommit, commands.ErrCommitUnknown, commands.ErrUniqueViolation} {
+			for _, other := range []error{discrepancy.ErrBeforeCommit, discrepancy.ErrCommitUnknown, discrepancy.ErrUniqueViolation} {
 				if other != c.stmt && errors.Is(got, other) {
 					t.Errorf("câu lệnh: không được vừa là %v vừa là %v", c.stmt, other)
 				}
@@ -1011,7 +1011,7 @@ func TestPGTicketPhanLoaiLoi(t *testing.T) {
 			if !errors.Is(got, c.commit) || !errors.Is(got, c.err) {
 				t.Errorf("COMMIT: muốn %v và còn lỗi gốc, được %v", c.commit, got)
 			}
-			for _, other := range []error{commands.ErrBeforeCommit, commands.ErrCommitUnknown, commands.ErrUniqueViolation} {
+			for _, other := range []error{discrepancy.ErrBeforeCommit, discrepancy.ErrCommitUnknown, discrepancy.ErrUniqueViolation} {
 				if other != c.commit && errors.Is(got, other) {
 					t.Errorf("COMMIT: không được vừa là %v vừa là %v", c.commit, other)
 				}

@@ -20,7 +20,7 @@ import (
 	"github.com/luannt2002/eais/data/entityresolution"
 	"github.com/luannt2002/eais/data/ingestion"
 	"github.com/luannt2002/eais/data/sourceoftruth"
-	"github.com/luannt2002/eais/execution/commands"
+	"github.com/luannt2002/eais/execution/discrepancy"
 	"github.com/luannt2002/eais/intelligence/models"
 	"github.com/luannt2002/eais/intelligence/rag"
 	"github.com/luannt2002/eais/observability/traces"
@@ -91,9 +91,9 @@ func (a *App) configureAudio(packPath string) error {
 	return nil
 }
 
-func commandStoreOf(st Store) commands.Store {
+func commandStoreOf(st Store) discrepancy.Store {
 	switch s := any(st).(type) {
-	case commands.Store:
+	case discrepancy.Store:
 		return s
 	case pgstore.TenantTxBeginner:
 		return pgstore.NewPGTicketStore(s)

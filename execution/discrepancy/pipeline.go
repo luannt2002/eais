@@ -1,4 +1,4 @@
-package commands
+package discrepancy
 
 import (
 	"context"
@@ -30,13 +30,13 @@ func New(d Deps) (*Pipeline, error) {
 	add(d.Directory == nil, "Directory")
 	add(d.Store == nil, "Store")
 	if len(missing) > 0 {
-		return nil, fmt.Errorf("commands.New: thiếu %s", strings.Join(missing, ", "))
+		return nil, fmt.Errorf("discrepancy.New: thiếu %s", strings.Join(missing, ", "))
 	}
 	if d.Tool.MinAbsDiff == "" {
 		d.Tool.MinAbsDiff = "0"
 	}
 	if msg := minAbsDiffProblem(d.Tool.MinAbsDiff); msg != "" {
-		return nil, fmt.Errorf("commands.New: Tool.MinAbsDiff %s", msg)
+		return nil, fmt.Errorf("discrepancy.New: Tool.MinAbsDiff %s", msg)
 	}
 	if d.Now == nil {
 		d.Now = time.Now
@@ -156,7 +156,7 @@ func (r *run) exec(ctx context.Context) context.Context {
 		return ctx
 	}
 	ctx = contracts.WithTenant(ctx, r.pr.TenantID)
-	r.setStep(stUnderstand, Step{Status: StepSkipped, Reason: "Phase 1 không dùng C2: đầu vào đã có cấu trúc, không cần hiểu lệnh"})
+	r.setStep(stUnderstand, Step{Status: StepSkipped, Reason: "đầu vào đã có cấu trúc, không cần bước hiểu lệnh"})
 	if r.enter(stParams).params() && r.enter(stPermission).permission(ctx) && r.enter(stLedger).ledger(ctx) && r.enter(stRules).rules(ctx) {
 		r.enter(stWrite).write(ctx)
 	}

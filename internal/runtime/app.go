@@ -19,7 +19,7 @@ import (
 	"github.com/luannt2002/eais/data/entityresolution"
 	"github.com/luannt2002/eais/data/ingestion"
 	"github.com/luannt2002/eais/data/sourceoftruth"
-	"github.com/luannt2002/eais/execution/commands"
+	"github.com/luannt2002/eais/execution/discrepancy"
 	"github.com/luannt2002/eais/intelligence/models"
 	"github.com/luannt2002/eais/intelligence/rag"
 	"github.com/luannt2002/eais/observability/traces"
@@ -88,8 +88,8 @@ type App struct {
 
 	ask atomic.Pointer[pipeline.Ask]
 
-	Tools *commands.Tools
-	Cmds  map[string]*commands.Pipeline
+	Tools *discrepancy.Tools
+	Cmds  map[string]*discrepancy.Pipeline
 }
 
 func NewApp(cfg Config, st Store, log *slog.Logger) (*App, error) {

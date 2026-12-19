@@ -11,7 +11,7 @@ import (
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/data/entityresolution"
 	"github.com/luannt2002/eais/evals"
-	"github.com/luannt2002/eais/execution/commands"
+	"github.com/luannt2002/eais/execution/discrepancy"
 	"github.com/luannt2002/eais/intelligence/models"
 	"github.com/luannt2002/eais/internal/runtime"
 	"github.com/luannt2002/eais/observability/traces"
@@ -869,7 +869,7 @@ func TestBodyLogInvalidNoNoteOfBenGoi(t *testing.T) {
 			t.Fatal(err)
 		}
 		r := e.do(http.MethodPost, cmdPath, tokDirector, "application/json", body)
-		res := wantResult(t, r, http.StatusBadRequest, commands.StatusFailed, commands.ReasonInvalidRequest, "input", commands.RetryFixRequest)
+		res := wantResult(t, r, http.StatusBadRequest, discrepancy.StatusFailed, discrepancy.ReasonInvalidRequest, "input", discrepancy.RetryFixRequest)
 		if len(res.InvalidFields) != 1 || !strings.Contains(res.InvalidFields[0], secret) {
 			t.Errorf("kết quả trả bên gọi đổi: invalid_fields = %q, muốn tên trường lạ %q", res.InvalidFields, name)
 		}
@@ -921,8 +921,8 @@ func TestTraceDiffTurnCommandRejectRoRang(t *testing.T) {
 	st, admin := openPG(t)
 	e := newEnv(t, st)
 	dropTicketRows(t, admin, e.tenantA, e.tenantB)
-	done := wantResult(t, e.cmd(tokDirector, cmdReq(1, "EX-03", dayAgo)), 200, commands.StatusDone, "", "", commands.RetryNone).TraceID
-	denied := wantResult(t, e.cmd(tokDriver, cmdReq(2, "EX-03", dayAgo)), 403, commands.StatusFailed, commands.ReasonPermissionDenied, "policy", commands.RetryNone).TraceID
+	done := wantResult(t, e.cmd(tokDirector, cmdReq(1, "EX-03", dayAgo)), 200, discrepancy.StatusDone, "", "", discrepancy.RetryNone).TraceID
+	denied := wantResult(t, e.cmd(tokDriver, cmdReq(2, "EX-03", dayAgo)), 403, discrepancy.StatusFailed, discrepancy.ReasonPermissionDenied, "policy", discrepancy.RetryNone).TraceID
 	ask1 := decodeAs[contracts.AskResponse](t, e.ask(tokDirector, qSQL)).TraceID
 	ask2 := decodeAs[contracts.AskResponse](t, e.ask(tokDirector, qSQL)).TraceID
 

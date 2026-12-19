@@ -20,7 +20,7 @@
 | **Models & Vision Harness** | `intelligence/models/` | Cổng gọi LLM/Vision/Audio/Embed vendor-agnostic, 3-Tier Vision & Image-Gen Harness, ENV config loader | `go test -count=1 ./intelligence/models/...` | No |
 | **Validation (S9)** | `reliability/validation/` | Kiểm định câu trả lời & số liệu trước khi trả | `go test -count=1 ./reliability/validation/...` | No |
 | **Approvals** | `execution/approvals/` | State machine HITL duyệt hành động | `go test -count=1 ./execution/approvals/...` | No |
-| **Commands** | `execution/commands/` | Pipeline lệnh, idempotency, executor | `go test -count=1 ./execution/commands/...` | No |
+| **Discrepancy** | `execution/discrepancy/` | Pipeline lập phiếu lệch số, idempotency, atomic TX, read-back verify | `go test -count=1 ./execution/discrepancy/...` | No |
 | **MCP / Quota / Reports / SQLGuard / Workflow** | `execution/{mcp,quota,reports,sqlguard,workflow}/` | Công cụ thực thi có kiểm soát & báo cáo | `go test -count=1 ./execution/...` | No |
 | **Traces** | `observability/traces/` | Chuỗi kiểm toán, sanitize log, metrics | `go test -count=1 ./observability/traces/...` | No |
 | **HTTP Security** | `platform/httpsec/` | Middleware bảo mật HTTP, rate limit | `go test -count=1 ./platform/httpsec/...` | **YES** |
