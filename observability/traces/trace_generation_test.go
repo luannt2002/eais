@@ -106,7 +106,7 @@ func TestTraceS8ExportDraftHybrid(t *testing.T) {
 	}
 }
 
-func TestTraceS8SecretVatViaForTrimBlocked(t *testing.T) {
+func TestTraceS8_SecretSpanCrossingTruncateMasked(t *testing.T) {
 	const secret = "sk-abcdefghij0123456789zzzz"
 	body := "Quy trình xử lý chênh lệch nhiên liệu: " + strings.Repeat("ab ", 9) + "mã kho " + secret + " dùng cho kho."
 	if at := utf8.RuneCountInString(body[:strings.Index(body, "sk-")]); at < 70 || at > 76 {
@@ -129,7 +129,7 @@ func TestTraceS8SecretVatViaForTrimBlocked(t *testing.T) {
 	}
 }
 
-func TestTraceS8PatternThatOfQueryConfirm(t *testing.T) {
+func TestTraceS8_ActualPatternOfConfirmQuery(t *testing.T) {
 	a := realAsk(t)
 	for _, c := range []struct{ q, tmpl string }{
 		{"EX-03 hôm nay được cấp 3850 L đúng không?", "confirm_yes"},

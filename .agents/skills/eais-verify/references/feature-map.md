@@ -22,7 +22,7 @@
 | **Approvals** | `execution/approvals/` | State machine HITL duyệt hành động | `go test -count=1 ./execution/approvals/...` | No |
 | **Discrepancy** | `execution/discrepancy/` | Pipeline lập phiếu lệch số, idempotency, atomic TX, read-back verify | `go test -count=1 ./execution/discrepancy/...` | No |
 | **MCP / Quota / Reports / SQLGuard / Workflow** | `execution/{mcp,quota,reports,sqlguard,workflow}/` | Công cụ thực thi có kiểm soát & báo cáo | `go test -count=1 ./execution/...` | No |
-| **Traces** | `observability/traces/` | Chuỗi kiểm toán, sanitize log, metrics | `go test -count=1 ./observability/traces/...` | No |
+| **Observability** | `observability/{traces,metrics}` | Chuỗi kiểm toán SHA-256, sanitize log, metrics P50/P95 & Prometheus | `go test -count=1 ./observability/...` | No |
 | **HTTP Security** | `platform/httpsec/` | Middleware bảo mật HTTP, rate limit | `go test -count=1 ./platform/httpsec/...` | **YES** |
 | **Key Vault** | `platform/keyvault/` | Quản lý khóa & mã hóa bí mật | `go test -count=1 ./platform/keyvault/...` | **YES** |
 | **PG Store & RLS** | `platform/pgstore/`, `db/migrations/` | Lưu trữ PostgreSQL & Row-Level Security | `go test -count=1 ./platform/pgstore/...` | **YES** |

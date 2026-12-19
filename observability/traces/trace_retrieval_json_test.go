@@ -10,7 +10,7 @@ import (
 	"github.com/luannt2002/eais/observability/traces"
 )
 
-func TestTraceS6TextOfTurnNoTruyStillSource(t *testing.T) {
+func TestTraceS6_TextOfNonRetrievalTurn(t *testing.T) {
 	a := realAsk(t)
 	for _, c := range []struct {
 		name  string

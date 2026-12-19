@@ -39,7 +39,7 @@ func secretQuestions(piece string) map[string]string {
 	}
 }
 
-func TestTraceFullSecretWithNhayDoubleBlocked(t *testing.T) {
+func TestTraceFull_DoubleQuotedSecretMasked(t *testing.T) {
 	for _, c := range secretCases {
 		for place, q := range secretQuestions(c.piece) {
 			t.Run(c.name+"/"+place, func(t *testing.T) {
@@ -63,7 +63,7 @@ func TestTraceFullSecretWithNhayDoubleBlocked(t *testing.T) {
 	}
 }
 
-func TestTraceFullClauseHoiAllowedTrichNguyenStill(t *testing.T) {
+func TestTraceFull_QuestionClauseQuotedVerbatim(t *testing.T) {
 	s4 := stepOf(t, steps(t, person("director", ""), "đội báo 4k, báo cáo ghi 4 m3, vậy EX-03 được cấp 4k dầu đúng không?"), "S4")
 	want := "từ khoá lấy trong mệnh đề hỏi “vậy EX-03 được cấp 4k dầu đúng không” (mệnh đề chứa cụm xác nhận quyết định ý định, các mệnh đề trước là ngữ cảnh)"
 	if !slices.Contains(strings.Split(s4.Reason, "; "), want) {
@@ -100,7 +100,7 @@ func whyBytes(steps []traces.Step) (n int) {
 
 const maxWhyBytes = 12 << 10
 
-func TestTraceFullRequireTrenKichBelongsToWhenQueryDaiAndIsDanhMultipleCandidate(t *testing.T) {
+func TestTraceFull_BoundedSizeOnLongAmbiguousQuery(t *testing.T) {
 	q := strings.Repeat("máy 03 ", 150) + "được cấp bao nhiêu dầu?"
 	for _, pr := range []contracts.Principal{person("director", ""), person("site_engineer", "PRJ-A")} {
 		t.Run(pr.Roles[0], func(t *testing.T) {
@@ -123,7 +123,7 @@ func TestTraceFullRequireTrenKichBelongsToWhenQueryDaiAndIsDanhMultipleCandidate
 	}
 }
 
-func TestTraceFullUserNoThayNameAndScopeOfCandidateOutOfScope(t *testing.T) {
+func TestTraceFull_HidesOutOfScopeCandidateNameAndScope(t *testing.T) {
 	eng := person("site_engineer", "PRJ-A")
 	for _, q := range []string{"Máy 03 hôm nay được cấp bao nhiêu dầu?", "DZ-03 hôm nay được cấp bao nhiêu dầu?", "RL-02 và máy 03 hôm nay được cấp bao nhiêu dầu?"} {
 		t.Run(q, func(t *testing.T) {
@@ -175,7 +175,7 @@ func moiChang(w traces.Why) []traces.Notes {
 	return out
 }
 
-func TestEachChangSubFullChangOfWhy(t *testing.T) {
+func TestEveryStageMatchesFullWhyStages(t *testing.T) {
 	if n := len(moiChang(traces.Why{})); n != 9 {
 		t.Errorf("Why có %d chặng, muốn 9", n)
 	}
@@ -274,7 +274,7 @@ func reportFails(t *testing.T, total int, fails []string) {
 	t.Errorf("%d / %d lượt để lọt giá trị bí mật vào giải thích:\n%s", len(fails), total, strings.Join(show, "\n"))
 }
 
-func TestTraceFullValueSecretBlockedCellEachViTri(t *testing.T) {
+func TestTraceFull_SecretValueMaskedAtEveryPosition(t *testing.T) {
 	a := realAsk(t)
 	var fails []string
 	total := 0
@@ -290,7 +290,7 @@ func TestTraceFullValueSecretBlockedCellEachViTri(t *testing.T) {
 	reportFails(t, total, fails)
 }
 
-func TestTraceFullSecretBlockedWhenCheoVaoEachBoundaryFrom(t *testing.T) {
+func TestTraceFull_SecretMaskedAcrossWordBoundaries(t *testing.T) {
 	bases := []string{
 		"EX-03 hôm nay được cấp 3850 L đúng không?",
 		"đội báo 4k, báo cáo ghi 4 m3, vậy EX-03 được cấp 4k dầu đúng không?",
@@ -317,7 +317,7 @@ func TestTraceFullSecretBlockedWhenCheoVaoEachBoundaryFrom(t *testing.T) {
 	reportFails(t, total, fails)
 }
 
-func TestTraceFullNumberAndAnchorOfUserViaQuote(t *testing.T) {
+func TestTraceFull_UserNumbersAndAnchorsQuoted(t *testing.T) {
 	a := realAsk(t)
 	dir := person("director", "")
 	const gate = "đầu vào của cổng: chủ thể EX-03 · kỳ đọc được 1 · cụm xác nhận 1 · câu có dấu true · nguồn đã tạo nên con số warehouse_slip · con số xác nhận "
@@ -338,7 +338,7 @@ func TestTraceFullNumberAndAnchorOfUserViaQuote(t *testing.T) {
 	wantLine(t, "S4 kỳ mặc định", def.Intent.Reasons, "khe period ← 2026-10-19 (câu không nêu mốc: mặc định today của pack)")
 }
 
-func TestTraceFullFromKeyMatchInQueryViaQuote(t *testing.T) {
+func TestTraceFull_MatchedKeywordsQuoted(t *testing.T) {
 	a := realAsk(t)
 	w := whyOfTurn(t, a, person("director", ""), "EX-03 HOM NAY DUOC CAP bao nhieu dau?")
 	wantLine(t, "từ khoá khớp", w.Intent.Reasons, "từ khoá khớp (luật khớp dài nhất): fuel_issued [“DUOC CAP”] · fuel_generic [“bao nhieu”]")
@@ -365,7 +365,7 @@ func distinctDirectory(n int) entityresolution.MemoryDirectory {
 	return dir
 }
 
-func TestTraceFullRequireTrenKichBelongsToWhenQueryMultipleEntityDistinct(t *testing.T) {
+func TestTraceFull_BoundedSizeOnMultiEntityQuery(t *testing.T) {
 	const n = 280
 	var ids []string
 	for i := range n {
@@ -402,7 +402,7 @@ func TestTraceFullRequireTrenKichBelongsToWhenQueryMultipleEntityDistinct(t *tes
 	}
 }
 
-func TestTraceFullTextNoHuaThanCodeLamAllowed(t *testing.T) {
+func TestTraceFull_TextDoesNotOverpromiseCodeBehavior(t *testing.T) {
 	const honest = "(vết không nêu trạng thái phạm vi của từng ứng viên)"
 	eng := person("site_engineer", "PRJ-A")
 	for _, q := range []string{"Máy 03 hôm nay được cấp bao nhiêu dầu?", "RL-02 và máy 03 hôm nay được cấp bao nhiêu dầu?"} {
@@ -422,7 +422,7 @@ func TestTraceFullTextNoHuaThanCodeLamAllowed(t *testing.T) {
 	wantLine(t, "S3 gỡ mơ hồ", w.Resolve.Reasons, "gỡ mơ hồ cho khe subject bằng phạm vi dữ liệu của người hỏi: trước lọc 2 ứng viên → sau lọc 1 ứng viên [EX-03] → chọn EX-03")
 }
 
-func TestTraceFullLineDaiIsTrimCellHandle(t *testing.T) {
+func TestTraceFull_LongLinesTruncatedCleanly(t *testing.T) {
 	q := "EX-03 " + strings.Repeat("được cấp ", 150) + "hôm nay bao nhiêu dầu?"
 	w := whyOfTurn(t, realAsk(t), person("director", ""), q)
 	i := slices.IndexFunc(w.Intent.Reasons, func(l string) bool { return strings.HasPrefix(l, "từ khoá khớp (luật khớp dài nhất): ") })
@@ -541,7 +541,7 @@ type matrixVariant struct {
 	control         bool
 }
 
-func TestTraceFullSecretNeoBoundaryBlockedAfterPeriodFromGap(t *testing.T) {
+func TestTraceFull_BoundaryAnchoredSecretMaskedAfterFoldedChars(t *testing.T) {
 	a := realAsk(t)
 	classes := foldedWordRunes(a)
 
@@ -604,7 +604,7 @@ func TestTraceFullSecretNeoBoundaryBlockedAfterPeriodFromGap(t *testing.T) {
 	}
 }
 
-func TestTraceFullClauseHoiIsMaskWhenSecretYearAfterPeriodFromGap(t *testing.T) {
+func TestTraceFull_QuestionMaskedWhenSecretFollowsFoldedChars(t *testing.T) {
 	const want = "từ khoá lấy trong mệnh đề hỏi “đã che” (mệnh đề chứa cụm xác nhận quyết định ý định, các mệnh đề trước là ngữ cảnh)"
 	a := realAsk(t)
 	for _, c := range []rune{0, 0xFF58, 0x2113, 0xFF3F, 0x212A} {
@@ -617,7 +617,7 @@ func TestTraceFullClauseHoiIsMaskWhenSecretYearAfterPeriodFromGap(t *testing.T) 
 	}
 }
 
-func TestTraceFullPeriodFromGapNoKemSecretNoIsMaskOan(t *testing.T) {
+func TestTraceFull_FoldedCharsWithoutSecretNotFalseMasked(t *testing.T) {
 	a := realAsk(t)
 	for _, c := range []rune{0xFF58, 0x2113, 0xFF3F, 0x212A} {
 		q := "đội báo 4k, vậy EX-03 được cấp 3850 L đúng không " + string(c) + fakeAWS[:10]
@@ -665,7 +665,7 @@ func TestRecordCommandValidate(t *testing.T) {
 	}
 }
 
-func TestTraceS10QueryGiaoExcludesDraftThenLech(t *testing.T) {
+func TestTraceS10_DeliveredDiffersFromDraftMarkedDeviant(t *testing.T) {
 	const q = "Quy trình xử lý chênh lệch nhiên liệu là gì?"
 	healthy := traces.NewRecord(realTurn(t, realAsk(t), person("director", ""), q))
 	if s10 := stepOf(t, healthy.Steps, "S10"); s10.Status != traces.StatusOK || !strings.Contains(traces.FormatTable(healthy), "Không có bước lệch.") {
@@ -708,7 +708,7 @@ func TestTraceFullS6Knowledge(t *testing.T) {
 	}
 }
 
-func TestMaskTextEachChangOfWhy(t *testing.T) {
+func TestMaskText_EveryStageOfWhy(t *testing.T) {
 	var w traces.Why
 	v := reflect.ValueOf(&w).Elem()
 	for i := range v.NumField() {
@@ -726,7 +726,7 @@ func TestMaskTextEachChangOfWhy(t *testing.T) {
 
 var usedTemplateInReason = regexp.MustCompile(`bản nháp dựng bằng mẫu câu (.+?) \(không gọi model\)`)
 
-func TestTraceS8CellDecisionMatchPatternThat(t *testing.T) {
+func TestTraceS8_DecisionMatchesActualPattern(t *testing.T) {
 	a := realAsk(t)
 	director := person("director", "")
 	for _, c := range []struct{ name, q, want string }{

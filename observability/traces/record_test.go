@@ -63,7 +63,7 @@ func TestFirstDifferentStep(t *testing.T) {
 	}
 }
 
-func TestFirstDifferentStepLuotLoi(t *testing.T) {
+func TestFirstDifferentStep_ErrorTurn(t *testing.T) {
 	ok := traces.NewRecord(sampleTurn())
 	bad := ok
 	bad.Fault = "infra:postgres"

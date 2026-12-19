@@ -58,7 +58,7 @@ func stepOf(t *testing.T, steps []traces.Step, stage string) traces.Step {
 	return traces.Step{}
 }
 
-func TestBuildStepsMuoiSingleStep(t *testing.T) {
+func TestBuildSteps_ElevenStages(t *testing.T) {
 	steps := traces.BuildSteps(sampleTurn())
 	if len(steps) != 11 {
 		t.Fatalf("muốn 11 bước, được %d", len(steps))
@@ -76,7 +76,7 @@ func TestBuildStepsMuoiSingleStep(t *testing.T) {
 	}
 }
 
-func TestBuildStepsThoiGian(t *testing.T) {
+func TestBuildSteps_Timing(t *testing.T) {
 	turn := sampleTurn()
 	steps := traces.BuildSteps(turn)
 	want := map[string]int64{"S2": 1, "S3": 2, "S4": 3, "S5": 4, "S6": 5, "S9": 6}
@@ -100,7 +100,7 @@ func TestBuildStepsThoiGian(t *testing.T) {
 	}
 }
 
-func TestBuildStepsNotYetWriteNoBia(t *testing.T) {
+func TestBuildSteps_UnwrittenStepsNotFabricated(t *testing.T) {
 	if traces.NotRecorded != "chưa ghi — cần móc trong core/pipeline (làn 1)" {
 		t.Fatalf("giá trị NotRecorded đổi: %q", traces.NotRecorded)
 	}
@@ -182,7 +182,7 @@ func TestBuildStepsClarify(t *testing.T) {
 	}
 }
 
-func TestBuildStepsKiemTruot(t *testing.T) {
+func TestBuildSteps_ValidationFailure(t *testing.T) {
 	turn := sampleTurn()
 	turn.Decision.Route, turn.Decision.Verdict, turn.Decision.Outcome = "RAG", "false|fallback|NUM_NOT_IN_EVIDENCE", "SYSTEM_FAILURE"
 	turn.Decision.Evidence = nil

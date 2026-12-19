@@ -36,7 +36,7 @@ func row(t *testing.T, out, stage string) string {
 	return m
 }
 
-func TestFormatTableLuotThang(t *testing.T) {
+func TestFormatTable_HappyTurn(t *testing.T) {
 	rec := NewRecord(renderTurn(contracts.RouteSQLQuery, contracts.OutcomeResolved, "true|accept", true, contracts.ActionAccept))
 	out := FormatTable(rec)
 	last := -1
@@ -67,7 +67,7 @@ func TestFormatTableLuotThang(t *testing.T) {
 	}
 }
 
-func TestFormatTableStepLech(t *testing.T) {
+func TestFormatTable_DeviantStep(t *testing.T) {
 	tu := renderTurn(contracts.RouteClarification, contracts.OutcomeClarificationRequired, "true|clarify", true, contracts.ActionClarify)
 	rec := NewRecord(tu)
 	out := FormatTable(rec)
@@ -82,7 +82,7 @@ func TestFormatTableStepLech(t *testing.T) {
 	}
 }
 
-func TestFormatTablePhanQuyetHong(t *testing.T) {
+func TestFormatTable_FailedVerdict(t *testing.T) {
 	tu := renderTurn(contracts.RouteSQLQuery, contracts.OutcomeSystemFailure, "false|fallback|NUMBER_UNSUPPORTED", false, contracts.ActionFallback)
 	tu.Response.Verdict.Violations = []contracts.Violation{{Validator: "bound", Code: "NUMBER_UNSUPPORTED", Severity: "high", Detail: "số 4000 không có bằng chứng"}}
 	out := FormatTable(NewRecord(tu))
@@ -100,7 +100,7 @@ func TestFormatTablePhanQuyetHong(t *testing.T) {
 	}
 }
 
-func TestFormatTableLuotLoi(t *testing.T) {
+func TestFormatTable_ErrorTurn(t *testing.T) {
 	pr := contracts.Principal{ID: "u-1", TenantID: "tenant-x", Kind: contracts.PrincipalUser, Roles: []string{"director"}}
 	rec := NewErrorRecord("t-loi", pr, "câu hỏi", time.Date(2026, 10, 20, 10, 0, 0, 0, time.UTC), Versions{Pack: "p", Code: "c", Data: "d"},
 		contracts.Errorf(contracts.FaultInput, "text rỗng"))

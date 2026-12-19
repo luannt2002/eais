@@ -78,7 +78,7 @@ func TestTraceS9DraftDroppedHybrid(t *testing.T) {
 	}
 }
 
-func TestTraceS9NoDroppedThenWithoutLine(t *testing.T) {
+func TestTraceS9_NoDroppedDraftOmitsLine(t *testing.T) {
 	for _, q := range []string{"Quy trình xử lý chênh lệch nhiên liệu là gì?", "EX-03 hôm nay được cấp bao nhiêu lít dầu?"} {
 		s9 := stepOf(t, traces.NewRecord(realTurn(t, realAsk(t), person("director", ""), q)).Steps, "S9")
 		if slices.ContainsFunc(s9.Rejected, func(x string) bool { return strings.Contains(x, traces.RejectedDraft) }) {

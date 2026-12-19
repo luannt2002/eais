@@ -60,7 +60,7 @@ func realTurn(t testing.TB, a *pipeline.Ask, pr contracts.Principal, text string
 	return traces.Turn{Decision: out.Decision, Spans: out.Spans, TotalMs: out.TotalMs, UnaccountedMs: out.UnaccountedMs, Plan: out.Plan, Response: out.Response}
 }
 
-func TestStepFromTurnThat(t *testing.T) {
+func TestStepsFromRealTurn(t *testing.T) {
 	a := realAsk(t)
 	director := person("director", "")
 	for _, c := range []struct {
@@ -201,7 +201,7 @@ func TestStepFromTurnThat(t *testing.T) {
 	}
 }
 
-func TestNumberTwoTurnThat(t *testing.T) {
+func TestCompareTwoRealTurns(t *testing.T) {
 	a := realAsk(t)
 	rec := func(pr contracts.Principal, text string) traces.Record {
 		return traces.NewRecord(realTurn(t, a, pr, text))
@@ -251,7 +251,7 @@ func firstDeviant(steps []traces.Step) string {
 	return ""
 }
 
-func TestNumberTwoTurnThatCheckTruotOnlyS9(t *testing.T) {
+func TestCompareTwoRealTurns_FailsAtS9Only(t *testing.T) {
 	a := realAsk(t)
 	q, director := "Quy trình xử lý chênh lệch nhiên liệu là gì?", person("director", "")
 	good := traces.NewRecord(realTurn(t, a, director, q))
@@ -276,7 +276,7 @@ func TestNumberTwoTurnThatCheckTruotOnlyS9(t *testing.T) {
 	}
 }
 
-func TestStepFromTurnThatKetThucSom(t *testing.T) {
+func TestStepsFromRealTurn_EarlyExit(t *testing.T) {
 	a := realAsk(t)
 	hybrid := "EX-03 hôm nay được cấp bao nhiêu dầu, và theo quy trình thì khi lệch phải làm gì?"
 	for _, c := range []struct {
@@ -354,7 +354,7 @@ func TestStepFromTurnThatKetThucSom(t *testing.T) {
 
 func route(t traces.Turn) contracts.RouteKind { return contracts.RouteKind(t.Decision.Route) }
 
-func TestTurnThatDanSecretBlockedVaoTrace(t *testing.T) {
+func TestRealTurn_RedactsSecretsInTrace(t *testing.T) {
 	a := realAsk(t)
 	secret := "tuyetmat" + strings.Repeat("7", 6)
 	turn := realTurn(t, a, person("director", ""), "EX-03 hôm nay được cấp bao nhiêu dầu? mật khẩu: "+secret)
