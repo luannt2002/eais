@@ -15,7 +15,7 @@ import (
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/core/policy"
 	"github.com/luannt2002/eais/data/ingestion"
-	"github.com/luannt2002/eais/observability/traces"
+	"github.com/luannt2002/eais/observability/metrics"
 )
 
 func TestProdReadinessConcurrencyMetricsIsolationAndJobPersistence(t *testing.T) {
@@ -89,7 +89,7 @@ func TestProdReadinessConcurrencyMetricsIsolationAndJobPersistence(t *testing.T)
 		t.Fatal(err)
 	}
 	defer mRes.Body.Close()
-	var snap traces.MetricsSnapshot
+	var snap metrics.Snapshot
 	if err := json.NewDecoder(mRes.Body).Decode(&snap); err != nil {
 		t.Fatal(err)
 	}

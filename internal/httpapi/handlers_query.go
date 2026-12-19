@@ -10,6 +10,7 @@ import (
 	"github.com/luannt2002/eais/core/pipeline"
 	"github.com/luannt2002/eais/core/policy"
 	"github.com/luannt2002/eais/internal/runtime"
+	"github.com/luannt2002/eais/observability/metrics"
 	"github.com/luannt2002/eais/observability/traces"
 	"github.com/luannt2002/eais/platform/pgstore"
 	"io"
@@ -42,7 +43,7 @@ func (s *server) metricsGet(w http.ResponseWriter, r *http.Request, pr contracts
 	if strings.EqualFold(strings.TrimSpace(r.URL.Query().Get("format")), "prometheus") {
 		w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
 		w.WriteHeader(http.StatusOK)
-		_, _ = io.WriteString(w, traces.FormatPrometheus(string(pr.TenantID), snap))
+		_, _ = io.WriteString(w, metrics.FormatPrometheus(string(pr.TenantID), snap))
 		return
 	}
 	writeJSON(w, http.StatusOK, snap)

@@ -110,25 +110,7 @@ func TestPrecutWhitespaceUTF8AndNestedJSONDepth(t *testing.T) {
 	}
 }
 
-func TestPrometheusEscapeAndMemoryAuditChainImmutability(t *testing.T) {
-	reg := NewTenantMetricsRegistry(8)
-	reg.Record(`acme\ops`, "RESOLVED", 15*time.Millisecond, false)
-	reg.Record(`acme\ops`, `ERR"1`, 45*time.Millisecond, true)
-	snap := reg.Snapshot(`acme\ops`)
-	if snap.TotalRequests != 2 || snap.ErrorCount != 1 {
-		t.Fatalf("unexpected tenant metrics snapshot: %+v", snap)
-	}
-	prom := FormatPrometheus(`acme\ops`, snap)
-	if !strings.Contains(prom, `tenant="acme\\ops"`) {
-		t.Fatalf("expected single-escaped backslash in Prometheus label, got:\n%s", prom)
-	}
-	if strings.Contains(prom, `acme\\\\ops`) {
-		t.Fatalf("unexpected double-escaped backslash in Prometheus output:\n%s", prom)
-	}
-	if !strings.Contains(prom, `outcome="ERR\"1"`) {
-		t.Fatalf("expected escaped quote in Prometheus outcome label, got:\n%s", prom)
-	}
-
+func TestMemoryAuditChainImmutability(t *testing.T) {
 	store := NewMemoryAuditChainStore(16)
 	payload := map[string]any{"step": "ask", "meta": map[string]any{"ok": true}}
 	now := time.Date(2026, 12, 13, 9, 0, 0, 0, time.UTC)

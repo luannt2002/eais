@@ -1,4 +1,4 @@
-package traces
+package metrics
 
 import (
 	"math"
@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-type MetricsSnapshot struct {
+type Snapshot struct {
 	TotalRequests int64            `json:"total_requests"`
 	ErrorCount    int64            `json:"error_count"`
 	ErrorRate     float64          `json:"error_rate"`
@@ -16,7 +16,7 @@ type MetricsSnapshot struct {
 	ByOutcome     map[string]int64 `json:"by_outcome"`
 }
 
-type MetricsAggregator struct {
+type Aggregator struct {
 	mu        sync.Mutex
 	maxWindow int
 	latencies []float64
@@ -27,18 +27,18 @@ type MetricsAggregator struct {
 	byOutcome map[string]int64
 }
 
-func NewMetricsAggregator(maxWindow int) *MetricsAggregator {
+func NewAggregator(maxWindow int) *Aggregator {
 	if maxWindow <= 0 {
 		maxWindow = 1024
 	}
-	return &MetricsAggregator{
+	return &Aggregator{
 		maxWindow: maxWindow,
 		latencies: make([]float64, 0, maxWindow),
 		byOutcome: make(map[string]int64),
 	}
 }
 
-func (m *MetricsAggregator) Record(outcome string, latency time.Duration, isError bool) {
+func (m *Aggregator) Record(outcome string, latency time.Duration, isError bool) {
 	if m == nil {
 		return
 	}
@@ -67,13 +67,13 @@ func (m *MetricsAggregator) Record(outcome string, latency time.Duration, isErro
 	m.pos = (m.pos + 1) % m.maxWindow
 }
 
-func (m *MetricsAggregator) Snapshot() MetricsSnapshot {
+func (m *Aggregator) Snapshot() Snapshot {
 	if m == nil {
-		return MetricsSnapshot{ByOutcome: map[string]int64{}}
+		return Snapshot{ByOutcome: map[string]int64{}}
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	snap := MetricsSnapshot{
+	snap := Snapshot{
 		TotalRequests: m.total,
 		ErrorCount:    m.errors,
 		ByOutcome:     make(map[string]int64, len(m.byOutcome)),
@@ -113,45 +113,50 @@ func percentile(sorted []float64, p float64) float64 {
 	return sorted[idx]
 }
 
-type TenantMetricsRegistry struct {
-	mu        sync.Mutex
+type TenantRegistry struct {
+	mu        sync.RWMutex
 	maxWindow int
-	byTenant  map[string]*MetricsAggregator
+	byTenant  map[string]*Aggregator
 }
 
-func NewTenantMetricsRegistry(maxWindow int) *TenantMetricsRegistry {
+func NewTenantRegistry(maxWindow int) *TenantRegistry {
 	if maxWindow <= 0 {
 		maxWindow = 1024
 	}
-	return &TenantMetricsRegistry{
+	return &TenantRegistry{
 		maxWindow: maxWindow,
-		byTenant:  make(map[string]*MetricsAggregator),
+		byTenant:  make(map[string]*Aggregator),
 	}
 }
 
-func (r *TenantMetricsRegistry) Record(tenant, outcome string, latency time.Duration, isError bool) {
+func (r *TenantRegistry) Record(tenant, outcome string, latency time.Duration, isError bool) {
 	if r == nil || tenant == "" {
 		return
 	}
-	r.mu.Lock()
+	r.mu.RLock()
 	agg := r.byTenant[tenant]
+	r.mu.RUnlock()
 	if agg == nil {
-		agg = NewMetricsAggregator(r.maxWindow)
-		r.byTenant[tenant] = agg
+		r.mu.Lock()
+		agg = r.byTenant[tenant]
+		if agg == nil {
+			agg = NewAggregator(r.maxWindow)
+			r.byTenant[tenant] = agg
+		}
+		r.mu.Unlock()
 	}
-	r.mu.Unlock()
 	agg.Record(outcome, latency, isError)
 }
 
-func (r *TenantMetricsRegistry) Snapshot(tenant string) MetricsSnapshot {
+func (r *TenantRegistry) Snapshot(tenant string) Snapshot {
 	if r == nil || tenant == "" {
-		return MetricsSnapshot{ByOutcome: map[string]int64{}}
+		return Snapshot{ByOutcome: map[string]int64{}}
 	}
-	r.mu.Lock()
+	r.mu.RLock()
 	agg := r.byTenant[tenant]
-	r.mu.Unlock()
+	r.mu.RUnlock()
 	if agg == nil {
-		return MetricsSnapshot{ByOutcome: map[string]int64{}}
+		return Snapshot{ByOutcome: map[string]int64{}}
 	}
 	return agg.Snapshot()
 }

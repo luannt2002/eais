@@ -12,7 +12,7 @@ import (
 
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/core/policy"
-	"github.com/luannt2002/eais/observability/traces"
+	"github.com/luannt2002/eais/observability/metrics"
 )
 
 func TestMetricsHTTPEnforcesRBACAndTenantIsolation(t *testing.T) {
@@ -70,7 +70,7 @@ func TestMetricsHTTPEnforcesRBACAndTenantIsolation(t *testing.T) {
 	if mRes.StatusCode != http.StatusOK {
 		t.Fatalf("expected 200 from /v1/metrics for ops-admin, got %d", mRes.StatusCode)
 	}
-	var snap traces.MetricsSnapshot
+	var snap metrics.Snapshot
 	if err := json.NewDecoder(mRes.Body).Decode(&snap); err != nil {
 		t.Fatalf("decode metrics snapshot: %v", err)
 	}

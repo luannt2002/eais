@@ -8,6 +8,7 @@ import (
 	"github.com/luannt2002/eais/execution/quota"
 	"github.com/luannt2002/eais/execution/sqlguard"
 	"github.com/luannt2002/eais/internal/runtime"
+	"github.com/luannt2002/eais/observability/metrics"
 	"github.com/luannt2002/eais/observability/traces"
 	"github.com/luannt2002/eais/platform/httpsec"
 	"log/slog"
@@ -49,7 +50,7 @@ type server struct {
 	hostGuard        bool
 	inspectorEnabled bool
 	cnt              counters
-	metrics          *traces.TenantMetricsRegistry
+	metrics          *metrics.TenantRegistry
 	auditChain       traces.AuditChainStore
 	approvals        approvals.Store
 	jobs             *ingestion.JobRegistry
@@ -101,7 +102,7 @@ func newServer(a *runtime.App, principals map[string]contracts.Principal, log *s
 		principals:     principals,
 		authenticator:  auth.NewStaticAuthenticator(principals),
 		askTimeout:     660 * time.Second,
-		metrics:        traces.NewTenantMetricsRegistry(2048),
+		metrics:        metrics.NewTenantRegistry(2048),
 		auditChain:     stores.audit,
 		approvals:      stores.approvals,
 		jobs:           stores.jobs,
