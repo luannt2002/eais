@@ -7,7 +7,7 @@
 
 ## 1. Định vị lại Bản chất Sản phẩm (Product Pivot)
 
-- **EAIS KHÔNG phải web app chat cạnh tranh với giao diện CRM/Chat của người dùng cuối.** End-user luôn tương tác ngay trong ứng dụng nghiệp vụ của họ (CRM, hệ thống nhắn tin, cổng nội bộ); `ui/web` trên EAIS chỉ đóng vai trò **Admin / Ops / Governance Control Room** (đã ẩn `HomePage` và `QueryPage` khỏi thanh điều hướng chính).
+- **EAIS KHÔNG phải web app chat cạnh tranh với giao diện CRM/Chat của người dùng cuối.** End-user luôn tương tác ngay trong ứng dụng nghiệp vụ của họ (CRM, hệ thống nhắn tin, cổng nội bộ); `ui/web` trên EAIS chỉ đóng vai trò **Admin / Ops / Governance Control Room** (đã xóa `HomePage.tsx` và khóa `/query` thành **Bot Playground** chỉ dành cho Admin kiểm thử).
 - **Quy tắc 80 / 20 (Tránh lãng phí tiền LLM):**
   - **80% nhu cầu lặp lại** (báo cáo định kỳ, lọc danh sách, CRUD chuẩn): dùng **FE/BE của ứng dụng gốc** hoặc **`Template-First` (`sql_templates`, `0đ` token, `< 5ms`)**.
   - **20% nhu cầu thật sự cần EAIS:** kiểm soát bảo mật/DLP tập trung đa ứng dụng, đo chi phí VND + BYOK đa model, tra cứu tài liệu chính sách BiTemporal, truy vấn ad-hoc đa CSDL có kiểm duyệt AST/Pipeline, và kiểm toán 4 mắt.

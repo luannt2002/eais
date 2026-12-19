@@ -24,11 +24,9 @@ const AuthCallbackPage = lazy(() =>
 const EvidencePage = lazy(() =>
   import('./pages/EvidencePage').then((m) => ({ default: m.EvidencePage })),
 )
-// End-user chat pages kept on disk but hidden from Admin Control Plane console.
-// const HomePage = lazy(() => import('./pages/HomePage').then((m) => ({ default: m.HomePage })))
 const IngestPage = lazy(() => import('./pages/IngestPage').then((m) => ({ default: m.IngestPage })))
 const LoginPage = lazy(() => import('./pages/LoginPage').then((m) => ({ default: m.LoginPage })))
-// const QueryPage = lazy(() => import('./pages/QueryPage').then((m) => ({ default: m.QueryPage })))
+const QueryPage = lazy(() => import('./pages/QueryPage').then((m) => ({ default: m.QueryPage })))
 const GovernancePage = lazy(() =>
   import('./pages/GovernancePage').then((m) => ({ default: m.GovernancePage })),
 )
@@ -131,7 +129,6 @@ export function App() {
             <Route path="/login" element={<LoginPage />} />
             <Route path="/auth/callback" element={<AuthCallbackPage />} />
             <Route element={<RequireAuth />}>
-              {/* <Route path="/" element={<HomePage />} /> */}
               <Route path="/" element={<Navigate to="/workspaces" replace />} />
               <Route path="/workspaces" element={<WorkspacesPage />} />
               <Route path="/workspaces/:workspaceId" element={<WorkspaceDetailPage />} />
@@ -143,8 +140,14 @@ export function App() {
                   </RequireCapability>
                 }
               />
-              {/* <Route path="/query" element={<QueryPage />} /> */}
-              <Route path="/query" element={<Navigate to="/workspaces" replace />} />
+              <Route
+                path="/query"
+                element={
+                  <RequireCapability anyOf={['agents.manage', 'workspaces.manage', 'config.manage']}>
+                    <QueryPage />
+                  </RequireCapability>
+                }
+              />
               <Route path="/ingest" element={<IngestPage />} />
               <Route path="/evidence" element={<EvidencePage />} />
               <Route
