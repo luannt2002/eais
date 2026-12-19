@@ -99,7 +99,7 @@ Mọi yêu cầu truy vấn DB từ người dùng hoặc LLM đều phải đi 
   2. **`c2` Guardrails (Locked, `INV`):** Quyền CRUD giao tập (`Agent ∩ Owner ∩ Caller`), duyệt 4 mắt (`require_approval_for`), `max_rows`, AST/Pipeline Guard, chặn cột nhạy cảm.
   3. **`c3` Memory (Soft, `DOM`):** Sự thật đã kiểm chứng của workspace (`"In this workspace, closed deals have stage='won'"`) — không để model đoán lại mỗi lượt.
   4. **`c4` Tool Guidance (Soft, `INV`):** Quy tắc gọi tool, giải thích logic tiếng Việt, trả về giá trị thật.
-  5. **`c5` Subagents / Roles (Soft, `INV`):** Tách ngữ cảnh cho tác vụ nặng (`eais-verify/ROLE.md`, `repo-quality-gate/ROLE.md`, `eais-harness-evolver/ROLE.md`) và bộ điều phối tool (`execution/tooldispatch`).
+  5. **`c5` Subagents / Roles (Soft, `INV`):** Tách ngữ cảnh cho tác vụ nặng (`eais-verify/ROLE.md`, `repo-quality-gate/ROLE.md`, `eais-harness-evolver/ROLE.md`) và bộ điều phối tool (`execution/toolcalling`).
   6. **`c6` Skills (Soft, `DOM`, On-Demand):** `BotHarnessComposer` ([execution/dataguard/harness_composer.go](../execution/dataguard/harness_composer.go)) **chỉ nạp đúng skill của engine đang dùng** (`postgres-sql` | `mysql-sql` | `mongodb-agg`) + `generic-metadata-crm` khi schema có bảng generic — không lãng phí token cho dialect thừa.
   7. **`c7` Scripts / Templates (Locked, `INV`):** Template duyệt sẵn (`Template-First`, 0 drift) + `EXPLAIN` DryRun + `harness_library.py` offline.
   8. **`c8` Plugins / Drivers (Locked, `INV`):** `DriverRegistry` ([execution/dataguard/registry.go](../execution/dataguard/registry.go)) chạy trong tool-loop (Postgres / MySQL / MongoDB) — thứ duy nhất model không thể lờ đi.

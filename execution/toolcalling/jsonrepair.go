@@ -1,4 +1,4 @@
-package tooldispatch
+package toolcalling
 
 import (
 	"encoding/json"
@@ -7,7 +7,7 @@ import (
 )
 
 var (
-	ErrNoJSONFound = errors.New("tooldispatch: no valid json block found")
+	ErrNoJSONFound = errors.New("toolcalling: no valid json block found")
 	smartQuoteRepl = strings.NewReplacer("“", `"`, "”", `"`, "‘", "'", "’", "'")
 )
 

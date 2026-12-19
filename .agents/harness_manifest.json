@@ -96,7 +96,7 @@
       "description": "Tool descriptions, command catalogs, intent signals, schema/join hints, and deterministic routing guidance.",
       "repo_paths": [
         "execution/discrepancy",
-        "execution/commands/catalog",
+        "execution/toolcalling/catalog",
         "intelligence/intent",
         "intelligence/router"
       ],
@@ -117,7 +117,7 @@
         ".agents/skills/eais-verify/ROLE.md",
         ".agents/skills/repo-quality-gate/ROLE.md",
         ".agents/skills/eais-harness-evolver/ROLE.md",
-        "execution/tooldispatch",
+        "execution/toolcalling",
         "intelligence/router"
       ],
       "owner_boundary": "Use only when sub-task input >> answer size and isolated context prevents polluting the main loop; human approves changes."

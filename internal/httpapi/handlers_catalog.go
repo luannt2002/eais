@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/execution/commands/catalog"
+	"github.com/luannt2002/eais/execution/toolcalling/catalog"
 	"github.com/luannt2002/eais/observability/traces"
 	"github.com/luannt2002/eais/platform/safenet"
 )

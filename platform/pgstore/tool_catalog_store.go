@@ -9,7 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/execution/commands/catalog"
+	"github.com/luannt2002/eais/execution/toolcalling/catalog"
 )
 
 func (s *Store) ListToolTemplates(ctx context.Context) ([]catalog.Template, error) {
