@@ -25,7 +25,7 @@ func TestIsCoreCodeownerPath(t *testing.T) {
 		{name: "repo gates config", path: ".repo-gates.json", want: true},
 		{name: "root gate test", path: "slop_gate_test.go", want: true},
 		{name: "nested gate test not root", path: "core/pipeline/foo_gate_test.go", want: false},
-		{name: "non-core execution package", path: "execution/reports/render.go", want: false},
+		{name: "non-core execution package", path: "execution/reconcile/render.go", want: false},
 		{name: "docs markdown", path: "docs/repo_structure_blueprint.md", want: false},
 	}
 
@@ -41,7 +41,7 @@ func TestIsCoreCodeownerPath(t *testing.T) {
 func TestAnalyzeChangedFiles(t *testing.T) {
 	files := []string{
 		"core/policy/policy.go",
-		"execution/reports/render.go",
+		"execution/reconcile/render.go",
 		"ui/web/src/App.tsx",
 	}
 
@@ -60,7 +60,7 @@ func TestAnalyzeChangedFiles(t *testing.T) {
 	for _, want := range []string{
 		"go vet ./...",
 		"go test -count=1 .",
-		"go test -count=1 ./core/policy ./execution/reports",
+		"go test -count=1 ./core/policy ./execution/reconcile",
 		"cd ui/web && bun run typecheck && bun run build",
 	} {
 		if !strings.Contains(joined, want) {

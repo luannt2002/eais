@@ -1,4 +1,4 @@
-package reports_test
+package reconcile_test
 
 import (
 	"context"
@@ -18,7 +18,7 @@ import (
 
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/db"
-	"github.com/luannt2002/eais/execution/reports"
+	"github.com/luannt2002/eais/execution/reconcile"
 	"github.com/luannt2002/eais/platform/pgstore"
 )
 
@@ -63,7 +63,7 @@ func pgSetup(t *testing.T) (*pgstore.Store, *pgxpool.Pool) {
 }
 
 func init() {
-	reports.RegisterPGStoreFactory(func(t *testing.T, opt reports.Options) reports.Store {
+	reconcile.RegisterPGStoreFactory(func(t *testing.T, opt reconcile.Options) reconcile.Store {
 		st, _ := pgSetup(t)
 		return pgstore.NewPGReportStore(st, opt)
 	})
@@ -78,12 +78,12 @@ func newCtx(name string) (context.Context, string) {
 	return contracts.WithTenant(context.Background(), contracts.TenantID(id)), id
 }
 
-func mk(key string, min int, mods ...func(*reports.Item)) reports.Item {
-	it := reports.Item{
+func mk(key string, min int, mods ...func(*reconcile.Item)) reconcile.Item {
+	it := reconcile.Item{
 		Key: key, Channel: "chat", SourceType: "chat_message", SenderID: "S-" + key,
 		SentAt: pgT0.Add(time.Duration(min) * time.Minute), SourceSeq: key,
-		OccurredOn: "2026-10-19", Entity: "E1", Metric: "m1", Value: reports.Quantity{Number: "1000", Unit: "L"}, Kind: reports.KindOccurred,
-		Raw: "tin " + key, Verdict: reports.Verdict{Outcome: reports.OutcomeAccepted}, PackVersion: "pk1", TraceID: "tr-" + key,
+		OccurredOn: "2026-10-19", Entity: "E1", Metric: "m1", Value: reconcile.Quantity{Number: "1000", Unit: "L"}, Kind: reconcile.KindOccurred,
+		Raw: "tin " + key, Verdict: reconcile.Verdict{Outcome: reconcile.OutcomeAccepted}, PackVersion: "pk1", TraceID: "tr-" + key,
 	}
 	for _, f := range mods {
 		f(&it)
@@ -91,27 +91,29 @@ func mk(key string, min int, mods ...func(*reports.Item)) reports.Item {
 	return it
 }
 
-func heldFor(r reports.Reason) func(*reports.Item) {
-	return func(it *reports.Item) {
-		it.Verdict = reports.Verdict{Outcome: reports.OutcomeHeld, Reason: r, Detail: "chi tiết " + string(r)}
+func heldFor(r reconcile.Reason) func(*reconcile.Item) {
+	return func(it *reconcile.Item) {
+		it.Verdict = reconcile.Verdict{Outcome: reconcile.OutcomeHeld, Reason: r, Detail: "chi tiết " + string(r)}
 	}
 }
 
-func quarantinedFor(r reports.Reason) func(*reports.Item) {
-	return func(it *reports.Item) {
-		it.Verdict = reports.Verdict{Outcome: reports.OutcomeQuarantined, Reason: r, Detail: "chi tiết " + string(r)}
+func quarantinedFor(r reconcile.Reason) func(*reconcile.Item) {
+	return func(it *reconcile.Item) {
+		it.Verdict = reconcile.Verdict{Outcome: reconcile.OutcomeQuarantined, Reason: r, Detail: "chi tiết " + string(r)}
 	}
 }
 
-func withValue(n string) func(*reports.Item)  { return func(it *reports.Item) { it.Value.Number = n } }
-func withEntity(e string) func(*reports.Item) { return func(it *reports.Item) { it.Entity = e } }
-func withRaw(v string) func(*reports.Item)    { return func(it *reports.Item) { it.Raw = v } }
-func withDay(d string) func(*reports.Item)    { return func(it *reports.Item) { it.OccurredOn = d } }
-func withNoSentAt(seq string) func(*reports.Item) {
-	return func(it *reports.Item) { it.SentAt = time.Time{}; it.SourceSeq = seq }
+func withValue(n string) func(*reconcile.Item) {
+	return func(it *reconcile.Item) { it.Value.Number = n }
+}
+func withEntity(e string) func(*reconcile.Item) { return func(it *reconcile.Item) { it.Entity = e } }
+func withRaw(v string) func(*reconcile.Item)    { return func(it *reconcile.Item) { it.Raw = v } }
+func withDay(d string) func(*reconcile.Item)    { return func(it *reconcile.Item) { it.OccurredOn = d } }
+func withNoSentAt(seq string) func(*reconcile.Item) {
+	return func(it *reconcile.Item) { it.SentAt = time.Time{}; it.SourceSeq = seq }
 }
 
-func mustBatch(t *testing.T, ctx context.Context, st reports.Store, items ...reports.Item) reports.Receipt {
+func mustBatch(t *testing.T, ctx context.Context, st reconcile.Store, items ...reconcile.Item) reconcile.Receipt {
 	t.Helper()
 	rc, err := st.DeliverBatch(ctx, items)
 	if err != nil {
@@ -120,7 +122,7 @@ func mustBatch(t *testing.T, ctx context.Context, st reports.Store, items ...rep
 	return rc
 }
 
-func mustDeliver(t *testing.T, ctx context.Context, st reports.Store, batch string, ord int, it reports.Item) reports.DeliveryEntry {
+func mustDeliver(t *testing.T, ctx context.Context, st reconcile.Store, batch string, ord int, it reconcile.Item) reconcile.DeliveryEntry {
 	t.Helper()
 	e, err := st.Deliver(ctx, batch, ord, it)
 	if err != nil {
@@ -129,7 +131,7 @@ func mustDeliver(t *testing.T, ctx context.Context, st reports.Store, batch stri
 	return e
 }
 
-func mustDecide(t *testing.T, ctx context.Context, st reports.Store, cmd reports.Command) reports.Record {
+func mustDecide(t *testing.T, ctx context.Context, st reconcile.Store, cmd reconcile.Command) reconcile.Record {
 	t.Helper()
 	r, err := st.Decide(ctx, cmd)
 	if err != nil {
@@ -138,7 +140,7 @@ func mustDecide(t *testing.T, ctx context.Context, st reports.Store, cmd reports
 	return r
 }
 
-func mustRecord(t *testing.T, ctx context.Context, st reports.Store, key string) reports.Record {
+func mustRecord(t *testing.T, ctx context.Context, st reconcile.Store, key string) reconcile.Record {
 	t.Helper()
 	r, ok, err := st.Record(ctx, key)
 	if err != nil || !ok {
@@ -147,7 +149,7 @@ func mustRecord(t *testing.T, ctx context.Context, st reports.Store, key string)
 	return r
 }
 
-func keysOf(items []reports.Item) []string {
+func keysOf(items []reconcile.Item) []string {
 	out := make([]string, len(items))
 	for i, it := range items {
 		out[i] = it.Key
@@ -155,7 +157,7 @@ func keysOf(items []reports.Item) []string {
 	return out
 }
 
-func dispOf(rs []reports.Record) map[string]string {
+func dispOf(rs []reconcile.Record) map[string]string {
 	m := map[string]string{}
 	for _, r := range rs {
 		m[r.Key] = fmt.Sprintf("%s/%s/%s", r.Disposition, r.Reason, r.DuplicateOf)
@@ -163,7 +165,7 @@ func dispOf(rs []reports.Record) map[string]string {
 	return m
 }
 
-func mustRecords(t *testing.T, ctx context.Context, st reports.Store) []reports.Record {
+func mustRecords(t *testing.T, ctx context.Context, st reconcile.Store) []reconcile.Record {
 	t.Helper()
 	rs, err := st.Records(ctx)
 	if err != nil {
@@ -292,10 +294,10 @@ func rawExec(t *testing.T, st *pgstore.Store, ctx context.Context, sql string, a
 
 func TestPGRLS_TwoTenantNoRoAndPermissionOnlyAdd(t *testing.T) {
 	st, admin := pgSetup(t)
-	pg := pgstore.NewPGReportStore(st, reports.DefaultTestOptions())
+	pg := pgstore.NewPGReportStore(st, reconcile.DefaultTestOptions())
 	ctxA, tenA := newCtx("rlsa")
 	ctxB, tenB := newCtx("rlsb")
-	mustBatch(t, ctxA, pg, mk("chung", 0, withValue("1111")), mk("held", 300, heldFor(reports.ReasonAmbiguousEntity)))
+	mustBatch(t, ctxA, pg, mk("chung", 0, withValue("1111")), mk("held", 300, heldFor(reconcile.ReasonAmbiguousEntity)))
 	mustBatch(t, ctxB, pg, mk("chung", 0, withValue("2222")))
 	for _, tb := range reportTables {
 		var seenOther int
@@ -345,7 +347,7 @@ func TestPGRLS_TwoTenantNoRoAndPermissionOnlyAdd(t *testing.T) {
 
 func TestPGRangStep_SchemaBlocksRecordInvalid(t *testing.T) {
 	st, _ := pgSetup(t)
-	pg := pgstore.NewPGReportStore(st, reports.DefaultTestOptions())
+	pg := pgstore.NewPGReportStore(st, reconcile.DefaultTestOptions())
 	ctx, _ := newCtx("check")
 	mustDeliver(t, ctx, pg, "b", 1, mk("co", 0))
 	rec := func(disposition, reason, recipient, entity string) string {
@@ -401,11 +403,11 @@ func adminCount(t *testing.T, admin *pgxpool.Pool, table, tenant string) int {
 
 func TestPG_LC74_MultipleLeakSameTenant_LineThoi_KeySequentialTR3(t *testing.T) {
 	st, _ := pgSetup(t)
-	pg := pgstore.NewPGReportStore(st, reports.DefaultTestOptions())
+	pg := pgstore.NewPGReportStore(st, reconcile.DefaultTestOptions())
 	ctx, _ := newCtx("nhieulo")
 	const workers, per = 8, 6
-	all := make([][]reports.Item, workers)
-	var flat []reports.Item
+	all := make([][]reconcile.Item, workers)
+	var flat []reconcile.Item
 	for w := 0; w < workers; w++ {
 		for i := 0; i < per; i++ {
 			it := mk(fmt.Sprintf("w%d-%d", w, i), (w*7+i*11)%150, withRaw(fmt.Sprintf("tin %d %d", w, i)))
@@ -413,7 +415,7 @@ func TestPG_LC74_MultipleLeakSameTenant_LineThoi_KeySequentialTR3(t *testing.T) 
 			flat = append(flat, it)
 		}
 	}
-	receipts := make([]reports.Receipt, workers)
+	receipts := make([]reconcile.Receipt, workers)
 	errs := make([]error, workers)
 	var wg sync.WaitGroup
 	start := make(chan struct{})
@@ -439,10 +441,10 @@ func TestPG_LC74_MultipleLeakSameTenant_LineThoi_KeySequentialTR3(t *testing.T) 
 	if len(recs) != len(flat) {
 		t.Fatalf("kho có %d bản ghi, muốn %d (không mất, không nhân đôi)", len(recs), len(flat))
 	}
-	if bad := reports.OracleCheck(recs, 60*time.Minute); len(bad) > 0 {
+	if bad := reconcile.OracleCheck(recs, 60*time.Minute); len(bad) > 0 {
 		t.Fatalf("vi phạm sau nạp đồng thời:\n  %s", strings.Join(bad, "\n  "))
 	}
-	mem := reports.NewMemory(reports.DefaultTestOptions())
+	mem := reconcile.NewMemory(reconcile.DefaultTestOptions())
 	mctx, _ := newCtx("nhieulo-mem")
 	mustBatch(t, mctx, mem, flat...)
 	if got, want := dispOf(recs), dispOf(mustRecords(t, mctx, mem)); !reflect.DeepEqual(got, want) {
@@ -452,9 +454,9 @@ func TestPG_LC74_MultipleLeakSameTenant_LineThoi_KeySequentialTR3(t *testing.T) 
 
 func TestPG_LC67_LC64_ErrorMidGiaoDich_NoNuaWrite_RunAgainHoiFrom(t *testing.T) {
 	st, admin := pgSetup(t)
-	items := []reports.Item{mk("u1", 0, withEntity("E1")), mk("u2", 0, withEntity("E2")), mk("u3", 0, withEntity("E3")), mk("u4", 0, withEntity("E4")), mk("u5", 0, withEntity("E5"))}
+	items := []reconcile.Item{mk("u1", 0, withEntity("E1")), mk("u2", 0, withEntity("E2")), mk("u3", 0, withEntity("E3")), mk("u4", 0, withEntity("E4")), mk("u5", 0, withEntity("E5"))}
 
-	pg := pgstore.NewPGReportStore(st, reports.DefaultTestOptions())
+	pg := pgstore.NewPGReportStore(st, reconcile.DefaultTestOptions())
 	ctx, ten := newCtx("giua")
 	boom := errors.New("lỗi giả lập giữa giao dịch")
 	pg.SetHook(func(ctx context.Context, tx pgx.Tx, op string) error {
@@ -516,10 +518,10 @@ func TestPG_LC67_LC64_ErrorMidGiaoDich_NoNuaWrite_RunAgainHoiFrom(t *testing.T) 
 	if err := rc2.Conserved(keysOf(items)); err != nil {
 		t.Fatal(err)
 	}
-	if rc2.BatchID == rc.BatchID || rc2.ByOutcome[reports.OutcomeDuplicate] != 2 || rc2.ByOutcome[reports.OutcomeAccepted] != 3 {
+	if rc2.BatchID == rc.BatchID || rc2.ByOutcome[reconcile.OutcomeDuplicate] != 2 || rc2.ByOutcome[reconcile.OutcomeAccepted] != 3 {
 		t.Errorf("chạy lại: lô %s (cũ %s), biên nhận %v; muốn lô mới, 2 DUPLICATE và 3 ACCEPTED (0 mất, 0 nhân đôi)", rc2.BatchID, rc.BatchID, rc2.ByOutcome)
 	}
-	mem := reports.NewMemory(reports.DefaultTestOptions())
+	mem := reconcile.NewMemory(reconcile.DefaultTestOptions())
 	mctx, _ := newCtx("ngat-mem")
 	mustBatch(t, mctx, mem, items...)
 	if got, want := dispOf(mustRecords(t, ctx2, pg)), dispOf(mustRecords(t, mctx, mem)); !reflect.DeepEqual(got, want) {
@@ -536,15 +538,15 @@ func TestPG_LC53_LC64_BenVung_ViaKhoiLineAgain_HeldAndQuarantinedChildNguyen(t *
 		if err != nil {
 			t.Fatal(err)
 		}
-		return pgstore.NewPGReportStore(st, reports.DefaultTestOptions()), st.Close
+		return pgstore.NewPGReportStore(st, reconcile.DefaultTestOptions()), st.Close
 	}
 	pg1, close1 := open()
-	items := []reports.Item{
-		mk("a", 0), mk("b", 30), mk("q", 400, quarantinedFor(reports.ReasonUnrecognizedLine), withEntity(""), withDay(""), withValue("")),
-		mk("h", 500, heldFor(reports.ReasonAmbiguousEntity), withEntity("")), mk("lau", 600, withNoSentAt("7"), withEntity("E7")),
+	items := []reconcile.Item{
+		mk("a", 0), mk("b", 30), mk("q", 400, quarantinedFor(reconcile.ReasonUnrecognizedLine), withEntity(""), withDay(""), withValue("")),
+		mk("h", 500, heldFor(reconcile.ReasonAmbiguousEntity), withEntity("")), mk("lau", 600, withNoSentAt("7"), withEntity("E7")),
 	}
 	mustBatch(t, ctx, pg1, items...)
-	reports.MarkDupHelper(t, ctx, pg1, "b")
+	reconcile.MarkDupHelper(t, ctx, pg1, "b")
 	before := mustRecords(t, ctx, pg1)
 	beforeLed, _ := pg1.Ledger(ctx, "")
 	close1()
@@ -555,21 +557,21 @@ func TestPG_LC53_LC64_BenVung_ViaKhoiLineAgain_HeldAndQuarantinedChildNguyen(t *
 	if !reflect.DeepEqual(before, after) || !reflect.DeepEqual(beforeLed, afterLed) {
 		t.Fatalf("sau khởi động lại bản ghi hoặc sổ đổi:\n trước %+v\n sau   %+v", before, after)
 	}
-	reports.WantRecHelper(t, ctx, pg2, "q", reports.DispQuarantined, reports.ReasonUnrecognizedLine)
-	reports.WantRecHelper(t, ctx, pg2, "h", reports.DispHeld, reports.ReasonAmbiguousEntity)
-	reports.WantRecHelper(t, ctx, pg2, "b", reports.DispRejected, reports.ReasonPossibleDuplicate)
+	reconcile.WantRecHelper(t, ctx, pg2, "q", reconcile.DispQuarantined, reconcile.ReasonUnrecognizedLine)
+	reconcile.WantRecHelper(t, ctx, pg2, "h", reconcile.DispHeld, reconcile.ReasonAmbiguousEntity)
+	reconcile.WantRecHelper(t, ctx, pg2, "b", reconcile.DispRejected, reconcile.ReasonPossibleDuplicate)
 }
 
-func normRecords(rs []reports.Record) []reports.Record {
-	out := append([]reports.Record(nil), rs...)
+func normRecords(rs []reconcile.Record) []reconcile.Record {
+	out := append([]reconcile.Record(nil), rs...)
 	for i := range out {
 		out[i].DecidedAt = time.Time{}
 	}
 	return out
 }
 
-func normHistory(hs []reports.HistoryEntry) []reports.HistoryEntry {
-	out := append([]reports.HistoryEntry(nil), hs...)
+func normHistory(hs []reconcile.HistoryEntry) []reconcile.HistoryEntry {
+	out := append([]reconcile.HistoryEntry(nil), hs...)
 	for i := range out {
 		out[i].At = time.Time{}
 	}
@@ -578,11 +580,11 @@ func normHistory(hs []reports.HistoryEntry) []reports.HistoryEntry {
 
 func TestPGNumberMatch_DropSmallAndPG_ChainNgauNhien(t *testing.T) {
 	st, _ := pgSetup(t)
-	pg := pgstore.NewPGReportStore(st, reports.DefaultTestOptions())
-	mem := reports.NewMemory(reports.DefaultTestOptions())
+	pg := pgstore.NewPGReportStore(st, reconcile.DefaultTestOptions())
+	mem := reconcile.NewMemory(reconcile.DefaultTestOptions())
 	for s := 0; s < 60; s++ {
 		ctx, _ := newCtx("sokhop")
-		reports.CompareGenSeed(t, 31000+int64(s), mem, pg, ctx)
+		reconcile.CompareGenSeed(t, 31000+int64(s), mem, pg, ctx)
 		rm, _ := mem.Records(ctx)
 		rp, _ := pg.Records(ctx)
 		if !reflect.DeepEqual(normRecords(rm), normRecords(rp)) {

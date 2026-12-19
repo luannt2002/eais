@@ -11,7 +11,7 @@ import (
 	"github.com/luannt2002/eais/core/policy"
 	"github.com/luannt2002/eais/core/tenant"
 	"github.com/luannt2002/eais/core/tenant/meta"
-	"github.com/luannt2002/eais/execution/reports"
+	"github.com/luannt2002/eais/execution/reconcile"
 	"github.com/luannt2002/eais/internal/runtime"
 )
 
@@ -42,7 +42,7 @@ func TestBatchReconcileHTTPAdapter(t *testing.T) {
 	if rec.Code != http.StatusOK {
 		t.Fatalf("expected admin 200, got %d: %s", rec.Code, rec.Body.String())
 	}
-	var got reports.BatchReconcileResult
+	var got reconcile.BatchReconcileResult
 	if err := json.Unmarshal(rec.Body.Bytes(), &got); err != nil {
 		t.Fatalf("invalid json response: %v", err)
 	}

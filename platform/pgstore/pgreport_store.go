@@ -8,18 +8,18 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/execution/reports"
+	"github.com/luannt2002/eais/execution/reconcile"
 )
 
 type PGReportStore struct {
-	*reports.BackendStore
+	*reconcile.BackendStore
 	backend *pgReportBackend
 }
 
-func NewPGReportStore(db TenantTxBeginner, opt reports.Options) *PGReportStore {
+func NewPGReportStore(db TenantTxBeginner, opt reconcile.Options) *PGReportStore {
 	b := &pgReportBackend{db: db}
 	return &PGReportStore{
-		BackendStore: reports.NewBackendStore(b, opt),
+		BackendStore: reconcile.NewBackendStore(b, opt),
 		backend:      b,
 	}
 }
@@ -28,7 +28,7 @@ func (s *PGReportStore) SetHook(fn func(ctx context.Context, tx pgx.Tx, op strin
 	s.backend.hook = fn
 }
 
-var _ reports.Store = (*PGReportStore)(nil)
+var _ reconcile.Store = (*PGReportStore)(nil)
 
 type pgReportBackend struct {
 	db   TenantTxBeginner
@@ -67,7 +67,7 @@ func ClassifyReportPG(err error) error {
 	if err == nil {
 		return nil
 	}
-	if reports.IsRelockError(err) || errors.Is(err, reports.ErrKeyRace) || contracts.FaultOf(err) != "" {
+	if reconcile.IsRelockError(err) || errors.Is(err, reconcile.ErrKeyRace) || contracts.FaultOf(err) != "" {
 		return err
 	}
 	var pe *pgconn.PgError
@@ -91,7 +91,7 @@ func ClassifyReportPG(err error) error {
 	}
 }
 
-func (b *pgReportBackend) RunTx(ctx context.Context, tenant string, fn func(tx reports.Txn) (bool, error)) error {
+func (b *pgReportBackend) RunTx(ctx context.Context, tenant string, fn func(tx reconcile.Txn) (bool, error)) error {
 	tx, err := b.db.BeginTenantTx(ctx)
 	if err != nil {
 		return err
@@ -115,8 +115,8 @@ func (b *pgReportBackend) read(ctx context.Context, tenant string, fn func(x *pg
 	return ClassifyReportPG(fn(&pgReportTx{ctx: ctx, tx: tx, tenant: tenant, b: b}))
 }
 
-func (b *pgReportBackend) ReadRecord(ctx context.Context, tenant, key string) (reports.Record, bool, error) {
-	var out reports.Record
+func (b *pgReportBackend) ReadRecord(ctx context.Context, tenant, key string) (reconcile.Record, bool, error) {
+	var out reconcile.Record
 	var ok bool
 	err := b.read(ctx, tenant, func(x *pgReportTx) error {
 		r, err := x.GetRecord(key)
@@ -128,8 +128,8 @@ func (b *pgReportBackend) ReadRecord(ctx context.Context, tenant, key string) (r
 	return out, ok, err
 }
 
-func (b *pgReportBackend) ReadRecords(ctx context.Context, tenant string) ([]reports.Record, error) {
-	var out []reports.Record
+func (b *pgReportBackend) ReadRecords(ctx context.Context, tenant string) ([]reconcile.Record, error) {
+	var out []reconcile.Record
 	err := b.read(ctx, tenant, func(x *pgReportTx) error {
 		rows, err := x.tx.Query(x.ctx, `SELECT `+reportRecordCols+` FROM eais_report_records ORDER BY unit_key COLLATE "C"`)
 		if err != nil {
@@ -144,8 +144,8 @@ func (b *pgReportBackend) ReadRecords(ctx context.Context, tenant string) ([]rep
 	return out, err
 }
 
-func (b *pgReportBackend) ReadLedger(ctx context.Context, tenant, batchID string) ([]reports.DeliveryEntry, error) {
-	var out []reports.DeliveryEntry
+func (b *pgReportBackend) ReadLedger(ctx context.Context, tenant, batchID string) ([]reconcile.DeliveryEntry, error) {
+	var out []reconcile.DeliveryEntry
 	err := b.read(ctx, tenant, func(x *pgReportTx) error {
 		rows, err := x.tx.Query(x.ctx, `SELECT batch_id, ordinal, unit_key, outcome, reason, detail, record_ref, pack_version, trace_id, recorded_at
 			FROM eais_delivery_ledger WHERE ($1 = '' OR batch_id = $1) ORDER BY batch_id COLLATE "C", ordinal`, batchID)
@@ -154,14 +154,14 @@ func (b *pgReportBackend) ReadLedger(ctx context.Context, tenant, batchID string
 		}
 		defer rows.Close()
 		for rows.Next() {
-			e := reports.DeliveryEntry{Tenant: x.tenant}
+			e := reconcile.DeliveryEntry{Tenant: x.tenant}
 			var outcome, reason string
 			var ord int32
 			var at time.Time
 			if err := rows.Scan(&e.BatchID, &ord, &e.Key, &outcome, &reason, &e.Detail, &e.RecordRef, &e.PackVersion, &e.TraceID, &at); err != nil {
 				return err
 			}
-			e.Ordinal, e.Outcome, e.Reason, e.RecordedAt = int(ord), reports.Outcome(outcome), reports.Reason(reason), at.UTC()
+			e.Ordinal, e.Outcome, e.Reason, e.RecordedAt = int(ord), reconcile.Outcome(outcome), reconcile.Reason(reason), at.UTC()
 			out = append(out, e)
 		}
 		return rows.Err()
@@ -169,8 +169,8 @@ func (b *pgReportBackend) ReadLedger(ctx context.Context, tenant, batchID string
 	return out, err
 }
 
-func (b *pgReportBackend) ReadHistory(ctx context.Context, tenant, key string) ([]reports.HistoryEntry, error) {
-	var out []reports.HistoryEntry
+func (b *pgReportBackend) ReadHistory(ctx context.Context, tenant, key string) ([]reconcile.HistoryEntry, error) {
+	var out []reconcile.HistoryEntry
 	err := b.read(ctx, tenant, func(x *pgReportTx) error {
 		rows, err := x.tx.Query(x.ctx, `SELECT unit_key, seq, at, actor, event, from_disposition, to_disposition, reason, detail, version, duplicate_of, decision, pack_version
 			FROM eais_report_history WHERE unit_key = $1 ORDER BY seq`, key)
@@ -179,14 +179,14 @@ func (b *pgReportBackend) ReadHistory(ctx context.Context, tenant, key string) (
 		}
 		defer rows.Close()
 		for rows.Next() {
-			h := reports.HistoryEntry{Tenant: x.tenant}
+			h := reconcile.HistoryEntry{Tenant: x.tenant}
 			var seq, ver int32
 			var at time.Time
 			var from, to, reason, dec string
 			if err := rows.Scan(&h.Key, &seq, &at, &h.Actor, &h.Event, &from, &to, &reason, &h.Detail, &ver, &h.DuplicateOf, &dec, &h.PackVersion); err != nil {
 				return err
 			}
-			h.Seq, h.At, h.From, h.To, h.Reason, h.Version, h.Decision = int(seq), at.UTC(), reports.Disposition(from), reports.Disposition(to), reports.Reason(reason), int(ver), reports.Decision(dec)
+			h.Seq, h.At, h.From, h.To, h.Reason, h.Version, h.Decision = int(seq), at.UTC(), reconcile.Disposition(from), reconcile.Disposition(to), reconcile.Reason(reason), int(ver), reconcile.Decision(dec)
 			out = append(out, h)
 		}
 		return rows.Err()

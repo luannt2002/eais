@@ -9,7 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/execution/reports"
+	"github.com/luannt2002/eais/execution/reconcile"
 )
 
 type pgReportTx struct {
@@ -31,7 +31,7 @@ func (x *pgReportTx) Lock(k int64) error {
 	return err
 }
 
-func (x *pgReportTx) GetRecord(key string) (*reports.Record, error) {
+func (x *pgReportTx) GetRecord(key string) (*reconcile.Record, error) {
 	rows, err := x.tx.Query(x.ctx, `SELECT `+reportRecordCols+` FROM eais_report_records WHERE unit_key = $1`, key)
 	if err != nil {
 		return nil, err
@@ -43,7 +43,7 @@ func (x *pgReportTx) GetRecord(key string) (*reports.Record, error) {
 	return rs[0], nil
 }
 
-func (x *pgReportTx) SlotRecords(entity, day string) ([]*reports.Record, error) {
+func (x *pgReportTx) SlotRecords(entity, day string) ([]*reconcile.Record, error) {
 	rows, err := x.tx.Query(x.ctx, `SELECT `+reportRecordCols+` FROM eais_report_records WHERE entity = $1 AND occurred_on = $2::date ORDER BY unit_key COLLATE "C"`, entity, day)
 	if err != nil {
 		return nil, err
@@ -51,11 +51,11 @@ func (x *pgReportTx) SlotRecords(entity, day string) ([]*reports.Record, error) 
 	return x.scanRecords(rows)
 }
 
-func (x *pgReportTx) scanRecords(rows pgx.Rows) ([]*reports.Record, error) {
+func (x *pgReportTx) scanRecords(rows pgx.Rows) ([]*reconcile.Record, error) {
 	defer rows.Close()
-	var out []*reports.Record
+	var out []*reconcile.Record
 	for rows.Next() {
-		r := &reports.Record{Tenant: x.tenant}
+		r := &reconcile.Record{Tenant: x.tenant}
 		var sentAt, decidedAt *time.Time
 		var raw []byte
 		var att, kind, disp, reason, dec string
@@ -72,7 +72,7 @@ func (x *pgReportTx) scanRecords(rows pgx.Rows) ([]*reports.Record, error) {
 		if decidedAt != nil {
 			r.DecidedAt = decidedAt.UTC()
 		}
-		r.Kind, r.Disposition, r.Reason, r.Decision, r.Version, r.Raw = reports.Kind(kind), reports.Disposition(disp), reports.Reason(reason), reports.Decision(dec), int(ver), string(raw)
+		r.Kind, r.Disposition, r.Reason, r.Decision, r.Version, r.Raw = reconcile.Kind(kind), reconcile.Disposition(disp), reconcile.Reason(reason), reconcile.Decision(dec), int(ver), string(raw)
 		if err := json.Unmarshal([]byte(att), &r.Attachments); err != nil {
 			return nil, fmt.Errorf("cột attachments của %q hỏng: %w", r.Key, err)
 		}
@@ -87,15 +87,15 @@ func (x *pgReportTx) scanRecords(rows pgx.Rows) ([]*reports.Record, error) {
 	return out, rows.Err()
 }
 
-func (x *pgReportTx) VersionsOf(key string) ([]reports.VersionRow, error) {
+func (x *pgReportTx) VersionsOf(key string) ([]reconcile.VersionRow, error) {
 	rows, err := x.tx.Query(x.ctx, `SELECT version, content_sha256, fingerprint, raw, snapshot::text FROM eais_report_versions WHERE unit_key = $1 ORDER BY version`, key)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	var out []reports.VersionRow
+	var out []reconcile.VersionRow
 	for rows.Next() {
-		v := reports.VersionRow{Key: key}
+		v := reconcile.VersionRow{Key: key}
 		var ver int32
 		var raw []byte
 		var snap string
@@ -124,10 +124,10 @@ func reportNullTime(t time.Time) *time.Time {
 	return &t
 }
 
-func reportRecordArgs(r *reports.Record) ([]any, error) {
+func reportRecordArgs(r *reconcile.Record) ([]any, error) {
 	att := r.Attachments
 	if att == nil {
-		att = []reports.Attachment{}
+		att = []reconcile.Attachment{}
 	}
 	attJSON, err := json.Marshal(att)
 	if err != nil {
@@ -146,7 +146,7 @@ func reportRecordArgs(r *reports.Record) ([]any, error) {
 		reportNullTime(r.DecidedAt), string(r.Decision), pairs, r.PackVersion, r.TraceID, r.Fingerprint, r.ContentHash}, nil
 }
 
-func (x *pgReportTx) InsertRecord(r *reports.Record) error {
+func (x *pgReportTx) InsertRecord(r *reconcile.Record) error {
 	if err := x.before("insertRecord"); err != nil {
 		return err
 	}
@@ -159,12 +159,12 @@ func (x *pgReportTx) InsertRecord(r *reports.Record) error {
 		return err
 	}
 	if tag.RowsAffected() == 0 {
-		return reports.ErrKeyRace
+		return reconcile.ErrKeyRace
 	}
 	return nil
 }
 
-func (x *pgReportTx) UpdateRecord(r *reports.Record) error {
+func (x *pgReportTx) UpdateRecord(r *reconcile.Record) error {
 	if err := x.before("updateRecord"); err != nil {
 		return err
 	}
@@ -182,7 +182,7 @@ func (x *pgReportTx) UpdateRecord(r *reports.Record) error {
 	return nil
 }
 
-func (x *pgReportTx) InsertVersion(v reports.VersionRow) error {
+func (x *pgReportTx) InsertVersion(v reconcile.VersionRow) error {
 	if err := x.before("insertVersion"); err != nil {
 		return err
 	}
@@ -194,7 +194,7 @@ func (x *pgReportTx) InsertVersion(v reports.VersionRow) error {
 	return err
 }
 
-func (x *pgReportTx) InsertHistory(h reports.HistoryEntry) error {
+func (x *pgReportTx) InsertHistory(h reconcile.HistoryEntry) error {
 	if err := x.before("insertHistory"); err != nil {
 		return err
 	}
@@ -202,7 +202,7 @@ func (x *pgReportTx) InsertHistory(h reports.HistoryEntry) error {
 	return err
 }
 
-func (x *pgReportTx) InsertLedger(e reports.DeliveryEntry) error {
+func (x *pgReportTx) InsertLedger(e reconcile.DeliveryEntry) error {
 	if err := x.before("insertLedger"); err != nil {
 		return err
 	}

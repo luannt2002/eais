@@ -8,7 +8,7 @@ import (
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/core/policy"
 	"github.com/luannt2002/eais/execution/approvals"
-	"github.com/luannt2002/eais/execution/reports"
+	"github.com/luannt2002/eais/execution/reconcile"
 	"github.com/luannt2002/eais/execution/sqlguard"
 	"github.com/luannt2002/eais/intelligence/models"
 	"github.com/luannt2002/eais/platform/safenet"
@@ -41,9 +41,9 @@ func TestEnterpriseValueProof(t *testing.T) {
 			t.Fatalf("expected CROSS_ROW_NUMBER_MISMATCH for swapped row price, got %+v", vs)
 		}
 
-		res, err := reports.ReconcileBatch(
-			[]reports.BatchEntry{{RefID: "HD-01", Amount: "1000000.50"}, {RefID: "HD-01", Amount: "500000.50"}, {RefID: "HD-02", Amount: "2000000"}},
-			[]reports.BatchEntry{{RefID: "HD-01", Amount: "1500001"}, {RefID: "HD-02", Amount: "1950000"}},
+		res, err := reconcile.ReconcileBatch(
+			[]reconcile.BatchEntry{{RefID: "HD-01", Amount: "1000000.50"}, {RefID: "HD-01", Amount: "500000.50"}, {RefID: "HD-02", Amount: "2000000"}},
+			[]reconcile.BatchEntry{{RefID: "HD-01", Amount: "1500001"}, {RefID: "HD-02", Amount: "1950000"}},
 			"0",
 		)
 		if err != nil || res.Matched != 1 || len(res.Mismatches) != 1 || res.Mismatches[0].Diff != "50000" {

@@ -5,14 +5,14 @@ import (
 	"time"
 
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/execution/reports"
+	"github.com/luannt2002/eais/execution/reconcile"
 )
 
 type batchReconcileRequest struct {
-	Left      []reports.BatchEntry `json:"left"`
-	Right     []reports.BatchEntry `json:"right"`
-	Tolerance string               `json:"tolerance,omitempty"`
-	Unit      string               `json:"unit,omitempty"`
+	Left      []reconcile.BatchEntry `json:"left"`
+	Right     []reconcile.BatchEntry `json:"right"`
+	Tolerance string                 `json:"tolerance,omitempty"`
+	Unit      string                 `json:"unit,omitempty"`
 }
 
 func (s *server) reportsReconcileBatchRun(w http.ResponseWriter, r *http.Request, pr contracts.Principal) {
@@ -29,12 +29,12 @@ func (s *server) reportsReconcileBatchRun(w http.ResponseWriter, r *http.Request
 		writeJSON(w, http.StatusBadRequest, errBody{Error: "tối đa 5000 dòng mỗi bên cho một lượt đối soát", Fault: contracts.FaultInput})
 		return
 	}
-	res, err := reports.ReconcileBatch(req.Left, req.Right, req.Tolerance)
+	res, err := reconcile.ReconcileBatch(req.Left, req.Right, req.Tolerance)
 	if err != nil {
 		writeJSON(w, http.StatusUnprocessableEntity, errBody{Error: err.Error(), Fault: contracts.FaultInput})
 		return
 	}
-	s.recordAudit(r.Context(), pr.TenantID, "rec-batch-"+time.Now().UTC().Format("20060102150405"), "reports.reconcile_batch", map[string]any{
+	s.recordAudit(r.Context(), pr.TenantID, "rec-batch-"+time.Now().UTC().Format("20060102150405"), "reconcile.reconcile_batch", map[string]any{
 		"principal":  pr.ID,
 		"matched":    res.Matched,
 		"mismatches": len(res.Mismatches),
