@@ -7,7 +7,7 @@ import (
 
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/observability/traces"
-	"github.com/luannt2002/eais/reliability/validation"
+	"github.com/luannt2002/eais/reliability/guard"
 )
 
 var (
@@ -17,7 +17,7 @@ var (
 )
 
 func (a *Ask) checkPreLLMGuards(pr contracts.Principal, text, traceID string, tr *traces.Trace, now time.Time) (Outcome, bool) {
-	if validation.IsPromptInjection(text) {
+	if guard.IsPromptInjection(text) {
 		resp := contracts.AskResponse{
 			TraceID: traceID,
 			Outcome: contracts.OutcomeOutOfScope,

@@ -22,7 +22,7 @@
                         │           SHARED CORE (Dùng chung 100%)      │
                         │  • core/{contracts,auth,policy} (RBAC O(1))  │
                         │  • platform/{pgstore,keyvault,httpsec}       │
-                        │  • reliability/validation (DLP, Anti-Inject) │
+                        │  • reliability/guard (DLP, Anti-Inject)      │
                         │  • observability/traces (VND Cost + Audit)   │
                         └──────────────────────┬───────────────────────┘
                                                │
@@ -46,7 +46,7 @@
 | :--- | :--- | :---: | :---: | :--- |
 | `core/auth`, `core/policy`, `core/contracts` | **Shared Core** | Có | Có | AuthN/JWT/API Key, RBAC Default-Deny, trần quyền |
 | `platform/keyvault`, `platform/httpsec`, `platform/pgstore` | **Shared Core** | Có | Có | BYOK AES-256-GCM, Rate-limit, PG `FORCE RLS` |
-| `reliability/validation` (DLP, Anti-Injection) | **Shared Core** | Có | Có | Chặn rò PII/bí mật & Prompt Injection ở cả 2 luồng |
+| `reliability/guard` (DLP, Anti-Injection, Prompt Leak) | **Shared Core** | Có | Có | Chặn rò PII/bí mật & Prompt Injection ở cả 2 luồng |
 | `observability/traces` (Cost VND, Audit SHA-256) | **Shared Core** | Có | Có | Đo chi phí theo tenant/workspace, chuỗi kiểm toán |
 | `intelligence/models` (Gateway, Failover, Cascade) | **Lane 1 (`AI Gateway`)** | Có | Có | Proxy đa nhà cung cấp LLM, không hardcode model |
 | `data/ingestion`, `intelligence/rag` | **Lane 2 (`AI Governance`)** | Không | Có | Nạp PDF/DOCX/XLSX BiTemporal, Hybrid RAG + CRAG |

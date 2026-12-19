@@ -74,7 +74,7 @@ func init() {
 	validCases["đếm chỗ lệch"] = c
 }
 
-func TestBindClaimsNoBlocksOan(t *testing.T) {
+func TestBindClaims_NoFalseBlocks(t *testing.T) {
 	if len(validCases) < 10 {
 		t.Fatalf("cần ≥ 10 ca hợp lệ, có %d", len(validCases))
 	}
@@ -85,7 +85,7 @@ func TestBindClaimsNoBlocksOan(t *testing.T) {
 	}
 }
 
-func TestBindClaimsInvalidValidSingleChieu(t *testing.T) {
+func TestBindClaims_OneWayMismatchRejected(t *testing.T) {
 	mod := func(c contracts.Claim, f func(*contracts.Claim)) []contracts.Claim {
 		v := *c.Value
 		c.Value = &v

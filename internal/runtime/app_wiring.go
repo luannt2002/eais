@@ -25,7 +25,7 @@ import (
 	"github.com/luannt2002/eais/intelligence/rag"
 	"github.com/luannt2002/eais/observability/traces"
 	"github.com/luannt2002/eais/platform/pgstore"
-	"github.com/luannt2002/eais/reliability/validation"
+	"github.com/luannt2002/eais/reliability/guard"
 )
 
 type quarantineLoader interface {
@@ -112,9 +112,9 @@ func (a *App) SetAsk(dv string) {
 		knowledge = WrapKnowledgeWithCRAG(knowledge, ecfg, a.Rewriter)
 	}
 	knowledge = WrapDiverseRetriever(knowledge)
-	var leakBase *validation.LeakBaseline
+	var leakBase *guard.LeakBaseline
 	if a.RT != nil && a.RT.Meta.Prompt != nil && a.RT.Meta.Prompt.Role != "" {
-		leakBase = validation.CompileLeakBaseline(nil, []string{a.RT.Meta.Prompt.Role})
+		leakBase = guard.CompileLeakBaseline(nil, []string{a.RT.Meta.Prompt.Role})
 	}
 	d := pipeline.Deps{Directory: a.Store, Facts: a.Store, Knowledge: knowledge, Model: a.Model, Vision: a.Vision,
 		Audio: a.Audio, FileExtractor: ingestion.NewAttachmentExtractor(), ToolExecutor: NewCatalogToolExecutor(a.Store),

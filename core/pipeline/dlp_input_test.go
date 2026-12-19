@@ -13,7 +13,7 @@ import (
 	"github.com/luannt2002/eais/data/sourceoftruth"
 	"github.com/luannt2002/eais/intelligence/models"
 	"github.com/luannt2002/eais/observability/traces"
-	"github.com/luannt2002/eais/reliability/validation"
+	"github.com/luannt2002/eais/reliability/guard"
 )
 
 type spyRetriever struct {
@@ -44,7 +44,7 @@ func TestAnswerKnowledgeScrubsInputPIIBeforeOutboundCalls(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dlp, err := validation.NewDLPGuard(validation.DLPProfileVNStandard, nil)
+	dlp, err := guard.NewDLPGuard(guard.DLPProfileVNStandard, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

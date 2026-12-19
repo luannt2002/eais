@@ -16,7 +16,7 @@ import (
 	"github.com/luannt2002/eais/intelligence/intent"
 	"github.com/luannt2002/eais/intelligence/models"
 	"github.com/luannt2002/eais/intelligence/router"
-	"github.com/luannt2002/eais/reliability/validation"
+	"github.com/luannt2002/eais/reliability/guard"
 )
 
 type stubVision struct {
@@ -82,7 +82,7 @@ func newMediaTestAsk(caps *meta.BotCapabilitiesConfig, vis VisionExtractor, hist
 		Templates:         map[string]string{"out_of_scope": "Chưa hỗ trợ chủ đề này.", "knowledge_answer": "Theo {title}: {procedure}"},
 		KnowledgeFallback: "product_lookup",
 	}
-	dlp, _ := validation.NewDLPGuard(validation.DLPProfileVNStandard, nil)
+	dlp, _ := guard.NewDLPGuard(guard.DLPProfileVNStandard, nil)
 	return &Ask{
 		RT:       rt,
 		DocsOnly: true,

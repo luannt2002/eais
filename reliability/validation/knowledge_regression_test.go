@@ -44,7 +44,7 @@ func haiLop(e *normalization.Engine, text string) (normalizer, counter bool) {
 	return len(d) > 0, len(c) > 0
 }
 
-func TestQuantityDocumentFormatDifferentRejectedCellCaseTwoLayer(t *testing.T) {
+func TestQuantityInDocument_VariantFormatsRejectedAtBothLayers(t *testing.T) {
 	e := packEngine(t)
 	for _, text := range []string{
 
@@ -108,7 +108,7 @@ func TestValidProcedureQueryNotFalselyBlocked(t *testing.T) {
 	}
 }
 
-func TestAllInProgressAlreadyBlocksBeforeDoStillRejectedAfterWhenFix(t *testing.T) {
+func TestPreviouslyBlockedCases_RemainRejectedAfterFix(t *testing.T) {
 	e := packEngine(t)
 	for _, text := range []string{
 		"Định mức là 5.000 L.", "Định mức là 5000 lít.", "Định mức là 5.000L.", "Định mức là 5,000 L.", "Định mức là 5.000  lít.",

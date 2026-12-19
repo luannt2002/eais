@@ -16,7 +16,7 @@ import (
 	"github.com/luannt2002/eais/intelligence/rag"
 	"github.com/luannt2002/eais/observability/traces"
 	"github.com/luannt2002/eais/platform/safenet"
-	"github.com/luannt2002/eais/reliability/validation"
+	"github.com/luannt2002/eais/reliability/guard"
 )
 
 type EnterpriseRAGConfig struct {
@@ -246,7 +246,7 @@ func WrapKnowledgeWithCRAG(base pipeline.KnowledgeRetriever, cfg EnterpriseRAGCo
 	}
 }
 
-func OpenFailureRecorderFromEnv(path string, dlp *validation.DLPGuard) (*traces.FailureRecorder, io.Closer, error) {
+func OpenFailureRecorderFromEnv(path string, dlp *guard.DLPGuard) (*traces.FailureRecorder, io.Closer, error) {
 	p := strings.TrimSpace(path)
 	if p == "" {
 		return nil, nil, nil

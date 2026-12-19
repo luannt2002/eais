@@ -9,7 +9,7 @@ import (
 
 	"github.com/luannt2002/eais/core/contracts"
 	irag "github.com/luannt2002/eais/intelligence/rag"
-	"github.com/luannt2002/eais/reliability/validation"
+	"github.com/luannt2002/eais/reliability/grader"
 )
 
 type stubGateEmbedder struct{}
@@ -79,10 +79,10 @@ func TestRunSemanticReleaseGateWithLive5StepDeps(t *testing.T) {
 	if !verdict.ReadyForProd || verdict.FailedProbes != 0 || len(verdict.Reports) != 1 {
 		t.Fatalf("expected ReadyForProd=true, got %+v", verdict)
 	}
-	if len(verdict.Reports[0].Steps) != 5 || verdict.Reports[0].Steps[2].Status != validation.VerifyPass {
+	if len(verdict.Reports[0].Steps) != 5 || verdict.Reports[0].Steps[2].Status != grader.VerifyPass {
 		t.Fatalf("expected 5 active steps with STEP_3_EMBED PASS, got %+v", verdict.Reports[0].Steps)
 	}
-	if !validation.VerifyPipelineCertificate(verdict.Reports[0]) {
+	if !grader.VerifyPipelineCertificate(verdict.Reports[0]) {
 		t.Fatalf("expected valid SHA-256 certificate hash")
 	}
 	if len(verdict.QueryEntries) != 1 || verdict.QueryEntries[0].Path != "live_5step" {

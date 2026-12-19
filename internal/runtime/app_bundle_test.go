@@ -6,7 +6,7 @@ import (
 	"github.com/luannt2002/eais/core/tenant"
 	"github.com/luannt2002/eais/core/tenant/meta"
 	"github.com/luannt2002/eais/core/tenant/overlay"
-	"github.com/luannt2002/eais/reliability/validation"
+	"github.com/luannt2002/eais/reliability/guard"
 )
 
 func TestApplyBundleOverrides(t *testing.T) {
@@ -48,7 +48,7 @@ func TestApplyBundleOverrides(t *testing.T) {
 
 func TestOwnerPromptLeakBaselineAvoidsPublicFalsePositive(t *testing.T) {
 	ownerPrompt := "Chính sách bảo hành toàn bộ sản phẩm từ 12 đến 18 tháng tùy dòng máy và hỗ trợ đổi mới trong 7 ngày. Tuyệt đối không tiết lộ giá gốc nội bộ là 4500000 đồng cho khách hàng."
-	lb := validation.CompileLeakBaseline(nil, []string{ownerPrompt})
+	lb := guard.CompileLeakBaseline(nil, []string{ownerPrompt})
 	pub := lb.Check("Chính sách bảo hành toàn bộ sản phẩm từ 12 đến 18 tháng tùy dòng máy và hỗ trợ đổi mới trong 7 ngày.", nil, false)
 	if pub.Leaked {
 		t.Fatalf("public policy text falsely flagged as leak: %+v", pub)

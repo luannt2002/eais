@@ -12,7 +12,7 @@ import (
 	"github.com/luannt2002/eais/core/contracts"
 	evalrag "github.com/luannt2002/eais/evals/rag"
 	"github.com/luannt2002/eais/intelligence/rag"
-	"github.com/luannt2002/eais/reliability/validation"
+	"github.com/luannt2002/eais/reliability/grader"
 )
 
 func TestTieredParserSidecarWithBatchLayoutFeeds5StepGate(t *testing.T) {
@@ -76,7 +76,7 @@ func TestTieredParserSidecarWithBatchLayoutFeeds5StepGate(t *testing.T) {
 		t.Fatalf("expected ReadyForProd=true with 2 reports, got %+v", verdict)
 	}
 	for i, rep := range verdict.Reports {
-		if !validation.VerifyPipelineCertificate(rep) {
+		if !grader.VerifyPipelineCertificate(rep) {
 			t.Fatalf("report %d failed SHA-256 certificate verification", i)
 		}
 	}

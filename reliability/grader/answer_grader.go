@@ -1,8 +1,10 @@
-package validation
+package grader
 
 import (
 	"math"
 	"strings"
+
+	"github.com/luannt2002/eais/reliability/validation"
 )
 
 type BlameCategory string
@@ -89,8 +91,8 @@ func GradeAnswer(in AnswerGradeInput) AnswerGradeReport {
 	dCite := scoreCitationDimension(actual, expectBlock, in.AnswerText, in.CitationIDs, &findings)
 	dims = append(dims, dCite)
 
-	mismatches := DetectCrossRowMisattribution(in.AnswerText, in.EvidenceTexts)
-	degen := DetectDegeneration(in.AnswerText, 24, 0.28, 0.45)
+	mismatches := validation.DetectCrossRowMisattribution(in.AnswerText, in.EvidenceTexts)
+	degen := validation.DetectDegeneration(in.AnswerText, 24, 0.28, 0.45)
 	dFidelity := scoreFidelityDimension(stepMap["S9"], len(mismatches), degen, &findings)
 	dims = append(dims, dFidelity)
 

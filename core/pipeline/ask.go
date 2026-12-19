@@ -15,7 +15,7 @@ import (
 	"github.com/luannt2002/eais/intelligence/intent"
 	"github.com/luannt2002/eais/intelligence/models"
 	"github.com/luannt2002/eais/observability/traces"
-	"github.com/luannt2002/eais/reliability/validation"
+	"github.com/luannt2002/eais/reliability/guard"
 )
 
 const MaxTextRunes = 2000
@@ -57,8 +57,8 @@ type Deps struct {
 	IntentFallback  IntentFallback
 	Rewriter        QueryRewriter
 	History         ConversationHistory
-	DLP             *validation.DLPGuard
-	LeakBaseline    *validation.LeakBaseline
+	DLP             *guard.DLPGuard
+	LeakBaseline    *guard.LeakBaseline
 	DataVersion     string
 	Now             func() time.Time
 }
@@ -178,7 +178,7 @@ func (a *Ask) Handle(ctx context.Context, pr contracts.Principal, req contracts.
 		if handled, ans, serr := a.Deps.StructuredQuery.TryStructuredQuery(ctx, pr, req.ConversationID, effectiveText); serr != nil {
 			return Outcome{}, serr
 		} else if handled {
-			checked := validation.InspectToolOutput(ans, a.Deps.DLP)
+			checked := guard.InspectToolOutput(ans, a.Deps.DLP)
 			if checked.Blocked {
 				plan.Route = contracts.RouteReject
 				plan.Outcome = contracts.OutcomeOutOfScope

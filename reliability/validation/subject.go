@@ -14,15 +14,15 @@ func Subjects(question string, draft contracts.Draft, ev []contracts.Evidence, g
 	if len(groups) == 0 {
 		return nil
 	}
-	cited := map[string]bool{}
+	cited := make(map[string]struct{}, len(draft.Claims))
 	for _, c := range draft.Claims {
 		for _, id := range c.EvidenceIDs {
-			cited[id] = true
+			cited[id] = struct{}{}
 		}
 	}
 	var src strings.Builder
 	for _, e := range ev {
-		if cited[e.ID] {
+		if _, ok := cited[e.ID]; ok {
 			src.WriteString(e.Source.Name + "\n" + e.Text + "\n")
 		}
 	}

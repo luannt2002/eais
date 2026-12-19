@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-func TestQuantityDocumentIsDecoratedAndLabelUnitRejectedCellLayerReadLap(t *testing.T) {
+func TestQuantityInDocument_DecoratedWithUnitRejectedAtIndependentLayer(t *testing.T) {
 	e := packEngine(t)
 	words := packUnitWords(e)
 	for _, text := range []string{
@@ -79,7 +79,7 @@ func TestSkipDecorationAndLabelUnit(t *testing.T) {
 	}
 }
 
-func TestForbidUnitWordsNoPanicTrenChainNgauNhien(t *testing.T) {
+func TestForbidUnitWords_NoPanicOnRandomStrings(t *testing.T) {
 	e := packEngine(t)
 	words := packUnitWords(e)
 	pieces := []string{

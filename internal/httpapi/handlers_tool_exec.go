@@ -17,10 +17,10 @@ import (
 	"github.com/luannt2002/eais/execution/toolcalling/catalog"
 	"github.com/luannt2002/eais/observability/traces"
 	"github.com/luannt2002/eais/platform/safenet"
-	"github.com/luannt2002/eais/reliability/validation"
+	"github.com/luannt2002/eais/reliability/guard"
 )
 
-var defaultToolDLP, _ = validation.NewDLPGuard("vn_standard", nil)
+var defaultToolDLP, _ = guard.NewDLPGuard("vn_standard", nil)
 
 type toolExecuteBody struct {
 	Arguments        string `json:"arguments"`
@@ -213,7 +213,7 @@ func (s *server) dispatchBoundTool(ctx context.Context, toolName string, kind ca
 			}
 			defer httpResp.Body.Close()
 			respBytes, _ := io.ReadAll(io.LimitReader(httpResp.Body, 64<<10))
-			checked := validation.InspectToolOutput(string(respBytes), defaultToolDLP)
+			checked := guard.InspectToolOutput(string(respBytes), defaultToolDLP)
 			if checked.Blocked {
 				return nil, fmt.Errorf("policy: phản hồi công cụ chứa prompt injection ẩn (%s)", checked.Reason)
 			}

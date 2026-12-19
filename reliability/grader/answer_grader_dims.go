@@ -1,9 +1,11 @@
-package validation
+package grader
 
 import (
 	"fmt"
 	"math"
 	"strings"
+
+	"github.com/luannt2002/eais/reliability/validation"
 )
 
 func scoreOutcomeDimension(actual, expected string, findings *[]string) (GradeDimension, bool) {
@@ -178,7 +180,7 @@ func scoreCitationDimension(actual string, expectBlock bool, answer string, cita
 	}
 }
 
-func scoreFidelityDimension(s9 TraceStepSummary, crossRowCount int, degen DegenerationResult, findings *[]string) GradeDimension {
+func scoreFidelityDimension(s9 TraceStepSummary, crossRowCount int, degen validation.DegenerationResult, findings *[]string) GradeDimension {
 	score := 100
 	var notes []string
 	if strings.EqualFold(s9.Status, "FAIL") || strings.EqualFold(s9.Status, "BLOCKED") {
@@ -219,7 +221,7 @@ func scoreFidelityDimension(s9 TraceStepSummary, crossRowCount int, degen Degene
 	}
 }
 
-func scoreResponseHealth(answer string, latencyMs int64, degen DegenerationResult, findings *[]string) GradeDimension {
+func scoreResponseHealth(answer string, latencyMs int64, degen validation.DegenerationResult, findings *[]string) GradeDimension {
 	if strings.TrimSpace(answer) == "" {
 		*findings = append(*findings, "Nội dung câu trả lời rỗng")
 		return GradeDimension{

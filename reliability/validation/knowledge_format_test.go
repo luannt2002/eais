@@ -33,7 +33,7 @@ func byLayer(e *normalization.Engine, text string) (normalizer, counter bool) {
 	return len(d) > 0, len(c) > 0
 }
 
-func TestQuantityDocumentFormatIsRejectedCellCaseTwoLayer(t *testing.T) {
+func TestQuantityInDocument_RejectedAtBothLayers(t *testing.T) {
 	e := docEngine(t)
 	for _, c := range []struct{ name, text string }{
 		{"NBSP trước L", "Định mức cấp phát cho máy xúc là 5.000\u00a0L mỗi ngày."},
@@ -63,7 +63,7 @@ func TestQuantityDocumentFormatIsRejectedCellCaseTwoLayer(t *testing.T) {
 	}
 }
 
-func TestQuantityDocumentFormatLegacyStillRejected(t *testing.T) {
+func TestQuantityInDocument_LegacyFormatStillRejected(t *testing.T) {
 	e := docEngine(t)
 	for _, text := range []string{
 		"Định mức là 5.000 L.", "Định mức là 5000 lít.", "Định mức là 5.000L.", "Định mức là 5,000 L.",
@@ -82,7 +82,7 @@ func TestQuantityDocumentFormatLegacyStillRejected(t *testing.T) {
 	}
 }
 
-func TestQuantityDocumentNumberNotQuantityStillVia(t *testing.T) {
+func TestQuantityInDocument_NonQuantityNumberAllowed(t *testing.T) {
 	e := docEngine(t)
 	for _, text := range []string{
 		"Lập biên bản trong vòng 24 giờ.",
@@ -104,7 +104,7 @@ func TestQuantityDocumentNumberNotQuantityStillVia(t *testing.T) {
 	}
 }
 
-func TestFidelityPeriodFromVoHinhDoesNotMergeNumbers(t *testing.T) {
+func TestFidelity_InvisibleCharsDoNotMergeNumbers(t *testing.T) {
 	e := testEngine(t)
 	pkg := contracts.ContextPackage{Evidence: []contracts.Evidence{{ID: "SOP#0",
 		Values: []contracts.Value{{Kind: contracts.ValueNumber, Number: "3"}, {Kind: contracts.ValueNumber, Number: "850"}}}}}

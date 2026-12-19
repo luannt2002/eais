@@ -18,7 +18,7 @@
 | **Router** | `intelligence/router/` | Định tuyến câu hỏi tới đúng route | `go test -count=1 ./intelligence/router/...` | No |
 | **RAG** | `intelligence/rag/` | Visibility, scoring, expansion truy hồi | `go test -count=1 ./intelligence/rag/...` | No |
 | **Models & Vision Harness** | `intelligence/models/` | Cổng gọi LLM/Vision/Audio/Embed vendor-agnostic, 3-Tier Vision & Image-Gen Harness, ENV config loader | `go test -count=1 ./intelligence/models/...` | No |
-| **Validation (S9)** | `reliability/validation/` | Kiểm định câu trả lời & số liệu trước khi trả | `go test -count=1 ./reliability/validation/...` | No |
+| **Reliability (S9 & Guard)** | `reliability/{guard,validation,grader}` | Lá chắn DLP/Prompt-Leak (`guard`), S9 số liệu `*big.Rat` (`validation`), chấm điểm & chứng chỉ (`grader`) | `go test -count=1 ./reliability/...` | No |
 | **Approvals** | `execution/approvals/` | State machine HITL duyệt hành động | `go test -count=1 ./execution/approvals/...` | No |
 | **Discrepancy** | `execution/discrepancy/` | Pipeline lập phiếu lệch số, idempotency, atomic TX, read-back verify | `go test -count=1 ./execution/discrepancy/...` | No |
 | **MCP / Quota / Reports / SQLGuard / Workflow** | `execution/{mcp,quota,reports,sqlguard,workflow}/` | Công cụ thực thi có kiểm soát & báo cáo | `go test -count=1 ./execution/...` | No |

@@ -24,7 +24,7 @@ import (
 	"github.com/luannt2002/eais/intelligence/rag"
 	"github.com/luannt2002/eais/observability/traces"
 	"github.com/luannt2002/eais/platform/pgstore"
-	"github.com/luannt2002/eais/reliability/validation"
+	"github.com/luannt2002/eais/reliability/guard"
 )
 
 type Store interface {
@@ -81,7 +81,7 @@ type App struct {
 
 	Rewriter pipeline.QueryRewriter
 	History  pipeline.ConversationHistory
-	DLP      *validation.DLPGuard
+	DLP      *guard.DLPGuard
 	Log      *slog.Logger
 
 	AfterRead func()
@@ -164,11 +164,11 @@ func HybridThresholds(t *meta.RerankThresholds) (meta.RerankThresholds, error) {
 
 func (a *App) ConfigureKnowledge() error {
 	if a.RT.Meta.DLPProfile != "" || len(a.RT.Meta.CustomDLPPatterns) > 0 {
-		custom := make([]validation.DLPRule, len(a.RT.Meta.CustomDLPPatterns))
+		custom := make([]guard.DLPRule, len(a.RT.Meta.CustomDLPPatterns))
 		for i, r := range a.RT.Meta.CustomDLPPatterns {
-			custom[i] = validation.DLPRule{Name: r.Name, Regex: r.Regex, Replacement: r.Replacement}
+			custom[i] = guard.DLPRule{Name: r.Name, Regex: r.Regex, Replacement: r.Replacement}
 		}
-		g, err := validation.NewDLPGuard(a.RT.Meta.DLPProfile, custom)
+		g, err := guard.NewDLPGuard(a.RT.Meta.DLPProfile, custom)
 		if err != nil {
 			return err
 		}

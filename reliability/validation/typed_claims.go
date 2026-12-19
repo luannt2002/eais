@@ -45,13 +45,13 @@ func TypedClaims(norm *normalization.Engine, claims []contracts.Claim, pkg contr
 var numberWords = []string{"một", "hai", "ba", "bốn", "năm", "lăm", "nhăm", "sáu", "bảy", "bẩy", "tám", "chín", "mười", "mươi", "mốt", "chục", "trăm",
 	"nghìn", "ngàn", "vạn", "triệu", "tỷ", "tỉ", "rưỡi", "nửa", "đôi"}
 
-var otherMeaning = func() map[string]bool {
-	m := map[string]bool{}
+var otherMeaning = func() map[string]struct{} {
+	m := map[string]struct{}{}
 	for _, w := range strings.Fields(`
 		hài hái hải hãi hại   bà bá bả bã bạ   bồn bổn bộn bôn bon   nằm nắm nặm nam   lắm lặm lam   nhằm nhắm nhặm nham   sau   bay bày
 		bây bầy bấy bẫy bậy   tam tàm tạm   chỉn   chúc   trắm   ngan ngán ngạn   triều triêu   ty tý tỳ tỵ   ti tí tì tị   rươi rưới rượi
 		nữa nứa   đối đồi đổi đỗi đội   van ván vàn vãn   khống khổng   từ tứ tử tự tu`) {
-		m[w] = true
+		m[w] = struct{}{}
 	}
 	return m
 }()
@@ -62,37 +62,51 @@ var measureWords = []string{"độ", "phẩy", "giờ", "phút", "giây", "ngày
 	"lần", "lớp", "mẻ"}
 
 type wordSet struct {
-	exact    map[string]bool
-	folded   map[string]bool
-	toneless map[string]bool
+	exact    map[string]struct{}
+	folded   map[string]struct{}
+	toneless map[string]struct{}
 }
 
 func compileWordSet(items []string) wordSet {
 	s := wordSet{
-		exact:    make(map[string]bool, len(items)),
-		folded:   make(map[string]bool, len(items)),
-		toneless: make(map[string]bool, len(items)),
+		exact:    make(map[string]struct{}, len(items)),
+		folded:   make(map[string]struct{}, len(items)),
+		toneless: make(map[string]struct{}, len(items)),
 	}
 	for _, it := range items {
-		s.exact[it] = true
-		s.folded[normalization.Fold(it)] = true
-		s.toneless[toneless(it)] = true
+		s.exact[it] = struct{}{}
+		s.folded[normalization.Fold(it)] = struct{}{}
+		s.toneless[toneless(it)] = struct{}{}
 	}
 	return s
 }
 
 func (s wordSet) matchesExactOrFolded(w string, allowFold bool) bool {
-	return s.exact[w] || (allowFold && s.folded[w])
+	if _, ok := s.exact[w]; ok {
+		return true
+	}
+	if !allowFold {
+		return false
+	}
+	_, ok := s.folded[w]
+	return ok
 }
 
 func (s wordSet) matchesSpelled(w string, allowFold bool) bool {
 	if s.matchesExactOrFolded(w, allowFold) {
 		return true
 	}
-	if otherMeaning[w] {
+	if _, ok := otherMeaning[w]; ok {
 		return false
 	}
-	return s.toneless[toneless(w)] || (normalization.Fold(w) == w && s.folded[w])
+	if _, ok := s.toneless[toneless(w)]; ok {
+		return true
+	}
+	if normalization.Fold(w) == w {
+		_, ok := s.folded[w]
+		return ok
+	}
+	return false
 }
 
 var (

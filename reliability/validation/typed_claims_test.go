@@ -38,7 +38,7 @@ const (
 	doanNghi   = "Nghỉ phép: xin phép 5 ngày làm việc trước khi nghỉ."
 )
 
-func TestTypedClaimsCaDuong(t *testing.T) {
+func TestTypedClaims_PositiveCases(t *testing.T) {
 	for _, c := range []yCoKieuCa{
 		{ten: "ý bằng chứng + ý kiến thức nghề", doan: doanNghi,
 			y: []contracts.Claim{yBC("Xin phép trước 5 ngày làm việc."), yNghe("Báo sớm giúp sắp xếp người làm thay.")}},

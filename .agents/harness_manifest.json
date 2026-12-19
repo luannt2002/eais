@@ -57,6 +57,7 @@
         ".agents/rules",
         "core/auth",
         "core/policy",
+        "reliability/guard",
         "reliability/validation",
         "execution/dataguard",
         "execution/sqlguard",

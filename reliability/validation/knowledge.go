@@ -264,9 +264,9 @@ func Bound(draft contracts.Draft, ev []contracts.Evidence) []contracts.Violation
 		return []contracts.Violation{{Validator: "claim_binding", Code: "CLAIM_UNBOUND", Severity: contracts.SeverityS1,
 			Detail: "bản nháp không có claim nào gắn với bằng chứng"}}
 	}
-	known := map[string]bool{}
+	known := make(map[string]struct{}, len(ev))
 	for _, e := range ev {
-		known[e.ID] = true
+		known[e.ID] = struct{}{}
 	}
 	var out []contracts.Violation
 	for _, c := range draft.Claims {
@@ -275,7 +275,8 @@ func Bound(draft contracts.Draft, ev []contracts.Evidence) []contracts.Violation
 		}
 		ok := len(c.EvidenceIDs) > 0
 		for _, id := range c.EvidenceIDs {
-			ok = ok && known[id]
+			_, found := known[id]
+			ok = ok && found
 		}
 		if !ok {
 			out = append(out, contracts.Violation{Validator: "claim_binding", Code: "CLAIM_UNBOUND", Severity: contracts.SeverityS1,

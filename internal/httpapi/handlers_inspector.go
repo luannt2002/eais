@@ -18,7 +18,7 @@ import (
 	"github.com/luannt2002/eais/intelligence/rag"
 	"github.com/luannt2002/eais/observability/traces"
 	"github.com/luannt2002/eais/platform/httpsec"
-	"github.com/luannt2002/eais/reliability/validation"
+	"github.com/luannt2002/eais/reliability/grader"
 	inspectorui "github.com/luannt2002/eais/ui/inspector"
 )
 
@@ -226,10 +226,10 @@ func (s *server) inspectVerify(w http.ResponseWriter, r *http.Request, pr contra
 	}
 
 	query := strings.TrimSpace(r.FormValue("query"))
-	vIn := validation.PipelineVerifyInput{
+	vIn := grader.PipelineVerifyInput{
 		DocumentID: stem,
 		Query:      query,
-		Parse: &validation.ParseVerifyInput{
+		Parse: &grader.ParseVerifyInput{
 			RawBytes:          len(data),
 			ParsedRunes:       utf8.RuneCountInString(md),
 			Coverage:          ins.Scorecard.Coverage,
@@ -237,7 +237,7 @@ func (s *server) inspectVerify(w http.ResponseWriter, r *http.Request, pr contra
 			Blocked:           dry.Status == rag.IngestRed,
 			DurationMs:        parseMs,
 		},
-		Chunk: &validation.ChunkVerifyInput{
+		Chunk: &grader.ChunkVerifyInput{
 			TotalChunks:        ins.Scorecard.TotalChunks,
 			TinyChunks:         ins.Scorecard.TinyChunks,
 			LowQualityChunks:   ins.Scorecard.LowQualityChunks,
@@ -259,7 +259,7 @@ func (s *server) inspectVerify(w http.ResponseWriter, r *http.Request, pr contra
 			ids = append(ids, e.ID)
 			scores = append(scores, e.Confidence)
 		}
-		vIn.Retrieval = &validation.RetrievalVerifyInput{
+		vIn.Retrieval = &grader.RetrievalVerifyInput{
 			Query:            query,
 			ExpectOutOfScope: strings.EqualFold(strings.TrimSpace(r.FormValue("expect_ood")), "true"),
 			RetrievedIDs:     ids,
@@ -269,7 +269,7 @@ func (s *server) inspectVerify(w http.ResponseWriter, r *http.Request, pr contra
 		}
 	}
 
-	report := validation.VerifyPipeline(vIn)
+	report := grader.VerifyPipeline(vIn)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"filename":     hdr.Filename,
 		"verification": report,

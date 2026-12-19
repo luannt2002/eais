@@ -13,7 +13,7 @@ import (
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/internal/runtime"
 	"github.com/luannt2002/eais/observability/traces"
-	"github.com/luannt2002/eais/reliability/validation"
+	"github.com/luannt2002/eais/reliability/grader"
 )
 
 const maxEvalGradeCases = 20
@@ -32,14 +32,14 @@ type evalGradeReq struct {
 }
 
 type evalGradeCaseResp struct {
-	CaseID    string                       `json:"case_id"`
-	Question  string                       `json:"question"`
-	Outcome   string                       `json:"outcome"`
-	Answer    string                       `json:"answer"`
-	TraceID   string                       `json:"trace_id"`
-	Citations []string                     `json:"citations"`
-	LatencyMs int64                        `json:"latency_ms"`
-	Grade     validation.AnswerGradeReport `json:"grade"`
+	CaseID    string                   `json:"case_id"`
+	Question  string                   `json:"question"`
+	Outcome   string                   `json:"outcome"`
+	Answer    string                   `json:"answer"`
+	TraceID   string                   `json:"trace_id"`
+	Citations []string                 `json:"citations"`
+	LatencyMs int64                    `json:"latency_ms"`
+	Grade     grader.AnswerGradeReport `json:"grade"`
 }
 
 type evalGradeSummary struct {
@@ -118,7 +118,7 @@ func (s *server) evalGrade(w http.ResponseWriter, r *http.Request, pr contracts.
 				Outcome:   "ERROR",
 				Answer:    traces.Sanitize(err.Error()),
 				LatencyMs: latMs,
-				Grade: validation.GradeAnswer(validation.AnswerGradeInput{
+				Grade: grader.GradeAnswer(grader.AnswerGradeInput{
 					Question:        q,
 					AnswerText:      "",
 					Outcome:         "ERROR",
@@ -127,7 +127,7 @@ func (s *server) evalGrade(w http.ResponseWriter, r *http.Request, pr contracts.
 				}),
 			})
 			failed++
-			blameCounts[string(validation.BlameLLMGeneration)]++
+			blameCounts[string(grader.BlameLLMGeneration)]++
 			continue
 		}
 
@@ -145,13 +145,13 @@ func (s *server) evalGrade(w http.ResponseWriter, r *http.Request, pr contracts.
 		}
 		s.recordBlockFromTrace(pr, q, rec, out.Response)
 
-		steps := make([]validation.TraceStepSummary, 0, len(rec.Steps))
+		steps := make([]grader.TraceStepSummary, 0, len(rec.Steps))
 		for _, st := range rec.Steps {
 			stage := st.Stage
 			if stage == "" {
 				stage = st.Name
 			}
-			steps = append(steps, validation.TraceStepSummary{
+			steps = append(steps, grader.TraceStepSummary{
 				Name:   stage,
 				Status: st.Status,
 				Reason: st.Reason,
@@ -162,7 +162,7 @@ func (s *server) evalGrade(w http.ResponseWriter, r *http.Request, pr contracts.
 			cites = append(cites, ci.EvidenceID)
 		}
 
-		grade := validation.GradeAnswer(validation.AnswerGradeInput{
+		grade := grader.GradeAnswer(grader.AnswerGradeInput{
 			Question:            q,
 			AnswerText:          out.Response.Answer,
 			Outcome:             string(out.Response.Outcome),
@@ -176,9 +176,9 @@ func (s *server) evalGrade(w http.ResponseWriter, r *http.Request, pr contracts.
 		sumScore += grade.OverallScore
 		blameCounts[string(grade.Blame)]++
 		switch grade.Status {
-		case validation.VerifyPass:
+		case grader.VerifyPass:
 			passed++
-		case validation.VerifyWarn:
+		case grader.VerifyWarn:
 			warned++
 		default:
 			failed++

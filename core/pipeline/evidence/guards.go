@@ -2,6 +2,7 @@ package evidence
 
 import (
 	"github.com/luannt2002/eais/core/contracts"
+	"github.com/luannt2002/eais/reliability/guard"
 	"github.com/luannt2002/eais/reliability/validation"
 )
 
@@ -9,7 +10,7 @@ func ApplyDraftGuards(draft *contracts.Draft) {
 	if draft == nil || draft.Text == "" {
 		return
 	}
-	draft.Text = validation.StripReasoning(draft.Text)
+	draft.Text = guard.StripReasoning(draft.Text)
 	if cr := validation.ParseCritiqueTokens(draft.Text); cr.SupportedCount > 0 || cr.UnsupportedCount > 0 {
 		draft.Text = cr.Cleaned
 		if validation.ShouldRefuseCritique(cr, 0.5) {

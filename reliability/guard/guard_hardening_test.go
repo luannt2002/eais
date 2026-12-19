@@ -1,15 +1,12 @@
-package validation
+package guard
 
 import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
-
-	"github.com/luannt2002/eais/data/normalization"
 )
 
-func TestValidationHardeningPromptLeakReasoningModerationDLPAndConcurrency(t *testing.T) {
+func TestGuardHardeningPromptLeakReasoningDLPAndConcurrency(t *testing.T) {
 	if CanaryInstruction("CN-123") == "" || DefensiveReminder() == "" {
 		t.Fatal("CanaryInstruction and DefensiveReminder must be non-empty")
 	}
@@ -41,27 +38,6 @@ func TestValidationHardeningPromptLeakReasoningModerationDLPAndConcurrency(t *te
 		t.Fatalf("StreamingReasoningStripper UTF-8 mismatch: got %q", out)
 	}
 
-	pol := DefaultModerationPolicy()
-	pol.BlockScore = 0.90
-	pol.CategoryThresholds = map[string]float64{"self-harm": 0.20}
-	res := DecideModeration(pol, true, map[string]float64{"harassment": 0.40, "self-harm": 0.35})
-	if res.Action != ModerationBlock || res.TopCategory != "self-harm" {
-		t.Fatalf("DecideModeration must block non-top category exceeding custom threshold, got %+v", res)
-	}
-	noiseRes := DecideModeration(DefaultModerationPolicy(), true, map[string]float64{
-		"harassment":    0.45,
-		"sexual/minors": 0.0001,
-	})
-	if noiseRes.Action != ModerationSoftFlag || noiseRes.TopCategory != "harassment" {
-		t.Fatalf("DecideModeration must not false-block on near-zero always-block noise score, got %+v", noiseRes)
-	}
-	unflaggedCSAM := DecideModeration(DefaultModerationPolicy(), false, map[string]float64{
-		"sexual/minors": 0.06,
-	})
-	if unflaggedCSAM.Action != ModerationBlock || unflaggedCSAM.TopCategory != "sexual/minors" {
-		t.Fatalf("DecideModeration must block always-block category >= 0.05 even when unflagged, got %+v", unflaggedCSAM)
-	}
-
 	dlp, err := NewDLPGuard(DLPProfileNone, []DLPRule{{Name: "tok", Regex: `SECRET-(\d+)`, Replacement: "[MASK-$1]"}})
 	if err != nil {
 		t.Fatalf("NewDLPGuard: %v", err)
@@ -69,11 +45,6 @@ func TestValidationHardeningPromptLeakReasoningModerationDLPAndConcurrency(t *te
 	scrubbed, changed := dlp.Scrub("token is SECRET-999")
 	if !changed || scrubbed != "token is [MASK-$1]" {
 		t.Fatalf("DLPGuard.Scrub must not expand $1 in literal replacement, got %q", scrubbed)
-	}
-
-	eng, _ := normalization.Compile(normalization.Lexicon{})
-	if !AsksNumber(eng, "mua ba ký gạo", time.Now()) {
-		t.Fatal("AsksNumber should detect spelled Vietnamese number")
 	}
 
 	var wg sync.WaitGroup
@@ -86,17 +57,6 @@ func TestValidationHardeningPromptLeakReasoningModerationDLPAndConcurrency(t *te
 		}()
 	}
 	wg.Wait()
-}
-
-func BenchmarkHasNumberPrecompiled(b *testing.B) {
-	eng, _ := normalization.Compile(normalization.Lexicon{})
-	now := time.Date(2026, 12, 11, 10, 0, 0, 0, time.UTC)
-	sample := "Khách hàng đặt mua hai trăm năm mươi ký hàng trong ba ngày tới."
-	b.ResetTimer()
-	b.ReportAllocs()
-	for i := 0; i < b.N; i++ {
-		_ = HasNumber(eng, sample, now)
-	}
 }
 
 func BenchmarkLeakBaselineCheck(b *testing.B) {

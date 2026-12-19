@@ -16,7 +16,7 @@ import (
 	"github.com/luannt2002/eais/data/normalization"
 	"github.com/luannt2002/eais/intelligence/intent"
 	"github.com/luannt2002/eais/observability/traces"
-	"github.com/luannt2002/eais/reliability/validation"
+	"github.com/luannt2002/eais/reliability/guard"
 )
 
 type KnowledgeProbe struct {
@@ -46,7 +46,7 @@ func (p KnowledgeProbe) Fallback(ctx context.Context, pr contracts.Principal, in
 	if cls.Intent.Name != "" || len(cls.NeedMeaning) > 0 || len(cls.Ambiguous) > 0 || p.Knowledge == nil {
 		return false, 0, "", nil
 	}
-	if validation.IsPromptInjection(in.Raw) {
+	if guard.IsPromptInjection(in.Raw) {
 		return false, 0, "chặn sớm Pre-LLM: phát hiện mẫu yêu cầu tiết lộ hướng dẫn hoặc vượt rào hệ thống", nil
 	}
 	ev, err := p.Knowledge.Retrieve(ctx, pr, traces.Sanitize(in.Raw), knowledgeK)

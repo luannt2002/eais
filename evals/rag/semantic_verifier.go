@@ -8,7 +8,7 @@ import (
 
 	"github.com/luannt2002/eais/core/contracts"
 	irag "github.com/luannt2002/eais/intelligence/rag"
-	"github.com/luannt2002/eais/reliability/validation"
+	"github.com/luannt2002/eais/reliability/grader"
 )
 
 type SemanticProbe struct {
@@ -26,14 +26,14 @@ type ReleaseGatePolicy struct {
 }
 
 type ReleaseGateVerdict struct {
-	ReadyForProd bool                                    `json:"ready_for_prod"`
-	PassRate     float64                                 `json:"pass_rate"`
-	AvgScore     int                                     `json:"avg_score"`
-	FailedProbes int                                     `json:"failed_probes"`
-	TotalProbes  int                                     `json:"total_probes"`
-	BlockReasons []string                                `json:"block_reasons,omitempty"`
-	Reports      []validation.PipelineVerificationReport `json:"reports"`
-	QueryEntries []QueryEvalEntry                        `json:"query_entries"`
+	ReadyForProd bool                                `json:"ready_for_prod"`
+	PassRate     float64                             `json:"pass_rate"`
+	AvgScore     int                                 `json:"avg_score"`
+	FailedProbes int                                 `json:"failed_probes"`
+	TotalProbes  int                                 `json:"total_probes"`
+	BlockReasons []string                            `json:"block_reasons,omitempty"`
+	Reports      []grader.PipelineVerificationReport `json:"reports"`
+	QueryEntries []QueryEvalEntry                    `json:"query_entries"`
 }
 
 type AnswerVerificationResult struct {
@@ -66,7 +66,7 @@ func RunSemanticReleaseGateWithDeps(ctx context.Context, pr contracts.Principal,
 	ins := irag.InspectDocument(doc, 200)
 	ix := irag.NewMemoryIndex(doc.Tenant, []irag.Document{doc})
 
-	var embedInput *validation.EmbedVerifyInput
+	var embedInput *grader.EmbedVerifyInput
 	pathLabel := "memory_lexical"
 	if deps.Embedder != nil {
 		texts := ix.EmbedTexts()
@@ -77,7 +77,7 @@ func RunSemanticReleaseGateWithDeps(ctx context.Context, pr contracts.Principal,
 		if len(vecs) > 0 {
 			dim = len(vecs[0])
 		}
-		embedInput = &validation.EmbedVerifyInput{
+		embedInput = &grader.EmbedVerifyInput{
 			ExpectedCount: len(texts),
 			ExpectedDim:   dim,
 			Vectors:       vecs,
@@ -116,7 +116,7 @@ func RunSemanticReleaseGateWithDeps(ctx context.Context, pr contracts.Principal,
 	out := ReleaseGateVerdict{
 		ReadyForProd: true,
 		TotalProbes:  len(probes),
-		Reports:      make([]validation.PipelineVerificationReport, 0, len(probes)),
+		Reports:      make([]grader.PipelineVerificationReport, 0, len(probes)),
 		QueryEntries: make([]QueryEvalEntry, 0, len(probes)),
 	}
 	if policy.RequireZeroRed && ins.DryRun.Status == irag.IngestRed {
@@ -195,17 +195,17 @@ func RunSemanticReleaseGateWithDeps(ctx context.Context, pr contracts.Principal,
 			}
 		}
 
-		rep := validation.VerifyPipeline(validation.PipelineVerifyInput{
+		rep := grader.VerifyPipeline(grader.PipelineVerifyInput{
 			DocumentID: doc.ID,
 			Query:      probe.Query,
-			Parse: &validation.ParseVerifyInput{
+			Parse: &grader.ParseVerifyInput{
 				RawBytes:          len(doc.Body),
 				ParsedRunes:       len([]rune(doc.Body)),
 				Coverage:          ins.Scorecard.Coverage,
 				DefangedInjection: ins.DryRun.Sanitize.DefangedInjection,
 				Blocked:           ins.DryRun.Status == irag.IngestRed,
 			},
-			Chunk: &validation.ChunkVerifyInput{
+			Chunk: &grader.ChunkVerifyInput{
 				TotalChunks:        ins.Scorecard.TotalChunks,
 				TinyChunks:         ins.Scorecard.TinyChunks,
 				LowQualityChunks:   ins.Scorecard.LowQualityChunks,
@@ -215,7 +215,7 @@ func RunSemanticReleaseGateWithDeps(ctx context.Context, pr contracts.Principal,
 				DuplicateChunks:    dup,
 			},
 			Embed: embedInput,
-			Retrieval: &validation.RetrievalVerifyInput{
+			Retrieval: &grader.RetrievalVerifyInput{
 				Query:            probe.Query,
 				ExpectOutOfScope: probe.ExpectOutOfScope,
 				RetrievedIDs:     ids,
@@ -224,7 +224,7 @@ func RunSemanticReleaseGateWithDeps(ctx context.Context, pr contracts.Principal,
 				MinScore:         minScore,
 				DurationMs:       elapsed,
 			},
-			AnswerS9: &validation.AnswerS9VerifyInput{
+			AnswerS9: &grader.AnswerS9VerifyInput{
 				Outcome:           outcome,
 				ExpectedOutcome:   expectedOutcome,
 				AnswerText:        answerText,
@@ -236,14 +236,14 @@ func RunSemanticReleaseGateWithDeps(ctx context.Context, pr contracts.Principal,
 				ActualLatencyMs:   actualLatencyMs,
 			},
 		})
-		if !validation.VerifyPipelineCertificate(rep) {
+		if !grader.VerifyPipelineCertificate(rep) {
 			out.ReadyForProd = false
 			out.BlockReasons = append(out.BlockReasons, "certificate hash verification failed")
 		}
 
 		out.Reports = append(out.Reports, rep)
 		scoreSum += rep.OverallScore
-		if rep.OverallStatus == validation.VerifyPass || rep.OverallStatus == validation.VerifyWarn {
+		if rep.OverallStatus == grader.VerifyPass || rep.OverallStatus == grader.VerifyWarn {
 			passedCount++
 		} else {
 			out.FailedProbes++
@@ -276,7 +276,7 @@ func RunSemanticReleaseGateWithDeps(ctx context.Context, pr contracts.Principal,
 			MRR:       mrr,
 			NDCG:      ndcg,
 			Outcome:   outcome,
-			S9Passed:  rep.OverallStatus != validation.VerifyFail,
+			S9Passed:  rep.OverallStatus != grader.VerifyFail,
 			TotalMs:   actualLatencyMs,
 		})
 	}

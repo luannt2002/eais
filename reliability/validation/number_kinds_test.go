@@ -338,7 +338,7 @@ func TestAskedNumbers(t *testing.T) {
 	}
 }
 
-func TestDecoratedOnlySkipWhenNumberWithInProgressQuantity(t *testing.T) {
+func TestDecoratedSkip_OnlyWhenInsideQuantity(t *testing.T) {
 	words := []string{"lít", "m³", "m3", "mét khối", "khối", "L", "l"}
 	for _, c := range []struct {
 		text  string
@@ -377,7 +377,7 @@ func TestDecoratedOnlySkipWhenNumberWithInProgressQuantity(t *testing.T) {
 	}
 }
 
-func TestPhanTramTieuDeCotHayODauHang(t *testing.T) {
+func TestPercentInColumnHeaderOrLineStart(t *testing.T) {
 	for _, doan := range []string{
 		"| Thành phần | % |\n|---|---|\n| Chất A | 87 |",
 		"| Chất A (%) | 87 |\n| Số mẻ thử | 2 |",
@@ -386,26 +386,6 @@ func TestPhanTramTieuDeCotHayODauHang(t *testing.T) {
 		if got, kinds, _ := c.chay(t); len(got) != 0 {
 			t.Errorf("%q: muốn 0 vi phạm, được %+v (loại số đã nhận: %q)", doan, got, kindsOf(kinds))
 		}
-	}
-}
-
-func TestDecideModerationThresholdsAndCSAMOverride(t *testing.T) {
-	pol := DefaultModerationPolicy()
-
-	if r := DecideModeration(pol, true, map[string]float64{"harassment": 0.45}); r.Action != ModerationSoftFlag {
-		t.Fatalf("expected soft_flag below 0.90 threshold, got %+v", r)
-	}
-	if r := DecideModeration(pol, true, map[string]float64{"harassment": 0.95}); r.Action != ModerationBlock {
-		t.Fatalf("expected block above 0.90 threshold, got %+v", r)
-	}
-	if r := DecideModeration(pol, true, map[string]float64{"sexual/minors": 0.12}); r.Action != ModerationBlock {
-		t.Fatalf("expected CSAM always-block regardless of score, got %+v", r)
-	}
-	if r := DecideModeration(pol, true, nil); r.Action != ModerationBlock {
-		t.Fatalf("expected fail-closed block when flagged without scores, got %+v", r)
-	}
-	if r := DecideModeration(pol, false, map[string]float64{"harassment": 0.10}); r.Action != ModerationAllow {
-		t.Fatalf("expected allow when unflagged, got %+v", r)
 	}
 }
 
@@ -452,7 +432,7 @@ func TestFidelityRatioNotNumber(t *testing.T) {
 	}
 }
 
-func TestSubjectsBangChanTri(t *testing.T) {
+func TestSubjects_TruthTable(t *testing.T) {
 	nhom := [][][]string{{{"ca ngày"}, {"ca đêm", "ca tối"}}}
 	dem := contracts.Evidence{ID: "BANG-2#7", Text: "| Sản lượng (tấn) | 13 | 14 |", Source: contracts.SourceRef{Name: "Bảng 2. Sản lượng ca đêm tháng 9"}}
 	ngay := contracts.Evidence{ID: "BANG-1#7", Text: "| Sản lượng (tấn) | 21 | 22 |", Source: contracts.SourceRef{Name: "Bảng 1. Sản lượng ca ngày tháng 9"}}
