@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"github.com/luannt2002/eais/intelligence/rag/retrieve"
 	"io"
 	"os"
 	"strings"
@@ -244,7 +245,7 @@ func buildReleaseGateDeps(live bool, packDir string) (evalrag.SemanticGateDeps, 
 	deps := evalrag.SemanticGateDeps{
 		Embedder:   embedder,
 		Reranker:   reranker,
-		Calibrator: irag.RelativePeakCalibrator{MinRawPeak: 0.005},
+		Calibrator: retrieve.RelativePeakCalibrator{MinRawPeak: 0.005},
 	}
 	if rt != nil {
 		dlp, err := guard.NewDLPGuard(rt.Meta.DLPProfile, nil)

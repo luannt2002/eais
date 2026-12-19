@@ -1,4 +1,4 @@
-package rag
+package retrieve
 
 import (
 	"container/list"
@@ -64,12 +64,11 @@ func CacheScope(ctx context.Context, pr contracts.Principal, k int) string {
 		scopes = append(scopes, pr.ActedBy.Scopes...)
 		slices.Sort(scopes)
 	}
-	var attrPairs []string
+	attrPairs := make([]string, 0, len(pr.Attributes))
 	for ak, av := range pr.Attributes {
 		attrPairs = append(attrPairs, ak+"="+av)
 	}
 	slices.Sort(attrPairs)
-	attrSig := strings.Join(attrPairs, ",")
 	kq, _ := contracts.KnowledgeQueryFrom(ctx)
 	asOf := ""
 	if !kq.AsOf.IsZero() {
@@ -84,7 +83,7 @@ func CacheScope(ctx context.Context, pr contracts.Principal, k int) string {
 		}
 	}
 	raw := fmt.Sprintf("%s|%s|%s|%s|%s|%s|%s|%t|%d|%d|%t|%d|%s",
-		pr.TenantID, pr.WorkspaceID, strings.Join(roles, ","), strings.Join(scopes, ","), attrSig,
+		pr.TenantID, pr.WorkspaceID, strings.Join(roles, ","), strings.Join(scopes, ","), strings.Join(attrPairs, ","),
 		asOf, kq.Topic, kq.WholeTables, kq.TableSlots, kq.AdjacentChunks, kq.Answer, k, epochSig)
 	sum := sha256.Sum256([]byte(raw))
 	return hex.EncodeToString(sum[:])
@@ -178,14 +177,29 @@ func (c *RetrievalCache) GetSemantic(scope string, queryVec []float32, minSim fl
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	keys := c.byScope[scope]
-	if len(keys) == 0 {
+	bestEl, expired := c.findBestSemanticLocked(scope, queryVec, minSim, c.now())
+	for _, el := range expired {
+		c.removeElementLocked(el)
+	}
+	if bestEl == nil {
 		return nil, contracts.RetrievalReport{}, false
 	}
-	now := c.now()
-	var bestEl *list.Element
-	bestSim := minSim
-	var expired []*list.Element
+	c.lru.MoveToFront(bestEl)
+	ent := bestEl.Value.(*cacheEntry)
+	return cloneEvidenceSlice(ent.evidence), ent.report, true
+}
+
+func (c *RetrievalCache) findBestSemanticLocked(scope string, queryVec []float32, minSim float64, now time.Time) (*list.Element, []*list.Element) {
+	keys := c.byScope[scope]
+	if len(keys) == 0 {
+		return nil, nil
+	}
+	var (
+		bestEl  *list.Element
+		bestKey string
+		bestSim = minSim
+		expired []*list.Element
+	)
 	for k := range keys {
 		el, ok := c.byKey[k]
 		if !ok {
@@ -199,20 +213,17 @@ func (c *RetrievalCache) GetSemantic(scope string, queryVec []float32, minSim fl
 		if len(ent.vec) != len(queryVec) {
 			continue
 		}
-		if sim := cosine(queryVec, ent.vec); sim >= bestSim {
+		sim := CosineSim32(queryVec, ent.vec)
+		if sim < minSim {
+			continue
+		}
+		if bestEl == nil || sim > bestSim || (sim == bestSim && ent.key < bestKey) {
 			bestSim = sim
+			bestKey = ent.key
 			bestEl = el
 		}
 	}
-	for _, el := range expired {
-		c.removeElementLocked(el)
-	}
-	if bestEl == nil {
-		return nil, contracts.RetrievalReport{}, false
-	}
-	c.lru.MoveToFront(bestEl)
-	ent := bestEl.Value.(*cacheEntry)
-	return cloneEvidenceSlice(ent.evidence), ent.report, true
+	return bestEl, expired
 }
 
 func (c *RetrievalCache) attachScopeLocked(ent *cacheEntry) {

@@ -3,6 +3,7 @@ package rag
 import (
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/data/normalization"
+	"github.com/luannt2002/eais/intelligence/rag/retrieve"
 	"strings"
 	"time"
 	"unicode"
@@ -79,14 +80,14 @@ type MemoryIndex struct {
 
 	Now func() time.Time
 
-	Glossary *WorkspaceGlossary
+	Glossary *retrieve.WorkspaceGlossary
 
 	InScope func(pr contracts.Principal, keys []string) bool
 
 	Semantic      *Semantic
 	LexicalScorer LexicalScorer
-	Booster       *BoostEngine
-	Cache         *RetrievalCache
+	Booster       *retrieve.BoostEngine
+	Cache         *retrieve.RetrievalCache
 	vocab         *lazyVocab
 	sections      *lazySections
 }

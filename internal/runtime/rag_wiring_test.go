@@ -1,6 +1,7 @@
 package runtime
 
 import (
+	"github.com/luannt2002/eais/intelligence/rag/retrieve"
 	"log/slog"
 	"testing"
 
@@ -51,11 +52,11 @@ func TestBuildCalibratorSelectsConfiguredStrategy(t *testing.T) {
 		t.Fatalf("default calibration should be nil, got %T", c)
 	}
 	c1 := buildCalibrator(meta.RerankThresholds{Calibration: meta.CalibrationRelativePeak, MinRawPeak: 0.05})
-	if rp, ok := c1.(rag.RelativePeakCalibrator); !ok || rp.MinRawPeak != 0.05 {
+	if rp, ok := c1.(retrieve.RelativePeakCalibrator); !ok || rp.MinRawPeak != 0.05 {
 		t.Fatalf("expected RelativePeakCalibrator{0.05}, got %#v", c1)
 	}
 	c2 := buildCalibrator(meta.RerankThresholds{Calibration: meta.CalibrationSigmoidLogit, SigmoidScale: 0.8, SigmoidBias: -0.2})
-	if sg, ok := c2.(rag.SigmoidLogitCalibrator); !ok || sg.Scale != 0.8 || sg.Bias != -0.2 {
+	if sg, ok := c2.(retrieve.SigmoidLogitCalibrator); !ok || sg.Scale != 0.8 || sg.Bias != -0.2 {
 		t.Fatalf("expected SigmoidLogitCalibrator{0.8, -0.2}, got %#v", c2)
 	}
 }

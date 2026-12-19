@@ -2,6 +2,7 @@ package rag
 
 import (
 	"context"
+	"github.com/luannt2002/eais/intelligence/rag/parse"
 	"strings"
 	"sync"
 	"testing"
@@ -20,7 +21,7 @@ func TestCSVToMarkdownDirtyProductionEdgeCases(t *testing.T) {
 	}
 	b.WriteString("Toàn thân,11999000,VIP,Tặng dưỡng,\n")
 
-	md := CSVToMarkdown(b.String(), "BangGia", 25, 550)
+	md := parse.CSVToMarkdown(b.String(), "BangGia", 25, 550)
 	if strings.Contains(md, "\ufeff") || strings.Contains(md, "\u200B") {
 		t.Fatalf("BOM and zero-width chars must be stripped:\n%s", md)
 	}

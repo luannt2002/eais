@@ -1,4 +1,4 @@
-package rag
+package retrieve
 
 import (
 	"context"
@@ -28,6 +28,7 @@ type CorrectiveRetriever struct {
 	Rewriter      QueryRewriter
 	Sanitizer     func(string) string
 	ConfidentHigh float64
+	ConfidentLow  float64
 	MaxSubQueries int
 	Timeout       time.Duration
 }
@@ -47,13 +48,25 @@ func (c *CorrectiveRetriever) Retrieve(ctx context.Context, pr contracts.Princip
 	if len(initial) > 0 && initial[0].Confidence >= high {
 		return initial, nil
 	}
-	if c.Rewriter == nil {
+	if c.Rewriter == nil || (c.Sanitizer != nil && c.Sanitizer(query) != query) {
 		return initial, nil
 	}
-	if c.Sanitizer != nil && c.Sanitizer(query) != query {
+	rewritten := c.rewriteQuery(ctx, query)
+	if len(rewritten) == 0 {
 		return initial, nil
 	}
+	subEv := c.executeSubQueries(ctx, pr, query, rewritten, k)
+	if len(subEv) == 0 {
+		return initial, nil
+	}
+	base := initial
+	if c.ConfidentLow > 0 && (len(initial) == 0 || initial[0].Confidence < c.ConfidentLow) {
+		base = nil
+	}
+	return mergeAndSortEvidence(base, subEv, k), nil
+}
 
+func (c *CorrectiveRetriever) rewriteQuery(ctx context.Context, query string) []string {
 	maxSub := c.MaxSubQueries
 	if maxSub <= 0 || maxSub > defaultCRAGMaxSubQueries {
 		maxSub = defaultCRAGMaxSubQueries
@@ -63,19 +76,26 @@ func (c *CorrectiveRetriever) Retrieve(ctx context.Context, pr contracts.Princip
 		timeout = defaultCRAGTimeout
 	}
 	rctx, cancel := context.WithTimeout(ctx, timeout)
-	rewritten, rwErr := c.Rewriter.Rewrite(rctx, query, maxSub)
-	cancel()
-	if rwErr != nil || len(rewritten) == 0 {
-		return initial, nil
+	defer cancel()
+	rewritten, err := c.Rewriter.Rewrite(rctx, query, maxSub)
+	if err != nil {
+		return nil
 	}
+	return rewritten
+}
 
-	byID := make(map[string]contracts.Evidence, len(initial)+k)
-	for _, ev := range initial {
-		byID[ev.ID] = ev
+func (c *CorrectiveRetriever) executeSubQueries(ctx context.Context, pr contracts.Principal, query string, rewritten []string, k int) []contracts.Evidence {
+	maxSub := c.MaxSubQueries
+	if maxSub <= 0 || maxSub > defaultCRAGMaxSubQueries {
+		maxSub = defaultCRAGMaxSubQueries
 	}
 	seenQ := map[string]struct{}{strings.ToLower(strings.TrimSpace(query)): {}}
+	var out []contracts.Evidence
 	executed := 0
 	for _, sub := range rewritten {
+		if ctx.Err() != nil {
+			break
+		}
 		sq := strings.TrimSpace(sub)
 		key := strings.ToLower(sq)
 		if sq == "" {
@@ -89,17 +109,25 @@ func (c *CorrectiveRetriever) Retrieve(ctx context.Context, pr contracts.Princip
 		if subErr != nil {
 			continue
 		}
-		for _, ev := range subEv {
-			if cur, exists := byID[ev.ID]; !exists || ev.Confidence > cur.Confidence {
-				byID[ev.ID] = ev
-			}
-		}
+		out = append(out, subEv...)
 		executed++
 		if executed >= maxSub {
 			break
 		}
 	}
+	return out
+}
 
+func mergeAndSortEvidence(initial, added []contracts.Evidence, k int) []contracts.Evidence {
+	byID := make(map[string]contracts.Evidence, len(initial)+len(added))
+	for _, ev := range initial {
+		byID[ev.ID] = ev
+	}
+	for _, ev := range added {
+		if cur, exists := byID[ev.ID]; !exists || ev.Confidence > cur.Confidence {
+			byID[ev.ID] = ev
+		}
+	}
 	merged := make([]contracts.Evidence, 0, len(byID))
 	for _, ev := range byID {
 		merged = append(merged, ev)
@@ -116,5 +144,5 @@ func (c *CorrectiveRetriever) Retrieve(ctx context.Context, pr contracts.Princip
 	if k > 0 && len(merged) > k {
 		merged = merged[:k]
 	}
-	return merged, nil
+	return merged
 }

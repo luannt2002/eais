@@ -2,6 +2,7 @@ package rag
 
 import (
 	"context"
+	"github.com/luannt2002/eais/intelligence/rag/retrieve"
 	"math"
 	"testing"
 	"time"
@@ -24,7 +25,7 @@ func (r staticReranker) Rerank(_ context.Context, _ string, docs []string) ([]fl
 }
 
 func TestRelativePeakCalibratorNormalizesCompressedScale(t *testing.T) {
-	cal := RelativePeakCalibrator{MinRawPeak: 0.05}
+	cal := retrieve.RelativePeakCalibrator{MinRawPeak: 0.05}
 	got := cal.Calibrate([]float64{0.20, 0.10, 0.02})
 	if len(got) != 3 {
 		t.Fatalf("got %d scores, want 3", len(got))
@@ -35,7 +36,7 @@ func TestRelativePeakCalibratorNormalizesCompressedScale(t *testing.T) {
 }
 
 func TestRelativePeakCalibratorFailClosedBelowMinRawPeak(t *testing.T) {
-	cal := RelativePeakCalibrator{MinRawPeak: 0.05}
+	cal := retrieve.RelativePeakCalibrator{MinRawPeak: 0.05}
 	got := cal.Calibrate([]float64{0.03, 0.01, math.NaN(), math.Inf(1)})
 	for i, s := range got {
 		if s != 0 {
@@ -45,7 +46,7 @@ func TestRelativePeakCalibratorFailClosedBelowMinRawPeak(t *testing.T) {
 }
 
 func TestSigmoidLogitCalibratorHandlesExtremes(t *testing.T) {
-	cal := SigmoidLogitCalibrator{Scale: 1.0, Bias: 0.0}
+	cal := retrieve.SigmoidLogitCalibrator{Scale: 1.0, Bias: 0.0}
 	got := cal.Calibrate([]float64{0.0, 10.0, -10.0, math.NaN(), math.Inf(1), math.Inf(-1)})
 	if math.Abs(got[0]-0.5) > 1e-9 {
 		t.Fatalf("sigmoid(0) = %v, want 0.5", got[0])
@@ -74,7 +75,7 @@ func TestHybridRetrieveWithCalibratorEnforcesSilenceOnOOS(t *testing.T) {
 		Embedder:   emb,
 		Vectors:    map[string][]float32{EmbedKey(texts[0]): vecs[0]},
 		Reranker:   staticReranker{scores: []float64{0.02}},
-		Calibrator: RelativePeakCalibrator{MinRawPeak: 0.05},
+		Calibrator: retrieve.RelativePeakCalibrator{MinRawPeak: 0.05},
 		MinScore:   0.50,
 	}
 	ix.Semantic = sem

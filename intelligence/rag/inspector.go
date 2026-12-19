@@ -2,6 +2,7 @@ package rag
 
 import (
 	"fmt"
+	"github.com/luannt2002/eais/intelligence/rag/audit"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -58,7 +59,7 @@ func InspectDocument(doc Document, maxChunks int) IngestInspectReport {
 		maxChunks = 200
 	}
 	dry := IngestDryRun(doc)
-	cleanBody, _ := SanitizeIngestText(doc.Body)
+	cleanBody, _ := audit.SanitizeIngestText(doc.Body)
 	doc.Body = cleanBody
 	if doc.Tenant == "" {
 		doc.Tenant = "inspect"
@@ -108,8 +109,8 @@ func InspectDocument(doc Document, maxChunks int) IngestInspectReport {
 			out.ChunksCapped = true
 			continue
 		}
-		q := ScoreChunkQuality(c.text, 0.45)
-		flood := c.table && CleanTabularForEmbedding(c.text, 120, 6) != c.text
+		q := audit.ScoreChunkQuality(c.text, 0.45)
+		flood := c.table && audit.CleanTabularForEmbedding(c.text, 120, 6) != c.text
 		out.Chunks = append(out.Chunks, ChunkDetail{
 			Index:          i,
 			ID:             fmt.Sprintf("%s#%d", c.doc.ID, c.seq),

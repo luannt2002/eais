@@ -2,6 +2,7 @@ package rag
 
 import (
 	"fmt"
+	"github.com/luannt2002/eais/intelligence/rag/audit"
 	"strings"
 	"unicode/utf8"
 )
@@ -27,14 +28,14 @@ type IngestDryRunReport struct {
 	MinRunes          int
 	MaxRunes          int
 	Coverage          float64
-	Sanitize          SanitizeReport
+	Sanitize          audit.SanitizeReport
 	Warnings          []string
 	BlockReasons      []string
 	SampleChunks      []string
 }
 
 func IngestDryRun(doc Document) IngestDryRunReport {
-	cleanBody, san := SanitizeIngestText(doc.Body)
+	cleanBody, san := audit.SanitizeIngestText(doc.Body)
 	doc.Body = cleanBody
 	if doc.Tenant == "" {
 		doc.Tenant = "dry-run"
@@ -88,17 +89,17 @@ func IngestDryRun(doc Document) IngestDryRunReport {
 		if n < 35 {
 			rep.TinyChunks++
 		}
-		if c.table && CleanTabularForEmbedding(c.text, 120, 6) != c.text {
+		if c.table && audit.CleanTabularForEmbedding(c.text, 120, 6) != c.text {
 			rep.FloodCellsCleaned++
 		}
-		if q := ScoreChunkQuality(c.text, 0.45); !q.Passed {
+		if q := audit.ScoreChunkQuality(c.text, 0.45); !q.Passed {
 			rep.LowQualityChunks++
 		}
 		if len(rep.SampleChunks) < 5 {
 			rep.SampleChunks = append(rep.SampleChunks, em)
 		}
 	}
-	rep.Coverage, _ = CheckChunkCoverage(doc.Body, rawChunks)
+	rep.Coverage, _ = audit.CheckChunkCoverage(doc.Body, rawChunks)
 
 	if rep.LowQualityChunks*2 > rep.TotalChunks {
 		rep.BlockReasons = append(rep.BlockReasons, fmt.Sprintf("majority of chunks failed quality check (%d/%d)", rep.LowQualityChunks, rep.TotalChunks))

@@ -1,4 +1,4 @@
-package rag
+package retrieve
 
 import (
 	"golang.org/x/sync/singleflight"

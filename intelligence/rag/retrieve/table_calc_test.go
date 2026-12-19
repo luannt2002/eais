@@ -1,4 +1,4 @@
-package rag
+package retrieve
 
 import "testing"
 
@@ -53,5 +53,39 @@ func TestCalculateMarkdownTableHandlesErrors(t *testing.T) {
 	}
 	if _, err := CalculateMarkdownTable(md, "B", TableOpSum, "", ""); err == nil {
 		t.Fatal("expected error for non-numeric column")
+	}
+}
+
+func TestParseTableNumberRejectsEmbeddedSigns(t *testing.T) {
+	if _, ok := parseTableNumber("100.000 (tăng +10%)"); ok {
+		t.Fatalf("expected embedded '+' to be rejected rather than concatenated")
+	}
+	if _, ok := parseTableNumber("2026-01-01"); ok {
+		t.Fatalf("expected date with embedded '-' to be rejected")
+	}
+	if rat, ok := parseTableNumber("-1.500.000 VNĐ"); !ok || rat.RatString() != "-1500000" {
+		t.Fatalf("expected valid signed currency parsed as -1500000, got %v ok=%v", rat, ok)
+	}
+}
+
+func TestParseTableNumberDecimalSeparatorsAndOps(t *testing.T) {
+	for raw, want := range map[string]string{
+		"0.125": "1/8",
+		"0,125": "1/8",
+		"1.250": "1250",
+		"1,250": "1250",
+		"12,5":  "25/2",
+	} {
+		r, ok := parseTableNumber(raw)
+		if !ok || r.RatString() != want {
+			t.Errorf("parseTableNumber(%q) = %v (%v), want %s", raw, r, ok, want)
+		}
+	}
+	md := "| K | V |\n|---|---|\n| a | 10 |\n| b | 20 |\n| c | 30 |\n"
+	for op, want := range map[TableOp]string{TableOpSum: "60", TableOpAvg: "20", TableOpMin: "10", TableOpMax: "30", TableOpMedian: "20"} {
+		res, err := CalculateMarkdownTable(md, "V", op, "", "")
+		if err != nil || res.Formatted != want {
+			t.Errorf("CalculateMarkdownTable(%q) = %q (%v), want %s", op, res.Formatted, err, want)
+		}
 	}
 }

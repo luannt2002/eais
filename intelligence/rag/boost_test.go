@@ -2,6 +2,7 @@ package rag
 
 import (
 	"context"
+	"github.com/luannt2002/eais/intelligence/rag/retrieve"
 	"testing"
 	"time"
 
@@ -9,7 +10,7 @@ import (
 )
 
 func TestNewBoostEngineRejectsInvalidRules(t *testing.T) {
-	cases := []BoostRule{
+	cases := []retrieve.BoostRule{
 		{Name: "empty", QueryRegex: "", Bonus: 0.9},
 		{Name: "bad-regex", QueryRegex: "[unclosed", Bonus: 0.9},
 		{Name: "bad-doc-regex", QueryRegex: "POL-\\d+", DocRegex: "(unclosed", Bonus: 0.9},
@@ -18,14 +19,14 @@ func TestNewBoostEngineRejectsInvalidRules(t *testing.T) {
 		{Name: "head-negative", QueryRegex: "POL-\\d+", Bonus: 0.8, HeadRunes: -5},
 	}
 	for _, tc := range cases {
-		if _, err := NewBoostEngine([]BoostRule{tc}); err == nil {
+		if _, err := retrieve.NewBoostEngine([]retrieve.BoostRule{tc}); err == nil {
 			t.Errorf("rule %q: expected error, got nil", tc.Name)
 		}
 	}
 }
 
 func TestBoostEnginePrefersHeadMatch(t *testing.T) {
-	eng, err := NewBoostEngine([]BoostRule{
+	eng, err := retrieve.NewBoostEngine([]retrieve.BoostRule{
 		{Name: "code", QueryRegex: `POL-\d{4}`, Bonus: 0.80, HeadBonus: 0.96, HeadRunes: 30},
 	})
 	if err != nil {
@@ -40,7 +41,7 @@ func TestBoostEnginePrefersHeadMatch(t *testing.T) {
 }
 
 func TestBoostEngineRespectsACLAndTenantIsolation(t *testing.T) {
-	eng, err := NewBoostEngine([]BoostRule{
+	eng, err := retrieve.NewBoostEngine([]retrieve.BoostRule{
 		{Name: "policy-code", QueryRegex: `SOP-\d{3}`, Bonus: 0.95},
 	})
 	if err != nil {

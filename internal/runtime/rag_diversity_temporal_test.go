@@ -8,6 +8,7 @@ import (
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/intelligence/rag"
 	"github.com/luannt2002/eais/intelligence/rag/chunk"
+	"github.com/luannt2002/eais/intelligence/rag/retrieve"
 )
 
 type staticKnowledgeRetriever struct {
@@ -48,7 +49,7 @@ func TestAutoContextualizerTableCalcAndBiTemporal(t *testing.T) {
 		t.Fatalf("expected AutoContextualizer to populate Summary and keep Body, got summary=%q", enriched.Summary)
 	}
 
-	calcRes, err := rag.CalculateMarkdownTable(md, "Giá", rag.TableOpSum, "", "")
+	calcRes, err := retrieve.CalculateMarkdownTable(md, "Giá", retrieve.TableOpSum, "", "")
 	if err != nil || calcRes.Value == nil || calcRes.Value.RatString() != "3500" {
 		t.Fatalf("expected exact table SUM=3500, got %+v err=%v", calcRes, err)
 	}

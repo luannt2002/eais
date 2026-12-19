@@ -1,6 +1,7 @@
 package rag
 
 import (
+	"github.com/luannt2002/eais/intelligence/rag/audit"
 	"strings"
 	"testing"
 )
@@ -114,11 +115,11 @@ func TestChunkAuditDetectsAllDefectCategories(t *testing.T) {
 		t.Fatalf("expected 0 parse score for empty, got %d", s)
 	}
 	defects = nil
-	if s := scoreParseStage(IngestDryRunReport{TotalChunks: 3, Coverage: 0.50, Status: IngestRed, Sanitize: SanitizeReport{DefangedInjection: true}}, &defects); s != 0 {
+	if s := scoreParseStage(IngestDryRunReport{TotalChunks: 3, Coverage: 0.50, Status: IngestRed, Sanitize: audit.SanitizeReport{DefangedInjection: true}}, &defects); s != 0 {
 		t.Fatalf("expected clamped 0 parse score, got %d", s)
 	}
 	defects = nil
-	if s := scoreParseStage(IngestDryRunReport{TotalChunks: 3, Coverage: 0.75, Status: IngestYellow, Sanitize: SanitizeReport{DefangedInjection: true}}, &defects); s != 65 {
+	if s := scoreParseStage(IngestDryRunReport{TotalChunks: 3, Coverage: 0.75, Status: IngestYellow, Sanitize: audit.SanitizeReport{DefangedInjection: true}}, &defects); s != 65 {
 		t.Fatalf("expected 65 parse score, got %d", s)
 	}
 

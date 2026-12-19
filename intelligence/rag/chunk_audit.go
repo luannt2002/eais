@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"github.com/luannt2002/eais/intelligence/rag/audit"
 	"strings"
 	"unicode/utf8"
 
@@ -180,7 +181,7 @@ func scoreChunkAndEmbedStages(ix *MemoryIndex, defects *[]ChunkDefect) (int, int
 				Detail: "table chunk missing header row or column pipes",
 			})
 		}
-		if q := ScoreChunkQuality(c.text, 0.45); !q.Passed {
+		if q := audit.ScoreChunkQuality(c.text, 0.45); !q.Passed {
 			chunkScore -= 15
 			*defects = append(*defects, ChunkDefect{
 				Code: DefectLowQualityOCR, Severity: SeverityCritical, ChunkID: cid,

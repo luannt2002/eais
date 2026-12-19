@@ -2,6 +2,7 @@ package ragcases
 
 import (
 	"context"
+	"github.com/luannt2002/eais/intelligence/rag/retrieve"
 	"math"
 	"os"
 	"path/filepath"
@@ -57,7 +58,7 @@ func TestRunSemanticReleaseGateWithLive5StepDeps(t *testing.T) {
 	deps := SemanticGateDeps{
 		Embedder:   stubGateEmbedder{},
 		Reranker:   stubGateReranker{},
-		Calibrator: irag.RelativePeakCalibrator{MinRawPeak: 0.05},
+		Calibrator: retrieve.RelativePeakCalibrator{MinRawPeak: 0.05},
 		AnswerRunner: func(_ context.Context, ix *irag.MemoryIndex, p contracts.Principal, q string) (AnswerVerificationResult, error) {
 			ev, err := ix.Retrieve(context.Background(), p, q, 3)
 			if err != nil || len(ev) == 0 {

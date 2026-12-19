@@ -2,6 +2,7 @@ package rag
 
 import (
 	"context"
+	"github.com/luannt2002/eais/intelligence/rag/audit"
 	ragchunk "github.com/luannt2002/eais/intelligence/rag/chunk"
 	"strings"
 	"time"
@@ -46,7 +47,7 @@ func (c *AutoContextualizer) Enrich(ctx context.Context, doc Document) Document 
 		raw, err := c.Model.Summarize(cctx, contextualizerSystemPrompt, userPrompt)
 		cancel()
 		if err == nil {
-			cleaned, _ := SanitizeIngestText(raw)
+			cleaned, _ := audit.SanitizeIngestText(raw)
 			cleaned = strings.Join(strings.Fields(cleaned), " ")
 			if cleaned != "" {
 				doc.Summary = truncateRunes(cleaned, maxSummaryRunes)

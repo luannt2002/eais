@@ -1,9 +1,10 @@
-package rag
+package retrieve
 
 import (
 	"math"
 	"slices"
 	"strings"
+	"unicode/utf8"
 )
 
 func MMRFilter(chunks []RankedChunk, lambda, simThreshold float64, topK, minKeep int) []RankedChunk {
@@ -21,60 +22,72 @@ func MMRFilter(chunks []RankedChunk, lambda, simThreshold float64, topK, minKeep
 	}
 	limit := min(topK, len(chunks))
 	selected := make([]RankedChunk, 0, limit)
-	selectedIdx := make([]int, 0, limit)
 	used := make([]bool, len(chunks))
+	maxSim := make([]float64, len(chunks))
+	trigrams := buildMissingTrigrams(chunks)
+
+	selected = append(selected, chunks[0])
+	used[0] = true
+	lastIdx := 0
+
+	for len(selected) < limit {
+		updateMaxSim(chunks, trigrams, used, maxSim, lastIdx)
+		bestIdx, fallbackIdx := pickNextMMR(chunks, used, maxSim, lambda, simThreshold)
+		nextIdx := bestIdx
+		if nextIdx < 0 && len(selected) < minKeep {
+			nextIdx = fallbackIdx
+		}
+		if nextIdx < 0 {
+			break
+		}
+		used[nextIdx] = true
+		selected = append(selected, chunks[nextIdx])
+		lastIdx = nextIdx
+	}
+	return selected
+}
+
+func buildMissingTrigrams(chunks []RankedChunk) []map[string]struct{} {
 	trigrams := make([]map[string]struct{}, len(chunks))
 	for i, c := range chunks {
 		if len(c.Vector) == 0 {
 			trigrams[i] = charTrigrams(c.Content)
 		}
 	}
+	return trigrams
+}
 
-	selected = append(selected, chunks[0])
-	selectedIdx = append(selectedIdx, 0)
-	used[0] = true
-
-	for len(selected) < limit {
-		bestIdx := -1
-		bestMMR := -math.MaxFloat64
-		fallbackIdx := -1
-		fallbackMMR := -math.MaxFloat64
-		for i := range chunks {
-			if used[i] {
-				continue
-			}
-			maxSim := 0.0
-			for j, sel := range selected {
-				sim := chunkSimilarity(chunks[i], sel, trigrams[i], trigrams[selectedIdx[j]])
-				if sim > maxSim {
-					maxSim = sim
-				}
-			}
-			mmr := lambda*chunks[i].Score - (1.0-lambda)*maxSim
-			if mmr > fallbackMMR {
-				fallbackMMR = mmr
-				fallbackIdx = i
-			}
-			if maxSim < simThreshold && mmr > bestMMR {
-				bestMMR = mmr
-				bestIdx = i
-			}
-		}
-		if bestIdx >= 0 {
-			used[bestIdx] = true
-			selected = append(selected, chunks[bestIdx])
-			selectedIdx = append(selectedIdx, bestIdx)
+func updateMaxSim(chunks []RankedChunk, trigrams []map[string]struct{}, used []bool, maxSim []float64, lastIdx int) {
+	last := chunks[lastIdx]
+	lastTri := trigrams[lastIdx]
+	for i := range chunks {
+		if used[i] {
 			continue
 		}
-		if len(selected) < minKeep && fallbackIdx >= 0 {
-			used[fallbackIdx] = true
-			selected = append(selected, chunks[fallbackIdx])
-			selectedIdx = append(selectedIdx, fallbackIdx)
-			continue
+		if sim := chunkSimilarity(chunks[i], last, trigrams[i], lastTri); sim > maxSim[i] {
+			maxSim[i] = sim
 		}
-		break
 	}
-	return selected
+}
+
+func pickNextMMR(chunks []RankedChunk, used []bool, maxSim []float64, lambda, simThreshold float64) (bestIdx, fallbackIdx int) {
+	bestIdx, fallbackIdx = -1, -1
+	bestMMR, fallbackMMR := -math.MaxFloat64, -math.MaxFloat64
+	for i := range chunks {
+		if used[i] {
+			continue
+		}
+		mmr := lambda*chunks[i].Score - (1.0-lambda)*maxSim[i]
+		if mmr > fallbackMMR {
+			fallbackMMR = mmr
+			fallbackIdx = i
+		}
+		if maxSim[i] < simThreshold && mmr > bestMMR {
+			bestMMR = mmr
+			bestIdx = i
+		}
+	}
+	return bestIdx, fallbackIdx
 }
 
 func CliffDetectFilter(chunks []RankedChunk, dropRatio float64, forceMinKeep int) []RankedChunk {
@@ -108,11 +121,12 @@ func ApplyCharCapAndReorder(chunks []RankedChunk, maxChars int) []RankedChunk {
 	capped := make([]RankedChunk, 0, len(chunks))
 	total := 0
 	for i, c := range chunks {
-		if maxChars > 0 && i > 0 && total+len(c.Content) > maxChars {
+		n := utf8.RuneCountInString(c.Content)
+		if maxChars > 0 && i > 0 && total+n > maxChars {
 			break
 		}
 		capped = append(capped, c)
-		total += len(c.Content)
+		total += n
 	}
 	return ReorderLostInMiddle(capped)
 }
@@ -152,9 +166,11 @@ func PlanNeighborWindows(seeds []struct {
 		if _, ok := byDoc[s.DocID]; !ok {
 			docOrder = append(docOrder, s.DocID)
 		}
-		lo := max(0, s.Index-radius)
-		hi := s.Index + radius
-		byDoc[s.DocID] = append(byDoc[s.DocID], IndexWindow{DocID: s.DocID, Lo: lo, Hi: hi})
+		byDoc[s.DocID] = append(byDoc[s.DocID], IndexWindow{
+			DocID: s.DocID,
+			Lo:    max(0, s.Index-radius),
+			Hi:    s.Index + radius,
+		})
 	}
 	var merged []IndexWindow
 	for _, docID := range docOrder {
@@ -178,7 +194,7 @@ func PlanNeighborWindows(seeds []struct {
 
 func chunkSimilarity(a, b RankedChunk, triA, triB map[string]struct{}) float64 {
 	if len(a.Vector) > 0 && len(a.Vector) == len(b.Vector) {
-		return cosineSim32(a.Vector, b.Vector)
+		return CosineSim32(a.Vector, b.Vector)
 	}
 	if len(triA) == 0 || len(triB) == 0 {
 		return 0
@@ -196,7 +212,10 @@ func chunkSimilarity(a, b RankedChunk, triA, triB map[string]struct{}) float64 {
 	return float64(inter) / float64(union)
 }
 
-func cosineSim32(a, b []float32) float64 {
+func CosineSim32(a, b []float32) float64 {
+	if len(a) == 0 || len(a) != len(b) {
+		return 0
+	}
 	var dot, na, nb float64
 	for i := range a {
 		fa, fb := float64(a[i]), float64(b[i])

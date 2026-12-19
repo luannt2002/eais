@@ -3,13 +3,14 @@ package pgstore
 import (
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/intelligence/rag"
+	"github.com/luannt2002/eais/intelligence/rag/retrieve"
 )
 
 type TenantRAGConfig struct {
 	Semantic      *rag.Semantic
 	LexicalScorer rag.LexicalScorer
-	Booster       *rag.BoostEngine
-	Cache         *rag.RetrievalCache
+	Booster       *retrieve.BoostEngine
+	Cache         *retrieve.RetrievalCache
 }
 
 func (s *Store) SetTenantSemantic(tenant contracts.TenantID, sem *rag.Semantic) {
@@ -31,7 +32,7 @@ func (s *Store) SetTenantSemantic(tenant contracts.TenantID, sem *rag.Semantic) 
 	delete(s.know, tenant)
 }
 
-func (s *Store) SetTenantKnowledge(tenant contracts.TenantID, scorer rag.LexicalScorer, cache *rag.RetrievalCache, booster *rag.BoostEngine) {
+func (s *Store) SetTenantKnowledge(tenant contracts.TenantID, scorer rag.LexicalScorer, cache *retrieve.RetrievalCache, booster *retrieve.BoostEngine) {
 	if s == nil {
 		return
 	}

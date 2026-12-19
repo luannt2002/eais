@@ -5,7 +5,9 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"github.com/luannt2002/eais/intelligence/rag/audit"
 	ragchunk "github.com/luannt2002/eais/intelligence/rag/chunk"
+	"github.com/luannt2002/eais/intelligence/rag/retrieve"
 	"maps"
 	"math"
 	"slices"
@@ -32,7 +34,7 @@ type Semantic struct {
 	Vectors              map[string][]float32
 	Searcher             VectorSearcher
 	Reranker             Reranker
-	Calibrator           ScoreCalibrator
+	Calibrator           retrieve.ScoreCalibrator
 	Pool                 int
 	MinScore             float64
 	ChunkFloor, MinRatio float64
@@ -46,7 +48,7 @@ func EmbedKey(text string) string {
 func embedText(c *chunk) string {
 	t := c.text
 	if c.table {
-		t = CleanTabularForEmbedding(stripSyntheticPathLine(t, c.doc.Title), 120, 6)
+		t = audit.CleanTabularForEmbedding(stripSyntheticPathLine(t, c.doc.Title), 120, 6)
 	}
 	if s := strings.TrimSpace(c.doc.Summary); s != "" {
 		return c.doc.Title + " (" + s + "): " + t
@@ -153,10 +155,10 @@ func (ix *MemoryIndex) hybrid(ctx context.Context, pr contracts.Principal, query
 	}
 	cacheKey := ""
 	if ix.Cache != nil {
-		cacheKey = CacheKey(ctx, pr, query, k)
+		cacheKey = retrieve.CacheKey(ctx, pr, query, k)
 	}
 	if ix.Cache != nil && cacheKey != "" && len(qvec) > 0 {
-		if cached, rep, ok := ix.Cache.GetSemantic(CacheScope(ctx, pr, k), qvec, 0.96); ok {
+		if cached, rep, ok := ix.Cache.GetSemantic(retrieve.CacheScope(ctx, pr, k), qvec, 0.96); ok {
 			if dst := report(ctx); dst != nil {
 				*dst = rep
 			}
@@ -197,7 +199,7 @@ func (ix *MemoryIndex) hybrid(ctx context.Context, pr contracts.Principal, query
 		if src := report(ctx); src != nil {
 			rep = *src
 		}
-		ix.Cache.PutWithVector(pr.TenantID, cacheKey, CacheScope(ctx, pr, k), qvec, out, rep)
+		ix.Cache.PutWithVector(pr.TenantID, cacheKey, retrieve.CacheScope(ctx, pr, k), qvec, out, rep)
 	}
 	return out, nil
 }
@@ -253,12 +255,12 @@ func (ix *MemoryIndex) fuseAndRerank(ctx context.Context, sem *Semantic, query s
 	byKw := slices.DeleteFunc(slices.Clone(cs), func(x *hybridCand) bool { return x.kw == 0 || x.kw < ix.MinScore })
 	slices.SortFunc(byKw, candOrder(func(x *hybridCand) float64 { return x.kw }))
 	for r, x := range byKw {
-		x.rrf += RRFScore(r, DefaultRRFK)
+		x.rrf += retrieve.RRFScore(r, retrieve.DefaultRRFK)
 	}
 	slices.SortFunc(cs, candOrder(func(x *hybridCand) float64 { return x.cos }))
 	gate := cs[0].cos
 	for r, x := range cs {
-		x.rrf += RRFScore(r, DefaultRRFK)
+		x.rrf += retrieve.RRFScore(r, retrieve.DefaultRRFK)
 		x.score = x.cos
 	}
 	slices.SortFunc(cs, candOrder(func(x *hybridCand) float64 { return x.rrf }))

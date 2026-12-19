@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"github.com/luannt2002/eais/intelligence/rag/parse"
+	"github.com/luannt2002/eais/intelligence/rag/retrieve"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -115,21 +116,21 @@ func TestCorrectiveRetrieverBounded1HopAndSecurityIsolation(t *testing.T) {
 	prEvil := contracts.Principal{ID: "e1", TenantID: "t2", Kind: contracts.PrincipalUser, Roles: []string{"user"}}
 
 	rwFast := &stubRewriter{queries: []string{"unused"}}
-	cragFast := &CorrectiveRetriever{Base: ix, Rewriter: rwFast, ConfidentHigh: 0.1}
+	cragFast := &retrieve.CorrectiveRetriever{Base: ix, Rewriter: rwFast, ConfidentHigh: 0.1}
 	evFast, err := cragFast.Retrieve(context.Background(), pr, "chính sách hoàn trả 14 ngày", 3)
 	if err != nil || len(evFast) == 0 || rwFast.calls != 0 {
 		t.Fatalf("confident hit must skip rewriter: ev=%v calls=%d err=%v", evFast, rwFast.calls, err)
 	}
 
 	rwMiss := &stubRewriter{queries: []string{"chính sách hoàn trả", "phí vận chuyển", "extra-over-cap"}}
-	cragMiss := &CorrectiveRetriever{Base: ix, Rewriter: rwMiss, ConfidentHigh: 999.0, MaxSubQueries: 2}
+	cragMiss := &retrieve.CorrectiveRetriever{Base: ix, Rewriter: rwMiss, ConfidentHigh: 999.0, MaxSubQueries: 2}
 	evRecovered, err := cragMiss.Retrieve(context.Background(), pr, "doi tra hang va ship", 3)
 	if err != nil || len(evRecovered) == 0 || rwMiss.calls != 1 {
 		t.Fatalf("bounded 1-hop CRAG must recover evidence: ev=%v calls=%d err=%v", evRecovered, rwMiss.calls, err)
 	}
 
 	rwSec := &stubRewriter{queries: []string{"chính sách hoàn trả"}}
-	cragSec := &CorrectiveRetriever{Base: ix, Rewriter: rwSec}
+	cragSec := &retrieve.CorrectiveRetriever{Base: ix, Rewriter: rwSec}
 	if _, err := cragSec.Retrieve(context.Background(), prEvil, "hoàn trả", 3); err == nil || rwSec.calls != 0 {
 		t.Fatalf("cross-tenant policy error must fail-closed without calling rewriter: err=%v calls=%d", err, rwSec.calls)
 	}

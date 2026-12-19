@@ -1,4 +1,4 @@
-package rag
+package retrieve
 
 import (
 	"context"
@@ -90,5 +90,19 @@ func TestRetrievalCacheSemanticLookupIsolatesScopes(t *testing.T) {
 	}
 	if _, _, ok := c.GetSemantic(adminScope, []float32{0, 1, 0}, 0.96); ok {
 		t.Fatal("unrelated vector must not trigger L2 semantic cache hit")
+	}
+}
+
+func TestRetrievalCacheSemanticTieBreakIsDeterministic(t *testing.T) {
+	c := NewRetrievalCache(time.Minute, 16)
+	scope := "scope-tie"
+	vec := []float32{1, 0, 0}
+	c.PutWithVector("t1", "key-b", scope, vec, []contracts.Evidence{{ID: "ev-b"}}, contracts.RetrievalReport{})
+	c.PutWithVector("t1", "key-a", scope, vec, []contracts.Evidence{{ID: "ev-a"}}, contracts.RetrievalReport{})
+	for i := 0; i < 20; i++ {
+		ev, _, ok := c.GetSemantic(scope, vec, 0.95)
+		if !ok || len(ev) != 1 || ev[0].ID != "ev-a" {
+			t.Fatalf("iteration %d: expected deterministic winner key-a (ev-a), got %#v ok=%v", i, ev, ok)
+		}
 	}
 }

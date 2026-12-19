@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"context"
+	"github.com/luannt2002/eais/intelligence/rag/retrieve"
 	"os"
 	"path/filepath"
 	"strings"
@@ -41,9 +42,9 @@ func TestLoadEnterpriseRAGConfigValidationAndWiring(t *testing.T) {
 	}
 
 	ix := rag.NewMemoryIndex("t1", []rag.Document{{ID: "D1", Tenant: "t1", Title: "T", ACL: []string{"user"}, Body: "Hello 100"}})
-	gl := rag.NewWorkspaceGlossary("t1", "ws1", "v1", map[string]string{"hi": "hello"})
+	gl := retrieve.NewWorkspaceGlossary("t1", "ws1", "v1", map[string]string{"hi": "hello"})
 	wired := WireKnowledgeRetriever(ix, cfg, gl, stubWiringRewriter{})
-	if _, ok := wired.(*rag.CorrectiveRetriever); !ok {
+	if _, ok := wired.(*retrieve.CorrectiveRetriever); !ok {
 		t.Fatalf("expected CorrectiveRetriever wrapping AdaptiveRetriever, got %T", wired)
 	}
 	if ix.Glossary != gl {

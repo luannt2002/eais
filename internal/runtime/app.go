@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/luannt2002/eais/intelligence/rag/retrieve"
 	"log/slog"
 	"math"
 	"os"
@@ -185,15 +186,15 @@ func (a *App) ConfigureKnowledge() error {
 	if a.RT.Meta.LexicalScoring == meta.LexicalBM25 {
 		scorer = rag.DefaultBM25Scorer()
 	}
-	var cache *rag.RetrievalCache
+	var cache *retrieve.RetrievalCache
 	if a.RT.Meta.RetrievalCacheTTLSeconds > 0 {
-		cache = rag.NewRetrievalCache(time.Duration(a.RT.Meta.RetrievalCacheTTLSeconds)*time.Second, 512)
+		cache = retrieve.NewRetrievalCache(time.Duration(a.RT.Meta.RetrievalCacheTTLSeconds)*time.Second, 512)
 	}
-	var booster *rag.BoostEngine
+	var booster *retrieve.BoostEngine
 	if len(a.RT.Meta.BoostRules) > 0 {
-		rules := make([]rag.BoostRule, len(a.RT.Meta.BoostRules))
+		rules := make([]retrieve.BoostRule, len(a.RT.Meta.BoostRules))
 		for i, r := range a.RT.Meta.BoostRules {
-			rules[i] = rag.BoostRule{
+			rules[i] = retrieve.BoostRule{
 				Name:       r.Name,
 				QueryRegex: r.QueryRegex,
 				DocRegex:   r.DocRegex,
@@ -202,7 +203,7 @@ func (a *App) ConfigureKnowledge() error {
 				HeadRunes:  r.HeadRunes,
 			}
 		}
-		eng, err := rag.NewBoostEngine(rules)
+		eng, err := retrieve.NewBoostEngine(rules)
 		if err != nil {
 			return err
 		}
@@ -212,12 +213,12 @@ func (a *App) ConfigureKnowledge() error {
 	return nil
 }
 
-func buildCalibrator(th meta.RerankThresholds) rag.ScoreCalibrator {
+func buildCalibrator(th meta.RerankThresholds) retrieve.ScoreCalibrator {
 	switch th.Calibration {
 	case meta.CalibrationRelativePeak:
-		return rag.RelativePeakCalibrator{MinRawPeak: th.MinRawPeak}
+		return retrieve.RelativePeakCalibrator{MinRawPeak: th.MinRawPeak}
 	case meta.CalibrationSigmoidLogit:
-		return rag.SigmoidLogitCalibrator{Scale: th.SigmoidScale, Bias: th.SigmoidBias}
+		return retrieve.SigmoidLogitCalibrator{Scale: th.SigmoidScale, Bias: th.SigmoidBias}
 	default:
 		return nil
 	}

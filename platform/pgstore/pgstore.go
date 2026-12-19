@@ -15,6 +15,7 @@ import (
 	"github.com/luannt2002/eais/data/entityresolution"
 	"github.com/luannt2002/eais/data/sourceoftruth"
 	"github.com/luannt2002/eais/intelligence/rag"
+	"github.com/luannt2002/eais/intelligence/rag/retrieve"
 	"golang.org/x/sync/singleflight"
 )
 
@@ -28,8 +29,8 @@ type Store struct {
 
 	Semantic      *rag.Semantic
 	LexicalScorer rag.LexicalScorer
-	Booster       *rag.BoostEngine
-	Cache         *rag.RetrievalCache
+	Booster       *retrieve.BoostEngine
+	Cache         *retrieve.RetrievalCache
 	VectorBackend VectorBackend
 	tablePrefix   string
 }

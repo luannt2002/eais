@@ -142,7 +142,7 @@ func TestPreLLMWorldClassInvariants(t *testing.T) {
 	})
 
 	t.Run("Pillar8_SuppressDuplicateRootTitleGhostChunk", func(t *testing.T) {
-		md := CSVToMarkdown("Vùng triệt,Giá\nMép,899000\nNách,1199000\n", "BangGiaSpa", 25, 550)
+		md := parse.CSVToMarkdown("Vùng triệt,Giá\nMép,899000\nNách,1199000\n", "BangGiaSpa", 25, 550)
 		ix := NewMemoryIndex("t", []Document{{ID: "D4", Tenant: "t", Title: "BangGiaSpa", ACL: []string{"user"}, Body: md}})
 		texts := ix.EmbedTexts()
 		if len(texts) != 2 {

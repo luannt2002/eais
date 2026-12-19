@@ -8,6 +8,7 @@ import (
 
 	"github.com/luannt2002/eais/core/contracts"
 	irag "github.com/luannt2002/eais/intelligence/rag"
+	"github.com/luannt2002/eais/intelligence/rag/retrieve"
 	"github.com/luannt2002/eais/reliability/grader"
 )
 
@@ -48,7 +49,7 @@ type AnswerVerificationResult struct {
 type SemanticGateDeps struct {
 	Embedder     irag.Embedder
 	Reranker     irag.Reranker
-	Calibrator   irag.ScoreCalibrator
+	Calibrator   retrieve.ScoreCalibrator
 	AnswerRunner func(ctx context.Context, ix *irag.MemoryIndex, pr contracts.Principal, query string) (AnswerVerificationResult, error)
 }
 

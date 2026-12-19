@@ -2,6 +2,8 @@ package rag
 
 import (
 	"context"
+	"github.com/luannt2002/eais/intelligence/rag/parse"
+	"github.com/luannt2002/eais/intelligence/rag/retrieve"
 	"strings"
 	"sync"
 	"testing"
@@ -11,7 +13,7 @@ import (
 
 func TestIngestDryRunTrafficLightGate(t *testing.T) {
 	t.Run("ShortTableWithoutSummaryIsYellowAndFlipsGreenWithSummary", func(t *testing.T) {
-		body := CSVToMarkdown("Vùng triệt,Combo 10 (VND)\nMép,899000\nNách,1199000\n", "BangGia", 25, 550)
+		body := parse.CSVToMarkdown("Vùng triệt,Combo 10 (VND)\nMép,899000\nNách,1199000\n", "BangGia", 25, 550)
 		doc := Document{ID: "D-SHORT", Tenant: "t1", Title: "BangGia", ACL: []string{"user"}, Body: body}
 		rep := IngestDryRun(doc)
 		if rep.Status != IngestYellow {
@@ -63,7 +65,7 @@ func TestIngestDryRunTrafficLightGate(t *testing.T) {
 }
 
 func TestDocumentSummaryContextualRetrieval(t *testing.T) {
-	body := CSVToMarkdown("Vùng triệt,Combo 10 (VND)\nMép,899000\nToàn thân,11999000\n", "BangGia", 25, 550)
+	body := parse.CSVToMarkdown("Vùng triệt,Combo 10 (VND)\nMép,899000\nToàn thân,11999000\n", "BangGia", 25, 550)
 	pr := contracts.Principal{ID: "u1", TenantID: "t1", Kind: contracts.PrincipalUser, Roles: []string{"user"}}
 
 	ixWithSummary := NewMemoryIndex("t1", []Document{{
@@ -93,10 +95,10 @@ func TestDocumentSummaryContextualRetrieval(t *testing.T) {
 
 func TestWorkspaceGlossaryPolysemyIsolationAndConcurrency(t *testing.T) {
 	rawMap := map[string]string{"mép": "vùng ria mặt thẩm mỹ", "bn": "bao nhiêu"}
-	gBeauty := NewWorkspaceGlossary("t1", "ws-beauty", "v1", rawMap)
+	gBeauty := retrieve.NewWorkspaceGlossary("t1", "ws-beauty", "v1", rawMap)
 	rawMap["mép"] = "MUTATED"
 
-	gAuto := NewWorkspaceGlossary("t1", "ws-auto", "v1", map[string]string{
+	gAuto := retrieve.NewWorkspaceGlossary("t1", "ws-auto", "v1", map[string]string{
 		"mép": "talông vành vỏ cao su",
 		"bn":  "bao nhiêu",
 	})

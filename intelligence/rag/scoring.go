@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/data/normalization"
+	"github.com/luannt2002/eais/intelligence/rag/retrieve"
 	"maps"
 	"math"
 	"slices"
@@ -19,7 +20,7 @@ func (ix *MemoryIndex) Retrieve(ctx context.Context, pr contracts.Principal, que
 	}
 	cacheKey := ""
 	if ix.Cache != nil {
-		cacheKey = CacheKey(ctx, pr, query, k)
+		cacheKey = retrieve.CacheKey(ctx, pr, query, k)
 		if cached, rep, ok := ix.Cache.Get(cacheKey); ok {
 			*report(ctx) = rep
 			return cached, nil

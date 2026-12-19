@@ -3,6 +3,7 @@ package runtime
 import (
 	"context"
 	"fmt"
+	"github.com/luannt2002/eais/intelligence/rag/retrieve"
 	"io"
 	"net/http"
 	"os"
@@ -131,19 +132,19 @@ func BuildAutoContextualizer(summarizer rag.TextSummarizer) *rag.AutoContextuali
 	return &rag.AutoContextualizer{Model: summarizer}
 }
 
-func WireKnowledgeRetriever(ix *rag.MemoryIndex, cfg EnterpriseRAGConfig, glossary *rag.WorkspaceGlossary, rewriter rag.QueryRewriter) pipeline.KnowledgeRetriever {
+func WireKnowledgeRetriever(ix *rag.MemoryIndex, cfg EnterpriseRAGConfig, glossary *retrieve.WorkspaceGlossary, rewriter retrieve.QueryRewriter) pipeline.KnowledgeRetriever {
 	if ix == nil {
 		return nil
 	}
 	if glossary != nil {
 		ix.Glossary = glossary
 	}
-	var base rag.Retriever = ix
+	var base retrieve.Retriever = ix
 	if cfg.RetrievalStrategy != rag.StrategyRAG {
 		base = rag.NewAdaptiveRetriever(ix, cfg.RetrievalStrategy, cfg.FullContextMaxRune)
 	}
 	if cfg.CRAGEnabled && rewriter != nil {
-		return &rag.CorrectiveRetriever{
+		return &retrieve.CorrectiveRetriever{
 			Base:          base,
 			Rewriter:      rewriter,
 			ConfidentHigh: cfg.CRAGConfidentHigh,
@@ -168,14 +169,14 @@ func (d *diverseRetriever) Retrieve(ctx context.Context, pr contracts.Principal,
 	if err != nil || len(ev) <= 2 {
 		return ev, err
 	}
-	ranked := make([]rag.RankedChunk, len(ev))
+	ranked := make([]retrieve.RankedChunk, len(ev))
 	byID := make(map[string]contracts.Evidence, len(ev))
 	for i, e := range ev {
-		ranked[i] = rag.RankedChunk{ID: e.ID, Content: e.Text, Score: e.Confidence}
+		ranked[i] = retrieve.RankedChunk{ID: e.ID, Content: e.Text, Score: e.Confidence}
 		byID[e.ID] = e
 	}
-	filtered := rag.MMRFilter(ranked, 0.7, 0.88, len(ev), 2)
-	ordered := rag.ReorderLostInMiddle(filtered)
+	filtered := retrieve.MMRFilter(ranked, 0.7, 0.88, len(ev), 2)
+	ordered := retrieve.ReorderLostInMiddle(filtered)
 	out := make([]contracts.Evidence, 0, len(ordered))
 	for _, r := range ordered {
 		if e, ok := byID[r.ID]; ok {
@@ -187,7 +188,7 @@ func (d *diverseRetriever) Retrieve(ctx context.Context, pr contracts.Principal,
 
 type glossaryRetriever struct {
 	base     pipeline.KnowledgeRetriever
-	glossary *rag.WorkspaceGlossary
+	glossary *retrieve.WorkspaceGlossary
 }
 
 func (g *glossaryRetriever) Retrieve(ctx context.Context, pr contracts.Principal, query string, k int) ([]contracts.Evidence, error) {
@@ -207,7 +208,7 @@ func WrapKnowledgeWithGlossary(base pipeline.KnowledgeRetriever, tenantID contra
 	}
 	return &glossaryRetriever{
 		base:     base,
-		glossary: rag.NewWorkspaceGlossary(tenantID, "", epoch, terms),
+		glossary: retrieve.NewWorkspaceGlossary(tenantID, "", epoch, terms),
 	}
 }
 
@@ -239,7 +240,7 @@ func WrapKnowledgeWithCRAG(base pipeline.KnowledgeRetriever, cfg EnterpriseRAGCo
 	if base == nil || !cfg.CRAGEnabled || rewriter == nil {
 		return base
 	}
-	return &rag.CorrectiveRetriever{
+	return &retrieve.CorrectiveRetriever{
 		Base:          base,
 		Rewriter:      pipelineToRAGRewriter{inner: rewriter},
 		Sanitizer:     traces.Sanitize,
