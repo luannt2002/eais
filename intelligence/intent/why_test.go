@@ -9,7 +9,7 @@ import (
 	"github.com/luannt2002/eais/core/contracts"
 )
 
-func dauTerm() contracts.Span {
+func fuelTerm() contracts.Span {
 	return contracts.Span{Kind: contracts.ValueTerm, Raw: "dầu", Value: contracts.Value{Kind: contracts.ValueTerm, Text: "diesel_fuel"}, Confidence: 1}
 }
 
@@ -39,7 +39,7 @@ func TestClassifyExplainFullMatchAndPartialMatch(t *testing.T) {
 		}
 	}
 
-	r = set.Classify(contracts.NormalizedInput{Raw: raw, Spans: []contracts.Span{dauTerm()}}, contracts.Resolution{}, testNow)
+	r = set.Classify(contracts.NormalizedInput{Raw: raw, Spans: []contracts.Span{fuelTerm()}}, contracts.Resolution{}, testNow)
 	if r.Intent.Name != "issued" {
 		t.Fatalf("tiền đề: ý định %q", r.Intent.Name)
 	}
@@ -113,7 +113,7 @@ func TestClassifySourceCandidateClarify(t *testing.T) {
 
 	yes := func(string) bool { return true }
 	set, _ := Compile([]Def{{Name: "q", Route: "SQL_QUERY", Keywords: []string{"cấp"}, Terms: []string{"diesel_fuel"}, Capability: "m"}}, yes, yes)
-	nm := set.Classify(contracts.NormalizedInput{Raw: "máy 03 dầu", Spans: []contracts.Span{dauTerm()}},
+	nm := set.Classify(contracts.NormalizedInput{Raw: "máy 03 dầu", Spans: []contracts.Span{fuelTerm()}},
 		contracts.Resolution{Ambiguous: []contracts.AmbiguousMention{alias("may 3", "equipment", dz, ex)}}, testNow)
 	if len(nm.NeedMeaning) == 0 {
 		t.Fatalf("tiền đề: phải hỏi lại nghĩa số liệu: %+v", nm)
@@ -134,13 +134,13 @@ func TestClassifySourceCandidateNoDuplicates(t *testing.T) {
 	}
 	yes := func(string) bool { return true }
 	set, _ := Compile([]Def{{Name: "q", Route: "SQL_QUERY", Keywords: []string{"cấp"}, Terms: []string{"diesel_fuel"}, Capability: "m"}}, yes, yes)
-	nm := set.Classify(contracts.NormalizedInput{Raw: "máy 03 dầu", Spans: []contracts.Span{dauTerm()}}, contracts.Resolution{Ambiguous: three}, testNow)
+	nm := set.Classify(contracts.NormalizedInput{Raw: "máy 03 dầu", Spans: []contracts.Span{fuelTerm()}}, contracts.Resolution{Ambiguous: three}, testNow)
 	if len(nm.NeedMeaning) == 0 || len(nm.Why.Origins) != 2 {
 		t.Errorf("hỏi lại nghĩa số liệu: muốn 2 nguồn, được %+v (NeedMeaning=%v)", nm.Why.Origins, nm.NeedMeaning)
 	}
 }
 
-func TestClassifyExtractClauseHoiUnescapedQuotes(t *testing.T) {
+func TestClassifyFocusClauseReasonPreservesQuotes(t *testing.T) {
 	yes := func(string) bool { return true }
 	set, _ := Compile([]Def{{Name: "q", Route: "SQL_QUERY", Keywords: []string{"cấp"}, Capability: "m"}}, yes, yes)
 	set.SetOptions(Options{FocusMarkers: []string{"đúng không"}})
@@ -151,7 +151,7 @@ func TestClassifyExtractClauseHoiUnescapedQuotes(t *testing.T) {
 	}
 }
 
-func TestClassifyExplainNumberQuantityIntentYeuAndCumFromKey(t *testing.T) {
+func TestClassifyExplainWeakIntentCountAndKeywordTie(t *testing.T) {
 	yes := func(string) bool { return true }
 	slots := []SlotDef{{Name: "subject", From: "entity", Types: []string{"equipment"}, Required: true}, {Name: "period", From: "period", Default: "today"}}
 	in := contracts.NormalizedInput{Raw: "EX-03 dầu đúng không", Spans: []contracts.Span{
@@ -198,7 +198,7 @@ func TestClassifyExplainNumberQuantityIntentYeuAndCumFromKey(t *testing.T) {
 	}
 }
 
-func TestClassifyExplainSlotPeriodMissingMetricMissingAndKnowledgeHoa(t *testing.T) {
+func TestClassifyExplainMissingPeriodMetricAndTiedKnowledge(t *testing.T) {
 	yes := func(string) bool { return true }
 	subject := SlotDef{Name: "subject", From: "entity", Types: []string{"equipment"}, Required: true}
 	ex := ent("EX-03", "equipment")

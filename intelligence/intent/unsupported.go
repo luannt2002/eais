@@ -2,17 +2,16 @@ package intent
 
 import (
 	"fmt"
-	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/data/normalization"
 	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/luannt2002/eais/core/contracts"
+	"github.com/luannt2002/eais/data/normalization"
 )
 
-func (s *Set) inRange(metric string, v contracts.Value) bool {
-	return s.opt.ValueInRange == nil || s.opt.ValueInRange(metric, v)
-}
+const SignalStatedValue = "stated_value"
 
 func (s *Set) UnsupportedCue(text string) bool {
 	return slices.ContainsFunc(s.cues, func(c string) bool { return normalization.ContainsPhrase(text, c) })
@@ -31,78 +30,13 @@ func (s *Set) unsupportedIn(in contracts.NormalizedInput, rawBG string, res cont
 	if len(prem) > 0 {
 		qStart = prem[len(prem)-1][1]
 	}
-
 	measured := s.volumeFigureIn(in, qStart, len(in.Raw))
 	clauses := clauseSpans(in.Raw)
+	metricAsk := s.hasMetricAsk(in, counts)
 	var out []Unsupported
-	markers := s.askMarkers
-
-	metricAsk := slices.ContainsFunc(in.SpansOf(contracts.ValueTerm), func(sp contracts.Span) bool {
-		return slices.ContainsFunc(s.defs, func(d Def) bool { return slices.Contains(d.Terms, sp.Value.Text) })
-	})
-	for i, d := range s.defs {
-		if r := contracts.RouteKind(d.Route); counts[i] > 0 && (r == contracts.RouteSQLQuery || r == contracts.RouteCalculation) {
-			metricAsk = true
-		}
-	}
 	for _, u := range s.opt.Unsupported {
-		why := ""
-		for ci, c := range clauses {
-			ct := rawBG[c[0]:c[1]]
-			at := firstSpan(ct, u.Cues)
-			if at < 0 && metricAsk && s.asking(ct) {
-				at = firstSpan(ct, u.WeakCues)
-			}
-			if at < 0 {
-				continue
-			}
-
-			others := slices.ContainsFunc(clauses, func(n [2]int) bool { return n != c && s.consequent(in, res, rawBG, n[0], n[1]) })
-			if s.denied(in, res, rawBG, c, at) || s.conditional(ct, at, others) {
-				w.reason("cụm báo nghĩa %s ở mệnh đề %s bị bỏ qua: mệnh đề nói không cần / để sau, phủ định hay nêu điều kiện (S4BS-05)", u.Name, contracts.Quote(ct))
-				continue
-			}
-			if u.NeedsValue {
-
-				askedAt := func(j int) bool {
-					cj := rawBG[clauses[j][0]:clauses[j][1]]
-					if j != ci {
-						if s.asking(cj) {
-							return true
-						}
-					} else if s.askedCue(in, res, ct, c[0], at) {
-						return true
-					}
-					next := ""
-					if j+1 < len(clauses) {
-						next = rawBG[clauses[j+1][0]:clauses[j+1][1]]
-					}
-					return strings.TrimSpace(next) != "" && s.onlyMarkers(next, markers)
-				}
-				if askedAt(ci) {
-					continue
-				}
-
-				figure := s.hasFigure(in, res, c[0], c[1])
-				for _, nj := range []int{ci + 1, ci - 1} {
-					figure = figure || nj >= 0 && nj < len(clauses) && s.hasFigure(in, res, clauses[nj][0], clauses[nj][1]) && !askedAt(nj)
-				}
-				if figure {
-					if slices.Contains(prem, c) && len(strings.Fields(ct[:at])) > 1 {
-						continue
-					}
-				} else if !s.attachedRequest(clauses, ci, rawBG) {
-					continue
-				}
-			}
-			why = fmt.Sprintf("cụm báo nghĩa ở mệnh đề %s", contracts.Quote(ct))
-			break
-		}
-
-		if why == "" && slices.ContainsFunc(u.Signals, func(sig string) bool {
-			kind, _, _ := strings.Cut(sig, ":")
-			return sig != SignalStatedValue && (kind != "span" || !measured) && s.signalHit(sig, in, qStart, len(in.Raw))
-		}) {
+		why := s.matchUnsupportedClause(u, in, rawBG, res, prem, clauses, metricAsk, w)
+		if why == "" && s.matchUnsupportedSignal(u, in, qStart, measured) {
 			why = "tín hiệu cấu trúc ở phần quyết định của câu"
 		}
 		if why != "" {
@@ -110,17 +44,97 @@ func (s *Set) unsupportedIn(in contracts.NormalizedInput, rawBG string, res cont
 			out = append(out, u)
 		}
 	}
-
 	if len(out) == 0 && s.statedValue(in, res) {
-		for _, u := range s.opt.Unsupported {
-			if slices.Contains(u.Signals, SignalStatedValue) {
-				w.reason("nghĩa chưa hỗ trợ %s: câu nêu một giá trị (thực thể + con số có đơn vị) mà không có dấu hiệu hỏi hay xác nhận (cụm hỏi, \"?\", đuôi \"… không\") — là lệnh ghi bất kể động từ (D-OP-18 = c)", u.Name)
-				out = append(out, u)
-				break
-			}
+		if u, ok := s.statedValueUnsupported(); ok {
+			w.reason("nghĩa chưa hỗ trợ %s: câu nêu một giá trị (thực thể + con số có đơn vị) mà không có dấu hiệu hỏi hay xác nhận (cụm hỏi, \"?\", đuôi \"… không\") — là lệnh ghi bất kể động từ (D-OP-18 = c)", u.Name)
+			out = append(out, u)
 		}
 	}
 	return out
+}
+
+func (s *Set) hasMetricAsk(in contracts.NormalizedInput, counts []int) bool {
+	if slices.ContainsFunc(in.SpansOf(contracts.ValueTerm), func(sp contracts.Span) bool {
+		return slices.ContainsFunc(s.defs, func(d Def) bool { return slices.Contains(d.Terms, sp.Value.Text) })
+	}) {
+		return true
+	}
+	for i, d := range s.defs {
+		if r := contracts.RouteKind(d.Route); counts[i] > 0 && (r == contracts.RouteSQLQuery || r == contracts.RouteCalculation) {
+			return true
+		}
+	}
+	return false
+}
+
+func (s *Set) matchUnsupportedClause(u Unsupported, in contracts.NormalizedInput, rawBG string, res contracts.Resolution, prem, clauses [][2]int, metricAsk bool, w *Why) string {
+	for ci, c := range clauses {
+		ct := rawBG[c[0]:c[1]]
+		at := firstSpan(ct, u.Cues)
+		if at < 0 && metricAsk && s.asking(ct) {
+			at = firstSpan(ct, u.WeakCues)
+		}
+		if at < 0 {
+			continue
+		}
+		others := slices.ContainsFunc(clauses, func(n [2]int) bool { return n != c && s.consequent(in, res, rawBG, n[0], n[1]) })
+		if s.denied(in, res, rawBG, c, at) || s.conditional(ct, at, others) {
+			w.reason("cụm báo nghĩa %s ở mệnh đề %s bị bỏ qua: mệnh đề nói không cần / để sau, phủ định hay nêu điều kiện (S4BS-05)", u.Name, contracts.Quote(ct))
+			continue
+		}
+		if u.NeedsValue && !s.unsupportedValuePresent(in, res, rawBG, prem, clauses, ci, at) {
+			continue
+		}
+		return fmt.Sprintf("cụm báo nghĩa ở mệnh đề %s", contracts.Quote(ct))
+	}
+	return ""
+}
+
+func (s *Set) unsupportedValuePresent(in contracts.NormalizedInput, res contracts.Resolution, rawBG string, prem, clauses [][2]int, ci, at int) bool {
+	c := clauses[ci]
+	ct := rawBG[c[0]:c[1]]
+	askedAt := func(j int) bool {
+		cj := rawBG[clauses[j][0]:clauses[j][1]]
+		if j != ci {
+			if s.asking(cj) {
+				return true
+			}
+		} else if s.askedCue(in, res, ct, c[0], at) {
+			return true
+		}
+		if j+1 < len(clauses) {
+			next := rawBG[clauses[j+1][0]:clauses[j+1][1]]
+			return strings.TrimSpace(next) != "" && s.onlyMarkers(next, s.askMarkers)
+		}
+		return false
+	}
+	if askedAt(ci) {
+		return false
+	}
+	figure := s.hasFigure(in, res, c[0], c[1])
+	for _, nj := range []int{ci + 1, ci - 1} {
+		figure = figure || nj >= 0 && nj < len(clauses) && s.hasFigure(in, res, clauses[nj][0], clauses[nj][1]) && !askedAt(nj)
+	}
+	if figure {
+		return !(slices.Contains(prem, c) && len(strings.Fields(ct[:at])) > 1)
+	}
+	return s.attachedRequest(clauses, ci, rawBG)
+}
+
+func (s *Set) matchUnsupportedSignal(u Unsupported, in contracts.NormalizedInput, qStart int, measured bool) bool {
+	return slices.ContainsFunc(u.Signals, func(sig string) bool {
+		kind, _, _ := strings.Cut(sig, ":")
+		return sig != SignalStatedValue && (kind != "span" || !measured) && s.signalHit(sig, in, qStart, len(in.Raw))
+	})
+}
+
+func (s *Set) statedValueUnsupported() (Unsupported, bool) {
+	for _, u := range s.opt.Unsupported {
+		if slices.Contains(u.Signals, SignalStatedValue) {
+			return u, true
+		}
+	}
+	return Unsupported{}, false
 }
 
 func (s *Set) statedValue(in contracts.NormalizedInput, res contracts.Resolution) bool {
@@ -128,12 +142,8 @@ func (s *Set) statedValue(in contracts.NormalizedInput, res contracts.Resolution
 }
 
 func (s *Set) statedFigure(in contracts.NormalizedInput, res contracts.Resolution, start, end int) bool {
-	inName := func(sp contracts.Span) bool {
-		return slices.ContainsFunc(res.Entities, func(e contracts.EntityRef) bool { return e.Start <= sp.Start && sp.End <= e.End }) ||
-			slices.ContainsFunc(res.Ambiguous, func(m contracts.AmbiguousMention) bool { return m.Start <= sp.Start && sp.End <= m.End })
-	}
 	return slices.ContainsFunc(in.SpansOf(contracts.ValueQuantity), func(sp contracts.Span) bool {
-		return sp.Start >= start && sp.End <= end && !inName(sp) && s.fitsAnyMetric(sp.Value)
+		return sp.Start >= start && sp.End <= end && !inEntityName(res, sp) && s.fitsAnyMetric(sp.Value)
 	})
 }
 
@@ -182,8 +192,6 @@ func (s *Set) attachedRequest(clauses [][2]int, ci int, rawBG string) bool {
 	}
 	return false
 }
-
-const SignalStatedValue = "stated_value"
 
 func firstSpan(text string, phrases []string) int {
 	at := -1

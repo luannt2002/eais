@@ -79,32 +79,38 @@ func (s *Set) SetOptions(o Options) {
 		if d.Weak || len(d.MetricByTerm) == 0 {
 			continue
 		}
-		var metrics []string
-		for _, m := range d.MetricByTerm {
-			if !slices.Contains(metrics, m) {
-				metrics = append(metrics, m)
-			}
+		hit[i].Keywords = expandSourceKeywords(d, o.SourceNames, o.SourceVerbs)
+	}
+	s.hit = hit
+}
+
+func expandSourceKeywords(d Def, sourceNames func(string) []string, sourceVerbs []string) []string {
+	metricSet := make(map[string]struct{}, len(d.MetricByTerm))
+	metrics := make([]string, 0, len(d.MetricByTerm))
+	for _, m := range d.MetricByTerm {
+		if _, seen := metricSet[m]; !seen {
+			metricSet[m] = struct{}{}
+			metrics = append(metrics, m)
 		}
-		sort.Strings(metrics)
-		kw := slices.Clone(d.Keywords)
-		seenKw := make(map[string]struct{}, len(kw))
-		for _, k := range kw {
-			seenKw[k] = struct{}{}
-		}
-		for _, m := range metrics {
-			for _, name := range o.SourceNames(m) {
-				for _, verb := range o.SourceVerbs {
-					k := name + " " + verb
-					if _, dup := seenKw[k]; !dup {
-						seenKw[k] = struct{}{}
-						kw = append(kw, k)
-					}
+	}
+	sort.Strings(metrics)
+	kw := slices.Clone(d.Keywords)
+	seenKw := make(map[string]struct{}, len(kw))
+	for _, k := range kw {
+		seenKw[k] = struct{}{}
+	}
+	for _, m := range metrics {
+		for _, name := range sourceNames(m) {
+			for _, verb := range sourceVerbs {
+				k := name + " " + verb
+				if _, dup := seenKw[k]; !dup {
+					seenKw[k] = struct{}{}
+					kw = append(kw, k)
 				}
 			}
 		}
-		hit[i].Keywords = kw
 	}
-	s.hit = hit
+	return kw
 }
 
 func (s *Set) hitDefs() []Def {

@@ -1,11 +1,12 @@
 package intent
 
 import (
-	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/data/normalization"
 	"slices"
 	"strings"
 	"unicode"
+
+	"github.com/luannt2002/eais/core/contracts"
+	"github.com/luannt2002/eais/data/normalization"
 )
 
 func (s *Set) backgroundRanges(raw string) (out [][2]int) {
@@ -38,31 +39,28 @@ func clauseSpans(text string) (spans [][2]int) {
 	return append(spans, [2]int{start, len(text)})
 }
 
-func (s *Set) premiseRanges(in contracts.NormalizedInput, res contracts.Resolution) [][2]int {
+func (s *Set) premiseRanges(in contracts.NormalizedInput, res contracts.Resolution, rawBG string) [][2]int {
 	raw := in.Raw
 	cl := clauseSpans(raw)
 	if len(cl) < 2 {
 		return nil
 	}
-	markers := s.askMarkers
 	q := slices.IndexFunc(cl, func(c [2]int) bool {
 		return s.asking(raw[c[0]:c[1]])
 	})
 	if q < 0 {
 		return nil
 	}
-	if q > 0 && s.onlyMarkers(raw[cl[q][0]:cl[q][1]], markers) {
+	if q > 0 && s.onlyMarkers(raw[cl[q][0]:cl[q][1]], s.askMarkers) {
 		q--
 	}
 	var out [][2]int
 	for i := range cl {
-
 		if i != q && s.hasFigure(in, res, cl[i][0], cl[i][1]) {
 			out = append(out, cl[i])
 		}
 	}
-
-	if len(out) == 0 || !s.ownMetric(maskRanges(raw, s.backgroundRanges(raw))[cl[q][0]:cl[q][1]], s.hasFigure(in, res, cl[q][0], cl[q][1])) {
+	if len(out) == 0 || !s.ownMetric(rawBG[cl[q][0]:cl[q][1]], s.hasFigure(in, res, cl[q][0], cl[q][1])) {
 		return nil
 	}
 	return out
@@ -74,8 +72,9 @@ func (s *Set) ownMetric(clause string, hasOwnFigure bool) bool {
 			continue
 		}
 		for _, k := range d.Keywords {
+			fields := strings.Fields(k)
 			missing := 0
-			for _, w := range strings.Fields(k) {
+			for _, w := range fields {
 				if len(normalization.PhraseSpans(clause, w)) == 0 {
 					missing++
 				}
@@ -83,7 +82,7 @@ func (s *Set) ownMetric(clause string, hasOwnFigure bool) bool {
 			if missing == 0 {
 				return true
 			}
-			if hasOwnFigure && missing < len(strings.Fields(k)) && !s.neutralOnly(k, clause) {
+			if hasOwnFigure && missing < len(fields) && !s.neutralOnly(k, clause) {
 				return true
 			}
 		}
@@ -117,14 +116,15 @@ func (s *Set) onlyMarkers(clause string, markers []string) bool {
 
 var defaultLabelContext = new(normalization.Engine).LabelContext
 
+func inEntityName(res contracts.Resolution, sp contracts.Span) bool {
+	return slices.ContainsFunc(res.Entities, func(e contracts.EntityRef) bool { return e.Start <= sp.Start && sp.End <= e.End }) ||
+		slices.ContainsFunc(res.Ambiguous, func(m contracts.AmbiguousMention) bool { return m.Start <= sp.Start && sp.End <= m.End })
+}
+
 func (s *Set) hasFigure(in contracts.NormalizedInput, res contracts.Resolution, start, end int) bool {
 	labels := s.opt.Labels
 	if labels == nil {
 		labels = defaultLabelContext
-	}
-	inName := func(sp contracts.Span) bool {
-		return slices.ContainsFunc(res.Entities, func(e contracts.EntityRef) bool { return e.Start <= sp.Start && sp.End <= e.End }) ||
-			slices.ContainsFunc(res.Ambiguous, func(m contracts.AmbiguousMention) bool { return m.Start <= sp.Start && sp.End <= m.End })
 	}
 	return slices.ContainsFunc(in.Spans, func(sp contracts.Span) bool {
 		if sp.Start < start || sp.End > end {
@@ -135,14 +135,14 @@ func (s *Set) hasFigure(in contracts.NormalizedInput, res contracts.Resolution, 
 			return true
 		case contracts.ValueNumber:
 			_, period := normalization.PeriodQualifier(in.Raw, sp.Start, sp.End)
-			return !inName(sp) && !period && !labels(in.Raw, sp.Start, sp.End)
+			return !inEntityName(res, sp) && !period && !labels(in.Raw, sp.Start, sp.End)
 		}
 		return false
 	})
 }
 
 func nameRanges(res contracts.Resolution) [][2]int {
-	var out [][2]int
+	out := make([][2]int, 0, len(res.Entities)+len(res.Ambiguous))
 	for _, e := range res.Entities {
 		out = append(out, [2]int{e.Start, e.End})
 	}
@@ -175,19 +175,12 @@ func FocusClause(text string, markers []string) (start, end int, ok bool) {
 	if at < 0 {
 		return 0, 0, false
 	}
-	start, end = 0, len(text)
-	for i := 0; i < len(text); i++ {
-		if !strings.ContainsRune(",;.?!", rune(text[i])) || (i+1 < len(text) && text[i+1] != ' ' && text[i+1] != '\n') {
-			continue
-		}
-		if i < at {
-			start = i + 1
-		} else if end == len(text) {
-			end = i
+	for _, c := range clauseSpans(text) {
+		if c[0] <= at && at <= c[1] {
+			return c[0], c[1], c[0] > 0 || strings.TrimSpace(strings.TrimLeft(text[c[1]:], ",;.?!")) != ""
 		}
 	}
-
-	return start, end, start > 0 || strings.TrimSpace(strings.TrimLeft(text[end:], ",;.?!")) != ""
+	return 0, 0, false
 }
 
 func (s *Set) scopeSignal(in contracts.NormalizedInput, res contracts.Resolution, implicit string) bool {
@@ -215,17 +208,7 @@ func (s *Set) volumeFigureIn(in contracts.NormalizedInput, start, end int) bool 
 		return false
 	}
 	return slices.ContainsFunc(in.SpansOf(contracts.ValueQuantity), func(sp contracts.Span) bool {
-		if sp.Start < start || sp.End > end {
-			return false
-		}
-		return slices.ContainsFunc(s.defs, func(d Def) bool {
-			for _, m := range d.MetricByTerm {
-				if s.opt.QuantityFits(m, sp.Value) {
-					return true
-				}
-			}
-			return false
-		})
+		return sp.Start >= start && sp.End <= end && s.fitsAnyMetric(sp.Value)
 	})
 }
 

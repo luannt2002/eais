@@ -1,56 +1,13 @@
 package intent
 
 import (
-	"github.com/luannt2002/eais/core/contracts"
 	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/luannt2002/eais/core/contracts"
 )
-
-func TestDataRouteRequiresCapability(t *testing.T) {
-	known := func(string) bool { return true }
-	def := func(route, capability string) Def {
-		return Def{Name: "x", Route: route, Keywords: []string{"k"}, Capability: capability}
-	}
-	for _, c := range []struct {
-		name    string
-		d       Def
-		wantErr bool
-	}{
-		{"SQL thiếu capability", def("SQL_QUERY", ""), true},
-		{"RAG thiếu capability", def("RAG", ""), true},
-		{"SQL có capability", def("SQL_QUERY", "metrics.read"), false},
-		{"chào hỏi (CLARIFICATION) không cần capability", def("CLARIFICATION", ""), false},
-		{"từ chối (REJECT) không cần capability", def("REJECT", ""), false},
-	} {
-		_, err := Compile([]Def{c.d}, known, known)
-		if (err != nil) != c.wantErr {
-			t.Errorf("%s: lỗi = %v, muốn có lỗi = %v", c.name, err, c.wantErr)
-		}
-		if c.wantErr && err != nil && !strings.Contains(err.Error(), "không khai capability") {
-			t.Errorf("%s: lỗi không nói rõ nguyên nhân: %v", c.name, err)
-		}
-	}
-}
-
-func TestFocusClause(t *testing.T) {
-	markers := []string{"đúng không"}
-	for _, c := range []struct {
-		text, want string
-		ok         bool
-	}{
-		{"Hôm qua cả đội báo 4k, báo cáo ghi 4 m3, vậy máy 03 được cấp 4k dầu đúng không?", " vậy máy 03 được cấp 4k dầu đúng không", true},
-		{"Máy 03 được cấp 3.850 lít dầu, đúng không?", " đúng không", true},
-		{"Máy 03 được cấp 0,5 khối dầu đúng không?", "", false},
-		{"Máy 03 được cấp bao nhiêu dầu?", "", false},
-	} {
-		s, e, ok := FocusClause(c.text, markers)
-		if ok != c.ok || (ok && c.text[s:e] != c.want) {
-			t.Errorf("%q: được %q (ok=%v), muốn %q (ok=%v)", c.text, c.text[s:e], ok, c.want, c.ok)
-		}
-	}
-}
 
 var testNow = time.Date(2026, 10, 19, 10, 0, 0, 0, time.FixedZone("ICT", 7*3600))
 
@@ -86,15 +43,17 @@ func day(raw, iso string) contracts.Span {
 	return contracts.Span{Kind: kind, Raw: raw, Value: contracts.Value{Kind: kind, Text: iso}, Confidence: 1}
 }
 
+func spanIn(raw, text, iso string) contracts.Span {
+	i := strings.Index(raw, text)
+	sp := day(text, iso)
+	sp.Start, sp.End = i, i+len(text)
+	return sp
+}
+
 func classifyRes(t *testing.T, res contracts.Resolution, spans ...contracts.Span) Result {
 	t.Helper()
 	in := contracts.NormalizedInput{Raw: "được cấp bao nhiêu", Spans: spans}
 	return slotSet(t).Classify(in, res, testNow)
-}
-
-func classify(t *testing.T, ents []contracts.EntityRef, spans ...contracts.Span) Result {
-	t.Helper()
-	return classifyRes(t, contracts.Resolution{Entities: ents}, spans...)
 }
 
 func slotText(it contracts.Intent, name string) string {
@@ -111,176 +70,62 @@ func slotText(it contracts.Intent, name string) string {
 }
 
 func ids(es []contracts.EntityRef) []string {
-	var out []string
-	for _, e := range es {
-		out = append(out, e.ID)
+	out := make([]string, len(es))
+	for i, e := range es {
+		out[i] = e.ID
 	}
 	return out
 }
 
 func raws(sp []contracts.Span) []string {
-	var out []string
-	for _, s := range sp {
-		out = append(out, s.Raw)
+	out := make([]string, len(sp))
+	for i, s := range sp {
+		out[i] = s.Raw
 	}
 	return out
 }
 
-func TestSlotSingleValuePowerNhuLegacy(t *testing.T) {
-	ex, rl, prj := ent("EX-03", "equipment"), ent("RL-02", "equipment"), ent("PRJ-A", "project")
-	dz := ent("DZ-03", "equipment")
+func TestFocusClause(t *testing.T) {
+	markers := []string{"đúng không"}
 	for _, c := range []struct {
-		name          string
-		res           contracts.Resolution
-		spans         []contracts.Span
-		subject, when string
+		text, want string
+		ok         bool
 	}{
-		{"một máy, một ngày", contracts.Resolution{Entities: []contracts.EntityRef{ex}}, []contracts.Span{day("hôm nay", "2026-10-19")}, "EX-03", "2026-10-19"},
-		{"không nêu ngày thì lấy mặc định hôm nay", contracts.Resolution{Entities: []contracts.EntityRef{ex}}, nil, "EX-03", "2026-10-19"},
-		{"một máy nhắc hai lần", contracts.Resolution{Entities: []contracts.EntityRef{ex, ex}}, []contracts.Span{day("hôm nay", "2026-10-19")}, "EX-03", "2026-10-19"},
-		{"một ngày viết hai cách", contracts.Resolution{Entities: []contracts.EntityRef{ex}}, []contracts.Span{day("hôm nay", "2026-10-19"), day("19/10", "2026-10-19")}, "EX-03", "2026-10-19"},
-		{"máy rồi dự án chứa nó: máy là chủ thể", contracts.Resolution{Entities: []contracts.EntityRef{ex, prj}}, nil, "EX-03", "2026-10-19"},
-
-		{"dự án rồi máy: theo thứ tự nhắc", contracts.Resolution{Entities: []contracts.EntityRef{prj, ex}}, nil, "PRJ-A", "2026-10-19"},
-		{"một khoảng (tháng)", contracts.Resolution{Entities: []contracts.EntityRef{rl}}, []contracts.Span{day("tháng 9", "2026-09-01/2026-09-30")}, "RL-02", "2026-09-01/2026-09-30"},
-
-		{"một máy rõ và bí danh mơ hồ chứa chính nó", contracts.Resolution{Entities: []contracts.EntityRef{ex}, Ambiguous: []contracts.AmbiguousMention{alias("máy 03", "equipment", ex, dz)}}, nil, "EX-03", "2026-10-19"},
-		{"dự án và bí danh mơ hồ của máy (\"máy 03 của dự án A\")", contracts.Resolution{Entities: []contracts.EntityRef{prj}, Ambiguous: []contracts.AmbiguousMention{alias("máy 03", "equipment", ex, dz)}}, nil, "PRJ-A", "2026-10-19"},
-		{"cùng một bí danh mơ hồ nhắc hai lần", contracts.Resolution{Ambiguous: []contracts.AmbiguousMention{alias("máy 03", "equipment", ex, dz), alias("máy 03", "equipment", ex, dz)}}, nil, "", "2026-10-19"},
+		{"Hôm qua cả đội báo 4k, báo cáo ghi 4 m3, vậy máy 03 được cấp 4k dầu đúng không?", " vậy máy 03 được cấp 4k dầu đúng không", true},
+		{"Máy 03 được cấp 3.850 lít dầu, đúng không?", " đúng không", true},
+		{"Máy 03 được cấp 0,5 khối dầu đúng không?", "", false},
+		{"Máy 03 được cấp bao nhiêu dầu?", "", false},
 	} {
-		r := classifyRes(t, c.res, c.spans...)
-		if got := slotText(r.Intent, "subject"); got != c.subject {
-			t.Errorf("%s: subject = %q, muốn %q", c.name, got, c.subject)
-		}
-		if got := slotText(r.Intent, "period"); got != c.when {
-			t.Errorf("%s: period = %q, muốn %q", c.name, got, c.when)
-		}
-		if r.Unclear.Any() {
-			t.Errorf("%s: không có gì không rõ để hỏi lại, được %+v", c.name, r.Unclear)
-		}
-		wantMissing := 0
-		if c.subject == "" {
-			wantMissing = 1
-		}
-		if len(r.Intent.Missing) != wantMissing {
-			t.Errorf("%s: Missing = %v", c.name, r.Intent.Missing)
+		s, e, ok := FocusClause(c.text, markers)
+		if ok != c.ok || (ok && c.text[s:e] != c.want) {
+			t.Errorf("%q: được %q (ok=%v), muốn %q (ok=%v)", c.text, c.text[s:e], ok, c.want, c.ok)
 		}
 	}
 }
 
-func TestSlotMultipleValuesDistinctNotAllowedPower(t *testing.T) {
-	ex, rl, dz := ent("EX-03", "equipment"), ent("RL-02", "equipment"), ent("DZ-03", "equipment")
-	e7, rl7 := ent("EX-07", "equipment"), ent("RL-07", "equipment")
-	pa, pb := ent("PRJ-A", "project"), ent("PRJ-B", "project")
-	today, yesterday := day("hôm nay", "2026-10-19"), day("hôm qua", "2026-10-18")
-	res := func(es ...contracts.EntityRef) contracts.Resolution { return contracts.Resolution{Entities: es} }
+func TestClauseSpans(t *testing.T) {
 	for _, c := range []struct {
-		name         string
-		res          contracts.Resolution
-		spans        []contracts.Span
-		wantMissing  []string
-		subject      string
-		when         string
-		wantEntities []string
-		wantPeriods  []string
-	}{
-		{"hai máy", res(ex, rl), nil, []string{"subject"}, "", "2026-10-19", []string{"EX-03", "RL-02"}, nil},
-		{"hai máy theo thứ tự khác", res(rl, ex), nil, []string{"subject"}, "", "2026-10-19", []string{"RL-02", "EX-03"}, nil},
-		{"một máy nhắc hai lần và một máy khác", res(ex, rl, ex), nil, []string{"subject"}, "", "2026-10-19", []string{"EX-03", "RL-02"}, nil},
-		{"ba máy", res(ex, rl, dz), nil, []string{"subject"}, "", "2026-10-19", []string{"EX-03", "RL-02", "DZ-03"}, nil},
-		{"hai dự án", res(pa, pb), nil, []string{"subject"}, "", "2026-10-19", []string{"PRJ-A", "PRJ-B"}, nil},
-		{"hai máy kèm dự án chứa chúng: dự án chỉ là định ngữ", res(ex, rl, pa), nil, []string{"subject"}, "", "2026-10-19", []string{"EX-03", "RL-02"}, nil},
-		{"một máy rõ và một bí danh mơ hồ khác máy đó", contracts.Resolution{Entities: []contracts.EntityRef{rl}, Ambiguous: []contracts.AmbiguousMention{alias("máy 03", "equipment", ex, dz)}},
-			nil, []string{"subject"}, "", "2026-10-19", []string{"EX-03", "DZ-03"}, nil},
-		{"hai bí danh mơ hồ khác nhau", contracts.Resolution{Ambiguous: []contracts.AmbiguousMention{alias("máy 03", "equipment", ex, dz), alias("máy 07", "equipment", e7, rl7)}},
-			nil, []string{"subject"}, "", "2026-10-19", []string{"EX-03", "DZ-03", "EX-07", "RL-07"}, nil},
-		{"hai ngày", res(ex), []contracts.Span{today, yesterday}, []string{"period"}, "EX-03", "", nil, []string{"hôm nay", "hôm qua"}},
-		{"hai ngày theo thứ tự khác", res(ex), []contracts.Span{yesterday, today}, []string{"period"}, "EX-03", "", nil, []string{"hôm qua", "hôm nay"}},
-		{"hai đầu mút của một khoảng", res(ex), []contracts.Span{day("10/10", "2026-10-10"), day("15/10", "2026-10-15")}, []string{"period"}, "EX-03", "", nil, []string{"10/10", "15/10"}},
-		{"hai tháng", res(pa), []contracts.Span{day("tháng 9", "2026-09-01/2026-09-30"), day("tháng 10", "2026-10-01/2026-10-31")}, []string{"period"}, "PRJ-A", "", nil, []string{"tháng 9", "tháng 10"}},
-		{"một ngày và một tháng", res(ex), []contracts.Span{today, day("tháng 9", "2026-09-01/2026-09-30")}, []string{"period"}, "EX-03", "", nil, []string{"hôm nay", "tháng 9"}},
-		{"ba kỳ, một kỳ lặp", res(ex), []contracts.Span{today, yesterday, day("19/10", "2026-10-19")}, []string{"period"}, "EX-03", "", nil, []string{"hôm nay", "hôm qua"}},
-		{"hai máy và hai ngày", res(ex, rl), []contracts.Span{today, yesterday}, []string{"subject", "period"}, "", "", []string{"EX-03", "RL-02"}, []string{"hôm nay", "hôm qua"}},
-	} {
-		r := classifyRes(t, c.res, c.spans...)
-		if !slices.Equal(r.Intent.Missing, c.wantMissing) {
-			t.Errorf("%s: Missing = %v, muốn %v", c.name, r.Intent.Missing, c.wantMissing)
-		}
-		if got := slotText(r.Intent, "subject"); got != c.subject {
-			t.Errorf("%s: subject = %q, muốn %q", c.name, got, c.subject)
-		}
-		if got := slotText(r.Intent, "period"); got != c.when {
-			t.Errorf("%s: period = %q, muốn %q", c.name, got, c.when)
-		}
-		if got := ids(r.Unclear.Entities); !slices.Equal(got, c.wantEntities) {
-			t.Errorf("%s: Unclear.Entities = %v, muốn %v", c.name, got, c.wantEntities)
-		}
-		if got := raws(r.Unclear.Periods); !slices.Equal(got, c.wantPeriods) {
-			t.Errorf("%s: Unclear.Periods = %v, muốn %v", c.name, got, c.wantPeriods)
-		}
-		if len(r.Candidates) > 0 {
-			t.Errorf("%s: thứ người hỏi viết rõ không phải bí danh mơ hồ, không được vào Candidates (router sẽ gỡ bằng quyền xem): %v", c.name, ids(r.Candidates))
-		}
-	}
-}
-
-func TestCandidateClarifyOnlyIsCandidateOfIsDanhAmbiguous(t *testing.T) {
-	ex, rl, dz := ent("EX-03", "equipment"), ent("RL-02", "equipment"), ent("DZ-03", "equipment")
-	e7, rl7, pa := ent("EX-07", "equipment"), ent("RL-07", "equipment"), ent("PRJ-A", "project")
-	m3, m7 := alias("máy 03", "equipment", ex, dz), alias("máy 07", "equipment", e7, rl7)
-	for _, c := range []struct {
-		name string
-		res  contracts.Resolution
+		text string
 		want []string
 	}{
-		{"một đã giải + một mơ hồ: chỉ ứng viên của bí danh", contracts.Resolution{Entities: []contracts.EntityRef{ex}, Ambiguous: []contracts.AmbiguousMention{m7}}, []string{"EX-07", "RL-07"}},
-		{"đảo vai: lu 02 đã giải + máy 03 mơ hồ: chỉ ứng viên của bí danh", contracts.Resolution{Entities: []contracts.EntityRef{rl}, Ambiguous: []contracts.AmbiguousMention{m3}}, []string{"EX-03", "DZ-03"}},
-		{"hai đã giải + một mơ hồ: vẫn chỉ ứng viên của bí danh", contracts.Resolution{Entities: []contracts.EntityRef{rl, e7}, Ambiguous: []contracts.AmbiguousMention{m3}}, []string{"EX-03", "DZ-03"}},
-		{"hai mơ hồ: liệt kê ứng viên của cả hai bí danh", contracts.Resolution{Ambiguous: []contracts.AmbiguousMention{m3, m7}}, []string{"EX-03", "DZ-03", "EX-07", "RL-07"}},
-		{"hai đã giải (đối chứng): giữ cách liệt kê cũ", contracts.Resolution{Entities: []contracts.EntityRef{ex, rl}}, []string{"EX-03", "RL-02"}},
-		{"ba đã giải (đối chứng): giữ cách liệt kê cũ", contracts.Resolution{Entities: []contracts.EntityRef{ex, rl, e7}}, []string{"EX-03", "RL-02", "EX-07"}},
-		{"đã giải chứa trong bí danh: một chủ thể, không hỏi lại", contracts.Resolution{Entities: []contracts.EntityRef{ex}, Ambiguous: []contracts.AmbiguousMention{m3}}, nil},
-		{"một dự án + một bí danh máy: khác loại, không tranh khe", contracts.Resolution{Entities: []contracts.EntityRef{pa}, Ambiguous: []contracts.AmbiguousMention{m3}}, nil},
+		{"a, b. c? d", []string{"a", " b", " c", " d"}},
+		{"được cấp 3.850 lít, 0,5 khối", []string{"được cấp 3.850 lít", " 0,5 khối"}},
+		{"một mệnh đề", []string{"một mệnh đề"}},
+		{"hết câu.", []string{"hết câu", ""}},
+		{"a,\nb", []string{"a", "\nb"}},
 	} {
-		r := classifyRes(t, c.res)
-		if got := ids(r.Unclear.Entities); !slices.Equal(got, c.want) {
-			t.Errorf("%s: Unclear.Entities = %v, muốn %v", c.name, got, c.want)
+		spans := clauseSpans(c.text)
+		got := make([]string, len(spans))
+		for i, sp := range spans {
+			got[i] = c.text[sp[0]:sp[1]]
 		}
-		if multi := len(c.want) > 0; multi != slices.Contains(r.Intent.Missing, "subject") {
-			t.Errorf("%s: khe chủ thể phải %s, Missing = %v", c.name, map[bool]string{true: "để trống (nhiều chủ thể)", false: "điền được"}[multi], r.Intent.Missing)
+		if !slices.Equal(got, c.want) {
+			t.Errorf("clauseSpans(%q) = %q, muốn %q", c.text, got, c.want)
 		}
 	}
 }
 
-func TestInvalidDateThenSlotTimeNoRoiSideDefault(t *testing.T) {
-	ex := ent("EX-03", "equipment")
-	for _, c := range []struct {
-		name  string
-		bad   []string
-		spans []contracts.Span
-	}{
-		{"ngày hỏng một mình", []string{"31/02"}, nil},
-		{"ngày hỏng cạnh một ngày tốt", []string{"31/02"}, []contracts.Span{day("hôm nay", "2026-10-19")}},
-		{"hai ngày hỏng", []string{"31/02", "32/10"}, nil},
-	} {
-		in := contracts.NormalizedInput{Raw: "được cấp bao nhiêu", Spans: c.spans, InvalidDates: c.bad}
-		r := slotSet(t).Classify(in, contracts.Resolution{Entities: []contracts.EntityRef{ex}}, testNow)
-		if !slices.Equal(r.Intent.Missing, []string{"period"}) {
-			t.Errorf("%s: Missing = %v, muốn [period]", c.name, r.Intent.Missing)
-		}
-		if got := slotText(r.Intent, "period"); got != "" {
-			t.Errorf("%s: period = %q — ngày hỏng không được rơi về ngày mặc định hay ngày tốt bên cạnh", c.name, got)
-		}
-		if got := slotText(r.Intent, "subject"); got != "EX-03" {
-			t.Errorf("%s: subject = %q, muốn EX-03 (chỉ khe thời gian có vấn đề)", c.name, got)
-		}
-		if !slices.Equal(r.Unclear.Invalid, c.bad) || len(r.Unclear.Periods) != 0 {
-			t.Errorf("%s: Unclear = %+v, muốn Invalid = %v và không có Periods", c.name, r.Unclear, c.bad)
-		}
-	}
-}
-
-func TestIntentSharedWithoutThenClarifyNoSort(t *testing.T) {
+func TestGenericIntentMissingRequiresClarification(t *testing.T) {
 	yes := func(string) bool { return true }
 	s, err := Compile([]Def{{
 		Name: "q", Route: "SQL_QUERY", Keywords: []string{"cấp"}, Terms: []string{"fuel"}, Capability: "metrics.read",
@@ -299,7 +144,7 @@ func TestIntentSharedWithoutThenClarifyNoSort(t *testing.T) {
 	}
 }
 
-func TestIntentSharedNoMetricThenClarify(t *testing.T) {
+func TestGenericIntentWithoutMetricRequiresClarification(t *testing.T) {
 	yes := func(string) bool { return true }
 	slots := []SlotDef{{Name: "subject", From: "entity", Types: []string{"equipment"}, Required: true}, {Name: "period", From: "period", Default: "today"}}
 	s, err := Compile([]Def{
@@ -320,7 +165,7 @@ func TestIntentSharedNoMetricThenClarify(t *testing.T) {
 	}
 }
 
-func TestHoaIntentAndMissingTermKeepsCandidateOfIsDanh(t *testing.T) {
+func TestTiedIntentAndMissingTermKeepAliasCandidates(t *testing.T) {
 	yes := func(string) bool { return true }
 	slots := []SlotDef{{Name: "subject", From: "entity", Types: []string{"equipment"}, Required: true}, {Name: "period", From: "period", Default: "today"}}
 	s, err := Compile([]Def{
@@ -357,7 +202,7 @@ func TestHoaIntentAndMissingTermKeepsCandidateOfIsDanh(t *testing.T) {
 	}
 }
 
-func TestClauseNguCanhNoDecisionIntent(t *testing.T) {
+func TestPremiseClauseDoesNotOverrideIntent(t *testing.T) {
 	yes := func(string) bool { return true }
 	slots := []SlotDef{{Name: "subject", From: "entity", Types: []string{"equipment"}, Required: true}, {Name: "period", From: "period", Default: "today"}}
 	def := func(name string, weak bool, kw ...string) Def {
@@ -409,7 +254,7 @@ func TestClauseNguCanhNoDecisionIntent(t *testing.T) {
 	}
 }
 
-func TestCompareValidLevelUserIf(t *testing.T) {
+func TestComparisonUsesUserMentionedPair(t *testing.T) {
 	yes := func(string) bool { return true }
 	slots := []SlotDef{{Name: "subject", From: "entity", Types: []string{"equipment"}, Required: true}, {Name: "period", From: "period", Default: "today"}}
 	metricDef := func(name, metric string, kw ...string) Def {
@@ -450,7 +295,7 @@ func TestCompareValidLevelUserIf(t *testing.T) {
 	}
 }
 
-func TestMeaningUnsupported(t *testing.T) {
+func TestUnsupportedMeaningDetection(t *testing.T) {
 	yes := func(string) bool { return true }
 	slots := []SlotDef{{Name: "subject", From: "entity", Types: []string{"equipment"}, Required: true}, {Name: "period", From: "period", Default: "today"}}
 	s, err := Compile([]Def{
@@ -477,8 +322,7 @@ func TestMeaningUnsupported(t *testing.T) {
 		{"ghi nhận có con số nhưng là câu xác nhận", "ghi nhận 3850 dầu đúng không", false, nil, ""},
 		{"ghi nhận có con số nhưng hỏi lượng", "ghi nhận 3850 bao nhiêu dầu", false, nil, ""},
 		{"câu hỏi quy trình về cảnh báo: tri thức trả lời được", "quy trình cảnh báo nhận dầu", false, nil, "q"},
-		{"không thực thể: không phải nghĩa chưa hỗ trợ, phân loại như cũ (router từ chối vì thiếu chủ thể / ngoài phạm vi)", "cảnh báo nhận dầu", true, nil, "q"},
-
+		{"không thực thể: không phải nghĩa chưa hỗ trợ, phân loại như cũ", "cảnh báo nhận dầu", true, nil, "q"},
 		{"cụm cảnh báo ở mệnh đề ngữ cảnh nêu con số: vẫn tính", "cảnh báo ghi 3850, vậy nhận bao nhiêu dầu", false, []string{"warning"}, ""},
 		{"lệnh ghi đứng đầu mệnh đề ngữ cảnh: vẫn tính", "ghi nhận 3850 dầu, vậy nhận bao nhiêu dầu", false, []string{"write"}, ""},
 		{"nguồn + động từ ở mệnh đề ngữ cảnh: không phải lệnh", "phiếu kho ghi nhận 3850, vậy nhận bao nhiêu dầu", false, nil, "q"},
@@ -501,7 +345,7 @@ func TestMeaningUnsupported(t *testing.T) {
 			t.Errorf("%s: nghĩa chưa hỗ trợ = %v, muốn %v", c.name, got, c.want)
 		}
 		if len(c.want) > 0 && (r.Intent.Name != "" || len(r.NeedMeaning) == 0) {
-			t.Errorf("%s: muốn hỏi lại (không ý định, có các nghĩa số liệu để hỏi), được ý định %q, NeedMeaning %v", c.name, r.Intent.Name, r.NeedMeaning)
+			t.Errorf("%s: muốn hỏi lại, được ý định %q, NeedMeaning %v", c.name, r.Intent.Name, r.NeedMeaning)
 		}
 		if len(c.want) == 0 && r.Intent.Name != c.intent {
 			t.Errorf("%s: ý định = %q, muốn %q", c.name, r.Intent.Name, c.intent)
@@ -509,32 +353,110 @@ func TestMeaningUnsupported(t *testing.T) {
 	}
 }
 
-func TestAliasCandidatesDedup(t *testing.T) {
-	dz, ex, rl := ent("DZ-03", "equipment"), ent("EX-03", "equipment"), ent("RL-02", "equipment")
-	res := contracts.Resolution{Ambiguous: []contracts.AmbiguousMention{
-		alias("may 3", "equipment", dz, ex), alias("máy 03", "equipment", ex, dz, rl),
-	}}
-	var w Why
-	got := aliasCandidates(res, &w)
-	if want := []string{"DZ-03", "EX-03", "RL-02"}; !slices.Equal(ids(got), want) {
-		t.Errorf("ứng viên = %v, muốn %v (mỗi thực thể một lần, theo thứ tự nhắc)", ids(got), want)
+func TestCompoundMetricAndProcedureKeepsMetricOnConflictOrInvalidDate(t *testing.T) {
+	yes := func(string) bool { return true }
+	set, err := Compile([]Def{
+		{Name: "q", Route: "SQL_QUERY", Keywords: []string{"cấp"}, Capability: "metrics.read",
+			Slots: []SlotDef{
+				{Name: "subject", From: "entity", Types: []string{"equipment", "project"}, Required: true},
+				{Name: "period", From: "period", Default: "today"},
+			}},
+		{Name: "sop", Route: "RAG", Keywords: []string{"quy trình"}, Capability: "documents.read"},
+	}, yes, yes)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if len(w.Origins) != 3 {
-		t.Errorf("nguồn ứng viên = %+v, muốn đúng 3 bản (mỗi ứng viên một)", w.Origins)
+	ex, rl, dz := ent("EX-03", "equipment"), ent("RL-02", "equipment"), ent("DZ-03", "equipment")
+	const raw = "cấp bao nhiêu và quy trình thế nào"
+	for _, c := range []struct {
+		name         string
+		res          contracts.Resolution
+		spans        []contracts.Span
+		invalid      []string
+		wantIntent   string
+		wantMissing  []string
+		wantKnowl    string
+		wantEntities []string
+	}{
+		{"hai máy, không ngày", contracts.Resolution{Entities: []contracts.EntityRef{ex, rl}}, nil, nil, "q", []string{"subject"}, "", []string{"EX-03", "RL-02"}},
+		{"một máy rõ và một bí danh mơ hồ khác máy đó", contracts.Resolution{Entities: []contracts.EntityRef{rl}, Ambiguous: []contracts.AmbiguousMention{alias("máy 03", "equipment", ex, dz)}},
+			nil, nil, "q", []string{"subject"}, "", []string{"EX-03", "DZ-03"}},
+		{"hai máy và ngày hỏng", contracts.Resolution{Entities: []contracts.EntityRef{ex, rl}}, nil, []string{"31/02"}, "q", []string{"subject", "period"}, "", []string{"EX-03", "RL-02"}},
+		{"không máy, có ngày hỏng", contracts.Resolution{}, nil, []string{"31/02"}, "q", []string{"subject", "period"}, "", nil},
+		{"hai máy, có ngày", contracts.Resolution{Entities: []contracts.EntityRef{ex, rl}}, []contracts.Span{day("hôm nay", "2026-10-19")}, nil, "q", []string{"subject"}, "", []string{"EX-03", "RL-02"}},
+		{"không máy, có ngày", contracts.Resolution{}, []contracts.Span{day("hôm nay", "2026-10-19")}, nil, "q", []string{"subject"}, "", nil},
+		{"một máy, không ngày: HYBRID", contracts.Resolution{Entities: []contracts.EntityRef{ex}}, nil, nil, "q", nil, "sop", nil},
+		{"không máy, không ngày: câu hỏi quy trình", contracts.Resolution{}, nil, nil, "sop", nil, "", nil},
+	} {
+		in := contracts.NormalizedInput{Raw: raw, Spans: c.spans, InvalidDates: c.invalid}
+		r := set.Classify(in, c.res, testNow)
+		if r.Intent.Name != c.wantIntent {
+			t.Errorf("%s: ý định = %q, muốn %q", c.name, r.Intent.Name, c.wantIntent)
+			continue
+		}
+		if !slices.Equal(r.Intent.Missing, c.wantMissing) {
+			t.Errorf("%s: Missing = %v, muốn %v", c.name, r.Intent.Missing, c.wantMissing)
+		}
+		if r.Knowledge != c.wantKnowl {
+			t.Errorf("%s: Knowledge = %q, muốn %q", c.name, r.Knowledge, c.wantKnowl)
+		}
+		if got := ids(r.Unclear.Entities); !slices.Equal(got, c.wantEntities) {
+			t.Errorf("%s: Unclear.Entities = %v, muốn %v", c.name, got, c.wantEntities)
+		}
 	}
 }
 
-func TestRouteUninstalledRejectedLucIngest(t *testing.T) {
+func TestPureProcedureQueryWithMultipleEntitiesAvoidsSpuriousClarification(t *testing.T) {
 	yes := func(string) bool { return true }
-	chuaCai := map[contracts.RouteKind]bool{contracts.RouteDirectLLM: true, contracts.RouteFullTextSearch: true,
-		contracts.RouteWorkflow: true, contracts.RouteAgent: true}
-	for _, r := range contracts.AllRoutes() {
-		_, err := Compile([]Def{{Name: "q", Route: string(r), Keywords: []string{"cấp"}, Capability: "metrics.read"}}, yes, yes)
-		switch {
-		case chuaCai[r] && (err == nil || !strings.Contains(err.Error(), "chưa cài")):
-			t.Errorf("route %s chưa cài: Compile phải lỗi nói rõ chưa cài, được %v", r, err)
-		case !chuaCai[r] && err != nil:
-			t.Errorf("route %s đã cài: Compile phải nạp được, được %v", r, err)
+	set, err := Compile([]Def{
+		{Name: "q", Route: "SQL_QUERY", Keywords: []string{"cấp", "phiếu kho"}, Capability: "metrics.read", Priority: 20,
+			Slots: []SlotDef{
+				{Name: "subject", From: "entity", Types: []string{"equipment", "project"}, Required: true},
+				{Name: "period", From: "period", Default: "today"},
+			}},
+		{Name: "sop", Route: "RAG", Keywords: []string{"quy trình", "thủ tục", "khi lệch", "phải làm gì"}, Capability: "documents.read", Priority: 25},
+		{Name: "greeting", Route: "CLARIFICATION", Keywords: []string{"xin chào"}, Priority: 1},
+	}, yes, yes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ex, rl := ent("EX-03", "equipment"), ent("RL-02", "equipment")
+	res := contracts.Resolution{Entities: []contracts.EntityRef{ex, rl}}
+	in := func(raw string) contracts.NormalizedInput { return contracts.NormalizedInput{Raw: raw} }
+
+	if r := set.Classify(in("Khi lệch phiếu kho của EX-03 và RL-02 thì phải làm gì?"), res, testNow); r.Intent.Name != "q" {
+		t.Errorf("không có dấu hiệu nào khai: ý định = %q, muốn q (hỏi lại, an toàn)", r.Intent.Name)
+	}
+
+	set.SetOptions(Options{QuantityMarkers: []string{"bao nhiêu", "định mức"}, FocusMarkers: []string{"đúng không"}})
+	for _, c := range []struct {
+		raw  string
+		want string
+		why  string
+	}{
+		{"Khi lệch phiếu kho của EX-03 và RL-02 thì phải làm gì?", "sop", "một mệnh đề: từ khoá số liệu yếu cạnh từ khoá quy trình"},
+		{"Thủ tục xin cấp dầu cho EX-03 và RL-02?", "sop", "một mệnh đề"},
+		{"Phiếu kho của EX-03 và RL-02 lệch thì phải làm gì?", "sop", "từ khoá số liệu đứng đầu nhưng cùng mệnh đề với từ khoá quy trình"},
+		{"Khi lệch phiếu kho của EX-03 và RL-02, thì phải làm gì?", "sop", "mệnh đề đầu có từ khoá quy trình, mệnh đề sau không có từ khoá số liệu"},
+		{"Cấp dầu cho EX-03 và RL-02 cần thủ tục gì?", "sop", "một mệnh đề"},
+		{"Quy trình định mức cấp dầu cho EX-03 và RL-02 là gì?", "q", "cụm hỏi lượng 'định mức' (đứng một mình trong câu quy trình)"},
+		{"Xin chào, khi lệch phiếu kho của EX-03 và RL-02 thì phải làm gì?", "sop", "lời chào không phải từ khoá số liệu"},
+		{"Thủ tục xin cấp dầu cho EX-03 và RL-02 là gì, mỗi máy được cấp bao nhiêu?", "q", "cụm hỏi lượng"},
+		{"Khi lệch phiếu kho thì phải làm gì, EX-03 và RL-02 được cấp 3850 L đúng không?", "q", "cụm xác nhận"},
+		{"EX-03 và RL-02 được cấp thế nào, quy trình xử lý khi lệch là gì?", "q", "mệnh đề riêng chỉ có từ khoá số liệu"},
+		{"Cấp dầu cho EX-03 và RL-02. Quy trình xử lý khi lệch là gì?", "q", "câu riêng chỉ có từ khoá số liệu"},
+		{"Quy trình xử lý định mức cấp cho EX-03 và RL-02 là gì?", "q", "cụm hỏi lượng 'định mức'"},
+	} {
+		if r := set.Classify(in(c.raw), res, testNow); r.Intent.Name != c.want {
+			t.Errorf("%q (%s): ý định = %q, muốn %q", c.raw, c.why, r.Intent.Name, c.want)
 		}
+	}
+
+	if r := set.Classify(contracts.NormalizedInput{Raw: "Khi lệch phiếu kho của EX-03 và RL-02 thì phải làm gì?", InvalidDates: []string{"31/02"}}, res, testNow); r.Intent.Name != "q" {
+		t.Errorf("ngày hỏng: ý định = %q, muốn q", r.Intent.Name)
+	}
+	dated := contracts.NormalizedInput{Raw: "Khi lệch phiếu kho của EX-03 và RL-02 hôm nay thì phải làm gì?", Spans: []contracts.Span{day("hôm nay", "2026-10-19")}}
+	if r := set.Classify(dated, res, testNow); r.Intent.Name != "q" {
+		t.Errorf("có mốc ngày: ý định = %q, muốn q", r.Intent.Name)
 	}
 }

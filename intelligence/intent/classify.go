@@ -2,18 +2,18 @@ package intent
 
 import (
 	"fmt"
-	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/data/normalization"
 	"slices"
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/luannt2002/eais/core/contracts"
+	"github.com/luannt2002/eais/data/normalization"
 )
 
 func (s *Set) Classify(in contracts.NormalizedInput, res contracts.Resolution, now time.Time) Result {
 	w := &Why{}
 	r := s.classify(in, res, now, w)
-
 	if (len(r.Ambiguous) > 0 || len(r.NeedTerm) > 0) && len(r.Candidates) == 0 {
 		r.Candidates = aliasCandidates(res, w)
 		if len(r.Candidates) > 0 {
@@ -38,10 +38,9 @@ func aliasCandidates(res contracts.Resolution, w *Why) []contracts.EntityRef {
 }
 
 func (s *Set) classify(in contracts.NormalizedInput, res contracts.Resolution, now time.Time, w *Why) Result {
-
-	prem := s.premiseRanges(in, res)
 	bg := s.backgroundRanges(in.Raw)
 	rawBG := maskRanges(in.Raw, bg)
+	prem := s.premiseRanges(in, res, rawBG)
 	text := maskRanges(rawBG, prem)
 	textKeepBG := maskRanges(in.Raw, prem)
 	for _, r := range bg {
@@ -50,17 +49,37 @@ func (s *Set) classify(in contracts.NormalizedInput, res contracts.Resolution, n
 	for _, r := range prem {
 		w.reason("mệnh đề ngữ cảnh %s nêu một con số và đứng trước mệnh đề hỏi — chữ của nó chỉ nguồn của con số, không quyết định ý định (bất biến (b))", contracts.Quote(in.Raw[r[0]:r[1]]))
 	}
-	ignore := s.ignorePhrases
-	counts, _, phrases := s.hitsBG(text, textKeepBG, ignore)
+	counts, _, phrases := s.hitsBG(text, textKeepBG, s.ignorePhrases)
 	if un := s.unsupportedIn(in, rawBG, res, prem, counts, w); len(un) > 0 {
-		names := make([]string, len(un))
-		for i, u := range un {
-			names[i] = u.Name
-		}
-		w.reason("câu mang nghĩa hệ chưa hỗ trợ (%s) — hỏi lại và nói rõ nghĩa nào chưa hỗ trợ, kể các nghĩa số liệu có thể hỏi thay (D-OP-18 = c)", strings.Join(names, ", "))
-		return Result{Unsupported: un, NeedMeaning: s.meaningOptions(), Mentioned: res.Entities, Candidates: aliasCandidates(res, w)}
+		return unsupportedResult(un, s.meaningOptions(), res, w)
 	}
-	if content := len(res.Entities)+len(res.Ambiguous) > 0 || len(in.Spans) > 0; content {
+	counts, phrases = s.applyAloneAndFocus(in, res, counts, phrases, w)
+	implicit, other := s.implicitTerm(in, res)
+	if implicit != "" {
+		w.reason("thuật ngữ hiểu ngầm %s (câu nhắc thực thể mà không nói vật tư và không có đại lượng đo được nào khác — chính sách của pack)", implicit)
+	}
+	matched, partial := s.partitionMatches(in, counts, phrases, implicit, other, w)
+	if len(matched) == 0 {
+		res0, ok := s.resolveZeroMatch(in, res, partial, implicit, w)
+		if !ok {
+			return res0.Result
+		}
+		matched = []Def{res0.fallbackDef}
+	}
+	return s.combineDataAndKnowledge(matched, text, in, res, now, implicit, w)
+}
+
+func unsupportedResult(un []Unsupported, opts []string, res contracts.Resolution, w *Why) Result {
+	names := make([]string, len(un))
+	for i, u := range un {
+		names[i] = u.Name
+	}
+	w.reason("câu mang nghĩa hệ chưa hỗ trợ (%s) — hỏi lại và nói rõ nghĩa nào chưa hỗ trợ, kể các nghĩa số liệu có thể hỏi thay (D-OP-18 = c)", strings.Join(names, ", "))
+	return Result{Unsupported: un, NeedMeaning: opts, Mentioned: res.Entities, Candidates: aliasCandidates(res, w)}
+}
+
+func (s *Set) applyAloneAndFocus(in contracts.NormalizedInput, res contracts.Resolution, counts []int, phrases [][]string, w *Why) ([]int, [][]string) {
+	if len(res.Entities)+len(res.Ambiguous) > 0 || len(in.Spans) > 0 {
 		for i, d := range s.defs {
 			if d.Alone && counts[i] > 0 {
 				counts[i] = 0
@@ -69,8 +88,7 @@ func (s *Set) classify(in contracts.NormalizedInput, res contracts.Resolution, n
 		}
 	}
 	if fs, fe, ok := FocusClause(in.Raw, s.opt.FocusMarkers); ok {
-
-		if focus, _, fp := keywordHits(s.hitDefs(), in.Raw[fs:fe], ignore); slices.ContainsFunc(focus, func(n int) bool { return n > 0 }) {
+		if focus, _, fp := keywordHits(s.hitDefs(), in.Raw[fs:fe], s.ignorePhrases); slices.ContainsFunc(focus, func(n int) bool { return n > 0 }) {
 			counts, phrases = focus, fp
 			w.reason("từ khoá lấy trong mệnh đề hỏi %s (mệnh đề chứa cụm xác nhận quyết định ý định, các mệnh đề trước là ngữ cảnh)", contracts.Quote(in.Raw[fs:fe]))
 		}
@@ -80,11 +98,10 @@ func (s *Set) classify(in contracts.NormalizedInput, res contracts.Resolution, n
 	} else {
 		w.reason("không từ khoá ý định nào khớp (luật khớp dài nhất)")
 	}
-	implicit, other := s.implicitTerm(in, res)
-	if implicit != "" {
-		w.reason("thuật ngữ hiểu ngầm %s (câu nhắc thực thể mà không nói vật tư và không có đại lượng đo được nào khác — chính sách của pack)", implicit)
-	}
-	var matched, partial []Def
+	return counts, phrases
+}
+
+func (s *Set) partitionMatches(in contracts.NormalizedInput, counts []int, phrases [][]string, implicit string, other bool, w *Why) (matched, partial []Def) {
 	for i, d := range s.defs {
 		if counts[i] == 0 {
 			continue
@@ -110,27 +127,35 @@ func (s *Set) classify(in contracts.NormalizedInput, res contracts.Resolution, n
 			w.reject("%s: từ khoá %s khớp nhưng câu nói về đại lượng đo được khác nên không hỏi lại thuật ngữ %s", d.Name, kw, strings.Join(d.Terms, "|"))
 		}
 	}
-	if len(matched) == 0 {
-		if len(partial) > 0 || !s.scopeSignal(in, res, implicit) {
-			if len(partial) > 0 {
-				w.reason("không ý định nào khớp đủ — hỏi lại thuật ngữ cho %s (ưu tiên cao nhất trong các ý định khớp một phần)", strings.Join(topPriority(partial), ", "))
-			} else {
-				w.reason("không ý định nào khớp và câu không đủ tín hiệu thuộc phạm vi số liệu (cần cả thực thể lẫn thuật ngữ mà một ý định đòi, hoặc lượng cùng chiều đo kèm chữ của từ khoá chỉ số) — ngoài phạm vi")
-			}
-			return Result{NeedTerm: topPriority(partial)}
-		}
+	return matched, partial
+}
 
-		g, ok, why := s.generic(in, res, implicit)
-		if !ok {
-			cands := aliasCandidates(res, w)
-			opts := s.meaningOptions()
-			w.reason("có thực thể và thuật ngữ nhưng không từ khoá ý định nào khớp, và câu không trả lời được theo ý định chung (%s) — hỏi lại nghĩa số liệu: %s", why, strings.Join(opts, ", "))
-			return Result{NeedMeaning: opts, Mentioned: res.Entities, Candidates: cands}
+type zeroMatchOutcome struct {
+	Result
+	fallbackDef Def
+}
+
+func (s *Set) resolveZeroMatch(in contracts.NormalizedInput, res contracts.Resolution, partial []Def, implicit string, w *Why) (zeroMatchOutcome, bool) {
+	if len(partial) > 0 || !s.scopeSignal(in, res, implicit) {
+		if len(partial) > 0 {
+			w.reason("không ý định nào khớp đủ — hỏi lại thuật ngữ cho %s (ưu tiên cao nhất trong các ý định khớp một phần)", strings.Join(topPriority(partial), ", "))
+		} else {
+			w.reason("không ý định nào khớp và câu không đủ tín hiệu thuộc phạm vi số liệu (cần cả thực thể lẫn thuật ngữ mà một ý định đòi, hoặc lượng cùng chiều đo kèm chữ của từ khoá chỉ số) — ngoài phạm vi")
 		}
-		w.reason("không từ khoá nào khớp — trả lời theo ý định chung %s (D-OP-15 a2): %s", g.Name, why)
-		matched = []Def{g}
+		return zeroMatchOutcome{Result: Result{NeedTerm: topPriority(partial)}}, false
 	}
+	g, ok, why := s.generic(in, res, implicit)
+	if !ok {
+		cands := aliasCandidates(res, w)
+		opts := s.meaningOptions()
+		w.reason("có thực thể và thuật ngữ nhưng không từ khoá ý định nào khớp, và câu không trả lời được theo ý định chung (%s) — hỏi lại nghĩa số liệu: %s", why, strings.Join(opts, ", "))
+		return zeroMatchOutcome{Result: Result{NeedMeaning: opts, Mentioned: res.Entities, Candidates: cands}}, false
+	}
+	w.reason("không từ khoá nào khớp — trả lời theo ý định chung %s (D-OP-15 a2): %s", g.Name, why)
+	return zeroMatchOutcome{fallbackDef: g}, true
+}
 
+func (s *Set) combineDataAndKnowledge(matched []Def, text string, in contracts.NormalizedInput, res contracts.Resolution, now time.Time, implicit string, w *Why) Result {
 	var data, knowledge []Def
 	for _, d := range matched {
 		if contracts.RouteKind(d.Route) == contracts.RouteRAG {
@@ -147,7 +172,6 @@ func (s *Set) classify(in contracts.NormalizedInput, res contracts.Resolution, n
 		return r
 	}
 	if def, _ := s.Def(r.Intent.Name); missingEntity(def, r.Intent) {
-
 		if _, dated := firstPeriod(in); dated || len(in.InvalidDates) > 0 || (len(r.Unclear.Entities) > 0 && s.asksData(in.Raw)) {
 			w.reject("%s (tri thức): khớp cùng nhưng bị bỏ — câu đã nêu mốc thời gian, ngày hỏng hay nhiều thực thể của một câu hỏi số liệu, hỏi lại phần số liệu thay vì chuyển sang câu hỏi quy trình", defNames(knowledge))
 			return r
@@ -166,15 +190,14 @@ func (s *Set) classify(in contracts.NormalizedInput, res contracts.Resolution, n
 }
 
 func (s *Set) asksData(text string) bool {
-	markers := s.askMarkers
-	if len(markers) == 0 {
+	if len(s.askMarkers) == 0 {
 		return true
 	}
-	if slices.ContainsFunc(markers, func(m string) bool { return normalization.ContainsPhrase(text, m) }) {
+	if slices.ContainsFunc(s.askMarkers, func(m string) bool { return normalization.ContainsPhrase(text, m) }) {
 		return true
 	}
-	for _, clause := range clausesOf(text) {
-		counts, _, _ := keywordHits(s.hitDefs(), clause, s.opt.IgnorePhrases)
+	for _, c := range clauseSpans(text) {
+		counts, _, _ := keywordHits(s.hitDefs(), text[c[0]:c[1]], s.opt.IgnorePhrases)
 		data, knowledge := 0, 0
 		for i, d := range s.defs {
 			switch contracts.RouteKind(d.Route) {
@@ -192,27 +215,10 @@ func (s *Set) asksData(text string) bool {
 	return false
 }
 
-func clausesOf(text string) []string {
-	var out []string
-	start := 0
-	for i := 0; i < len(text); i++ {
-		if strings.IndexByte(",;.?!", text[i]) >= 0 && (i+1 >= len(text) || text[i+1] == ' ' || text[i+1] == '\n') {
-			out = append(out, text[start:i])
-			start = i + 1
-		}
-	}
-	return append(out, text[start:])
-}
-
 func missingEntity(d Def, it contracts.Intent) bool {
 	for _, sd := range d.Slots {
-		if sd.From != "entity" || !sd.Required {
-			continue
-		}
-		for _, m := range it.Missing {
-			if m == sd.Name {
-				return true
-			}
+		if sd.From == "entity" && sd.Required && slices.Contains(it.Missing, sd.Name) {
+			return true
 		}
 	}
 	return false
@@ -222,7 +228,6 @@ func (s *Set) build(matched []Def, text string, in contracts.NormalizedInput, re
 	if r, ok := s.comparison(matched, text, in, res, now, implicit, w); ok {
 		return r
 	}
-
 	matched = append([]Def(nil), matched...)
 	sort.SliceStable(matched, func(i, j int) bool { return matched[i].Priority > matched[j].Priority })
 	top := matched[0]

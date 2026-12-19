@@ -11,51 +11,9 @@ import (
 func Compile(defs []Def, termKnown, metricKnown func(string) bool) (*Set, error) {
 	var errs []string
 	fail := func(f string, a ...any) { errs = append(errs, fmt.Sprintf(f, a...)) }
-	seen := map[string]bool{}
+	seen := make(map[string]struct{}, len(defs))
 	for _, d := range defs {
-		if d.Name == "" {
-			fail("ý định thiếu name")
-			continue
-		}
-		if seen[d.Name] {
-			fail("ý định %s khai báo hai lần", d.Name)
-		}
-		seen[d.Name] = true
-		if !contracts.RouteKind(d.Route).Valid() {
-			fail("ý định %s: route %q không thuộc 12 route", d.Name, d.Route)
-		} else if !Installed(contracts.RouteKind(d.Route)) {
-			fail("ý định %s: route %s chưa cài trong luồng hỏi (đã cài: %s)", d.Name, d.Route, installedList())
-		}
-		if d.Capability == "" && !responseOnly(contracts.RouteKind(d.Route)) {
-			fail("ý định %s: route %s chạm dữ liệu/model nhưng không khai capability", d.Name, d.Route)
-		}
-		if len(d.Keywords) == 0 {
-			fail("ý định %s không có keywords nào — luật không thể khớp", d.Name)
-		}
-		for _, t := range d.Terms {
-			if !termKnown(t) {
-				fail("ý định %s: term %q chưa khai báo trong lexicon", d.Name, t)
-			}
-		}
-		for t, m := range d.MetricByTerm {
-			if !termKnown(t) {
-				fail("ý định %s: metric_by_term dùng term %q chưa khai báo", d.Name, t)
-			}
-			if !metricKnown(m) {
-				fail("ý định %s: chỉ số %q chưa khai báo trong metrics", d.Name, m)
-			}
-		}
-		if d.Derived != "" && !metricKnown(d.Derived) {
-			fail("ý định %s: chỉ số dẫn xuất %q chưa khai báo", d.Name, d.Derived)
-		}
-		for _, s := range d.Slots {
-			if s.From != "entity" && s.From != "period" {
-				fail("ý định %s: khe %s có from %q (chỉ nhận entity|period)", d.Name, s.Name, s.From)
-			}
-			if s.Default != "" && s.Default != "today" && s.Default != "this_month" {
-				fail("ý định %s: khe %s default %q (chỉ nhận today|this_month)", d.Name, s.Name, s.Default)
-			}
-		}
+		validateDef(d, seen, termKnown, metricKnown, fail)
 	}
 	if len(errs) > 0 {
 		return nil, fmt.Errorf("intents không hợp lệ:\n  - %s", strings.Join(errs, "\n  - "))
@@ -79,6 +37,57 @@ func Compile(defs []Def, termKnown, metricKnown func(string) bool) (*Set, error)
 		}
 	}
 	return s, nil
+}
+
+func validateDef(d Def, seen map[string]struct{}, termKnown, metricKnown func(string) bool, fail func(string, ...any)) {
+	if d.Name == "" {
+		fail("ý định thiếu name")
+		return
+	}
+	if _, dup := seen[d.Name]; dup {
+		fail("ý định %s khai báo hai lần", d.Name)
+	}
+	seen[d.Name] = struct{}{}
+	route := contracts.RouteKind(d.Route)
+	if !route.Valid() {
+		fail("ý định %s: route %q không thuộc 12 route", d.Name, d.Route)
+	} else if !Installed(route) {
+		fail("ý định %s: route %s chưa cài trong luồng hỏi (đã cài: %s)", d.Name, d.Route, installedList())
+	}
+	if d.Capability == "" && !responseOnly(route) {
+		fail("ý định %s: route %s chạm dữ liệu/model nhưng không khai capability", d.Name, d.Route)
+	}
+	if len(d.Keywords) == 0 {
+		fail("ý định %s không có keywords nào — luật không thể khớp", d.Name)
+	}
+	validateDefRefs(d, termKnown, metricKnown, fail)
+}
+
+func validateDefRefs(d Def, termKnown, metricKnown func(string) bool, fail func(string, ...any)) {
+	for _, t := range d.Terms {
+		if !termKnown(t) {
+			fail("ý định %s: term %q chưa khai báo trong lexicon", d.Name, t)
+		}
+	}
+	for t, m := range d.MetricByTerm {
+		if !termKnown(t) {
+			fail("ý định %s: metric_by_term dùng term %q chưa khai báo", d.Name, t)
+		}
+		if !metricKnown(m) {
+			fail("ý định %s: chỉ số %q chưa khai báo trong metrics", d.Name, m)
+		}
+	}
+	if d.Derived != "" && !metricKnown(d.Derived) {
+		fail("ý định %s: chỉ số dẫn xuất %q chưa khai báo", d.Name, d.Derived)
+	}
+	for _, sl := range d.Slots {
+		if sl.From != "entity" && sl.From != "period" {
+			fail("ý định %s: khe %s có from %q (chỉ nhận entity|period)", d.Name, sl.Name, sl.From)
+		}
+		if sl.Default != "" && sl.Default != "today" && sl.Default != "this_month" {
+			fail("ý định %s: khe %s default %q (chỉ nhận today|this_month)", d.Name, sl.Name, sl.Default)
+		}
+	}
 }
 
 func topPriority(defs []Def) []string {
@@ -137,14 +146,6 @@ func (s *Set) Def(name string) (Def, bool) {
 	if s == nil {
 		return Def{}, false
 	}
-	if s.byName != nil {
-		d, ok := s.byName[name]
-		return d, ok
-	}
-	for _, d := range s.defs {
-		if d.Name == name {
-			return d, true
-		}
-	}
-	return Def{}, false
+	d, ok := s.byName[name]
+	return d, ok
 }
