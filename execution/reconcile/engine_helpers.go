@@ -68,12 +68,15 @@ func deliverBatch(ctx context.Context, st Store, items []Item) (Receipt, error) 
 const maxAttempts = 8
 
 func mergeLocks(a, b []lockRef) []lockRef {
-	seen := map[lockRef]bool{}
-	var out []lockRef
-	for _, l := range append(append([]lockRef(nil), a...), b...) {
-		if !seen[l] {
-			seen[l] = true
-			out = append(out, l)
+	n := len(a) + len(b)
+	seen := make(map[lockRef]struct{}, n)
+	out := make([]lockRef, 0, n)
+	for _, list := range [2][]lockRef{a, b} {
+		for _, l := range list {
+			if _, ok := seen[l]; !ok {
+				seen[l] = struct{}{}
+				out = append(out, l)
+			}
 		}
 	}
 	return out

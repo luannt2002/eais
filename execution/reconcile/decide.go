@@ -47,15 +47,15 @@ func (c *opctx) refuse(r *Record, d Decision, actor, why string, err error) erro
 	return contracts.Label(contracts.FaultInput, auditedErr{err})
 }
 
-var heldAllowedDecisions = map[Reason]map[Decision]bool{
-	ReasonAmbiguousEntity:        {DecChoose: true, DecReject: true},
-	ReasonNumberReadingUncertain: {DecCorrect: true, DecReject: true},
-	ReasonDateConflict:           {DecCorrect: true, DecReject: true},
-	ReasonAmbiguousKind:          {DecCorrect: true, DecReject: true},
-	ReasonIDConflict:             {DecCorrect: true, DecReject: true},
-	ReasonCorrectionUnconfirmed:  {DecApply: true, DecReject: true},
-	ReasonPossibleDuplicate:      {DecKeepBoth: true, DecMarkDuplicate: true},
-	ReasonSenderNotAuthorized:    {DecAuthorize: true, DecReject: true},
+var heldAllowedDecisions = map[Reason]map[Decision]struct{}{
+	ReasonAmbiguousEntity:        {DecChoose: {}, DecReject: {}},
+	ReasonNumberReadingUncertain: {DecCorrect: {}, DecReject: {}},
+	ReasonDateConflict:           {DecCorrect: {}, DecReject: {}},
+	ReasonAmbiguousKind:          {DecCorrect: {}, DecReject: {}},
+	ReasonIDConflict:             {DecCorrect: {}, DecReject: {}},
+	ReasonCorrectionUnconfirmed:  {DecApply: {}, DecReject: {}},
+	ReasonPossibleDuplicate:      {DecKeepBoth: {}, DecMarkDuplicate: {}},
+	ReasonSenderNotAuthorized:    {DecAuthorize: {}, DecReject: {}},
 }
 
 func decisionAllowed(r *Record, d Decision) bool {
@@ -63,7 +63,8 @@ func decisionAllowed(r *Record, d Decision) bool {
 	case DispQuarantined:
 		return d == DecCorrect
 	case DispHeld:
-		return heldAllowedDecisions[r.Reason][d]
+		_, ok := heldAllowedDecisions[r.Reason][d]
+		return ok
 	default:
 		return false
 	}
@@ -84,25 +85,7 @@ func (c *opctx) decide(cmd Command) (Record, error) {
 	}
 	actor, why := cleanText(cmd.Actor), cleanText(cmd.Why)
 	c.cause = fmt.Sprintf("quyết định %s trên %s (trước đó %s %s)", cmd.Decision, r.Key, r.Disposition, r.Reason)
-	switch {
-	case actor == "":
-		err = refuseWith(ErrDecisionNotAllowed, "thiếu người quyết (audit cần ai)")
-	case !decisionAllowed(r, cmd.Decision):
-		err = refuseWith(ErrDecisionNotAllowed, "%s không được phép cho bản %s %s (§6.2)", cmd.Decision, r.Disposition, r.Reason)
-	default:
-		switch cmd.Decision {
-		case DecKeepBoth, DecMarkDuplicate:
-			err = c.decidePair(r, cmd, actor, why)
-		case DecReject:
-			err = c.decideReject(r, actor, why)
-		case DecChoose, DecCorrect, DecAuthorize:
-			err = c.decideAccept(r, cmd, actor, why)
-		case DecApply:
-			err = c.decideApply(r, cmd, actor, why)
-		default:
-			err = refuseWith(ErrDecisionNotAllowed, "quyết định %q không có", cmd.Decision)
-		}
-	}
+	err = c.dispatchDecision(r, cmd, actor, why)
 	var rf refusal
 	if errors.As(err, &rf) {
 		return Record{}, c.refuse(r, cmd.Decision, actor, why, err)
@@ -114,6 +97,27 @@ func (c *opctx) decide(cmd Command) (Record, error) {
 		return Record{}, err
 	}
 	return r.clone(), nil
+}
+
+func (c *opctx) dispatchDecision(r *Record, cmd Command, actor, why string) error {
+	if actor == "" {
+		return refuseWith(ErrDecisionNotAllowed, "thiếu người quyết (audit cần ai)")
+	}
+	if !decisionAllowed(r, cmd.Decision) {
+		return refuseWith(ErrDecisionNotAllowed, "%s không được phép cho bản %s %s (§6.2)", cmd.Decision, r.Disposition, r.Reason)
+	}
+	switch cmd.Decision {
+	case DecKeepBoth, DecMarkDuplicate:
+		return c.decidePair(r, cmd, actor, why)
+	case DecReject:
+		return c.decideReject(r, actor, why)
+	case DecChoose, DecCorrect, DecAuthorize:
+		return c.decideAccept(r, cmd, actor, why)
+	case DecApply:
+		return c.decideApply(r, cmd, actor, why)
+	default:
+		return refuseWith(ErrDecisionNotAllowed, "quyết định %q không có", cmd.Decision)
+	}
 }
 
 func (c *opctx) decidePair(r *Record, cmd Command, actor, why string) error {

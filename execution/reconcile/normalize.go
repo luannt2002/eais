@@ -11,15 +11,19 @@ import (
 )
 
 func NormalizeText(s string) string {
-	return strings.Join(strings.Fields(norm.NFC.String(s)), " ")
+	if !norm.NFC.IsNormalString(s) {
+		s = norm.NFC.String(s)
+	}
+	return strings.Join(strings.Fields(s), " ")
 }
 
 func hexSum(parts ...string) string {
 	h := sha256.New()
+	var lenBuf [24]byte
 	for _, p := range parts {
-
-		h.Write([]byte(strconv.Itoa(len(p))))
-		h.Write([]byte{':'})
+		b := strconv.AppendInt(lenBuf[:0], int64(len(p)), 10)
+		b = append(b, ':')
+		h.Write(b)
 		h.Write([]byte(p))
 	}
 	return hex.EncodeToString(h.Sum(nil))

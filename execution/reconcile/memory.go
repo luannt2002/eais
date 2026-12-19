@@ -2,6 +2,7 @@ package reconcile
 
 import (
 	"context"
+	"slices"
 	"sort"
 	"sync"
 )
@@ -115,6 +116,7 @@ func (m *Memory) Record(ctx context.Context, key string) (Record, bool, error) {
 func (m *Memory) Records(ctx context.Context) ([]Record, error) {
 	var out []Record
 	err := m.read(ctx, func(t *memTenant) error {
+		out = make([]Record, 0, len(t.recs))
 		for _, r := range t.recs {
 			out = append(out, r.clone())
 		}
@@ -219,10 +221,8 @@ func (x *memTx) updateRecord(r *Record) error {
 
 func (x *memTx) insertVersion(v versionRow) error {
 	x.t.versions[v.Key] = append(x.t.versions[v.Key], v)
-	for _, k := range x.t.fps[v.Fingerprint] {
-		if k == v.Key {
-			return nil
-		}
+	if slices.Contains(x.t.fps[v.Fingerprint], v.Key) {
+		return nil
 	}
 	x.t.fps[v.Fingerprint] = append(x.t.fps[v.Fingerprint], v.Key)
 	return nil

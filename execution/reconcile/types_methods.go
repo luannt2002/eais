@@ -2,10 +2,12 @@ package reconcile
 
 import (
 	"fmt"
-	"github.com/luannt2002/eais/core/decimal"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/luannt2002/eais/core/decimal"
 )
 
 func (r *Record) clone() Record {
@@ -16,12 +18,7 @@ func (r *Record) clone() Record {
 }
 
 func (r *Record) reviewedWith(key string) bool {
-	for _, k := range r.ReviewedPairs {
-		if k == key {
-			return true
-		}
-	}
-	return false
+	return slices.Contains(r.ReviewedPairs, key)
 }
 
 type DeliveryEntry struct {
@@ -130,6 +127,10 @@ func (it Item) validate() error {
 			return bad("lượng %q không phải số thập phân", it.Value.Number)
 		}
 	}
+	return it.validateVerdict(bad)
+}
+
+func (it Item) validateVerdict(bad func(string, ...any) error) error {
 	v := it.Verdict
 	switch v.Outcome {
 	case OutcomeAccepted:
@@ -144,8 +145,7 @@ func (it Item) validate() error {
 		if !ok || o != v.Outcome {
 			return bad("mã lý do %q không thuộc kết cục %s trong danh sách đóng (§3.4)", v.Reason, v.Outcome)
 		}
-		switch v.Reason {
-		case ReasonPossibleDuplicate:
+		if v.Reason == ReasonPossibleDuplicate {
 			return bad("mã possible_duplicate do TR3 sở hữu, luật đọc không được đề xuất")
 		}
 	default:

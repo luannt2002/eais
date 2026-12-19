@@ -25,11 +25,11 @@ func TestReconcileBatchExactBigRat(t *testing.T) {
 	if res.TotalLeftSum != "4500001" || res.TotalRightSum != "4290001" || res.TotalAbsDiff != "810000" {
 		t.Fatalf("unexpected big.Rat sums: %+v", res)
 	}
-	kinds := map[string]string{}
+	kinds := map[string]MismatchKind{}
 	for _, m := range res.Mismatches {
 		kinds[m.RefID] = m.Kind
 	}
-	if kinds["INV-002"] != "amount_mismatch" || kinds["INV-003"] != "missing_in_right" || kinds["INV-004"] != "missing_in_left" {
+	if kinds["INV-002"] != MismatchAmount || kinds["INV-003"] != MismatchMissingRight || kinds["INV-004"] != MismatchMissingLeft {
 		t.Fatalf("unexpected mismatch kinds: %+v", kinds)
 	}
 }
