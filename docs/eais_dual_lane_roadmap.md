@@ -53,6 +53,7 @@
 | `execution/dataguard`, `execution/sqlguard` | **Lane 2 (`AI Governance`)** | Không | Có | Multi-DB (`postgres`/`mysql`/`mongodb`) + Generic Metadata CRM |
 | `execution/approvals`, `execution/workflow` | **Lane 2 (`AI Governance`)** | Không | Có | Duyệt 4 mắt (HITL) trước hành động ghi & Durable Workflow |
 | `execution/reconcile` (`settle`, `dedup_conflict`, `batch_reconcile`) | **Lane 2C (`Reconciliation` — Optional)** | Không | Tùy chọn | Đối soát chứng từ & số liệu 2 phía bằng `*big.Rat` (0 token LLM) |
+| `execution/discrepancy` (`C0–C7`, `Idempotency Ledger`, `Read-Back Verify`) | **Lane 2C (`Discrepancy Ticket` — Optional)** | Không | Tùy chọn | Lập phiếu báo lệch số liệu có kiểm toán nguyên tử 3 bảng (0 token LLM) |
 | `ui/web` (`Analytics`, `Access`) | **Lane 1 + 2 (Admin)** | Gọn | Đầy đủ | Quản trị key, hạn mức và chi phí VND |
 | `ui/web` (`Workspaces`, `Bots`, `Ingest`, `Evidence`, `Governance`) | **Lane 2 (Admin)** | Không | Có | Chỉ bật cho Admin / Approver / Auditor |
 

@@ -38,7 +38,7 @@ Vì vậy, khi cần sửa hành vi của AI, **luôn chọn đòn bẩy theo th
 | 1 | **`system_prompt`** (`c1`) | `DOM` | `always_on` | 🟢 **Soft** (đề xuất, người duyệt) | `intelligence/models`, `platform/pgstore/agent_store.go`, `ui/web/src/components/SystemPromptStudio.tsx`, `scripts/uat/project_pack.example.json`, `testdata` |
 | 2 | **`guardrails`** (`c2`) | `INV` | `always_on` | 🔒 **Locked** (4-Eyes, cấm tự sửa) | `.agents/rules`, `core/auth`, `core/policy`, `reliability/validation`, `execution/dataguard`, `execution/sqlguard`, `platform/httpsec`, `platform/safenet` |
 | 3 | **`memory`** (`c3`) | `DOM` | `on_demand` | 🟢 **Soft** (chỉ ghi bài học nhân quả) | `.agents/skills/eais-llm-qa-agent/memory/qa_memory.jsonl`, `.agents/skills/eais-verify/references/feature-map.md`, `docs/harness_engineering_guide.md` |
-| 4 | **`tool_guidance`** (`c4`) | `INV` | `always_on` | 🟢 **Soft** (đề xuất, người duyệt) | `execution/commands`, `execution/commands/catalog`, `intelligence/intent`, `intelligence/router` |
+| 4 | **`tool_guidance`** (`c4`) | `INV` | `always_on` | 🟢 **Soft** (đề xuất, người duyệt) | `execution/discrepancy`, `execution/commands/catalog`, `intelligence/intent`, `intelligence/router` |
 | 5 | **`subagents`** (`c5`) | `INV` | `isolated_context` | 🟢 **Soft** (đề xuất, người duyệt) | `.agents/skills/eais-verify/ROLE.md`, `.agents/skills/repo-quality-gate/ROLE.md`, `execution/workflow`, `intelligence/router` |
 | 6 | **`skills`** (`c6`) | `DOM` | `on_demand` | 🟢 **Soft** (đề xuất, người duyệt) | `.agents/skills` (13 skill chuẩn slug ASCII thường có gạch ngang) |
 | 7 | **`scripts`** (`c7`) | `INV` | `on_demand` | 🔒 **Locked** (review code + test) | `scripts/ci`, `scripts/uat`, `.agents/skills/eais-verify/scripts`, `.agents/skills/repo-quality-gate/scripts` |
