@@ -14,8 +14,8 @@
 | **Phase 3 — Hỏi Đáp Đa Phương Thức & Phễu Quyết Định (S0–S5)** | Người dùng gửi văn bản/ảnh/tệp/âm thanh qua `POST /v1/ask` (hoặc SSE streaming); kiểm soát **Quyền Bot 2 Đầu (`BotCapabilities`)**, chạy Node Vision/OCR + File/Audio Pre-Processor + chặn `VISUAL_PROMPT_INJECTION`, định tuyến tất định 8 tuyến (gồm `RouteTool`), lưu ngữ cảnh phòng & Deep-Link (`?tenant=&room=&trace=`). | `core/pipeline/{,rewrite,evidence}`, `intelligence/{intent,router}`, `platform/pgstore/history_store.go` | `HomePage.tsx` (`/`), `QueryPage.tsx` (`/query`) | `go test -count=1 ./core/pipeline/... ./intelligence/intent ./intelligence/router` |
 | **Phase 4 — Truy Hồi Lai BiTemporal (Hybrid RAG) & Cổng LLM BYOK** | Chạy chuỗi 1 chiều `parse → chunk → retrieve → audit ← rag` (BM25 + Vector `pgvector` + RRF + Rerank + MMR + CRAG + BiTemporal lọc bản hết hạn), gọi LLM vendor-agnostic với khóa BYOK AES-256-GCM giải mã runtime (`v1/v2` KEK). | `intelligence/rag/{,parse,chunk,retrieve,audit}`, `intelligence/models/`, `platform/keyvault/` | `EvidencePage.tsx` (`/evidence`) | `go test -count=1 ./intelligence/rag/... ./intelligence/models ./platform/keyvault` |
 | **Phase 5 — Kiểm Định S9, Vết Kiểm Toán, Compliance & Eval** | Mọi câu trả lời đi qua cổng S9 (*Exact Fidelity*, DLP, chống rò prompt), ghi chuỗi kiểm toán SHA-256 (`VALID CHAIN`), Block Monitor, xuất 1-click **Gói ISO/NĐ13** (`bundle_sha256`), bảng giá model động (`eais_model_pricing`) và Analytics chi phí VND. | `reliability/validation/`, `observability/traces/`, `evals/{,baseline,mcnemar,rag,redteam}` | `EvidencePage.tsx`, `AnalyticsPage.tsx` (`/analytics`), `GovernancePage.tsx` (`/governance?tab=audit&metrics`) | `go test -count=1 ./reliability/... ./observability/... ./evals/...` |
-| **Phase 6 — Hành Động Có Kiểm Soát, HITL 4 Mắt, Durable Workflow & MCP** | Thực thi lệnh C0–C7, SQLGuard 4 lớp, MCP JSON-RPC `/v1/mcp`, Tool Catalog sandboxed qua `safenet` SSRF Guard (`dry_run: true/false`), duyệt 4 mắt HITL (`/v1/approvals`) tự động đánh thức Durable Workflow (`eais_workflow_runs` → `resumed`), và kênh chat `chatbridge` fail-closed. | `execution/{approvals,commands,mcp,quota,reports,sqlguard,workflow}`, `internal/chatbridge/`, `internal/runtime/tool_executor.go` | `OperationsPage.tsx` (`/operations`), `GovernancePage.tsx` (`/governance?tab=approvals`) | `go test -count=1 ./execution/... ./internal/chatbridge` |
-| **Phase 7 — Hạ Tầng Đa Tenant, Multi-Replica & PostgreSQL FORCE RLS** | 100% DB-First trên PostgreSQL 17 `FORCE RLS` (41 bảng `eais_*`: 38 bảng tenant-scoped `FORCE RLS` + 3 bảng toàn cục `eais_model_pricing`, `eais_rate_limits`, `eais_tool_templates` trong `db/migrations/0001_schema.sql` + `db/seeds/001_seed.sql`), đồng bộ đa pod qua `PG LISTEN/NOTIFY`, rate limit phân tán (`eais_rate_limits`), bảo vệ HTTP/SSRF (`httpsec`, `safenet`). | `platform/{pgstore,httpsec,safenet}`, `db/{migrations,seeds}`, `cmd/{eais,chatbridge}`, `internal/{cli,httpapi,runtime}` | `GovernancePage.tsx` (`/governance?tab=config`) | `go test -count=1 ./platform/... ./internal/... ./cmd/...` |
+| **Phase 6 — Hành Động Có Kiểm Soát, HITL 4 Mắt, Durable Workflow & MCP** | Thực thi lệnh C0–C7, SQLGuard 4 lớp, MCP JSON-RPC `/v1/mcp`, Tool Catalog sandboxed qua `safenet` SSRF Guard (`dry_run: true/false`), duyệt 4 mắt HITL (`/v1/approvals`) tự động đánh thức Durable Workflow (`eais_workflow_runs` → `resumed`), và chuẩn hóa ingress (`core/pipeline/ingress`). | `execution/{approvals,commands,dataguard,mcp,quota,reports,sqlguard,workflow}`, `core/pipeline/ingress/`, `internal/runtime/tool_executor.go` | `OperationsPage.tsx` (`/operations`), `GovernancePage.tsx` (`/governance?tab=approvals`) | `go test -count=1 ./execution/... ./core/pipeline/ingress` |
+| **Phase 7 — Hạ Tầng Đa Tenant, Multi-Replica & PostgreSQL FORCE RLS** | 100% DB-First trên PostgreSQL 17 `FORCE RLS` (41 bảng `eais_*`: 38 bảng tenant-scoped `FORCE RLS` + 3 bảng toàn cục `eais_model_pricing`, `eais_rate_limits`, `eais_tool_templates` trong `db/migrations/0001_schema.sql` + `db/seeds/001_seed.sql`), đồng bộ đa pod qua `PG LISTEN/NOTIFY`, rate limit phân tán (`eais_rate_limits`), bảo vệ HTTP/SSRF (`httpsec`, `safenet`). | `platform/{pgstore,httpsec,safenet,multidb}`, `db/{migrations,seeds}`, `cmd/eais`, `internal/{cli,httpapi,runtime}` | `GovernancePage.tsx` (`/governance?tab=config`) | `go test -count=1 ./platform/... ./internal/... ./cmd/...` |
 
 ---
 
@@ -25,7 +25,7 @@
   [Console UI (ui/web/) / SSO Portal (:4174) / HTTP Client / Chat Channel]
                                 │
                                 ▼
-  cmd/eais/ & cmd/chatbridge/       (Thin Composition Root — ≤11 dòng, 0 business logic)
+  cmd/eais/                         (Thin Composition Root — ≤11 dòng, 0 business logic)
           │
           ▼
   internal/cli/ ──▶ internal/httpapi/ ──▶ internal/runtime/     (DAG 1 chiều, 0 import ngược)
@@ -47,7 +47,7 @@
 ```
 
 **Bất biến phụ thuộc đã khóa cứng bằng AST gate:**
-- `cmd/eais` & `cmd/chatbridge`: Thin Composition Root, **0 `pgx`**.
+- `cmd/eais`: Thin Composition Root, **0 `pgx`**.
 - `execution/`: Pure ports (`commands.Store`, `reports.Backend`), **0 `pgx`** (concrete adapters nằm 100% ở `platform/pgstore/`).
 - `core/{contracts,decimal,policy}`, `intelligence/{router,rag}`, `data/sourceoftruth`: Pure domain, **0 concrete infra imports** (DIP).
 - `core/` · `data/` · `intelligence/` · `reliability/` · `execution/`: **1 luồng production duy nhất** (0 `os.Getenv`, 0 rẽ nhánh `"dev"`/`"prod"`).
@@ -60,12 +60,12 @@
 
 | Tầng / Package | Prod / Test | Max Lines | Trách Nhiệm Duy Nhất (Single Responsibility) | Core Codeowner |
 | :--- | :---: | :---: | :--- | :---: |
-| `cmd/eais`, `cmd/chatbridge` | 3 / 0 | 11 | Entrypoint siêu mỏng, ủy quyền thẳng vào `internal/cli` & `internal/chatbridge` | No |
+| `cmd/eais` | 2 / 0 | 11 | Entrypoint siêu mỏng, ủy quyền thẳng vào `internal/cli` | No |
 | `tools/sso-portal` | 3 / 1 | 257 | Cổng SSO PKCE cục bộ có account picker theo tenant (`SSO_USERS_FILE` / quick-login) | No |
 | `internal/cli` | 7 / 2 | 291 | Điều phối lệnh CLI (`serve`, `ingest`, `sync-pack`, `migrate`, `trace`, `eval-report`, `verify-release`) | No |
 | `internal/httpapi` | 35 / 47 | 344 | Thuần HTTP transport: Single Route Table (`routes.go`), RBAC `fullAccess`, SSE, upload BiTemporal, approvals, compliance export, pricing, workflows | No |
-| `internal/runtime` | 11 / 8 | 330 | Container `App`, DI wiring PG/model/RAG, BYOK runtime decrypt (`byok.go`), `CatalogToolExecutor` (`RouteTool`), `pg_open` | No |
-| `internal/chatbridge` | 18 / 9 | 298 | Dumb channel adapter (mention strip, attachments → `/v1/ask`, fail-closed S9/S10, delivery) | No |
+| `internal/runtime` | 11 / 8 | 330 | Container `App`, DI wiring PG/model/RAG, BYOK runtime decrypt (`byok.go`), `CatalogToolExecutor` (`RouteTool`), `DriverRegistry`, `pg_open` | No |
+| `core/pipeline/ingress` | 3 / 1 | 95 | Primitives đầu vào kênh chat: `BurstBuffer`, `MessageDeduper`, `FormatSpeakerMessage` / `DefuseFakeSpeakerLabel` (0 regex) | No |
 | `internal/gates` | 0 / 5 | — | Cổng kiến trúc, định danh EAIS, vendor-free, slop & cấu trúc dự án | **YES** |
 | `core/contracts` | 10 / 7 | 234 | Hợp đồng DTO, typed enums (`ExecutionMode`, `RouteKind`, `Outcome`), `BotCapabilities`, `Attachment`, `Principal`, `Fault` | **YES** |
 | `core/auth` | 6 / 2 | 281 | Xác thực JWT/JWKS (`singleflight`, OIDC multi-`aud`, `X-Tenant-Hint`, revocation), delegation | **YES** |
@@ -91,20 +91,17 @@
 
 ---
 
-## Phần 4 — Engineering Harness & 4 Lớp Khóa Chất Lượng (Tách Riêng Khỏi Sản Phẩm)
+## Phần 4 — Engineering Harness 8 Thành Phần (Chuẩn `harness2` — Tách Riêng Khỏi Sản Phẩm)
 
-Toàn bộ cấu hình nằm **100% trong Git** (0 phụ thuộc local), tự động nạp ở mức **Priority #1** cho mọi phiên mới:
+Toàn bộ cấu hình nằm **100% trong Git** (0 phụ thuộc local), được khai báo chuẩn hóa tại `.agents/harness_manifest.json` (Schema v2) và kiểm định tự động trên mọi lần chạy `./scripts/ci/verify.sh --fast`:
 
-1. **Lớp 1 — Input Sạch & Mindset Tự Động (`always_on` + `SessionStart`):**
-   - `.agents/rules/eais-architecture.md`: 7-layer topology, trần `350` dòng/file Go, SOLID, 5 nguyên lý hệ thống (*Shift Work in Time*, *Multi-Stage Funnel*, *Hardware Sympathy*, *Singleflight / Zero N+1*, *Exactness Boundary*), Runtime Proof & Core Codeowners.
-   - `.agents/hooks.json` → `.agents/hooks/session-open.sh`: tự báo trạng thái git & `FETCH_HEAD`.
-   - `.agents/skills/eais-verify/references/feature-map.md`: Materialized Feature Map 27 domain.
-2. **Lớp 2 — Ngân Sách Ngữ Cảnh & Chống Trôi Phiên (`PreInvocation` + `Stop`):**
-   - `.agents/hooks/session-budget.sh`: nhắc mềm ở `SOFT = 500K`, chốt handoff ở `HARD = 750K`.
-3. **Lớp 3 — Quy Trình Làm Việc & Kiểm Chứng Độc Lập:**
-   - `.agents/skills/eais-verify/`: Stop-the-Line (`Triage → Repro → Minimal Provable Fix`), Runtime Proof & `verify_diff.go`.
-   - `.agents/skills/repo-quality-gate/`: cổng AST tất định (`gatecheck` qua `.repo-gates.json`).
-   - `.agents/skills/{project-audit-mentor,eais-llm-qa-agent,eais-systems-perf,fe-feature-builder,fe-design-system,fe-unslop}/SKILL.md`.
-4. **Lớp 4 — 1 Điểm Vào Duy Nhất & Core Codeowners:**
-   - `./scripts/ci/verify.sh --fast` (`gofmt` + `gatecheck` + `verify_diff` + `internal/gates` + Structural Gate) và `--full` (`go vet` + `go test -race` + skip-gate + `ui/web` build).
-   - `.github/CODEOWNERS` khóa duyệt tay tầng lõi (`core/{contracts,auth,policy}`, `platform/{httpsec,keyvault,pgstore}`, `db/migrations/`, `internal/gates/`, `.repo-gates.json`).
+1. **Tầng Always-On có trần ngân sách (`always_on_max_chars: 16000`):**
+   - **Guardrails (`c2`, Locked, `INV`):** `.agents/rules/eais-architecture.md` và `.agents/rules/eais-frontend.md` khóa 7-layer topology, trần `350` dòng/file Go, SOLID, hệ thống hiệu năng, Runtime Proof, và bảng kích hoạt hẹp cho 100% skill.
+   - **System Prompt (`c1`, Soft, `DOM`) & Tool Guidance (`c4`, Soft, `INV`):** tách khỏi luật bảo mật; chỉ điều chỉnh offline qua `Propose → Probe → Compose` và duyệt tay.
+2. **Tầng On-Demand & Cách Ly Ngữ Cảnh (Ưu tiên chọn trước Always-On):**
+   - **Skills (`c6`, Soft, `DOM`):** 13 quy trình trong `.agents/skills/` bắt buộc khớp `name == dir_slug`, có `description:` và có dòng kích hoạt nguyên văn trong `.agents/rules/`.
+   - **Memory (`c3`, Soft, `DOM`):** `.agents/skills/eais-verify/references/feature-map.md` (Materialized Feature Map 27 domain), `docs/harness_engineering_guide.md`, và kho kinh nghiệm nhân quả `qa_memory.jsonl` (chặn lưu `keep` từ bằng chứng `confounded`).
+   - **Subagents (`c5`, Soft, `INV`):** `.agents/skills/eais-verify/ROLE.md` và `.agents/skills/repo-quality-gate/ROLE.md` chuyên tách ngữ cảnh cho tác vụ đầu vào lớn → kết luận gọn.
+3. **Tầng Tất Định 0-Token & Tool-Loop (🔒 Locked — 4-Eyes):**
+   - **Scripts (`c7`, Locked, `INV`):** `./scripts/ci/verify.sh` (`gofmt` + `gatecheck` AST + `verify_diff` + `internal/gates` + `fe_gate.sh` + `agents_gate.py` + `harness_library.py audit` + `project_pack_lint.py` + Sealed Oracle + ENV contract).
+   - **Plugins / Hooks (`c8`, Locked, `INV`):** `.agents/hooks.json` → `.agents/hooks/session-open.sh` (`SessionStart`) và `.agents/hooks/session-budget.sh` (`PreInvocation` nhắc `500K`, `Stop` chốt `750K`) chạy trực tiếp trong vòng lặp, cùng `.github/CODEOWNERS` khóa duyệt tay tầng lõi.

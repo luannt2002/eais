@@ -124,7 +124,7 @@ Use this workflow whenever auditing a codebase with the user so they deeply unde
 
 2. **Cohesion & SRP Rules (What to Consolidate vs What to Split):**
    - **Consolidate (DRY):** Centralize duplicated utilities (`meta.DecodeStrict`, `normalization.Fold`, `decimal`, redaction helpers), registries (`RouteHandler`, `ValueValidator`), and scattered historical mutation scripts into one unified catalog/runner.
-   - **Split (SRP):** Any production file >350–400 lines mixing ≥2 distinct responsibilities must be decomposed into cohesive domain modules (e.g., `rag`: `visibility.go` + `scoring.go` + `expansion.go`; `chatbridge`: `bridge.go` + `inbound_handler.go` + `media_pipeline.go` + `delivery.go`; `commands`: `pipeline.go` + `idempotency.go` + `executor.go`).
+   - **Split (SRP):** Any production file >350–400 lines mixing ≥2 distinct responsibilities must be decomposed into cohesive domain modules (e.g., `rag`: `visibility.go` + `scoring.go` + `expansion.go`; `ingress`: `burst.go` + `dedup.go` + `speaker.go`; `commands`: `pipeline.go` + `idempotency.go` + `executor.go`).
 
 3. **Deletion & Cleanup Gate:**
    - Remove huge binary/SQL dumps (`.dump`, `.sql.gz`) from Git tracking and block them in `.gitignore`.

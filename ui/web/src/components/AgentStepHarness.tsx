@@ -29,7 +29,14 @@ interface AgentStepHarnessProps {
   onNextStep: () => void
 }
 
+const parseLines = (raw: string): string[] =>
+  raw
+    .split('\n')
+    .map((line) => line.trim())
+    .filter((line) => line.length > 0)
+
 export function AgentStepHarness(p: AgentStepHarnessProps) {
+  const isDBBot = p.agent.agent_type === 'db_analyst'
   return (
     <div className="space-y-4 rounded-card border border-line bg-surface p-4">
       <div className="space-y-1.5">
@@ -97,6 +104,88 @@ export function AgentStepHarness(p: AgentStepHarnessProps) {
             <option value="paused">Tạm dừng (paused)</option>
             <option value="archived">Lưu trữ (archived)</option>
           </select>
+        </label>
+      </div>
+
+      {isDBBot && (
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-2 border-t border-line">
+          <label className="space-y-1 text-xs text-ink-muted">
+            <span>Engine CSDL (Plugin c8)</span>
+            <select
+              className={INPUT_CLS}
+              value={p.editHarness.engine ?? ''}
+              disabled={!p.canManage}
+              onChange={(e) =>
+                p.onChangeHarness({
+                  ...p.editHarness,
+                  engine: e.target.value as AgentHarnessConfig['engine'],
+                })
+              }
+            >
+              <option value="">Chọn engine CSDL...</option>
+              <option value="postgres">PostgreSQL (SQL AST)</option>
+              <option value="mysql">MySQL (SQL AST)</option>
+              <option value="mongodb">MongoDB (Aggregation Pipeline)</option>
+            </select>
+          </label>
+          <label className="space-y-1 text-xs text-ink-muted">
+            <span>Chế độ Schema</span>
+            <select
+              className={INPUT_CLS}
+              value={p.editHarness.schema_mode ?? 'physical'}
+              disabled={!p.canManage}
+              onChange={(e) =>
+                p.onChangeHarness({
+                  ...p.editHarness,
+                  schema_mode: e.target.value as AgentHarnessConfig['schema_mode'],
+                })
+              }
+            >
+              <option value="physical">Bảng vật lý (information_schema)</option>
+              <option value="generic_metadata">CRM Generic / Seed (JSONB / EAV)</option>
+            </select>
+          </label>
+          <label className="space-y-1 text-xs text-ink-muted">
+            <span>Trần ký tự Prompt (max_prompt_chars)</span>
+            <input
+              className={INPUT_CLS}
+              type="number"
+              min={2000}
+              max={24000}
+              value={p.editHarness.max_prompt_chars ? String(p.editHarness.max_prompt_chars) : '12000'}
+              disabled={!p.canManage}
+              onChange={(e) => {
+                const parsed = Number(e.target.value)
+                p.onChangeHarness({
+                  ...p.editHarness,
+                  max_prompt_chars: Number.isFinite(parsed) && parsed > 0 ? Math.trunc(parsed) : 12000,
+                })
+              }}
+            />
+          </label>
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-line">
+        <label className="space-y-1 text-xs text-ink-muted">
+          <span>Bộ nhớ Workspace đã kiểm chứng (Memory c3 — mỗi dòng 1 sự thật)</span>
+          <textarea
+            className={`${INPUT_CLS} min-h-[76px] resize-y`}
+            placeholder="Ví dụ: Trong workspace này, hợp đồng chốt có stage='won' trên crm_records (module_code='deals')"
+            value={(p.editHarness.workspace_facts ?? []).join('\n')}
+            disabled={!p.canManage}
+            onChange={(e) => p.onChangeHarness({ ...p.editHarness, workspace_facts: parseLines(e.target.value) })}
+          />
+        </label>
+        <label className="space-y-1 text-xs text-ink-muted">
+          <span>Hướng dẫn gọi Tool (Tool Guidance c4 — mỗi dòng 1 quy tắc)</span>
+          <textarea
+            className={`${INPUT_CLS} min-h-[76px] resize-y`}
+            placeholder="Ví dụ: Luôn lọc deleted_at IS NULL và dùng Template duyệt sẵn trước khi sinh truy vấn mới"
+            value={(p.editHarness.tool_guidance ?? []).join('\n')}
+            disabled={!p.canManage}
+            onChange={(e) => p.onChangeHarness({ ...p.editHarness, tool_guidance: parseLines(e.target.value) })}
+          />
         </label>
       </div>
 

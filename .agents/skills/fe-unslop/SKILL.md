@@ -1,5 +1,5 @@
 ---
-name: unslop
+name: fe-unslop
 description: Audit and refine frontend UI against AI-slop defaults using a 5-line creative direction and 9 ordered passes (Spacing, Color, Icons, Copy, Typography, Layout, Details, Visuals, Motion). Use whenever designing, reviewing, or polishing screens in ui/web.
 ---
 

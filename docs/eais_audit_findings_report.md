@@ -149,16 +149,15 @@
 
 ---
 
-## Phase 4 (Step 4.1–4.3): Vận Hành Đa Kênh ChatBridge & Tối Ưu "Good & Cheap"
+## Phase 4 (Step 4.1–4.3): Ingress Kênh Chat (`core/pipeline/ingress`) & Tối Ưu "Good & Cheap"
 
 ### 1. Đã tốt (Keep)
-- **Phòng thủ SSRF & Bounded Download trong ChatBridge:** `callbackAllowed` ([inbound_handler.go:88-107](../internal/chatbridge/inbound_handler.go#L88-L107)) chặn URL có `userinfo`, ép HTTPS (hoặc loopback IP), và khớp `host:port` theo whitelist `CallbackHosts`; tải file/ảnh dùng `io.LimitReader(resp.Body, left+1)` ([fetch.go:131](../internal/chatbridge/fetch.go#L131)) xử lý bounded trên RAM, không rò file rác ra ổ đĩa.
-- **Gom tin Burst & Phân tầng Model:** `BurstBuffer` ([burst.go](../internal/chatbridge/burst.go)) gộp chuỗi tin liên tiếp thành 1 lượt; `TieredGateway` ([tiered_gateway.go](../intelligence/models/tiered_gateway.go)) định tuyến `RawPrompt` ngắn gọn sang tầng `Fast` và tự leo thang lên `Strong` khi cần; `EstimateSQLRequestCostUSD` ([unit_cost.go](../execution/sqlguard/unit_cost.go)) tính chi phí chính xác bằng `*big.Rat`.
+- **Gom tin Burst, Dedup & Phân tầng Model:** Các primitive đầu vào đã được rút gọn về `core/pipeline/ingress/` (`BurstBuffer` tại [burst.go](../core/pipeline/ingress/burst.go), `MessageDeduper` tại [dedup.go](../core/pipeline/ingress/dedup.go), `DefuseFakeSpeakerLabel` tại [speaker.go](../core/pipeline/ingress/speaker.go)); `TieredGateway` ([tiered_gateway.go](../intelligence/models/tiered_gateway.go)) định tuyến `RawPrompt` ngắn gọn sang tầng `Fast` và tự leo thang lên `Strong` khi cần; `EstimateSQLRequestCostUSD` ([unit_cost.go](../execution/sqlguard/unit_cost.go)) tính chi phí chính xác bằng `*big.Rat`.
 
 ### 2. Logic / Architecture Issues
 - **Hardcode đơn giá token trong `enrichSQLDiagnostic`:** Tại [handlers_natural_language_sql.go:169-177](../internal/httpapi/handlers_natural_language_sql.go#L169-L177), đơn giá `"0.15"`, `"0.60"` (USD / 1M tokens) đang gán cứng trong handler thay vì đọc từ cấu hình ENV theo từng model/tier.
-- **Rò rỉ bộ nhớ nhẹ nếu `BurstBuffer` không được flush khi shutdown & Giới hạn In-Memory:** Trong [burst.go](../internal/chatbridge/burst.go), `BurstBuffer` lưu trạng thái gom tin **in-memory** trong 1 process Go nên `ChatBridge` bắt buộc chạy **single-instance** (hoặc dùng sticky routing theo `conversation_id` nếu mở rộng nhiều replica, hoặc đẩy hàng đợi debounce sang Redis/PostgreSQL). Ngoài ra, nếu `collectBurst` thoát sớm do `b.base.Done()` trước khi `FlushReady` chạy, key cũ vẫn nằm lại trong `b.buf`.
-- **Luồng `Step 4.2` (Typing/Ack >3s & Vision-to-DB) đang ở trạng thái `[PLANNED]`:** Kênh chat chưa gửi ack khi truy vấn >3s và chưa tự nối dữ liệu OCR hóa đơn sang `ProjectDBExecutor`.
+- **Giới hạn In-Memory của `BurstBuffer`:** Trong [burst.go](../core/pipeline/ingress/burst.go), `BurstBuffer` lưu trạng thái gom tin **in-memory** trong 1 process Go nên cần sticky routing theo `conversation_id` nếu mở rộng nhiều replica, hoặc đẩy hàng đợi debounce sang Redis/PostgreSQL.
+- **Luồng `Step 4.2` (Typing/Ack >3s & Vision-to-DB) đang ở trạng thái `[PLANNED]`:** Kênh gọi API ngoài cần nhận ack khi truy vấn >3s và nối dữ liệu OCR hóa đơn sang `ProjectDBExecutor`.
 
 ### 3. Slop, Quality, SOLID & Performance Radar
 - **Thiếu tính giá động theo Strategy/ENV:** `enrichSQLDiagnostic` cần nhận struct `ModelPricing` từ config ENV (`ServiceFromEnv`) thay vì hằng số trong code Go.

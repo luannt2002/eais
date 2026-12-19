@@ -51,7 +51,7 @@ export function ChannelsBridgeCard() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-xs font-semibold text-ink">
           <Radio className="h-4 w-4 text-accent" />
-          Cầu Kênh Chat &amp; Webhook (ChatBridge · P7.2)
+          Cầu Kênh Chat &amp; Webhook (Ingress · P7.2)
         </div>
         {q.data && (
           <StatusBadge tone="success" mono>

@@ -15,7 +15,7 @@ Skill này bổ sung **tầng kiểm chứng thực thi (Runtime Proof)** và **
 ---
 
 ## 1. Khi Nào Bắt Buộc Dùng Skill Này
-- Sửa bất kỳ lỗi (bug) nào trong Backend Go, `cmd/chatbridge`, hoặc Frontend `ui/web/`.
+- Sửa bất kỳ lỗi (bug) nào trong Backend Go hoặc Frontend `ui/web/`.
 - Thêm/sửa hành vi API, pipeline S0–S10, policy, lệnh `execution/`, hoặc giao diện người dùng.
 - Chạy tác vụ dài nhiều bước cần nhật ký quyết định & bằng chứng (`/show-me-your-work`).
 - Chuẩn bị báo cáo hoàn thành trước khi mời người dùng review/merge.

@@ -27,7 +27,7 @@
 | **Key Vault** | `platform/keyvault/` | Quản lý khóa & mã hóa bí mật | `go test -count=1 ./platform/keyvault/...` | **YES** |
 | **PG Store & RLS** | `platform/pgstore/`, `db/migrations/` | Lưu trữ PostgreSQL & Row-Level Security | `go test -count=1 ./platform/pgstore/...` | **YES** |
 | **SafeNet** | `platform/safenet/` | Bảo vệ kết nối outbound / SSRF | `go test -count=1 ./platform/safenet/...` | No |
-| **Composition Root** | `cmd/eais/`, `cmd/chatbridge/` | Wiring DI, parse ENV/flags, HTTP/CLI thin adapters | `go test -count=1 ./cmd/...` | No |
+| **Composition Root** | `cmd/eais/` | Wiring DI, parse ENV/flags, HTTP/CLI thin adapters | `go test -count=1 ./cmd/...` | No |
 | **Evals** | `evals/{baseline,mcnemar,rag,redteam}/` | Đánh giá hồi quy, thống kê McNemar, redteam | `go test -count=1 ./evals/...` | No |
 | **Frontend Console** | `ui/web/` | React + Vite + TypeScript console | `cd ui/web && bun run typecheck && bun run build` | No |
 | **Universal QA & Model Probe** | `scripts/uat/` | All-tenants RAGAS QA (`prod_suite.py`), Vision/Distill Harness, Model-Swap Probe (`model_swap_probe.py`) | `python3 -m py_compile scripts/uat/*.py` | No |

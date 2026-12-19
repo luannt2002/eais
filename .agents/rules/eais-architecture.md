@@ -9,7 +9,7 @@ Follow these non-negotiable invariants on every change in `eais`. Keep this rule
 
 ## 1. Canonical 7-Layer Topology (Zero Drift)
 - Reference `docs/repo_structure_blueprint.md` before adding or moving files.
-- Layers: `core/` (immutable kernel & S0–S10 orchestrator) · `data/` (ingestion/normalization/entity/truth) · `intelligence/` (intent/router/rag/models) · `reliability/` (S9 validation) · `execution/` (commands/reports) · `platform/` + `db/migrations/` (PostgreSQL RLS) · `observability/` (traces/sanitize) · `cmd/` (`eais`, `chatbridge`).
+- Layers: `core/` (immutable kernel & S0–S10 orchestrator) · `data/` (ingestion/normalization/entity/truth) · `intelligence/` (intent/router/rag/models) · `reliability/` (S9 validation) · `execution/` (commands/reports) · `platform/` + `db/migrations/` (PostgreSQL RLS) · `observability/` (traces/sanitize) · `cmd/` (`eais`).
 - Pure domain logic (`core/contracts`, `core/decimal`, `core/policy`, `intelligence/router`, `data/sourceoftruth`) MUST NOT import concrete infra (`pgx`, `net/http` servers, file-format drivers). Depend on consumer-defined interfaces (DIP).
 
 ## 2. Hard Size, Style & Naming Ceilings
@@ -61,3 +61,13 @@ All 4 architecture gates in `internal/gates/` MUST stay 100% green:
 - **Code-First & Stop-the-Line:** For ambiguous tasks, restate the goal in plain language before editing; sketch real types/interfaces instead of long abstract plans. For bugs, reproduce with evidence before fixing (`Triage → Repro → Minimal Provable Fix`).
 - **Agent-Friendly CLIs (`cmd/`, `tools/`):** Use subcommands, rich `--help`, `--dry-run` on destructive actions, machine-readable JSON output, and actionable errors telling the caller what to do next.
 - **Core Codeowners (Mandatory Human Approval):** Any change touching `core/policy/`, `core/contracts/`, `core/auth/`, `platform/httpsec/`, `platform/keyvault/`, `platform/pgstore/`, `db/migrations/`, `.repo-gates.json`, or `internal/gates/` requires explicit human review and runtime proof before merge.
+
+## 6. 8-Component Harness Budget & On-Demand Skill Triggers
+Prefer on-demand `skills` → deterministic `scripts` → isolated `subagents` → tool-loop `plugins`/hooks over adding always-on prose (hard cap enforced in `.agents/harness_manifest.json` via `scripts/uat/harness_library.py audit`). Load skills only when triggered:
+- Auth, RBAC, workspaces, agents, or access ceiling → `eais-enterprise-rbac`
+- Connecting a new project DB or authoring a project pack → `eais-project-onboarding`
+- Schema-driven dynamic SQL/ask QA synthesis (100–200 fresh cases) → `eais-dynamic-qa-harness`
+- Autonomous RAGAS/red-team QA & cross-task memory reflection → `eais-llm-qa-agent`
+- Offline 8-component Harness2 evolution (`Propose → Probe → Compose → Reflect`) → `eais-harness-evolver`
+- Phase-by-phase codebase architecture audit or slop hunting → `project-audit-mentor`
+- Pre-commit cleanup, AST quality gate, or `.repo-gates.json` checks → `repo-quality-gate`

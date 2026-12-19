@@ -86,11 +86,11 @@ python3 scripts/uat/project_owner_audit.py --pack .uat/<project>_project_pack.js
 | Hạng mục | Trạng thái | Mục tiêu nâng cấp |
 |---|---|---|
 | Cô lập `tenant_id + workspace_id`, `0002_sql_agent_persistence.sql` (`FORCE RLS`), `slot_specs`, `row_scope_rules`, `SQLDiagnostic` & Promote Template UI | **Đã hoàn thành** | Đa workspace độc lập, không mất pack/template/session khi restart |
-| **Unified Chat (`/v1/ask` ↔ Project DB ↔ 4-Eyes)** | **Tiếp theo (P0)** | Gộp `Template-First + PlanSQLWorkflow` vào `/v1/ask` để `QueryPage` & `ChatBridge` dùng chung 1 khung chat |
+| **Unified API (`/v1/ask` ↔ Project DB ↔ 4-Eyes)** | **Tiếp theo (P0)** | Gộp `Template-First + PlanSQLWorkflow` vào `/v1/ask` để các ứng dụng ngoài gọi chung 1 API |
 | **Controlled Write (`templated_with_approval` + Preview Diff)** | **Kế hoạch (P1)** | Preview giá trị cũ → mới + tạo ticket duyệt 4 mắt trước khi chạy SQL cập nhật |
-| **Vision-to-DB & Proactive Ops** | **Kế hoạch (P1)** | Nối OCR ảnh (`media_pipeline.go`) đối chiếu DB thật; chạy `sql_templates` định kỳ gửi cảnh báo |
+| **Vision-to-DB & Proactive Ops** | **Kế hoạch (P1)** | Nối OCR ảnh đối chiếu DB thật; chạy `sql_templates` định kỳ gửi cảnh báo |
 | **DB Golden Oracle (`--execute-live-db`) & Semantic Cache** | **Kế hoạch (P1)** | Chấm điểm số học 1-1 trên DB thật & cache câu hỏi lặp lại (`<10ms`, `0` token) |
-| **ChatBridge Burst Debounce & Teencode/Không dấu** | **Kế hoạch (P2)** | Gom tin nhắn nhắn dồn dập trong 1.5s & nhận diện gõ không dấu |
+| **Ingress Burst Debounce & Dedup (`core/pipeline/ingress`)** | **Đã tách vào Core** | Gom tin nhắn dồn dập (`BurstBuffer`), chống trùng (`MessageDeduper`) & chống giả mạo nhãn người nói (`DefuseFakeSpeakerLabel`) |
 
 ---
 

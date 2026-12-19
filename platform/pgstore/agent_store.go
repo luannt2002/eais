@@ -13,13 +13,6 @@ import (
 	"github.com/luannt2002/eais/core/policy"
 )
 
-type AgentHarnessConfig struct {
-	ModelTier          string   `json:"model_tier"`
-	MaxRows            int      `json:"max_rows"`
-	TimeoutMs          int      `json:"timeout_ms"`
-	RequireApprovalFor []string `json:"require_approval_for"`
-}
-
 type AgentRow struct {
 	TenantID       contracts.TenantID `json:"tenant_id"`
 	WorkspaceID    string             `json:"workspace_id"`
@@ -36,54 +29,6 @@ type AgentRow struct {
 	GrantedBy      string             `json:"granted_by,omitempty"`
 	CreatedAt      time.Time          `json:"created_at"`
 	UpdatedAt      time.Time          `json:"updated_at"`
-}
-
-const (
-	DefaultHarnessMaxRows   = 100
-	MaxHarnessMaxRows       = 5000
-	DefaultHarnessTimeoutMs = 10000
-	MaxHarnessTimeoutMs     = 60000
-)
-
-func normalizeHarnessConfig(cfg AgentHarnessConfig) (AgentHarnessConfig, error) {
-	tier := strings.ToLower(strings.TrimSpace(cfg.ModelTier))
-	switch tier {
-	case "", "auto":
-		tier = "auto"
-	case "fast", "strong":
-	default:
-		return AgentHarnessConfig{}, contracts.Errorf(contracts.FaultInput, "model_tier không hợp lệ (auto, fast, strong)")
-	}
-	maxRows := cfg.MaxRows
-	if maxRows <= 0 {
-		maxRows = DefaultHarnessMaxRows
-	}
-	if maxRows > MaxHarnessMaxRows {
-		maxRows = MaxHarnessMaxRows
-	}
-	timeoutMs := cfg.TimeoutMs
-	if timeoutMs <= 0 {
-		timeoutMs = DefaultHarnessTimeoutMs
-	}
-	if timeoutMs > MaxHarnessTimeoutMs {
-		timeoutMs = MaxHarnessTimeoutMs
-	}
-	reqApproval := cfg.RequireApprovalFor
-	if reqApproval == nil {
-		reqApproval = []string{"create", "update", "delete"}
-	} else if len(reqApproval) > 0 {
-		validated, err := policy.ValidateCRUDRights(reqApproval)
-		if err != nil {
-			return AgentHarnessConfig{}, contracts.Errorf(contracts.FaultInput, err.Error())
-		}
-		reqApproval = validated
-	}
-	return AgentHarnessConfig{
-		ModelTier:          tier,
-		MaxRows:            maxRows,
-		TimeoutMs:          timeoutMs,
-		RequireApprovalFor: reqApproval,
-	}, nil
 }
 
 func (s *Store) ListVisibleAgents(ctx context.Context, tenantID contracts.TenantID, workspaceID, subject string, actorRoleLevel int, fullScope bool) ([]AgentRow, error) {

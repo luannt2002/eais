@@ -251,7 +251,7 @@ func (s *server) channelsStatusGet(w http.ResponseWriter, r *http.Request, pr co
 	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"tenant_id":            pr.TenantID,
-		"bridge_binary":        "cmd/chatbridge",
+		"ingress_primitives":   "core/pipeline/ingress",
 		"ssrf_media_guard":     true,
 		"room_context_window":  20,
 		"message_coalescer_ok": true,

@@ -307,6 +307,12 @@ export interface AgentHarnessConfig {
   max_rows: number
   timeout_ms: number
   require_approval_for: string[]
+  engine?: '' | 'postgres' | 'mysql' | 'mongodb'
+  schema_mode?: 'physical' | 'generic_metadata'
+  workspace_facts?: string[]
+  tool_guidance?: string[]
+  enabled_skills?: string[]
+  max_prompt_chars?: number
 }
 
 export interface AgentRow {

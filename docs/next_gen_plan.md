@@ -12,11 +12,11 @@ Tài liệu này tổng hợp **những năng lực cốt lõi EAIS đã xây d�
 |---|---|---|
 | **DATA**<br>*(Tài liệu, DB thật, Ngữ nghĩa & Cô lập)* | • **Unstructured Docs:** Layout parser (PDF/DOCX/XLSX/CSV/MD/TXT), Sanitize & Prompt-Injection Defang, AutoContextualizer, BiTemporal Chunker, `Self-Recall@3`, `pgvector` + BM25 + RRF + CRAG, Exact Source-of-Truth (`*big.Rat`).<br>• **Structured DB:** Live `introspect` (chặn `rolsuper`/`rolbypassrls`, `pgx.ReadOnly`), Pack khai báo (`tables_semantic`, `relationships`, `enum_values`, `business_rules`, `sensitive_columns`, `row_scope_rules`), PostgreSQL persistence (`0002_sql_agent_persistence.sql` + `FORCE RLS` theo `tenant_id, workspace_id`). | • **Vision-to-DB Link:** Tự nối thực thể rút từ ảnh/PDF (OCR) sang truy vấn đối chiếu DB thật.<br>• **Schema Drift Monitor:** Tự phát hiện khi DB thật đổi tên cột/bảng làm lệch Pack.<br>• **Semantic Cache:** Cache kết quả SQL/Template lặp lại theo `(tenant_id, workspace_id)`. |
 | **DECISION**<br>*(Auth, Định tuyến, Multi-Step & S9 Gate)* | • **Auth & Policy:** Enterprise SSO (OIDC/PKCE + JWT), Agent Keys (`eais_ak_...`), RBAC Default-Deny `O(1)`, `WritePolicy` (`read_only` / `templated_with_approval`).<br>• **Pipeline S0–S4 & S9:** Capability Gate 2 đầu, Normalization, Entity Resolution, Intent Router, `CLAIM_UNBOUND`, `CROSS_ROW_NUMBER_MISMATCH`, `*big.Rat` fidelity, `sqlguard` Lexer/AST (`CheckStarAgainstTables`, `StripSensitiveRowWithExtra`).<br>• **Multi-Step Session:** `SQLSessionStore` (`slot_specs`, `BreakdownSpec`, `entity_lookups`, `needs_confirmation`, `follow-up`), `SQLDiagnostic`, `MatchTemplateForQuestion`. | • **Unified Router (`/v1/ask` ↔ RAG ↔ DB ↔ Action):** Hợp nhất `/v1/ask` và `/v1/tools/sql/*` thành 1 cửa vào duy nhất, phân giải nhập nhằng tài liệu vs DB.<br>• **Multi-Intent SQL Splitting:** Tách nhiều câu hỏi số liệu trong cùng 1 lượt chat.<br>• **DB Golden Oracle:** Chấm điểm độ chính xác số học 1-1 trên live DB (bổ sung cho `evals/` RAG). |
-| **ACTION**<br>*(Thực thi, 4-Eyes, Kênh Chat & Chủ động)* | • **Controlled Execution:** `CatalogToolExecutor` + SSRF Guard (`safenet`), MCP Server, `RenderTemplateSQL`, **4-Eyes HITL Approval**, Durable Workflow Runs, Discrepancy Tickets, SHA-256 Audit Chain.<br>• **Channels & UI:** `ChatBridge` (webhook, anti-dup, media OCR), Web Console (`QueryPage`, `AgentKeysPanel`, `ProjectAgentStudioCard` kèm nút Promote Template). | • **Controlled Write End-to-End:** Preview Giá trị cũ → Giá trị mới + Approval Ticket + thực thi SQL cập nhật có tham số (`DELETE` luôn cấm).<br>• **Proactive Digest & Alert:** Chạy `sql_templates` theo lịch/ngưỡng cảnh báo đẩy qua Zalo/Email.<br>• **ChatBridge Burst Debounce & Ack:** Gom tin dồn dập 1.5s, báo *"Đang tra cứu..."* khi query lâu, hiểu teencode/không dấu. |
+| **ACTION**<br>*(Thực thi, 4-Eyes, Ingress & Chủ động)* | • **Controlled Execution:** `CatalogToolExecutor` + SSRF Guard (`safenet`), MCP Server, `RenderTemplateSQL`, **4-Eyes HITL Approval**, Durable Workflow Runs, Discrepancy Tickets, SHA-256 Audit Chain.<br>• **Ingress & Admin UI:** `core/pipeline/ingress` (`BurstBuffer`, `MessageDeduper`, `DefuseFakeSpeakerLabel`), Admin Console (`AgentKeysPanel`, `ProjectAgentStudioCard` kèm nút Promote Template). | • **Controlled Write End-to-End:** Preview Giá trị cũ → Giá trị mới + Approval Ticket + thực thi SQL cập nhật có tham số (`DELETE` luôn cấm).<br>• **Proactive Digest & Alert:** Chạy `sql_templates` theo lịch/ngưỡng cảnh báo đẩy qua Webhook/Email.<br>• **Ingress Debounce & SSE Progress:** Gom tin dồn dập 1.5s, báo *"Đang tra cứu..."* qua SSE khi query lâu. |
 
 ### Hình Dạng Sản Phẩm Sau Khi Hoàn Thiện Next-Gen
 Khi khép kín 3 trụ cột trên, EAIS trở thành **Enterprise AI Control & Operations OS** với 3 mặt tiền rõ ràng:
-1. **Cho End-User / Nhân viên:** **1 khung chat duy nhất** (Web `QueryPage` hoặc Zalo `ChatBridge`) hỏi được cả tài liệu, số liệu DB, gửi ảnh chứng từ đối chiếu DB, và ra lệnh tác vụ có duyệt.
+1. **Cho ứng dụng gọi API (`/v1/ask`):** **1 API duy nhất** cho phép ứng dụng nghiệp vụ (CRM, Messaging, Web) hỏi được cả tài liệu, số liệu DB, gửi ảnh chứng từ đối chiếu DB, và ra lệnh tác vụ có duyệt.
 2. **Cho Admin / Chủ dự án:** **No-Code Project Studio trên UI** — tạo Agent Key xem Scope, Import Pack, kiểm tra DB thật, xem `SQLDiagnostic`, Promote câu hỏi hay thành Template, và duyệt 4 mắt.
 3. **Cho Ops / Kiểm toán:** **High-Trust Control Plane** — cô lập `FORCE RLS`, Audit Chain chống sửa đổi, đo token/cost từng lượt, và DB Golden Oracle kiểm chứng số học.
 
@@ -39,7 +39,7 @@ Khi khép kín 3 trụ cột trên, EAIS trở thành **Enterprise AI Control & 
 - **Multi-Step Session & UI Studio:** `needs_clarification` → `needs_disambiguation` → `needs_confirmation` → `follow-up`; UI hỗ trợ Import Pack, Introspect DB, hỏi thử Runtime, và nút **Lưu thành Template chuẩn** ([ProjectAgentStudioCard.tsx](../ui/web/src/components/operations/ProjectAgentStudioCard.tsx)).
 
 ### D. Kênh Chat, Phê Duyệt, Đối Soát & QA Harnesses
-- **ChatBridge:** Webhook Zalo/Webchat, chống trùng, queue, tách câu hỏi, xử lý ảnh/tệp (`media_pipeline.go`).
+- **Ingress Primitives (`core/pipeline/ingress`):** `BurstBuffer`, `MessageDeduper`, `DefuseFakeSpeakerLabel` (0 regex).
 - **4-Eyes HITL Approval & Discrepancy Tickets:** Duyệt 2 người và theo dõi sai lệch số liệu.
 - **Audit Chain & QA:** Chuỗi audit SHA-256 tamper-evident, `prod_suite.py`, `discover_db_ro.py`, `project_pack_lint.py`, `project_owner_audit.py`, và `verify.sh` / `gatecheck`.
 
@@ -47,10 +47,10 @@ Khi khép kín 3 trụ cột trên, EAIS trở thành **Enterprise AI Control & 
 
 ## 2. Những gì EAIS CẦN THÊM để lên Next-Gen Production
 
-1. **Hợp nhất 1 Cửa sổ Chat (`/v1/ask` ↔ RAG ↔ Project DB):** Hiện Chat chính (`QueryPage`) và `ChatBridge` chưa tự điều hướng sang Project DB Agent.
+1. **Hợp nhất 1 Cổng API (`/v1/ask` ↔ RAG ↔ Project DB):** Thống nhất điều hướng Project DB Agent qua `/v1/ask`.
 2. **Giảm chi phí & độ trễ LLM cho câu hỏi lặp lại:** Tự động khớp `sql_templates` (Template-First) và Semantic Cache trước khi gọi LLM.
 3. **Hành động Ghi Có Kiểm Soát (`templated_with_approval` End-to-End):** Chưa có luồng Preview Giá trị cũ → mới nối thẳng vào `Approvals` và thực thi SQL cập nhật.
-4. **Kênh Chat Tự Nhiên (`ChatBridge`):** Chưa gom tin nhắn burst (2–3 tin liên tiếp trong 1.5s), chưa báo `typing`/`ack` khi query lâu, chưa chuẩn hóa gõ không dấu/teencode.
+4. **Ingress & SSE Progress:** Gom tin nhắn burst (`core/pipeline/ingress`), đẩy SSE progress khi query lâu.
 5. **Vận hành Chủ động & Kiểm chứng Số học Live DB:** Chưa có lịch chạy báo cáo định kỳ, nối ảnh OCR với DB thật, và bộ **DB Golden Oracle** so sánh 1-1 trên dữ liệu thật.
 
 ---
@@ -60,20 +60,20 @@ Khi khép kín 3 trụ cột trên, EAIS trở thành **Enterprise AI Control & 
 ### Wave 1 — Trải Nghiệm 1 Cửa Sổ & Tối Ưu Chi Phí (`P0`)
 | Hạng mục | Phạm vi kỹ thuật | Tiêu chí nghiệm thu (Acceptance) |
 |---|---|---|
-| **1. Unified Chat Router (`/v1/ask`)** | Thêm nhánh thực thi Project DB (Template-First → `PlanSQLWorkflow`) trong `core/pipeline/` & `internal/runtime/`, dùng chung `session_id` với `ConversationHistory`. | User mở `QueryPage` hoặc nhắn qua `ChatBridge` hỏi được cả tài liệu PDF lẫn số liệu DB trên cùng 1 hội thoại; câu nhập nhằng tự hỏi `needs_clarification`. |
+| **1. Unified API Router (`/v1/ask`)** | Thêm nhánh thực thi Project DB (Template-First → `PlanSQLWorkflow`) trong `core/pipeline/` & `internal/runtime/`, dùng chung `session_id` với `ConversationHistory`. | Ứng dụng ngoài gọi `/v1/ask` hỏi được cả tài liệu PDF lẫn số liệu DB trên cùng 1 hội thoại; câu nhập nhằng tự hỏi `needs_clarification`. |
 | **2. Template-First Auto-Match & Semantic Cache** | Chuẩn hóa câu hỏi → khớp `eais_sql_templates` hoặc cache theo `(tenant_id, workspace_id)` trước khi gọi LLM. | Câu hỏi đã có template hoặc lặp lại chạy `<10ms`, `0` token LLM, vẫn ghi Audit Chain. |
-| **3. ChatBridge Burst Debounce & Ack** | Gom tin nhắn cùng `(tenant, conversation_id, sender_id)` trong 1.5s ở `internal/chatbridge/`; gửi callback `ack` nếu xử lý `>3s`; chuẩn hóa gõ không dấu. | Gửi 3 tin liên tiếp trong 1s chỉ kích hoạt 1 lượt `/v1/ask` gộp đủ ý; gõ không dấu vẫn nhận diện đúng ngày & breakdown. |
+| **3. Ingress Burst Debounce & Dedup** | Gom tin nhắn cùng `(tenant, conversation_id, sender_id)` trong 1.5s bằng `core/pipeline/ingress` (`BurstBuffer`, `MessageDeduper`, `DefuseFakeSpeakerLabel`). | Gửi 3 tin liên tiếp trong 1s chỉ kích hoạt 1 lượt `/v1/ask` gộp đủ ý. |
 
 ### Wave 2 — Hành Động An Toàn & Đa Phương Thức (`P1`)
 | Hạng mục | Phạm vi kỹ thuật | Tiêu chí nghiệm thu (Acceptance) |
 |---|---|---|
 | **4. Controlled Write End-to-End** | Hỗ trợ `write_templates[]` trong `SQLPack`: đọc giá trị hiện tại → dựng bảng **Preview (Cũ → Mới)** → tạo `Approval Ticket` → sau khi duyệt 4 mắt mới thực thi SQL cập nhật. | Mọi cập nhật đều phải qua duyệt 4 mắt và ghi Audit Chain; `DELETE` và raw write SQL vẫn bị chặn 100%. |
-| **5. Vision-to-DB Reconciliation** | Nối kết quả OCR từ `media_pipeline.go` (mã đơn, số tiền, mã lỗi) vào `PlanSQLWorkflow` / `sql_templates` để đối chiếu DB thật; tự mở `DiscrepancyTicket` nếu lệch. | Gửi ảnh chứng từ qua ChatBridge trả về trạng thái khớp/lệch từ DB thật trong `<10s`. |
+| **5. Vision-to-DB Reconciliation** | Nối kết quả OCR từ `core/pipeline/media_preprocess.go` (mã đơn, số tiền, mã lỗi) vào `PlanSQLWorkflow` / `sql_templates` để đối chiếu DB thật; tự mở `DiscrepancyTicket` nếu lệch. | Gửi ảnh chứng từ qua `/v1/ask` trả về trạng thái khớp/lệch từ DB thật trong `<10s`. |
 
 ### Wave 3 — Vận Hành Chủ Động & Kiểm Chứng Số Học (`P1`–`P2`)
 | Hạng mục | Phạm vi kỹ thuật | Tiêu chí nghiệm thu (Acceptance) |
 |---|---|---|
-| **6. Proactive Digest & Anomaly Alert** | Scheduler chạy `sql_templates` chỉ đọc theo cron + ngưỡng cảnh báo khai báo trong Pack → đẩy tóm tắt qua `ChatBridge` / Email. | Báo cáo định kỳ chạy đúng giờ, chỉ dùng template đã duyệt và có Audit ID. |
+| **6. Proactive Digest & Anomaly Alert** | Scheduler chạy `sql_templates` chỉ đọc theo cron + ngưỡng cảnh báo khai báo trong Pack → đẩy tóm tắt qua Webhook / Email. | Báo cáo định kỳ chạy đúng giờ, chỉ dùng template đã duyệt và có Audit ID. |
 | **7. DB Golden Oracle (`--execute-live-db`)** | Mở rộng `project_owner_audit.py` so sánh số học 1-1 giữa kết quả của `PlanSQLWorkflow` và SQL chuẩn của chủ dự án trên DB thật. | 100% câu hỏi golden khớp số liệu tuyệt đối (không lệch do fan-out 1-N hay múi giờ). |
 | **8. UI-First Workspace Onboarding** | Hoàn thiện wizard tạo Workspace, gắn Pack, kiểm tra `dsn_env`, xem `SQLDiagnostic`, và Promote Template trực tiếp trên `ui/web`. | Admin onboard 1 dự án mới hoàn toàn trên UI đạt `blockers=0` không cần sửa code. |
 
@@ -105,6 +105,6 @@ Khi khép kín 3 trụ cột trên, EAIS trở thành **Enterprise AI Control & 
 ---
 
 ## 6. Rủi Ro Thực Tế Cần Cảnh Giác (Operational & Architectural Watchouts)
-1. **Độ phức tạp & nguy cơ phân mảnh luồng:** Pipeline `S0 → S10`, SQL Agent, ChatBridge và UI Console đang có nhiều mảnh ghép. Nếu không dứt điểm hợp nhất ở P0 (**Unified Chat Router**) mà tiếp tục đắp thêm nhánh riêng, chi phí bảo trì và test hồi quy sẽ tăng nhanh.
+1. **Độ phức tạp & nguy cơ phân mảnh luồng:** Pipeline `S0 → S10`, SQL Agent và UI Console đang có nhiều mảnh ghép. Nếu không dứt điểm hợp nhất ở P0 (**Unified API Router**) mà tiếp tục đắp thêm nhánh riêng, chi phí bảo trì và test hồi quy sẽ tăng nhanh.
 2. **Chi phí cấu hình khi mở rộng nhiều dự án (Pack vs. Thực tế DB):** Cách tiếp cận Pack-driven giúp không hardcode theo tenant, nhưng phụ thuộc vào chất lượng Pack khai báo. Khi DB thật đổi cột/bảng, nếu chưa có **Schema Drift Monitor** thì rất dễ lỗi ngầm lúc vận hành.
-3. **Đánh đổi giữa An toàn và Trải nghiệm (Latency/UX):** Kiểm soát chặt (`S9`, clarification nhiều bước, 4-Eyes) giúp an toàn cao, nhưng dễ tạo cảm giác chậm hoặc hỏi vặn nhiều với người dùng cuối. Vì vậy các hạng mục giảm ma sát như **Semantic Cache** và **Ack/Debounce trên ChatBridge** cần đi sớm cùng P0/P1.
+3. **Đánh đổi giữa An toàn và Trải nghiệm (Latency/UX):** Kiểm soát chặt (`S9`, clarification nhiều bước, 4-Eyes) giúp an toàn cao, nhưng dễ tạo cảm giác chậm hoặc hỏi vặn nhiều với người dùng cuối. Vì vậy các hạng mục giảm ma sát như **Semantic Cache** và **Ingress Debounce (`core/pipeline/ingress`)** cần đi sớm cùng P0/P1.

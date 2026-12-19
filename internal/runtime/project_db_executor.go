@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/luannt2002/eais/core/contracts"
+	"github.com/luannt2002/eais/execution/dataguard"
 	"github.com/luannt2002/eais/execution/sqlguard"
 	"github.com/luannt2002/eais/intelligence/models"
 	"github.com/luannt2002/eais/platform/keyvault"
@@ -26,10 +27,11 @@ type sqlAuditRecorder interface {
 }
 
 type ProjectDBExecutor struct {
-	st     sqlPackReader
-	model  models.Gateway
-	audit  sqlAuditRecorder
-	runner sqlguard.ReadOnlyRunner
+	st      sqlPackReader
+	model   models.Gateway
+	audit   sqlAuditRecorder
+	runner  sqlguard.ReadOnlyRunner
+	drivers *dataguard.DriverRegistry
 }
 
 func NewProjectDBExecutor(st Store, model models.Gateway) *ProjectDBExecutor {
@@ -38,7 +40,19 @@ func NewProjectDBExecutor(st Store, model models.Gateway) *ProjectDBExecutor {
 		return nil
 	}
 	aud, _ := any(st).(sqlAuditRecorder)
-	return &ProjectDBExecutor{st: sr, model: model, audit: aud}
+	return &ProjectDBExecutor{
+		st:      sr,
+		model:   model,
+		audit:   aud,
+		drivers: NewDefaultDriverRegistry(),
+	}
+}
+
+func (e *ProjectDBExecutor) DriverRegistry() *dataguard.DriverRegistry {
+	if e == nil || e.drivers == nil {
+		return NewDefaultDriverRegistry()
+	}
+	return e.drivers
 }
 
 type rawModelSQLGen struct {

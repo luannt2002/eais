@@ -83,5 +83,52 @@ Mọi yêu cầu truy vấn DB từ người dùng hoặc LLM đều phải đi 
 4. **Cổng chất lượng Go & Kiến trúc:**
    ```bash
    ./scripts/ci/verify.sh --fast
-   go test -count=1 ./execution/sqlguard/... ./internal/runtime/... ./internal/httpapi/...
+   go test -count=1 ./execution/dataguard/... ./execution/sqlguard/... ./internal/runtime/... ./internal/httpapi/...
    ```
+
+---
+
+## 5. Kiến trúc Bot 8 Thành Phần (Harness²) cho Đa CSDL & Schema CRM Generic / Seed
+
+Áp dụng trực tiếp mindset của `google-research/harness2` vào **Product Runtime** của mỗi con Bot trong EAIS, giải quyết triệt để 2 bài toán: **(1) Chuyển đổi PostgreSQL / MySQL / MongoDB không vỡ cú pháp & không mất bảo mật** và **(2) Schema CRM dạng seed/generic (JSONB / EAV) không hiện hình rõ ở `information_schema`**.
+
+### 5.1 Tách 2 Mặt Phẳng: Base Dự Án vs. Luồng Ứng Dụng Bot
+- **Base Dự Án (Engineering Harness — `.agents/`, `scripts/`):** Kiểm soát kỹ sư & AI coding (Rules có trần `16,000` ký tự, 14 Skills on-demand, 3 Subagent `ROLE.md` tách ngữ cảnh, `scripts/ci/verify.sh`, `.agents/hooks.json`).
+- **Luồng Ứng Dụng (Bot Runtime — `execution/dataguard/`, `execution/sqlguard/`, `platform/pgstore/`):** Mỗi con Bot chạy trên **8 thành phần tách bạch**:
+  1. **`c1` System Prompt (Soft, `DOM`):** Vai trò, giọng điệu, định dạng trả lời — **tuyệt đối không dùng để chặn quyền**.
+  2. **`c2` Guardrails (Locked, `INV`):** Quyền CRUD giao tập (`Agent ∩ Owner ∩ Caller`), duyệt 4 mắt (`require_approval_for`), `max_rows`, AST/Pipeline Guard, chặn cột nhạy cảm.
+  3. **`c3` Memory (Soft, `DOM`):** Sự thật đã kiểm chứng của workspace (`"In this workspace, closed deals have stage='won'"`) — không để model đoán lại mỗi lượt.
+  4. **`c4` Tool Guidance (Soft, `INV`):** Quy tắc gọi tool, giải thích logic tiếng Việt, trả về giá trị thật.
+  5. **`c5` Subagents / Roles (Soft, `INV`):** Tách ngữ cảnh cho tác vụ nặng (`eais-verify/ROLE.md`, `repo-quality-gate/ROLE.md`, `eais-harness-evolver/ROLE.md`) và các lane định tuyến (`execution/workflow`).
+  6. **`c6` Skills (Soft, `DOM`, On-Demand):** `BotHarnessComposer` ([execution/dataguard/harness_composer.go](../execution/dataguard/harness_composer.go)) **chỉ nạp đúng skill của engine đang dùng** (`postgres-sql` | `mysql-sql` | `mongodb-agg`) + `generic-metadata-crm` khi schema có bảng generic — không lãng phí token cho dialect thừa.
+  7. **`c7` Scripts / Templates (Locked, `INV`):** Template duyệt sẵn (`Template-First`, 0 drift) + `EXPLAIN` DryRun + `harness_library.py` offline.
+  8. **`c8` Plugins / Drivers (Locked, `INV`):** `DriverRegistry` ([execution/dataguard/registry.go](../execution/dataguard/registry.go)) chạy trong tool-loop (Postgres / MySQL / MongoDB) — thứ duy nhất model không thể lờ đi.
+
+### 5.2 Luồng Chạy Đa CSDL & Schema CRM Generic / Seed (End-to-End)
+
+```text
+  [1. Seed / Metadata DB (modules, fields, relations) hoặc information_schema]
+                                    │
+                                    ▼
+  [2. GenericMetadataAdapter (execution/dataguard/metadata_generic.go)]
+      Biên dịch thành LogicalSchema thống nhất + PhysicalPath theo đúng Engine:
+        • PostgreSQL JSONB : (data->>'deal_amount')::numeric
+        • MySQL JSON       : CAST(JSON_UNQUOTE(JSON_EXTRACT(data, '$.deal_amount')) AS DECIMAL(18,4))
+        • MongoDB Document : data.deal_amount
+        • Module shared    : gắn cứng filter=module_code='deals' + loại bỏ cột Sensitive
+                                    │
+                                    ▼
+  [3. BotHarnessComposer (execution/dataguard/harness_composer.go)]
+      Ghép 8 thành phần dưới trần MaxPromptChars (mặc định 12,000 ký tự):
+      SystemRole + LockedGuardrails + VerifiedMemory + OnDemandSkill(Engine + CRM) + Templates + LogicalSchema
+                                    │
+                                    ▼
+  [4. DriverRegistry (postgres | mysql | mongodb) — Tool-Loop Enforcement]
+      Template-First → ValidateQuery (SQL AST / Mongo Pipeline) → EnforceRowScope
+      → DryRun (EXPLAIN) → 4-Eyes HITL (nếu create/update/delete) → ExecuteReadOnly + AuditChain
+                                    │
+                                    ▼
+  [5. Luồng Sửa / Tiến Hóa Harness Offline (.agents/skills/eais-harness-evolver/SKILL.md)]
+      QA Trajectory → Tách lỗi INV/DOM → Propose 1 thành phần → Probe cùng seed
+      → Compose (keep / reject / KEEP_BASE) → Reflect (chặn confounded) → rebuild-index
+```

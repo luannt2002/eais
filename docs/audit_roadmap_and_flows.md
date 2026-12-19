@@ -120,28 +120,28 @@ Khi các mô hình nền tảng (OpenAI, Anthropic, Google) ngày càng thông m
 
 ---
 
-### PHASE 4: VẬN HÀNH ĐA KÊNH, TỰ ĐỘNG HÓA & TỐI ƯU "GOOD & CHEAP"
-- **Mục tiêu kinh doanh & Giá trị:** Đưa EAIS ra các kênh chat thật (Zalo / Webchat qua `ChatBridge`), xử lý tự nhiên tin nhắn dồn dập/ảnh/tệp và giữ chi phí vận hành dưới `$0.002 / request` nhờ định tuyến model phân tầng.
+### PHASE 4: INGRESS ĐA KÊNH (`core/pipeline/ingress`), TỰ ĐỘNG HÓA & TỐI ƯU "GOOD & CHEAP"
+- **Mục tiêu kinh doanh & Giá trị:** Cung cấp primitive đầu vào (`BurstBuffer`, `MessageDeduper`, `DefuseFakeSpeakerLabel`) cho các ứng dụng ngoài gọi `/v1/ask` và giữ chi phí vận hành dưới `$0.002 / request` nhờ định tuyến model phân tầng.
 - **Định nghĩa Kết quả Phase 4 (KPI / OKR):**
   - **Control Layer Overhead (auth + RLS + SQLGuard + AST, không tính chờ LLM):** `p95 <= 50ms`.
   - **End-to-End NL2SQL Latency:** Template/Cache Hit `p95 <= 250ms` | Cache Miss gọi LLM `p95 <= 2.5s`.
   - **Unit Cost Ceiling:** `< $0.002 / request` đo bằng `*big.Rat`.
-  - **Burst Merge Rate:** `100%` chuỗi tin nhắn liên tiếp trong cửa sổ `EAIS_CHATBRIDGE_BURST_DEBOUNCE_MS` gộp thành `1` lượt xử lý.
+  - **Burst Merge Rate:** `100%` chuỗi tin nhắn liên tiếp trong cửa sổ debounce gộp thành `1` lượt xử lý.
   - **Nhịp review & Phản ứng:** Review **2 ngày/lần** ở chặng tối ưu chi phí. Nếu Unit Cost vượt `$0.002` -> promote các câu lặp lại thành `sql_templates`.
 
-#### Step 4.1: Tiếp Nhận Đa Kênh ChatBridge, Gom Tin Burst & Xử Lý Media/File — `[ACTIVE]`
-1. **Câu chuyện luồng nghiệp vụ:** Khách hàng nhắn dồn 3 tin liên tiếp trên Zalo trong 1.5 giây (*"Anh ơi"*, *"cho em xem"*, *"số bot tháng này"*). `ChatBridge` xác thực Bearer token constant-time, kiểm tra chống SSRF `callback_url`, gom 3 tin thành 1 ý hỏi duy nhất qua `BurstBuffer` ([internal/chatbridge/burst.go](../internal/chatbridge/burst.go)), tách/nạp tệp đính kèm hoặc ảnh qua `media_pipeline.go`, rồi chuyển sang `/v1/ask` (nơi `ProjectDBExecutor` có thể trả lời cả tài liệu lẫn số liệu DB).
-2. **Định nghĩa Kết quả & Tiêu chí Đạt:** `100%` 3 tin burst gộp thành 1 lần gọi `answerer.ask`; chặn `100%` callback URL ngoài whitelist.
+#### Step 4.1: Primitives Đầu Vào Kênh Chat (`core/pipeline/ingress`) — `[ACTIVE]`
+1. **Câu chuyện luồng nghiệp vụ:** Ứng dụng nghiệp vụ (CRM/Zalo/Web) nhận tin nhắn dồn dập trong 1.5 giây, gộp bằng `BurstBuffer` ([core/pipeline/ingress/burst.go](../core/pipeline/ingress/burst.go)), chống trùng `message_id` qua `MessageDeduper` ([core/pipeline/ingress/dedup.go](../core/pipeline/ingress/dedup.go)), chống giả mạo nhãn người nói qua `DefuseFakeSpeakerLabel` ([core/pipeline/ingress/speaker.go](../core/pipeline/ingress/speaker.go)), rồi gọi thẳng `POST /v1/ask`.
+2. **Định nghĩa Kết quả & Tiêu chí Đạt:** `100%` tin burst gộp thành 1 lượt; `100%` nhãn người nói giả bị vô hiệu hóa (0 regex).
 3. **Feature Map Kỹ Thuật:**
-   - Files: [internal/chatbridge/bridge.go](../internal/chatbridge/bridge.go), [internal/chatbridge/burst.go](../internal/chatbridge/burst.go), [internal/chatbridge/env.go](../internal/chatbridge/env.go), [internal/chatbridge/media_pipeline.go](../internal/chatbridge/media_pipeline.go).
-   - Lệnh verify: `go test -count=1 ./internal/chatbridge/...`
-4. **Điểm cắm Debug cho người mới:** Mở [internal/chatbridge/bridge.go](../internal/chatbridge/bridge.go) (`collectBurst`) và [internal/chatbridge/burst.go](../internal/chatbridge/burst.go); đặt Breakpoint tại `TestBridgeBurstDebounceMergesThreeMessages` trong [burst_test.go](../internal/chatbridge/burst_test.go).
+   - Files: [core/pipeline/ingress/burst.go](../core/pipeline/ingress/burst.go), [core/pipeline/ingress/dedup.go](../core/pipeline/ingress/dedup.go), [core/pipeline/ingress/speaker.go](../core/pipeline/ingress/speaker.go).
+   - Lệnh verify: `go test -count=1 ./core/pipeline/ingress/...`
+4. **Điểm cắm Debug cho người mới:** Mở [core/pipeline/ingress/ingress_test.go](../core/pipeline/ingress/ingress_test.go) để xem đủ 3 test case chuẩn.
 
-#### Step 4.2: Phản Hồi Đang Xử Lý (Typing/Ack) & Vision-to-DB Tự Động — `[PLANNED]`
-1. **Câu chuyện luồng nghiệp vụ:** Khi khách hàng gửi ảnh hóa đơn hoặc câu hỏi phân tích phức tạp mất >3 giây, `ChatBridge` gửi ngay callback trạng thái `"Đang tra cứu dữ liệu..."` để người dùng không tưởng bot bị treo; đồng thời ảnh hóa đơn sau khi OCR có thể trích xuất mã đơn/số tiền đẩy thẳng sang truy vấn DB đối chiếu.
-2. **Định nghĩa Kết quả & Tiêu chí Đạt:** `100%` lượt xử lý >3s gửi ack trước khi trả kết quả cuối; `0` timeout giả trên kênh chat.
-3. **Feature Map Kỹ Thuật:** Dự kiến mở rộng tại [internal/chatbridge/delivery.go](../internal/chatbridge/delivery.go) và [internal/chatbridge/media_pipeline.go](../internal/chatbridge/media_pipeline.go).
-4. **Điểm cắm Debug cho người mới:** Mở [internal/chatbridge/delivery.go](../internal/chatbridge/delivery.go) và [internal/chatbridge/media_pipeline.go](../internal/chatbridge/media_pipeline.go).
+#### Step 4.2: Phản Hồi Đang Xử Lý (SSE Streaming) & Vision-to-DB Tự Động — `[PLANNED]`
+1. **Câu chuyện luồng nghiệp vụ:** Khi câu hỏi phân tích phức tạp mất >3 giây, `/v1/ask/stream` đẩy SSE trạng thái `"Đang tra cứu dữ liệu..."` về app gọi; ảnh hóa đơn sau khi OCR trích xuất mã đơn/số tiền đẩy sang truy vấn DB đối chiếu.
+2. **Định nghĩa Kết quả & Tiêu chí Đạt:** `100%` lượt xử lý >3s gửi SSE progress trước khi trả kết quả cuối.
+3. **Feature Map Kỹ Thuật:** [core/pipeline/media_preprocess.go](../core/pipeline/media_preprocess.go) và [internal/httpapi/handlers_stream.go](../internal/httpapi/handlers_stream.go).
+4. **Điểm cắm Debug cho người mới:** Mở [internal/httpapi/handlers_stream.go](../internal/httpapi/handlers_stream.go).
 
 #### Step 4.3: Phân Tầng Model "Good & Cheap" & Bộ Nhớ Đệm Kế Hoạch (`TieredGateway` + `SQLPlanCache`) — `[ACTIVE]`
 1. **Câu chuyện luồng nghiệp vụ:** Với câu hỏi NL2SQL ngắn gọn (`RawPrompt: true`, `<= 3500` ký tự), `TieredGateway` định tuyến sang model `Fast` rẻ/nhanh để sinh SQL; nếu `Fast` lỗi hoặc từ chối, hệ thống tự động leo thang sang `Strong` không trả lỗi thô cho user. Các câu hỏi truy vấn lặp lại khớp `SQLPlanCache` (TTL 5 phút) trả kết quả ngay ở tầng kiểm soát dưới `0.1ms`.
@@ -188,7 +188,7 @@ Khi các mô hình nền tảng (OpenAI, Anthropic, Google) ngày càng thông m
 | **Phase A.1** | **Duyệt Core Codeowner (`platform/pgstore/schema_introspect.go`)** | `[READY_FOR_REVIEW]` | Human review & xác nhận `connectSafeDSN` / `TestReadOnlyDSN` trước khi deploy production. | **P0** |
 | **Phase A.2** | **Nghiệm thu DB PostgreSQL Read-Only thật (`--execute-live-db`)** | `[READY_FOR_DSN]` | Cấu hình DB thật qua Web Console **Vault AES-256** (hoặc `EAIS_PROJECT_RO_DSN`), chạy `agentic_conversation_qa.py --execute-live-db` đạt `L1=100%`, `L2=100%`, `L3>=85%`. | **P0** |
 | **Phase B.1** | **Nạp 8–12 `SQLReportTemplate` cho câu thống kê lặp** | `[PLANNED]` | 80% câu hỏi quản trị định kỳ chạy Template-First (`0` tokens, `< 5ms`, `\$0.00`). | **P1** |
-| **Phase B.2** | **ChatBridge Typing / Ack > 3s & Streaming UI** | `[PLANNED]` | Kênh Zalo/Telegram phản hồi Ack sau 2–3s cho truy vấn 5 bảng (`p95 ~ 6s`), không bị chờ im lặng. | **P1** |
+| **Phase B.2** | **SSE Progress Streaming > 3s (`/v1/ask/stream`)** | `[PLANNED]` | Ứng dụng ngoài nhận trạng thái tiến độ sau 2–3s cho truy vấn 5 bảng (`p95 ~ 6s`), không bị chờ im lặng. | **P1** |
 | **Phase C.1** | **Thống nhất TTL giữa `PGConversationHistory` & `SQLSessionState`** | `[PLANNED]` | Reset/TTL đồng nhất cho cả RAG và DB Agent trên cùng `(tenant_id, workspace_id, room_id)`. | **P2** |
 | **Phase C.2** | **Onboard 3–5 Workspace Doanh Nghiệp Mới** | `[PLANNED]` | Chứng minh North Star `>= 5` workspace chạy thật bằng `discover_db_ro.py → project_pack_lint.py → Vault UI → agentic_conversation_qa.py` với `0` dòng Go mới. | **P2** |
 

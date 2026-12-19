@@ -7,12 +7,12 @@ import {
   Database,
   FileSearch,
   FolderKanban,
-  Home,
+  // Home,
   KeyRound,
   Layers,
   LogOut,
   Menu,
-  MessageSquareText,
+  // MessageSquareText,
   Scale,
   Search,
   ShieldCheck,
@@ -32,7 +32,8 @@ const NAV_GROUPS: { label: string; items: (PaletteNavItem & { end: boolean; anyC
   {
     label: 'Không gian làm việc',
     items: [
-      { to: '/', label: 'Tổng quan', desc: 'Danh bạ Bot & bắt đầu', group: 'Không gian làm việc', icon: Home, end: true },
+      // End-user chat entrypoints hidden from Admin Control Plane (files preserved on disk):
+      // { to: '/', label: 'Tổng quan', desc: 'Danh bạ Bot & bắt đầu', group: 'Không gian làm việc', icon: Home, end: true },
       {
         to: '/workspaces',
         label: 'Workspaces',
@@ -50,7 +51,7 @@ const NAV_GROUPS: { label: string; items: (PaletteNavItem & { end: boolean; anyC
         end: false,
         anyCapabilities: ['agents.manage', 'workspaces.manage'],
       },
-      { to: '/query', label: 'Hỏi đáp AI', desc: 'Trả lời có kiểm soát S0–S10', group: 'Không gian làm việc', icon: MessageSquareText, end: false },
+      // { to: '/query', label: 'Hỏi đáp AI', desc: 'Trả lời có kiểm soát S0–S10', group: 'Không gian làm việc', icon: MessageSquareText, end: false },
       { to: '/ingest', label: 'Kho tài liệu', desc: 'Tải lên & kiểm định tài liệu', group: 'Không gian làm việc', icon: Database, end: false },
     ],
   },

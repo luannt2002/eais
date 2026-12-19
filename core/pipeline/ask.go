@@ -170,6 +170,10 @@ func (a *Ask) Handle(ctx context.Context, pr contracts.Principal, req contracts.
 		plan.Template = "knowledge_answer"
 	}
 
+	reader := a.RT.Policy.Holding(pr, policy.CapMetricsRead)
+	var ci clarifyInfo
+	vars := map[string]string{"reason": plan.Reason}
+
 	if a.Deps.StructuredQuery != nil && plan.Route == contracts.RouteReject && plan.Outcome == contracts.OutcomeOutOfScope {
 		if handled, ans, serr := a.Deps.StructuredQuery.TryStructuredQuery(ctx, pr, req.ConversationID, effectiveText); serr != nil {
 			return Outcome{}, serr
@@ -179,13 +183,15 @@ func (a *Ask) Handle(ctx context.Context, pr contracts.Principal, req contracts.
 				plan.Route = contracts.RouteReject
 				plan.Outcome = contracts.OutcomeOutOfScope
 			} else {
+				plan.Route = contracts.RouteTool
+				plan.Outcome = contracts.OutcomeResolved
 				resp := contracts.AskResponse{
 					Answer: checked.Clean, Outcome: contracts.OutcomeResolved, Route: contracts.RouteTool,
-					Observations: mediaPrep.observations, Verdict: contracts.Verdict{Pass: true, Action: contracts.ActionAccept},
+					Intent: plan.Intent.Name, Observations: mediaPrep.observations,
+					Verdict:     contracts.Verdict{Pass: true, Action: contracts.ActionAccept},
 					PackVersion: a.RT.PackVersion, TraceID: traceID,
 				}
-				d := a.decision(pr, now, a.scrubText(req.Text), in, res, cls.Intent, resp)
-				return Outcome{Response: resp, Plan: plan, Decision: d, Spans: tr.Spans(), TotalMs: tr.TotalMs()}, nil
+				return a.finalizeOutcome(ctx, tr, now, pr, reader, req, in, res, cls, routed, plan, resp, mediaPrep, ci, why, led, fl, traceID), nil
 			}
 		}
 	}
@@ -193,9 +199,6 @@ func (a *Ask) Handle(ctx context.Context, pr contracts.Principal, req contracts.
 	resp := contracts.AskResponse{
 		Route: plan.Route, Outcome: plan.Outcome, Intent: plan.Intent.Name, Observations: mediaPrep.observations, PackVersion: a.RT.PackVersion, TraceID: traceID,
 	}
-	vars := map[string]string{"reason": plan.Reason}
-	var ci clarifyInfo
-	reader := a.RT.Policy.Holding(pr, policy.CapMetricsRead)
 
 	execCtx := &routeExecContext{
 		tr: tr, now: now, pr: pr, reader: reader,

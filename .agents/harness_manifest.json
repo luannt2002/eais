@@ -1,0 +1,180 @@
+{
+  "schema_version": 2,
+  "description": "Canonical 8-component Harness2 taxonomy, INV/DOM dimensions, context-cost hierarchy, surface budgets, and Soft vs Locked governance boundary for EAIS.",
+  "surface_budgets": {
+    "always_on_paths": [
+      ".agents/rules/eais-architecture.md",
+      ".agents/rules/eais-frontend.md"
+    ],
+    "always_on_max_chars": 16000,
+    "skills_dir": ".agents/skills",
+    "hooks_file": ".agents/hooks.json",
+    "valid_hook_events": [
+      "SessionStart",
+      "PreInvocation",
+      "PostToolUse",
+      "PreToolUse",
+      "Stop"
+    ],
+    "memory_library": ".agents/skills/eais-llm-qa-agent/memory/qa_memory.jsonl",
+    "require_skill_frontmatter_match": true,
+    "require_skill_trigger_in_always_on": true,
+    "require_scripts_compile": true
+  },
+  "components": [
+    {
+      "component": "system_prompt",
+      "harness2_slot": "c1",
+      "dimension": "DOM",
+      "context_cost": "always_on",
+      "preference_order": 5,
+      "tier": "soft",
+      "auto_propose_allowed": true,
+      "requires_human_approval": true,
+      "requires_four_eyes": false,
+      "description": "Role framing, prompt templates, Agent system prompts, and declarative project packs (never used for security or access control).",
+      "repo_paths": [
+        "intelligence/models",
+        "platform/pgstore/agent_store.go",
+        "ui/web/src/components/SystemPromptStudio.tsx",
+        "scripts/uat/project_pack.example.json",
+        "testdata"
+      ],
+      "owner_boundary": "Offline propose-probe-compose may draft diffs; human approves before merge. Prefer skills/scripts over expanding always-on prose."
+    },
+    {
+      "component": "guardrails",
+      "harness2_slot": "c2",
+      "dimension": "INV",
+      "context_cost": "always_on",
+      "preference_order": 5,
+      "tier": "locked",
+      "auto_propose_allowed": false,
+      "requires_human_approval": true,
+      "requires_four_eyes": true,
+      "description": "Non-negotiable safety rules, Default-Deny RBAC policy, AuthN/JWKS, S9 Fidelity/DLP validation, SQL/DataGuard AST, SSRF, and FORCE RLS boundaries.",
+      "repo_paths": [
+        ".agents/rules",
+        "core/auth",
+        "core/policy",
+        "reliability/validation",
+        "execution/dataguard",
+        "execution/sqlguard",
+        "platform/httpsec",
+        "platform/safenet"
+      ],
+      "owner_boundary": "Core codeowners only; automated harness edits are forbidden. Every addition to always-on rules must respect always_on_max_chars."
+    },
+    {
+      "component": "memory",
+      "harness2_slot": "c3",
+      "dimension": "DOM",
+      "context_cost": "on_demand",
+      "preference_order": 3,
+      "tier": "soft",
+      "auto_propose_allowed": true,
+      "requires_human_approval": true,
+      "requires_four_eyes": false,
+      "description": "Persistent cross-task causal experience ledger (cue -> lesson -> evidence -> verdict) and materialized architectural memory.",
+      "repo_paths": [
+        ".agents/skills/eais-llm-qa-agent/memory/qa_memory.jsonl",
+        ".agents/skills/eais-verify/references/feature-map.md",
+        "docs/harness_engineering_guide.md"
+      ],
+      "owner_boundary": "Append only causal, non-confounded lessons (helped/hurt); never store tenant secrets, task-specific guesses, or grader verdicts."
+    },
+    {
+      "component": "tool_guidance",
+      "harness2_slot": "c4",
+      "dimension": "INV",
+      "context_cost": "always_on",
+      "preference_order": 4,
+      "tier": "soft",
+      "auto_propose_allowed": true,
+      "requires_human_approval": true,
+      "requires_four_eyes": false,
+      "description": "Tool descriptions, command catalogs, intent signals, schema/join hints, and deterministic routing guidance.",
+      "repo_paths": [
+        "execution/commands",
+        "execution/commands/catalog",
+        "intelligence/intent",
+        "intelligence/router"
+      ],
+      "owner_boundary": "Offline propose-probe-compose may draft guidance diffs; human approves before merge."
+    },
+    {
+      "component": "subagents",
+      "harness2_slot": "c5",
+      "dimension": "INV",
+      "context_cost": "isolated_context",
+      "preference_order": 3,
+      "tier": "soft",
+      "auto_propose_allowed": true,
+      "requires_human_approval": true,
+      "requires_four_eyes": false,
+      "description": "Delegated roles and isolated execution lanes for bounded sub-tasks with large input and small, structured output.",
+      "repo_paths": [
+        ".agents/skills/eais-verify/ROLE.md",
+        ".agents/skills/repo-quality-gate/ROLE.md",
+        ".agents/skills/eais-harness-evolver/ROLE.md",
+        "execution/workflow",
+        "intelligence/router"
+      ],
+      "owner_boundary": "Use only when sub-task input >> answer size and isolated context prevents polluting the main loop; human approves changes."
+    },
+    {
+      "component": "skills",
+      "harness2_slot": "c6",
+      "dimension": "DOM",
+      "context_cost": "on_demand",
+      "preference_order": 1,
+      "tier": "soft",
+      "auto_propose_allowed": true,
+      "requires_human_approval": true,
+      "requires_four_eyes": false,
+      "description": "Default form for new reusable procedures (SOPs) loaded on demand; each skill MUST have matching frontmatter name + description + verbatim trigger in always-on rules.",
+      "repo_paths": [
+        ".agents/skills"
+      ],
+      "owner_boundary": "Human reviews skill additions/edits; directory slugs must match frontmatter name and be triggered in .agents/rules/."
+    },
+    {
+      "component": "scripts",
+      "harness2_slot": "c7",
+      "dimension": "INV",
+      "context_cost": "on_demand",
+      "preference_order": 2,
+      "tier": "locked",
+      "auto_propose_allowed": false,
+      "requires_human_approval": true,
+      "requires_four_eyes": true,
+      "description": "Deterministic zero-token CI gates, AST checkers, mutation checkers, UAT harnesses, and verification helpers.",
+      "repo_paths": [
+        "scripts/ci",
+        "scripts/uat",
+        ".agents/skills/eais-verify/scripts",
+        ".agents/skills/repo-quality-gate/scripts"
+      ],
+      "owner_boundary": "Requires code review and test proof; all Python scripts must compile cleanly; never auto-mutated at runtime."
+    },
+    {
+      "component": "plugins",
+      "harness2_slot": "c8",
+      "dimension": "INV",
+      "context_cost": "tool_loop",
+      "preference_order": 4,
+      "tier": "locked",
+      "auto_propose_allowed": false,
+      "requires_human_approval": true,
+      "requires_four_eyes": true,
+      "description": "Tool-loop lifecycle hooks (.agents/hooks.json), MCP JSON-RPC adapters, and external platform connectors that enforce invariants the model cannot skip.",
+      "repo_paths": [
+        ".agents/hooks.json",
+        ".agents/hooks",
+        "execution/mcp",
+        "platform"
+      ],
+      "owner_boundary": "Requires security and codeowner review; never auto-mutated at runtime."
+    }
+  ]
+}

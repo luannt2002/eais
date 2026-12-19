@@ -527,23 +527,6 @@ func TestCmdEAISThinCompositionRoot(t *testing.T) {
 	}
 }
 
-func TestCmdChatbridgeThinCompositionRoot(t *testing.T) {
-	const maxProdFiles = 2
-	entries, err := os.ReadDir("cmd/chatbridge")
-	if err != nil {
-		t.Fatalf("read cmd/chatbridge: %v", err)
-	}
-	var prodFiles []string
-	for _, e := range entries {
-		if !e.IsDir() && strings.HasSuffix(e.Name(), ".go") && !strings.HasSuffix(e.Name(), "_test.go") {
-			prodFiles = append(prodFiles, e.Name())
-		}
-	}
-	if len(prodFiles) > maxProdFiles {
-		t.Errorf("[cmd/chatbridge] (%d prod files > %d: %v) -> [Chatbridge entrypoint bloated with bridge logic] -> [FIX: move bridge logic into internal/chatbridge]", len(prodFiles), maxProdFiles, prodFiles)
-	}
-}
-
 func TestProdGoFileLineCeiling(t *testing.T) {
 	const maxLines = 350
 	roots := []string{"core", "data", "intelligence", "reliability", "execution", "platform", "observability", "cmd", "internal", "evals"}

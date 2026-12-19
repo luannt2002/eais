@@ -41,8 +41,10 @@ echo "==> [4/5] architecture & identity gates (internal/gates + fe_gate)"
 go test -count=1 ./internal/gates/...
 ./scripts/ci/fe_gate.sh
 
-echo "==> [5/5] agents/docs hygiene, sealed oracle spec & model-config ENV gates"
+echo "==> [5/5] agents/docs hygiene, harness manifest, sealed oracle spec & model-config ENV gates"
 python3 ./scripts/ci/agents_gate.py
+python3 ./scripts/uat/harness_library.py audit
+python3 -m unittest scripts/uat/test_harness_library.py
 python3 ./scripts/uat/project_pack_lint.py --pack scripts/uat/project_pack.example.json
 go test -count=1 -run "TestSealedOracleInvariantsContract" ./evals
 go test -count=1 -run "TestServiceFromEnv|TestServiceConfigFailClosed|TestVisionOmitsReasoning" ./intelligence/models
