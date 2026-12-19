@@ -104,15 +104,16 @@ func (c ServiceConfig) fieldNames(role string, core []string, allowed ...string)
 	if c.FieldNames == "" {
 		return nil, nil
 	}
-	out, used := map[string]string{}, map[string]bool{}
+	out, used := map[string]string{}, map[string]struct{}{}
 	for _, pair := range strings.Split(c.FieldNames, ",") {
 		from, to, ok := strings.Cut(pair, ":")
 		from, to = strings.TrimSpace(from), strings.TrimSpace(to)
-		if !ok || to == "" || strings.ContainsFunc(to, unicode.IsSpace) || !slices.Contains(allowed, from) || out[from] != "" || used[to] ||
+		_, dupTo := used[to]
+		if !ok || to == "" || strings.ContainsFunc(to, unicode.IsSpace) || !slices.Contains(allowed, from) || out[from] != "" || dupTo ||
 			slices.Contains(core, to) || slices.Contains(allowed, to) {
 			return nil, contracts.Errorf(contracts.FaultCode, fmt.Sprintf("EAIS_%s_FIELD_NAMES %q: cần cặp cũ:mới, cũ thuộc %v, không lặp; mới không có khoảng trắng và không trùng trường của thân %v", role, c.FieldNames, allowed, append(slices.Clone(core), allowed...)))
 		}
-		out[from], used[to] = to, true
+		out[from], used[to] = to, struct{}{}
 	}
 	return out, nil
 }

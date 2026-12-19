@@ -3,6 +3,7 @@ package models
 import (
 	"image"
 	"image/color"
+	"strings"
 	"testing"
 )
 
@@ -61,5 +62,23 @@ func TestRecoverModelJSONAndEvaluateVisionTrace(t *testing.T) {
 	bad := EvaluateVisionTrace("not json at all", ImageCodeFacts{})
 	if bad.ParseStatus != "parse_fail" || bad.ProbeScore.Band != "unmeasured" {
 		t.Fatalf("expected parse_fail + unmeasured, got %+v", bad)
+	}
+}
+
+func TestComposeTwoWayVisionHarnessPrompts(t *testing.T) {
+	ocrPrompt := ComposeVisionSystemPrompt(VisionHarnessConfig{
+		Mode:           VisionModeDocumentOCR,
+		DomainGuidance: "Focus on VAT invoice totals.",
+	})
+	if !strings.Contains(ocrPrompt, "INV") || !strings.Contains(ocrPrompt, "VAT invoice totals") {
+		t.Fatalf("ComposeVisionSystemPrompt missing INV/DOM sections: %q", ocrPrompt)
+	}
+	spec, err := PrepareImageGenSpec(ImageGenRequest{Prompt: "Clean architecture diagram", AspectRatio: "16:9"}, nil)
+	if err != nil {
+		t.Fatalf("PrepareImageGenSpec: %v", err)
+	}
+	genPrompt := ComposeImageGenPrompt(spec)
+	if !strings.Contains(genPrompt, "INV:") || !strings.Contains(genPrompt, "16:9") || !strings.Contains(genPrompt, "AVOID:") {
+		t.Fatalf("ComposeImageGenPrompt missing structured sections: %q", genPrompt)
 	}
 }

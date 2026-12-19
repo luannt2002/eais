@@ -89,7 +89,7 @@ func TestMessagesSendParamAlreadyConfig(t *testing.T) {
 	}
 }
 
-func TestMessagesThuLai(t *testing.T) {
+func TestMessagesRetryOnTransientError(t *testing.T) {
 	seq := []int{http.StatusTooManyRequests, http.StatusServiceUnavailable, http.StatusOK}
 	n := 0
 	srv, _ := rawBodies(t, func(map[string]any) (int, string) {
@@ -130,7 +130,7 @@ func TestMessagesThuLai(t *testing.T) {
 	}
 }
 
-func TestNewKiemThamSo(t *testing.T) {
+func TestNewValidatesConfigParams(t *testing.T) {
 	base := Config{Provider: ProtocolMessages, Model: "m", APIKey: "k", BaseURL: "https://api.example.com"}
 	for _, c := range []Config{
 		{Temperature: "không"}, {Thinking: "enabled"}, {Effort: "rất cao"}, {MaxRetries: -1},
@@ -199,7 +199,7 @@ func TestBackoffStopsOnContextCancel(t *testing.T) {
 	}
 }
 
-func TestNewChiNhanHTTPSHoacLoopback(t *testing.T) {
+func TestNewAllowsOnlyHTTPSOrLoopback(t *testing.T) {
 	for url, ok := range map[string]bool{
 		"https://api.example.com": true, "http://127.0.0.1:25480": true, "http://localhost:8080": true, "http://[::1]:9": true,
 		"http://example.com": false, "http://10.0.0.5:8080": false, "ftp://127.0.0.1": false,
@@ -225,7 +225,7 @@ func TestErrorEndpointNoPrintPassword(t *testing.T) {
 	}
 }
 
-func TestNoByConvertHuong(t *testing.T) {
+func TestRejectsHTTPRedirects(t *testing.T) {
 	var keyAtTarget atomic.Int64
 	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Header.Get("x-api-key") != "" {
@@ -251,7 +251,7 @@ func TestNoByConvertHuong(t *testing.T) {
 	}
 }
 
-func TestMaxTokensHongIsError(t *testing.T) {
+func TestInvalidMaxTokensReturnsError(t *testing.T) {
 	for _, v := range []string{"abc", "-5", "0"} {
 		t.Setenv("EAIS_MODEL_PROVIDER", ProtocolMessages)
 		t.Setenv("EAIS_MODEL", "m")
@@ -276,7 +276,7 @@ func TestErrorEndpointOnlyPrintSchemeAndHost(t *testing.T) {
 	}
 }
 
-func TestErrorTruyenLoadNoPrintSecretInURL(t *testing.T) {
+func TestTransportErrorHidesURLSecret(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	host := srv.URL
 	srv.Close()
@@ -300,7 +300,7 @@ func TestErrorTruyenLoadNoPrintSecretInURL(t *testing.T) {
 	}
 }
 
-func TestConfigFromEnvTienToTuongThich(t *testing.T) {
+func TestConfigFromEnvLegacyPrefixCompat(t *testing.T) {
 	for _, k := range []string{"EAIS_MODEL_PROVIDER", "EAIS_MODEL", "EAIS_MODEL_API_KEY", "EACL_MODEL_PROVIDER", "EACL_MODEL", "EACL_MODEL_API_KEY"} {
 		t.Setenv(k, "")
 		os.Unsetenv(k)

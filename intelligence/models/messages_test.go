@@ -86,7 +86,7 @@ func TestMessagesGateway(t *testing.T) {
 	}
 }
 
-func TestNewTheoCauHinh(t *testing.T) {
+func TestNewFromConfig(t *testing.T) {
 	if g, err := New(Config{}); err != nil || g == nil {
 		t.Errorf("không cấu hình: muốn model giả, được %v / %v", g, err)
 	}
@@ -109,7 +109,7 @@ func TestNewTheoCauHinh(t *testing.T) {
 	}
 }
 
-func TestMessagesDuaSourceName(t *testing.T) {
+func TestMessagesIncludesSourceName(t *testing.T) {
 	var got messagesRequest
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		b, _ := io.ReadAll(r.Body)

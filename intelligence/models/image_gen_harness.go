@@ -105,10 +105,29 @@ func PrepareImageGenSpec(req ImageGenRequest, scrub func(string) string) (ImageG
 	}, nil
 }
 
+func ComposeImageGenPrompt(spec ImageGenSpec) string {
+	var b strings.Builder
+	b.WriteString("INV: Clean enterprise visual; no PII, no watermarks, no artifacts.\n")
+	b.WriteString("DOM_STYLE: ")
+	b.WriteString(spec.Style)
+	fmt.Fprintf(&b, " | RATIO: %s (%dx%d)\n", spec.AspectRatio, spec.TargetWidth, spec.TargetHeight)
+	b.WriteString("SUBJECT: ")
+	b.WriteString(spec.Prompt)
+	if len(spec.NegativeConstraints) > 0 {
+		b.WriteString("\nAVOID: ")
+		b.WriteString(strings.Join(spec.NegativeConstraints, ", "))
+	}
+	return b.String()
+}
+
 func VerifyGeneratedImage(raw []byte, spec ImageGenSpec) (ImageCodeFacts, error) {
 	facts, err := InspectRawImageBytes(raw)
 	if err != nil {
 		return ImageCodeFacts{}, err
+	}
+	if !facts.Quality.Usable {
+		return ImageCodeFacts{}, contracts.Errorf(contracts.FaultPolicy,
+			fmt.Sprintf("ảnh tạo ra không đạt chất lượng (%s: %s)", facts.Quality.Verdict, strings.Join(facts.Quality.Flags, ",")))
 	}
 	if spec.TargetWidth > 0 && spec.TargetHeight > 0 {
 		wantRatio := float64(spec.TargetWidth) / float64(spec.TargetHeight)

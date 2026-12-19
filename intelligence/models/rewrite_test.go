@@ -84,7 +84,7 @@ func TestRewriter(t *testing.T) {
 	}
 }
 
-func TestRewriterFromVung(t *testing.T) {
+func TestRewriterVocabularyHints(t *testing.T) {
 	var user string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		var b chatBody

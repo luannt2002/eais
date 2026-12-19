@@ -10,7 +10,6 @@ import (
 	"net/http"
 	"net/url"
 	"os"
-	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -290,7 +289,19 @@ func newChatGateway(c Config) (Gateway, error) {
 	}, nil
 }
 
-var headerName = regexp.MustCompile(`^[A-Za-z0-9-]+$`)
+func isHeaderName(s string) bool {
+	if len(s) == 0 {
+		return false
+	}
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		ok := (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '-'
+		if !ok {
+			return false
+		}
+	}
+	return true
+}
 
 func parseHeaders(raw string) (http.Header, error) {
 	var h http.Header
@@ -300,7 +311,7 @@ func parseHeaders(raw string) (http.Header, error) {
 		}
 		name, value, ok := strings.Cut(part, "=")
 		name, value = strings.TrimSpace(name), strings.TrimSpace(value)
-		if !ok || !headerName.MatchString(name) || strings.ContainsFunc(value, unicode.IsControl) ||
+		if !ok || !isHeaderName(name) || strings.ContainsFunc(value, unicode.IsControl) ||
 			strings.EqualFold(name, "content-type") || strings.EqualFold(name, "x-api-key") {
 			return nil, contracts.Errorf(contracts.FaultCode, fmt.Sprintf("EAIS_MODEL_HEADERS mục thứ %d: phải là tên=giá trị (tên chỉ chữ, số, -; không phải content-type / x-api-key; giá trị không xuống dòng)", i+1))
 		}

@@ -177,7 +177,7 @@ func TestServiceConfig(t *testing.T) {
 	}
 }
 
-func TestEmbedderRerankerKieuHep(t *testing.T) {
+func TestEmbedderRerankerNarrowTypes(t *testing.T) {
 	for _, ty := range []reflect.Type{reflect.TypeOf(Embedder{}), reflect.TypeOf(Reranker{})} {
 		if ty.NumField() != 1 || ty.Field(0).IsExported() {
 			t.Errorf("%s phải chỉ có một trường không xuất, được %d trường", ty.Name(), ty.NumField())
@@ -185,7 +185,7 @@ func TestEmbedderRerankerKieuHep(t *testing.T) {
 	}
 }
 
-func TestChangeNameFieldSendDi(t *testing.T) {
+func TestRenameRequestFieldNames(t *testing.T) {
 	var got map[string]any
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		got = map[string]any{}
@@ -243,7 +243,7 @@ func TestChangeNameFieldSendDi(t *testing.T) {
 	}
 }
 
-func TestMultipleKeyLuanSession(t *testing.T) {
+func TestMultipleAPIKeysRotate(t *testing.T) {
 	var auth []string
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		auth = append(auth, strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer "))
