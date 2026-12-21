@@ -111,6 +111,15 @@ func candOrder(score func(*hybridCand) float64) func(a, b *hybridCand) int {
 func (ix *MemoryIndex) hybrid(ctx context.Context, pr contracts.Principal, query string, k int, today string,
 	vis map[*Document]struct{}, serving map[string]int, live map[string]struct{}, df map[string]int, seen int, avgDocLen float64) ([]contracts.Evidence, error) {
 	sem := ix.Semantic
+	if ix.Cache != nil {
+		rawKey := retrieve.CacheKey(ctx, pr, query, k)
+		if cached, rep, ok := ix.Cache.Get(rawKey); ok {
+			if dst := report(ctx); dst != nil {
+				*dst = rep
+			}
+			return cached, nil
+		}
+	}
 	q := slices.Sorted(maps.Keys(queryTerms(query)))
 
 	var cs []*hybridCand

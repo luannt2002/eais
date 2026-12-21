@@ -6,6 +6,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"net"
+	"net/netip"
 	"os"
 	"strings"
 	"sync"
@@ -14,6 +16,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/luannt2002/eais/core/contracts"
+	"github.com/luannt2002/eais/platform/safenet"
 )
 
 const (
@@ -68,6 +71,32 @@ func dsnCacheKey(dsn string) string {
 	return hex.EncodeToString(sum[:])
 }
 
+func checkDSNHostPolicy(ctx context.Context, host, label string) error {
+	if !strings.EqualFold(strings.TrimSpace(os.Getenv("EAIS_BLOCK_PRIVATE_DB_DSN")), "true") {
+		return nil
+	}
+	h := strings.TrimSpace(host)
+	if h == "" || strings.EqualFold(h, "localhost") {
+		return contracts.Errorf(contracts.FaultPolicy, fmt.Sprintf("%s: host DB nội bộ bị chặn bởi EAIS_BLOCK_PRIVATE_DB_DSN", label))
+	}
+	if addr, err := netip.ParseAddr(h); err == nil {
+		if safenet.IsPrivateAddr(addr.Unmap()) {
+			return contracts.Errorf(contracts.FaultPolicy, fmt.Sprintf("%s: địa chỉ DB nội bộ bị chặn bởi EAIS_BLOCK_PRIVATE_DB_DSN", label))
+		}
+		return nil
+	}
+	ips, err := net.DefaultResolver.LookupNetIP(ctx, "ip", h)
+	if err != nil {
+		return contracts.Errorf(contracts.FaultPolicy, fmt.Sprintf("%s: không phân giải được host DB", label))
+	}
+	for _, ip := range ips {
+		if safenet.IsPrivateAddr(ip.Unmap()) {
+			return contracts.Errorf(contracts.FaultPolicy, fmt.Sprintf("%s: host DB phân giải ra IP nội bộ bị chặn", label))
+		}
+	}
+	return nil
+}
+
 func acquireReadOnlyPool(ctx context.Context, dsn, label string) (*pgxpool.Pool, error) {
 	key := dsnCacheKey(dsn)
 	globalReadOnlyPools.mu.Lock()
@@ -80,6 +109,9 @@ func acquireReadOnlyPool(ctx context.Context, dsn, label string) (*pgxpool.Pool,
 	cfg, err := pgxpool.ParseConfig(strings.TrimSpace(dsn))
 	if err != nil {
 		return nil, contracts.Errorf(contracts.FaultInput, fmt.Sprintf("%s: chuỗi kết nối không đọc được (chi tiết bị che)", label))
+	}
+	if err := checkDSNHostPolicy(ctx, cfg.ConnConfig.Host, label); err != nil {
+		return nil, err
 	}
 	cfg.MaxConns = 4
 	cfg.MinConns = 0

@@ -2,9 +2,12 @@ package entityresolution
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"slices"
 	"sort"
 	"strings"
+	"sync"
 	"unicode"
 	"unicode/utf8"
 
@@ -113,6 +116,33 @@ func (ci *CompiledIndex) Resolve(in contracts.NormalizedInput) contracts.Resolut
 	return res
 }
 
+const maxCompiledIndexCache = 64
+
+var compiledIndexCache = struct {
+	mu    sync.RWMutex
+	items map[string]*CompiledIndex
+}{items: make(map[string]*CompiledIndex)}
+
+func fingerprintEntities(entities []Entity) string {
+	h := sha256.New()
+	for _, e := range entities {
+		h.Write([]byte(e.ID))
+		h.Write([]byte{0})
+		h.Write([]byte(e.Type))
+		h.Write([]byte{0})
+		h.Write([]byte(e.Key))
+		h.Write([]byte{0})
+		h.Write([]byte(e.Name))
+		h.Write([]byte{0})
+		for _, a := range e.Aliases {
+			h.Write([]byte(a.Text))
+			h.Write([]byte{1})
+		}
+		h.Write([]byte{2})
+	}
+	return hex.EncodeToString(h.Sum(nil))
+}
+
 func Resolve(ctx context.Context, dir Directory, in contracts.NormalizedInput, types ...string) (contracts.Resolution, error) {
 	if dir == nil {
 		return contracts.Resolution{}, nil
@@ -121,7 +151,23 @@ func Resolve(ctx context.Context, dir Directory, in contracts.NormalizedInput, t
 	if err != nil {
 		return contracts.Resolution{}, contracts.Label(contracts.Infra("directory"), err)
 	}
-	return Compile(entities).Resolve(in), nil
+	fp := fingerprintEntities(entities)
+	compiledIndexCache.mu.RLock()
+	idx := compiledIndexCache.items[fp]
+	compiledIndexCache.mu.RUnlock()
+	if idx == nil {
+		idx = Compile(entities)
+		compiledIndexCache.mu.Lock()
+		if len(compiledIndexCache.items) >= maxCompiledIndexCache {
+			for k := range compiledIndexCache.items {
+				delete(compiledIndexCache.items, k)
+				break
+			}
+		}
+		compiledIndexCache.items[fp] = idx
+		compiledIndexCache.mu.Unlock()
+	}
+	return idx.Resolve(in), nil
 }
 
 type keySpan struct {

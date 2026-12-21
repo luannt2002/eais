@@ -210,6 +210,9 @@ func (s *server) applyWorkspaceHint(ctx context.Context, rawHint string, pr *con
 	if wsHint == "" {
 		return nil
 	}
+	if scopedWS := strings.ToLower(strings.TrimSpace(pr.Attributes["scoped_workspace_id"])); scopedWS != "" && wsHint != scopedWS {
+		return contracts.Errorf(contracts.FaultPolicy, "API key bị khóa trong workspace "+scopedWS+", không được chuyển sang "+wsHint)
+	}
 	checker, ok := any(s.st).(workspaceAccessChecker)
 	if !ok {
 		if s.fullAccess(*pr) {
@@ -222,7 +225,8 @@ func (s *server) applyWorkspaceHint(ctx context.Context, rawHint string, pr *con
 	if a, found := s.appFor(*pr); found {
 		actorLevel = a.RT.Policy.RoleLevel(*pr)
 	}
-	allowed, err := checker.CanAccessWorkspace(ctx, pr.TenantID, wsHint, pr.ID, actorLevel, "", s.fullAccess(*pr))
+	actorOrgPath, _ := checker.LookupMemberOrgPath(ctx, pr.TenantID, pr.ID)
+	allowed, err := checker.CanAccessWorkspace(ctx, pr.TenantID, wsHint, pr.ID, actorLevel, actorOrgPath, s.fullAccess(*pr))
 	if err != nil || !allowed {
 		return contracts.Errorf(contracts.FaultPolicy, "không có quyền truy cập workspace: "+wsHint)
 	}

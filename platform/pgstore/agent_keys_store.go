@@ -274,15 +274,17 @@ func (s *Store) AuthenticateAgentKey(ctx context.Context, rawKey string) (contra
 		return contracts.Principal{}, auth.ErrUnauthenticated
 	}
 	var (
-		keyID     string
-		tid       string
-		ownerSub  string
-		name      string
-		rawScopes []byte
+		keyID       string
+		tid         string
+		workspaceID string
+		agentID     string
+		ownerSub    string
+		name        string
+		rawScopes   []byte
 	)
 	err := s.pool.QueryRow(ctx, `
-		SELECT id, tenant_id, owner_sub, name, scopes
-		FROM public.eais_lookup_agent_key($1)`, hashAgentKey(rawKey)).Scan(&keyID, &tid, &ownerSub, &name, &rawScopes)
+		SELECT id, tenant_id, workspace_id, agent_id, owner_sub, name, scopes
+		FROM public.eais_lookup_agent_key($1)`, hashAgentKey(rawKey)).Scan(&keyID, &tid, &workspaceID, &agentID, &ownerSub, &name, &rawScopes)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return contracts.Principal{}, auth.ErrUnauthenticated
 	}
@@ -300,6 +302,9 @@ func (s *Store) AuthenticateAgentKey(ctx context.Context, rawKey string) (contra
 	var scopes []string
 	_ = json.Unmarshal(rawScopes, &scopes)
 	ws := member.WorkspaceID
+	if strings.TrimSpace(workspaceID) != "" {
+		ws = contracts.WorkspaceID(strings.TrimSpace(workspaceID))
+	}
 	if ws == "" {
 		ws = contracts.DefaultWorkspaceID
 	}
@@ -316,8 +321,18 @@ func (s *Store) AuthenticateAgentKey(ctx context.Context, rawKey string) (contra
 			Scopes:       contracts.NormalizeScopes(scopes),
 		},
 	}
+	attrs := make(map[string]string)
 	if member.EntityScope != "" {
-		pr.Attributes = map[string]string{"entity_scope": member.EntityScope}
+		attrs["entity_scope"] = member.EntityScope
+	}
+	if strings.TrimSpace(workspaceID) != "" {
+		attrs["scoped_workspace_id"] = strings.TrimSpace(workspaceID)
+	}
+	if strings.TrimSpace(agentID) != "" {
+		attrs["scoped_agent_id"] = strings.TrimSpace(agentID)
+	}
+	if len(attrs) > 0 {
+		pr.Attributes = attrs
 	}
 	if err := pr.Validate(); err != nil {
 		return contracts.Principal{}, err

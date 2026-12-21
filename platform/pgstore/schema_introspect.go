@@ -123,6 +123,9 @@ func connectSafeDSN(ctx context.Context, dsn, label string, readOnly bool) (*pgx
 	if err != nil {
 		return nil, contracts.Errorf(contracts.FaultInput, fmt.Sprintf("%s: chuỗi kết nối không đọc được (chi tiết bị che)", label))
 	}
+	if err := checkDSNHostPolicy(ctx, cfg.Host, label); err != nil {
+		return nil, err
+	}
 	if readOnly {
 		cfg.DefaultQueryExecMode = pgx.QueryExecModeDescribeExec
 	}
