@@ -7,31 +7,12 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/luannt2002/eais/core/contracts"
+	storecontracts "github.com/luannt2002/eais/internal/store/contracts"
 )
 
-type FlaggedDecisionRow struct {
-	TraceID     string    `json:"trace_id"`
-	AskedAt     time.Time `json:"asked_at"`
-	PrincipalID string    `json:"principal_id"`
-	Question    string    `json:"question"`
-	Outcome     string    `json:"outcome"`
-	Route       string    `json:"route"`
-	Verdict     string    `json:"verdict"`
-}
+type FlaggedDecisionRow = storecontracts.FlaggedDecisionRow
 
-type RiskSummary struct {
-	Days                     int                  `json:"days"`
-	CurrentTotal             int                  `json:"current_total"`
-	CurrentFlagged           int                  `json:"current_flagged"`
-	CurrentFlagRate          float64              `json:"current_flag_rate"`
-	CurrentPrincipalsFlagged int                  `json:"current_principals_flagged"`
-	PrevTotal                int                  `json:"prev_total"`
-	PrevFlagged              int                  `json:"prev_flagged"`
-	PrevFlagRate             float64              `json:"prev_flag_rate"`
-	DeltaFlagRate            float64              `json:"delta_flag_rate"`
-	ByCategory               map[string]int       `json:"by_category"`
-	RecentFlagged            []FlaggedDecisionRow `json:"recent_flagged"`
-}
+type RiskSummary = storecontracts.RiskSummary
 
 func (s *Store) RiskAuditSummary(ctx context.Context, tenantID contracts.TenantID, days int) (RiskSummary, error) {
 	if s == nil || s.pool == nil {

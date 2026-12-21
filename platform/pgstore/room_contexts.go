@@ -10,26 +10,12 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/luannt2002/eais/core/contracts"
+	storecontracts "github.com/luannt2002/eais/internal/store/contracts"
 )
 
-type RoomMessageRow struct {
-	Role      string `json:"role"`
-	Text      string `json:"text"`
-	TraceID   string `json:"trace_id,omitempty"`
-	Timestamp string `json:"timestamp"`
-}
+type RoomMessageRow = storecontracts.RoomMessageRow
 
-type RoomContextRow struct {
-	TenantID   string           `json:"tenant_id"`
-	RoomID     string           `json:"room_id"`
-	Channel    string           `json:"channel"`
-	PeerType   string           `json:"peer_type"`
-	PeerID     string           `json:"peer_id"`
-	MaxWindow  int              `json:"max_window"`
-	Messages   []RoomMessageRow `json:"messages"`
-	UpdatedAt  string           `json:"updated_at,omitempty"`
-	ResetCount int              `json:"reset_count"`
-}
+type RoomContextRow = storecontracts.RoomContextRow
 
 func parseRoomSegments(roomID string) (channel, peerType, peerID string) {
 	parts := strings.Split(strings.TrimSpace(roomID), ":")

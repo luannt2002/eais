@@ -16,28 +16,14 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/luannt2002/eais/core/auth"
 	"github.com/luannt2002/eais/core/contracts"
+	storecontracts "github.com/luannt2002/eais/internal/store/contracts"
 )
 
-const AgentKeyPrefix = "eais_ak_"
+const AgentKeyPrefix = storecontracts.AgentKeyPrefix
 
-type AgentKeyMeta struct {
-	ID          string             `json:"id"`
-	TenantID    contracts.TenantID `json:"tenant_id"`
-	WorkspaceID string             `json:"workspace_id,omitempty"`
-	AgentID     string             `json:"agent_id,omitempty"`
-	OwnerSub    string             `json:"owner_sub"`
-	Name        string             `json:"name"`
-	KeyPrefix   string             `json:"key_prefix"`
-	Scopes      []string           `json:"scopes"`
-	CreatedAt   time.Time          `json:"created_at"`
-	LastUsedAt  *time.Time         `json:"last_used_at,omitempty"`
-	RevokedAt   *time.Time         `json:"revoked_at,omitempty"`
-}
+type AgentKeyMeta = storecontracts.AgentKeyMeta
 
-type CreatedAgentKey struct {
-	AgentKeyMeta
-	PlaintextKey string `json:"api_key"`
-}
+type CreatedAgentKey = storecontracts.CreatedAgentKey
 
 func hashAgentKey(raw string) string {
 	sum := sha256.Sum256([]byte(raw))

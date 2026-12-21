@@ -11,25 +11,10 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/core/policy"
+	storecontracts "github.com/luannt2002/eais/internal/store/contracts"
 )
 
-type AgentRow struct {
-	TenantID       contracts.TenantID `json:"tenant_id"`
-	WorkspaceID    string             `json:"workspace_id"`
-	AgentID        string             `json:"agent_id"`
-	Name           string             `json:"name"`
-	Description    string             `json:"description,omitempty"`
-	AgentType      string             `json:"agent_type"`
-	SystemPrompt   string             `json:"system_prompt,omitempty"`
-	HarnessConfig  AgentHarnessConfig `json:"harness_config"`
-	CRUDRights     []string           `json:"crud_rights"`
-	Status         string             `json:"status"`
-	OwnerSub       string             `json:"owner_sub"`
-	OwnerRoleLevel int                `json:"owner_role_level"`
-	GrantedBy      string             `json:"granted_by,omitempty"`
-	CreatedAt      time.Time          `json:"created_at"`
-	UpdatedAt      time.Time          `json:"updated_at"`
-}
+type AgentRow = storecontracts.AgentRow
 
 func (s *Store) ListVisibleAgents(ctx context.Context, tenantID contracts.TenantID, workspaceID, subject string, actorRoleLevel int, fullScope bool) ([]AgentRow, error) {
 	if s == nil || s.pool == nil {

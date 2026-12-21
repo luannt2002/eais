@@ -1,7 +1,6 @@
 package httpapi
 
 import (
-	"context"
 	"encoding/json"
 	"math/big"
 	"net/http"
@@ -10,16 +9,11 @@ import (
 
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/core/decimal"
+	storecontracts "github.com/luannt2002/eais/internal/store/contracts"
 	"github.com/luannt2002/eais/observability/traces"
-	"github.com/luannt2002/eais/platform/pgstore"
 )
 
-type reportReadStore interface {
-	ListReportRecords(ctx context.Context, tenantID contracts.TenantID, disposition string, limit int) (pgstore.ReportRecordsResponse, error)
-	ListDiscrepancyTickets(ctx context.Context, tenantID contracts.TenantID, status string, limit int) ([]pgstore.DiscrepancyTicketView, error)
-	ResolveDiscrepancyTicket(ctx context.Context, tenantID contracts.TenantID, ticketID string) (bool, error)
-	PersistReconcileOutcome(ctx context.Context, tenantID contracts.TenantID, in pgstore.ReconcilePersistInput) (string, error)
-}
+type reportReadStore = storecontracts.ReconcileStore
 
 func (s *server) reportsRecordsList(w http.ResponseWriter, r *http.Request, pr contracts.Principal) {
 	if _, ok := s.appFor(pr); !ok {
@@ -140,7 +134,7 @@ func (s *server) reportsReconcileRun(w http.ResponseWriter, r *http.Request, pr 
 		if app, aok := s.appFor(pr); aok && app.RT != nil && app.RT.PackVersion != "" {
 			packVer = app.RT.PackVersion
 		}
-		tid, perr := st.PersistReconcileOutcome(r.Context(), pr.TenantID, pgstore.ReconcilePersistInput{
+		tid, perr := st.PersistReconcileOutcome(r.Context(), pr.TenantID, storecontracts.ReconcilePersistInput{
 			RecordKey: "rec-" + stamp, TicketID: "tkt-" + stamp, Actor: pr.ID, Unit: strings.TrimSpace(body.Unit),
 			LeftValue: leftText, RightValue: rightText, Diff: diffText, Tolerance: tolText,
 			Disposition: disposition, PackVersion: packVer, CodeVersion: "live",

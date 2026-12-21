@@ -7,8 +7,9 @@ import (
 	"errors"
 	"fmt"
 	"github.com/luannt2002/eais/core/contracts"
+	"github.com/luannt2002/eais/internal/runtime"
+	storecontracts "github.com/luannt2002/eais/internal/store/contracts"
 	"github.com/luannt2002/eais/observability/traces"
-	"github.com/luannt2002/eais/platform/pgstore"
 	"github.com/luannt2002/eais/plugins/discrepancy"
 	"io"
 	"mime"
@@ -163,7 +164,7 @@ func (s *server) ingest(w http.ResponseWriter, r *http.Request, pr contracts.Pri
 		public := publicMessage(fault, msg)
 		if fault == contracts.FaultData {
 			public = msg
-			if code := pgstore.SQLState(err); code != "" {
+			if code := runtime.SQLState(err); code != "" {
 				public = "cơ sở dữ liệu từ chối dữ liệu nạp (SQLSTATE " + code + "); chi tiết ở log của server"
 			}
 		}
@@ -196,13 +197,13 @@ func (s *server) traceGet(w http.ResponseWriter, r *http.Request, pr contracts.P
 	id := r.PathValue("id")
 	rec, err := s.st.Decision(ctx, id)
 	if err == nil && rec.Decision.Principal != pr.ID && !s.fullAccess(pr) {
-		err = pgstore.ErrNotFound
+		err = storecontracts.ErrNotFound
 	}
-	var usage []pgstore.UsageRecord
+	var usage []storecontracts.UsageRecord
 	if err == nil {
 		usage, err = s.st.Usage(ctx, id)
 	}
-	if errors.Is(err, pgstore.ErrNotFound) {
+	if errors.Is(err, storecontracts.ErrNotFound) {
 		writeJSON(w, http.StatusNotFound, errBody{Error: "không có vết với mã này", Fault: contracts.FaultInput})
 		return
 	}
@@ -235,7 +236,7 @@ func (s *server) traceGet(w http.ResponseWriter, r *http.Request, pr contracts.P
 	writeJSON(w, http.StatusOK, out)
 }
 
-func formatUsage(usage []pgstore.UsageRecord) string {
+func formatUsage(usage []storecontracts.UsageRecord) string {
 	var b strings.Builder
 	b.WriteString("\nUSAGE MODEL\n")
 	if len(usage) == 0 {

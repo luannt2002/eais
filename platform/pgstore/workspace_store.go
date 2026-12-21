@@ -11,6 +11,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/core/policy"
+	storecontracts "github.com/luannt2002/eais/internal/store/contracts"
 )
 
 func isValidWorkspaceSlug(s string) bool {
@@ -33,20 +34,7 @@ func isValidWorkspaceSlug(s string) bool {
 	return true
 }
 
-type WorkspaceRow struct {
-	TenantID       contracts.TenantID `json:"tenant_id"`
-	WorkspaceID    string             `json:"workspace_id"`
-	Name           string             `json:"name"`
-	Description    string             `json:"description,omitempty"`
-	OwnerOrgPath   string             `json:"owner_org_path,omitempty"`
-	OwnerRoleLevel int                `json:"owner_role_level"`
-	CreatorRoles   []string           `json:"-"`
-	Status         string             `json:"status"`
-	CreatedBy      string             `json:"created_by,omitempty"`
-	GrantedBy      string             `json:"granted_by,omitempty"`
-	CreatedAt      time.Time          `json:"created_at"`
-	UpdatedAt      time.Time          `json:"updated_at"`
-}
+type WorkspaceRow = storecontracts.WorkspaceRow
 
 func (s *Store) LookupMemberOrgPath(ctx context.Context, tenantID contracts.TenantID, subject string) (string, error) {
 	if s == nil || s.pool == nil {

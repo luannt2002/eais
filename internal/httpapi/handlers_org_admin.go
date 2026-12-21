@@ -1,7 +1,6 @@
 package httpapi
 
 import (
-	"context"
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
@@ -13,16 +12,12 @@ import (
 
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/core/policy"
+	storecontracts "github.com/luannt2002/eais/internal/store/contracts"
 	"github.com/luannt2002/eais/observability/traces"
 	"github.com/luannt2002/eais/pkg/keyvault"
-	"github.com/luannt2002/eais/platform/pgstore"
 )
 
-type tenantMemberStore interface {
-	ListTenantMembers(ctx context.Context, tenantID contracts.TenantID) ([]pgstore.TenantMemberRow, error)
-	UpsertTenantMember(ctx context.Context, tenantID contracts.TenantID, m pgstore.TenantMemberRow) (pgstore.TenantMemberRow, error)
-	DeleteTenantMember(ctx context.Context, tenantID contracts.TenantID, subject string) (int64, error)
-}
+type tenantMemberStore = storecontracts.TenantMemberStore
 
 type tenantMemberUpsertInput struct {
 	Subject     string   `json:"sso_sub"`
@@ -33,11 +28,7 @@ type tenantMemberUpsertInput struct {
 	Status      string   `json:"status"`
 }
 
-type byokKeyStore interface {
-	ListBYOKKeys(ctx context.Context, tenantID contracts.TenantID) ([]pgstore.BYOKKeyMeta, error)
-	UpsertBYOKKey(ctx context.Context, tenantID contracts.TenantID, provider, label, ciphertext, last4, fingerprint, actor string) (pgstore.BYOKKeyMeta, error)
-	DeleteBYOKKey(ctx context.Context, tenantID contracts.TenantID, provider string) (int64, error)
-}
+type byokKeyStore = storecontracts.BYOKKeyStore
 
 func (s *server) tenantMembersList(w http.ResponseWriter, r *http.Request, pr contracts.Principal) {
 	a, ok := s.appFor(pr)
@@ -91,7 +82,7 @@ func (s *server) tenantMembersUpsert(w http.ResponseWriter, r *http.Request, pr 
 		writeJSON(w, http.StatusBadRequest, errBody{Error: "JSON thành viên không hợp lệ", Fault: contracts.FaultInput})
 		return
 	}
-	req := pgstore.TenantMemberRow{
+	req := storecontracts.TenantMemberRow{
 		TenantID:    pr.TenantID,
 		Subject:     in.Subject,
 		WorkspaceID: in.WorkspaceID,
@@ -122,7 +113,7 @@ func (s *server) tenantMembersUpsert(w http.ResponseWriter, r *http.Request, pr 
 	writeJSON(w, http.StatusOK, saved)
 }
 
-func validateMemberUpsert(pol policy.Policy, req *pgstore.TenantMemberRow) error {
+func validateMemberUpsert(pol policy.Policy, req *storecontracts.TenantMemberRow) error {
 	req.Subject = strings.TrimSpace(req.Subject)
 	if req.Subject == "" {
 		return errors.New("sso_sub không được rỗng")

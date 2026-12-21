@@ -10,7 +10,6 @@ import (
 	"github.com/luannt2002/eais/execution/nl2sql"
 	"github.com/luannt2002/eais/internal/runtime"
 	"github.com/luannt2002/eais/pkg/sqlguard"
-	"github.com/luannt2002/eais/platform/pgstore"
 )
 
 func (s *server) toolSQLPlan(w http.ResponseWriter, r *http.Request, pr contracts.Principal) {
@@ -74,21 +73,21 @@ func (s *server) toolSQLPlan(w http.ResponseWriter, r *http.Request, pr contract
 	snap := body.Schema
 	var runner sqlguard.ReadOnlyRunner
 	if vaultDSN != "" && (!dryRun || len(body.Schema.Tables) == 0) {
-		liveSnap, err := pgstore.IntrospectSchemaFromDSN(r.Context(), vaultDSN, body.AllowedTables)
+		liveSnap, err := runtime.IntrospectSchemaFromDSN(r.Context(), vaultDSN, body.AllowedTables)
 		if err != nil {
 			writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"ok": false, "error": err.Error(), "fault": contracts.FaultPolicy})
 			return
 		}
 		snap = nl2sql.MergeSchemaSemantic(liveSnap, body.Schema)
-		runner = pgstore.ReadOnlySQLRunner{DirectDSN: vaultDSN}
+		runner = runtime.NewReadOnlySQLRunnerFromDSN(vaultDSN)
 	} else if dsnEnv := strings.TrimSpace(body.DSNEnv); dsnEnv != "" && (!dryRun || len(body.Schema.Tables) == 0) {
-		liveSnap, err := pgstore.IntrospectSchemaFromEnv(r.Context(), dsnEnv, body.AllowedTables)
+		liveSnap, err := runtime.IntrospectSchemaFromEnv(r.Context(), dsnEnv, body.AllowedTables)
 		if err != nil {
 			writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"ok": false, "error": err.Error(), "fault": contracts.FaultPolicy})
 			return
 		}
 		snap = nl2sql.MergeSchemaSemantic(liveSnap, body.Schema)
-		runner = pgstore.ReadOnlySQLRunner{DSNEnv: dsnEnv}
+		runner = runtime.NewReadOnlySQLRunnerFromEnv(dsnEnv)
 	}
 	sid := strings.TrimSpace(body.SessionID)
 	var prevState nl2sql.SQLSessionState
@@ -246,7 +245,7 @@ func (s *server) toolSQLTemplatesRun(w http.ResponseWriter, r *http.Request, pr 
 	var cols []string
 	var rows []map[string]any
 	if !dryRun && strings.TrimSpace(body.DSNEnv) != "" {
-		runner := pgstore.ReadOnlySQLRunner{DSNEnv: strings.TrimSpace(body.DSNEnv)}
+		runner := runtime.NewReadOnlySQLRunnerFromEnv(strings.TrimSpace(body.DSNEnv))
 		cols, rows, err = runner.QueryReadOnly(r.Context(), sqlStr)
 		if err != nil {
 			writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"ok": false, "error": err.Error(), "fault": contracts.FaultPolicy})

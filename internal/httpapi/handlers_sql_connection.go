@@ -10,8 +10,8 @@ import (
 
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/execution/nl2sql"
+	"github.com/luannt2002/eais/internal/runtime"
 	"github.com/luannt2002/eais/pkg/keyvault"
-	"github.com/luannt2002/eais/platform/pgstore"
 )
 
 type sqlConnectionUpsertBody struct {
@@ -136,7 +136,7 @@ func (s *server) toolSQLConnectionSave(w http.ResponseWriter, r *http.Request, p
 		writeJSON(w, http.StatusBadRequest, errBody{Error: err.Error(), Fault: contracts.FaultInput})
 		return
 	}
-	target, dbUser, err := pgstore.TestReadOnlyDSN(r.Context(), dsn)
+	target, dbUser, err := runtime.TestReadOnlyDSN(r.Context(), dsn)
 	if err != nil {
 		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"ok": false, "error": err.Error(), "fault": contracts.FaultPolicy})
 		return

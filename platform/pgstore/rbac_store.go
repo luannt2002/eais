@@ -10,31 +10,12 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/core/policy"
+	storecontracts "github.com/luannt2002/eais/internal/store/contracts"
 )
 
-type OrgUnitRow struct {
-	TenantID          contracts.TenantID `json:"tenant_id"`
-	UnitID            string             `json:"unit_id"`
-	Name              string             `json:"name"`
-	ParentID          string             `json:"parent_id,omitempty"`
-	MaterializedPath  string             `json:"materialized_path"`
-	SubordinateAccess string             `json:"subordinate_access"`
-	UpdatedBy         string             `json:"updated_by,omitempty"`
-	UpdatedAt         time.Time          `json:"updated_at"`
-}
+type OrgUnitRow = storecontracts.OrgUnitRow
 
-type ResourceShareRow struct {
-	TenantID     contracts.TenantID `json:"tenant_id"`
-	ShareID      string             `json:"share_id"`
-	ResourceType string             `json:"resource_type"`
-	ResourceID   string             `json:"resource_id"`
-	GranteeSub   string             `json:"grantee_sub"`
-	AccessLevel  string             `json:"access_level"`
-	ExpiresAt    *time.Time         `json:"expires_at,omitempty"`
-	GrantedBy    string             `json:"granted_by"`
-	Reason       string             `json:"reason,omitempty"`
-	CreatedAt    time.Time          `json:"created_at"`
-}
+type ResourceShareRow = storecontracts.ResourceShareRow
 
 var validShareResourceTypes = map[string]struct{}{
 	"document":  {},

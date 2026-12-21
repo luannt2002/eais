@@ -14,8 +14,9 @@ import (
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/execution/nl2sql"
 	"github.com/luannt2002/eais/intelligence/models"
+	"github.com/luannt2002/eais/internal/runtime"
+	storecontracts "github.com/luannt2002/eais/internal/store/contracts"
 	"github.com/luannt2002/eais/pkg/sqlguard"
-	"github.com/luannt2002/eais/platform/pgstore"
 )
 
 type nl2sqlHTTPRequest struct {
@@ -77,12 +78,12 @@ func (s *server) toolSQLIntrospect(w http.ResponseWriter, r *http.Request, pr co
 	}
 	if ok && strings.TrimSpace(body.DSNEnv) == "" {
 		if directDSN, hasVault, derr := decryptSQLPackDSN(pr, pack); derr == nil && hasVault {
-			snap, err = pgstore.IntrospectSchemaFromDSN(r.Context(), directDSN, body.AllowedTables)
+			snap, err = runtime.IntrospectSchemaFromDSN(r.Context(), directDSN, body.AllowedTables)
 		} else {
-			snap, err = pgstore.IntrospectSchemaFromEnv(r.Context(), pack.DSNEnv, body.AllowedTables)
+			snap, err = runtime.IntrospectSchemaFromEnv(r.Context(), pack.DSNEnv, body.AllowedTables)
 		}
 	} else {
-		snap, err = pgstore.IntrospectSchemaFromEnv(r.Context(), body.DSNEnv, body.AllowedTables)
+		snap, err = runtime.IntrospectSchemaFromEnv(r.Context(), body.DSNEnv, body.AllowedTables)
 	}
 	if err != nil {
 		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{
@@ -120,7 +121,7 @@ func (s *server) toolSQLGenerate(w http.ResponseWriter, r *http.Request, pr cont
 	snap := body.Schema
 	var runner sqlguard.ReadOnlyRunner
 	if dsnEnv := strings.TrimSpace(body.DSNEnv); dsnEnv != "" {
-		liveSnap, err := pgstore.IntrospectSchemaFromEnv(r.Context(), dsnEnv, body.AllowedTables)
+		liveSnap, err := runtime.IntrospectSchemaFromEnv(r.Context(), dsnEnv, body.AllowedTables)
 		if err != nil {
 			writeJSON(w, http.StatusUnprocessableEntity, map[string]any{
 				"ok":    false,
@@ -130,7 +131,7 @@ func (s *server) toolSQLGenerate(w http.ResponseWriter, r *http.Request, pr cont
 			return
 		}
 		snap = nl2sql.MergeSchemaSemantic(liveSnap, body.Schema)
-		runner = pgstore.ReadOnlySQLRunner{DSNEnv: dsnEnv}
+		runner = runtime.NewReadOnlySQLRunnerFromEnv(dsnEnv)
 	}
 	dryRun := true
 	if body.DryRun != nil {
@@ -191,9 +192,7 @@ type sqlCostPricing struct {
 	completionPer1M string
 }
 
-type modelPricingLookupStore interface {
-	GetModelPricing(ctx context.Context, modelID string) (pgstore.ModelPricing, bool, error)
-}
+type modelPricingLookupStore = storecontracts.ModelPricingLookupStore
 
 func loadSQLPricingFromEnv(getenv func(string) string) sqlCostPricing {
 	pick := func(key string) string {

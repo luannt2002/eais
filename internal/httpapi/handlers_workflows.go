@@ -1,19 +1,15 @@
 package httpapi
 
 import (
-	"context"
 	"net/http"
 	"strings"
 	"time"
 
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/platform/pgstore"
+	storecontracts "github.com/luannt2002/eais/internal/store/contracts"
 )
 
-type workflowRunLister interface {
-	workflowRunStore
-	ListWorkflowRuns(ctx context.Context, tenantID contracts.TenantID, limit int) ([]pgstore.WorkflowRun, error)
-}
+type workflowRunLister = storecontracts.WorkflowRunLister
 
 type saveWorkflowRunRequest struct {
 	RunID      string         `json:"run_id"`
@@ -31,7 +27,7 @@ func (s *server) workflowRunsList(w http.ResponseWriter, r *http.Request, pr con
 	}
 	ws, ok := any(s.st).(workflowRunLister)
 	if !ok || ws == nil {
-		writeJSON(w, http.StatusOK, map[string]any{"tenant_id": pr.TenantID, "count": 0, "items": []pgstore.WorkflowRun{}})
+		writeJSON(w, http.StatusOK, map[string]any{"tenant_id": pr.TenantID, "count": 0, "items": []storecontracts.WorkflowRun{}})
 		return
 	}
 	items, err := ws.ListWorkflowRuns(r.Context(), pr.TenantID, 50)
@@ -61,15 +57,15 @@ func (s *server) workflowRunsSave(w http.ResponseWriter, r *http.Request, pr con
 		writeJSON(w, status, errBody{Error: err.Error(), Fault: contracts.FaultInput})
 		return
 	}
-	status := pgstore.WorkflowStatus(strings.TrimSpace(req.Status))
+	status := storecontracts.WorkflowStatus(strings.TrimSpace(req.Status))
 	if status == "" {
-		status = pgstore.WorkflowRunning
+		status = storecontracts.WorkflowRunning
 	}
 	if !status.Valid() {
 		writeJSON(w, http.StatusBadRequest, errBody{Error: "trạng thái workflow không hợp lệ", Fault: contracts.FaultInput})
 		return
 	}
-	run := pgstore.WorkflowRun{
+	run := storecontracts.WorkflowRun{
 		RunID:      strings.TrimSpace(req.RunID),
 		TenantID:   pr.TenantID,
 		GraphID:    strings.TrimSpace(req.GraphID),

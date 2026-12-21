@@ -17,8 +17,8 @@ import (
 	"github.com/luannt2002/eais/data/ingestion"
 	"github.com/luannt2002/eais/data/normalization"
 	"github.com/luannt2002/eais/intelligence/rag"
+	storecontracts "github.com/luannt2002/eais/internal/store/contracts"
 	"github.com/luannt2002/eais/observability/traces"
-	"github.com/luannt2002/eais/platform/pgstore"
 )
 
 const maxUploadBytes = 20 << 20
@@ -262,13 +262,9 @@ func (s *server) jobGet(w http.ResponseWriter, r *http.Request, pr contracts.Pri
 	writeJSON(w, http.StatusOK, job)
 }
 
-type documentLister interface {
-	ListDocuments(ctx context.Context) ([]pgstore.DocumentSummary, error)
-}
+type documentLister = storecontracts.DocumentLister
 
-type documentDeleter interface {
-	DeleteDocument(ctx context.Context, docID string) (int64, error)
-}
+type documentDeleter = storecontracts.DocumentDeleter
 
 func (s *server) documentDelete(w http.ResponseWriter, r *http.Request, pr contracts.Principal) {
 	if _, ok := s.appFor(pr); !ok || !s.fullAccess(pr) {

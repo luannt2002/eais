@@ -5,19 +5,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/core/tenant/overlay"
+	storecontracts "github.com/luannt2002/eais/internal/store/contracts"
 )
 
-type ConfigDraftRecord struct {
-	TenantID    contracts.TenantID   `json:"tenant_id"`
-	BaseVersion int                  `json:"base_version"`
-	Bundle      overlay.ConfigBundle `json:"bundle"`
-	UpdatedAt   time.Time            `json:"updated_at"`
-}
+type ConfigDraftRecord = storecontracts.ConfigDraftRecord
 
 func (s *Store) GetConfigDraft(ctx context.Context, tenantID contracts.TenantID) (ConfigDraftRecord, bool, error) {
 	if s == nil || s.pool == nil {

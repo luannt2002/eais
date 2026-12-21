@@ -10,80 +10,18 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/luannt2002/eais/core/contracts"
+	storecontracts "github.com/luannt2002/eais/internal/store/contracts"
 )
 
-type BotOverviewRow struct {
-	TenantID         string  `json:"tenant_id"`
-	WorkspaceID      string  `json:"workspace_id"`
-	TotalRequests    int     `json:"total_requests"`
-	ResolvedCount    int     `json:"resolved_count"`
-	BlockedCount     int     `json:"blocked_count"`
-	SystemFailCount  int     `json:"system_fail_count"`
-	SuccessRatePct   float64 `json:"success_rate_pct"`
-	AvgLatencyMs     int64   `json:"avg_latency_ms"`
-	P95LatencyMs     int64   `json:"p95_latency_ms"`
-	InputTokens      int64   `json:"input_tokens"`
-	OutputTokens     int64   `json:"output_tokens"`
-	CacheReadTokens  int64   `json:"cache_read_tokens"`
-	EstimatedCostUSD float64 `json:"estimated_cost_usd"`
-	EstimatedCostVND int64   `json:"estimated_cost_vnd"`
-	DocCount         int     `json:"doc_count"`
-	VectorCount      int     `json:"vector_count"`
-	LastActivityAt   string  `json:"last_activity_at,omitempty"`
-}
+type BotOverviewRow = storecontracts.BotOverviewRow
 
-type StageLatencyBreakdown struct {
-	NormalizeAvgMs int64 `json:"normalize_avg_ms"`
-	IntentAvgMs    int64 `json:"intent_avg_ms"`
-	RetrieveAvgMs  int64 `json:"retrieve_avg_ms"`
-	GenerateAvgMs  int64 `json:"generate_avg_ms"`
-	ValidateAvgMs  int64 `json:"validate_avg_ms"`
-	TotalAvgMs     int64 `json:"total_avg_ms"`
-	TotalP95Ms     int64 `json:"total_p95_ms"`
-}
+type StageLatencyBreakdown = storecontracts.StageLatencyBreakdown
 
-type BotRequestRow struct {
-	TraceID          string  `json:"trace_id"`
-	AskedAt          string  `json:"asked_at"`
-	PrincipalID      string  `json:"principal_id"`
-	Question         string  `json:"question"`
-	Intent           string  `json:"intent"`
-	Route            string  `json:"route"`
-	Outcome          string  `json:"outcome"`
-	Verdict          string  `json:"verdict"`
-	TotalMs          int64   `json:"total_ms"`
-	RetrieveMs       int64   `json:"retrieve_ms"`
-	GenerateMs       int64   `json:"generate_ms"`
-	ValidateMs       int64   `json:"validate_ms"`
-	Model            string  `json:"model"`
-	InputTokens      int64   `json:"input_tokens"`
-	OutputTokens     int64   `json:"output_tokens"`
-	CacheReadTokens  int64   `json:"cache_read_tokens"`
-	EstimatedCostUSD float64 `json:"estimated_cost_usd"`
-	EstimatedCostVND int64   `json:"estimated_cost_vnd"`
-}
+type BotRequestRow = storecontracts.BotRequestRow
 
-type BotAnalyticsFilter struct {
-	Days        int
-	From        *time.Time
-	To          *time.Time
-	Outcome     string
-	Route       string
-	PrincipalID string
-	Search      string
-	Limit       int
-}
+type BotAnalyticsFilter = storecontracts.BotAnalyticsFilter
 
-type BotDetailAnalytics struct {
-	TenantID         string                `json:"tenant_id"`
-	Days             int                   `json:"days"`
-	Summary          BotOverviewRow        `json:"summary"`
-	LatencyBreakdown StageLatencyBreakdown `json:"latency_breakdown"`
-	ByOutcome        map[string]int        `json:"by_outcome"`
-	ByRoute          map[string]int        `json:"by_route"`
-	Principals       []string              `json:"principals"`
-	Requests         []BotRequestRow       `json:"requests"`
-}
+type BotDetailAnalytics = storecontracts.BotDetailAnalytics
 
 func estimateTokenCostUSD(model string, inTok, outTok, cacheRead int64) float64 {
 	if strings.HasSuffix(strings.ToLower(strings.TrimSpace(model)), ":free") {

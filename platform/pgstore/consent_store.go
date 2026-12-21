@@ -9,18 +9,10 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/luannt2002/eais/core/contracts"
+	storecontracts "github.com/luannt2002/eais/internal/store/contracts"
 )
 
-type ConsentRecord struct {
-	ID         string             `json:"id"`
-	TenantID   contracts.TenantID `json:"tenant_id"`
-	Subject    string             `json:"subject"`
-	Purpose    string             `json:"purpose"`
-	Granted    bool               `json:"granted"`
-	Note       string             `json:"note,omitempty"`
-	RecordedBy string             `json:"recorded_by,omitempty"`
-	RecordedAt time.Time          `json:"recorded_at"`
-}
+type ConsentRecord = storecontracts.ConsentRecord
 
 func (s *Store) ListConsents(ctx context.Context, tenantID contracts.TenantID, limit int) ([]ConsentRecord, error) {
 	if s == nil || s.pool == nil {

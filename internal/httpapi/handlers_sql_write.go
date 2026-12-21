@@ -8,8 +8,8 @@ import (
 
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/execution/nl2sql"
+	"github.com/luannt2002/eais/internal/runtime"
 	"github.com/luannt2002/eais/pkg/sqlguard"
-	"github.com/luannt2002/eais/platform/pgstore"
 )
 
 type sqlWritePreviewBody struct {
@@ -61,10 +61,10 @@ func (s *server) toolSQLWritePreview(w http.ResponseWriter, r *http.Request, pr 
 	var runner sqlguard.ReadOnlyRunner
 	connMode := "dry_run"
 	if vaultDSN != "" {
-		runner = pgstore.ReadOnlySQLRunner{DirectDSN: vaultDSN}
+		runner = runtime.NewReadOnlySQLRunnerFromDSN(vaultDSN)
 		connMode = "vault"
 	} else if dsn := strings.TrimSpace(body.DSNEnv); dsn != "" {
-		runner = pgstore.ReadOnlySQLRunner{DSNEnv: dsn}
+		runner = runtime.NewReadOnlySQLRunnerFromEnv(dsn)
 		connMode = "env"
 	}
 	preview, err := sqlguard.BuildScopedWritePreview(r.Context(), sqlguard.WritePolicy(body.WritePolicy), body.Template, body.Params, rowScope, runner, extraSens...)

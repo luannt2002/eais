@@ -9,16 +9,11 @@ import (
 
 	"github.com/luannt2002/eais/core/auth"
 	"github.com/luannt2002/eais/core/contracts"
+	storecontracts "github.com/luannt2002/eais/internal/store/contracts"
 	"github.com/luannt2002/eais/observability/traces"
-	"github.com/luannt2002/eais/platform/pgstore"
 )
 
-type agentKeyStore interface {
-	CreateAgentKey(ctx context.Context, tenantID contracts.TenantID, ownerSub, name string, scopes []string) (pgstore.CreatedAgentKey, error)
-	ListAgentKeys(ctx context.Context, tenantID contracts.TenantID) ([]pgstore.AgentKeyMeta, error)
-	RevokeAgentKey(ctx context.Context, tenantID contracts.TenantID, id string) (int64, error)
-	AuthenticateAgentKey(ctx context.Context, rawKey string) (contracts.Principal, error)
-}
+type agentKeyStore = storecontracts.AgentKeyStore
 
 type agentKeyRouterAuth struct {
 	keys     agentKeyStore
@@ -34,7 +29,7 @@ func wrapAgentKeyAuth(st any, next auth.Authenticator) auth.Authenticator {
 }
 
 func (a *agentKeyRouterAuth) Authenticate(ctx context.Context, token string) (contracts.Principal, error) {
-	if strings.HasPrefix(strings.TrimSpace(token), pgstore.AgentKeyPrefix) {
+	if strings.HasPrefix(strings.TrimSpace(token), storecontracts.AgentKeyPrefix) {
 		return a.keys.AuthenticateAgentKey(ctx, strings.TrimSpace(token))
 	}
 	return a.fallback.Authenticate(ctx, token)

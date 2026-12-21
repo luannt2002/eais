@@ -13,7 +13,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/execution/approvals"
-	"github.com/luannt2002/eais/platform/pgstore"
+	"github.com/luannt2002/eais/internal/runtime"
 )
 
 func (s *server) buildConfirmService() (*approvals.ConfirmService, error) {
@@ -21,16 +21,9 @@ func (s *server) buildConfirmService() (*approvals.ConfirmService, error) {
 	if secret == "" {
 		return nil, nil
 	}
-	var store approvals.TokenStore
-	if pg, ok := any(s.st).(interface{ ConfirmTokenStore() approvals.TokenStore }); ok {
-		store = pg.ConfirmTokenStore()
-		if store == nil {
-			return nil, errors.New("confirmtoken: PostgreSQL store returned nil ConfirmTokenStore")
-		}
-	} else if _, isPG := any(s.st).(*pgstore.Store); isPG {
-		return nil, errors.New("confirmtoken: PostgreSQL store missing ConfirmTokenStore")
-	} else {
-		store = approvals.NewTokenMemoryStore()
+	store, err := runtime.ResolveConfirmTokenStore(s.st)
+	if err != nil {
+		return nil, err
 	}
 	svc, err := approvals.NewConfirmServiceWithStore([]byte(secret), 5*time.Minute, nil, s.confirmAudit, store)
 	if err != nil {

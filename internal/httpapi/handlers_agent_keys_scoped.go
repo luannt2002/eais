@@ -1,7 +1,6 @@
 package httpapi
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"strings"
@@ -9,15 +8,11 @@ import (
 
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/core/policy"
+	storecontracts "github.com/luannt2002/eais/internal/store/contracts"
 	"github.com/luannt2002/eais/observability/traces"
-	"github.com/luannt2002/eais/platform/pgstore"
 )
 
-type scopedAgentKeyStore interface {
-	CreateScopedAgentKey(ctx context.Context, tenantID contracts.TenantID, workspaceID, agentID, ownerSub, name string, scopes []string) (pgstore.CreatedAgentKey, error)
-	ListScopedAgentKeys(ctx context.Context, tenantID contracts.TenantID, workspaceID, agentID string) ([]pgstore.AgentKeyMeta, error)
-	RevokeScopedAgentKey(ctx context.Context, tenantID contracts.TenantID, workspaceID, agentID, keyID string) (int64, error)
-}
+type scopedAgentKeyStore = storecontracts.ScopedAgentKeyStore
 
 type scopedKeyCreateInput struct {
 	Name   string   `json:"name"`
@@ -35,7 +30,7 @@ func (s *server) scopedAgentKeysList(w http.ResponseWriter, r *http.Request, pr 
 			"tenant_id":    pr.TenantID,
 			"workspace_id": ag.WorkspaceID,
 			"agent_id":     ag.AgentID,
-			"keys":         []pgstore.AgentKeyMeta{},
+			"keys":         []storecontracts.AgentKeyMeta{},
 		})
 		return
 	}

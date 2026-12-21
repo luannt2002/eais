@@ -8,18 +8,14 @@ import (
 	"time"
 
 	"github.com/luannt2002/eais/core/contracts"
+	"github.com/luannt2002/eais/internal/runtime"
+	storecontracts "github.com/luannt2002/eais/internal/store/contracts"
 	"github.com/luannt2002/eais/observability/traces"
 	"github.com/luannt2002/eais/pkg/keyvault"
 	"github.com/luannt2002/eais/pkg/safenet"
-	"github.com/luannt2002/eais/platform/pgstore"
 )
 
-type agentDataSourceStore interface {
-	ListAgentDataSources(ctx context.Context, tenantID contracts.TenantID, workspaceID, agentID string) ([]pgstore.DataSourceRow, error)
-	GetAgentDataSourceSecret(ctx context.Context, tenantID contracts.TenantID, workspaceID, agentID, sourceID string) (pgstore.DataSourceRow, bool, error)
-	UpsertAgentDataSource(ctx context.Context, tenantID contracts.TenantID, ds pgstore.DataSourceRow) (pgstore.DataSourceRow, error)
-	DeleteAgentDataSource(ctx context.Context, tenantID contracts.TenantID, workspaceID, agentID, sourceID string) (int64, error)
-}
+type agentDataSourceStore = storecontracts.DataSourceStore
 
 type agentDBTestInput struct {
 	sqlConnectionUpsertBody
@@ -38,11 +34,11 @@ type dataSourceUpsertInput struct {
 	Status         string                   `json:"status"`
 }
 
-func (s *server) resolveAgentForAccess(w http.ResponseWriter, r *http.Request, pr contracts.Principal, requireWrite bool) (pgstore.AgentRow, int, bool) {
+func (s *server) resolveAgentForAccess(w http.ResponseWriter, r *http.Request, pr contracts.Principal, requireWrite bool) (storecontracts.AgentRow, int, bool) {
 	a, ok := s.appFor(pr)
 	if !ok {
 		writeJSON(w, http.StatusForbidden, errBody{Error: "tenant chưa được nạp trên máy chủ", Fault: contracts.FaultPolicy})
-		return pgstore.AgentRow{}, 0, false
+		return storecontracts.AgentRow{}, 0, false
 	}
 	wid := strings.ToLower(strings.TrimSpace(r.PathValue("id")))
 	aid := strings.ToLower(strings.TrimSpace(r.PathValue("agent_id")))
@@ -50,33 +46,33 @@ func (s *server) resolveAgentForAccess(w http.ResponseWriter, r *http.Request, p
 	if ws, okWS := any(s.st).(workspaceStore); okWS {
 		if !s.ensureWorkspaceAccess(r.Context(), ws, pr, actorLevel, wid) {
 			writeJSON(w, http.StatusForbidden, errBody{Error: "không có quyền truy cập workspace này", Fault: contracts.FaultPolicy})
-			return pgstore.AgentRow{}, 0, false
+			return storecontracts.AgentRow{}, 0, false
 		}
 		if requireWrite {
 			if status, found, err := ws.GetWorkspaceStatus(r.Context(), pr.TenantID, wid); err == nil && found && status == "archived" {
 				writeJSON(w, http.StatusConflict, errBody{Error: "workspace đang ở trạng thái lưu trữ (archived), không thể thay đổi cấu hình Bot", Fault: contracts.FaultPolicy})
-				return pgstore.AgentRow{}, 0, false
+				return storecontracts.AgentRow{}, 0, false
 			}
 		}
 	}
 	as, okAS := any(s.st).(agentStore)
 	if !okAS {
 		writeJSON(w, http.StatusNotImplemented, errBody{Error: "kho lưu trữ chưa hỗ trợ quản lý Bot", Fault: contracts.FaultCode})
-		return pgstore.AgentRow{}, 0, false
+		return storecontracts.AgentRow{}, 0, false
 	}
 	existing, found, err := as.GetAgent(r.Context(), pr.TenantID, wid, aid)
 	if err != nil {
 		fault, msg := traces.SanitizeError(err)
 		writeJSON(w, contracts.HTTPStatus(err), errBody{Error: msg, Fault: publicFault(fault)})
-		return pgstore.AgentRow{}, 0, false
+		return storecontracts.AgentRow{}, 0, false
 	}
 	if !found {
 		writeJSON(w, http.StatusNotFound, errBody{Error: "không tìm thấy Bot trong workspace", Fault: contracts.FaultData})
-		return pgstore.AgentRow{}, 0, false
+		return storecontracts.AgentRow{}, 0, false
 	}
 	if requireWrite && !s.fullAccess(pr) && existing.OwnerSub != pr.ID && existing.OwnerRoleLevel >= actorLevel {
 		writeJSON(w, http.StatusForbidden, errBody{Error: "không thể chỉnh sửa Bot của thành viên có cấp độ ngang hoặc cao hơn bạn", Fault: contracts.FaultPolicy})
-		return pgstore.AgentRow{}, 0, false
+		return storecontracts.AgentRow{}, 0, false
 	}
 	return existing, actorLevel, true
 }
@@ -92,7 +88,7 @@ func (s *server) agentSourcesList(w http.ResponseWriter, r *http.Request, pr con
 			"tenant_id":    pr.TenantID,
 			"workspace_id": ag.WorkspaceID,
 			"agent_id":     ag.AgentID,
-			"sources":      []pgstore.DataSourceRow{},
+			"sources":      []storecontracts.DataSourceRow{},
 		})
 		return
 	}
@@ -157,7 +153,7 @@ func (s *server) agentSourcesUpsert(w http.ResponseWriter, r *http.Request, pr c
 			return
 		}
 		if in.TestBeforeSave {
-			target, dbUser, terr := pgstore.TestReadOnlyDSN(r.Context(), dsn)
+			target, dbUser, terr := runtime.TestReadOnlyDSN(r.Context(), dsn)
 			if terr != nil {
 				writeJSON(w, http.StatusUnprocessableEntity, errBody{Error: terr.Error(), Fault: contracts.FaultPolicy})
 				return
@@ -182,7 +178,7 @@ func (s *server) agentSourcesUpsert(w http.ResponseWriter, r *http.Request, pr c
 		}
 		encryptedSecret = ct
 	}
-	row := pgstore.DataSourceRow{
+	row := storecontracts.DataSourceRow{
 		WorkspaceID:     ag.WorkspaceID,
 		AgentID:         ag.AgentID,
 		SourceID:        in.SourceID,
@@ -322,7 +318,7 @@ func (s *server) agentSourcesTestDB(w http.ResponseWriter, r *http.Request, pr c
 			return
 		}
 	}
-	target, dbUser, tables, err := pgstore.ListTablesFromDSN(r.Context(), dsn)
+	target, dbUser, tables, err := runtime.ListTablesFromDSN(r.Context(), dsn)
 	if err != nil {
 		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"ok": false, "error": err.Error(), "fault": contracts.FaultPolicy})
 		return

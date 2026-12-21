@@ -12,8 +12,8 @@ import (
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/core/tenant/overlay"
 	"github.com/luannt2002/eais/internal/packloader"
+	storecontracts "github.com/luannt2002/eais/internal/store/contracts"
 	"github.com/luannt2002/eais/observability/traces"
-	"github.com/luannt2002/eais/platform/pgstore"
 )
 
 var validTenantSlug = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{1,48}[a-z0-9]$`)
@@ -108,7 +108,7 @@ func (s *server) tenantProvision(w http.ResponseWriter, r *http.Request, pr cont
 		writeJSON(w, http.StatusConflict, errBody{Error: "tenant đã tồn tại, không cho phép ghi đè qua endpoint khởi tạo", Fault: contracts.FaultPolicy})
 		return
 	}
-	if _, err := ms.UpsertTenantMember(r.Context(), tid, pgstore.TenantMemberRow{
+	if _, err := ms.UpsertTenantMember(r.Context(), tid, storecontracts.TenantMemberRow{
 		TenantID:    tid,
 		Subject:     pr.ID,
 		WorkspaceID: wsID,

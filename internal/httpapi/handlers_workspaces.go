@@ -9,22 +9,11 @@ import (
 
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/core/policy"
+	storecontracts "github.com/luannt2002/eais/internal/store/contracts"
 	"github.com/luannt2002/eais/observability/traces"
-	"github.com/luannt2002/eais/platform/pgstore"
 )
 
-type workspaceStore interface {
-	LookupMemberOrgPath(ctx context.Context, tenantID contracts.TenantID, subject string) (string, error)
-	CanAccessWorkspace(ctx context.Context, tenantID contracts.TenantID, workspaceID, subject string, actorRoleLevel int, actorOrgPath string, fullScope bool) (bool, error)
-	GetWorkspaceStatus(ctx context.Context, tenantID contracts.TenantID, workspaceID string) (string, bool, error)
-	GetWorkspaceMember(ctx context.Context, tenantID contracts.TenantID, workspaceID, subject string) (pgstore.WorkspaceMemberRow, bool, error)
-	ListVisibleWorkspaces(ctx context.Context, tenantID contracts.TenantID, subject string, actorRoleLevel int, actorOrgPath string, fullScope bool) ([]pgstore.WorkspaceRow, error)
-	UpsertWorkspace(ctx context.Context, tenantID contracts.TenantID, w pgstore.WorkspaceRow) (pgstore.WorkspaceRow, error)
-	DeleteWorkspace(ctx context.Context, tenantID contracts.TenantID, workspaceID string) (int64, error)
-	ListWorkspaceMembers(ctx context.Context, tenantID contracts.TenantID, workspaceID string) ([]pgstore.WorkspaceMemberRow, error)
-	UpsertWorkspaceMember(ctx context.Context, tenantID contracts.TenantID, workspaceID string, m pgstore.WorkspaceMemberRow) (pgstore.WorkspaceMemberRow, error)
-	DeleteWorkspaceMember(ctx context.Context, tenantID contracts.TenantID, workspaceID, subject string) (int64, error)
-}
+type workspaceStore = storecontracts.WorkspaceStore
 
 type workspaceUpsertInput struct {
 	WorkspaceID  string `json:"workspace_id"`
@@ -62,7 +51,7 @@ func (s *server) workspacesList(w http.ResponseWriter, r *http.Request, pr contr
 		writeJSON(w, http.StatusOK, map[string]any{
 			"tenant_id":        pr.TenantID,
 			"actor_role_level": a.RT.Policy.RoleLevel(pr),
-			"workspaces":       []pgstore.WorkspaceRow{},
+			"workspaces":       []storecontracts.WorkspaceRow{},
 		})
 		return
 	}
@@ -107,7 +96,7 @@ func (s *server) workspacesUpsert(w http.ResponseWriter, r *http.Request, pr con
 	if s.fullAccess(pr) && strings.TrimSpace(in.OwnerOrgPath) != "" {
 		ownerOrgPath = strings.TrimSpace(in.OwnerOrgPath)
 	}
-	row := pgstore.WorkspaceRow{
+	row := storecontracts.WorkspaceRow{
 		WorkspaceID:    wid,
 		Name:           in.Name,
 		Description:    in.Description,
@@ -169,7 +158,7 @@ func (s *server) workspaceMembersList(w http.ResponseWriter, r *http.Request, pr
 	}
 	ws, ok := any(s.st).(workspaceStore)
 	if !ok {
-		writeJSON(w, http.StatusOK, map[string]any{"workspace_id": r.PathValue("id"), "members": []pgstore.WorkspaceMemberRow{}, "available_roles": a.RT.Policy.RoleNames()})
+		writeJSON(w, http.StatusOK, map[string]any{"workspace_id": r.PathValue("id"), "members": []storecontracts.WorkspaceMemberRow{}, "available_roles": a.RT.Policy.RoleNames()})
 		return
 	}
 	wid := strings.TrimSpace(r.PathValue("id"))
@@ -244,7 +233,7 @@ func (s *server) workspaceMembersUpsert(w http.ResponseWriter, r *http.Request, 
 		writeJSON(w, http.StatusForbidden, errBody{Error: "không thể cấp vai trò có cấp độ cao hơn cấp độ hiện tại của bạn", Fault: contracts.FaultPolicy})
 		return
 	}
-	row := pgstore.WorkspaceMemberRow{
+	row := storecontracts.WorkspaceMemberRow{
 		Subject:     in.Subject,
 		Roles:       in.Roles,
 		RoleLevel:   targetLevel,

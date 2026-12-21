@@ -6,28 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/luannt2002/eais/core/contracts"
+	storecontracts "github.com/luannt2002/eais/internal/store/contracts"
 )
 
-type DataSourceRow struct {
-	TenantID        contracts.TenantID `json:"tenant_id"`
-	WorkspaceID     string             `json:"workspace_id"`
-	AgentID         string             `json:"agent_id"`
-	SourceID        string             `json:"source_id"`
-	Name            string             `json:"name"`
-	SourceType      string             `json:"source_type"`
-	Engine          string             `json:"engine,omitempty"`
-	Config          map[string]any     `json:"config"`
-	EncryptedSecret string             `json:"-"`
-	HasSecret       bool               `json:"has_secret"`
-	Status          string             `json:"status"`
-	CreatedBy       string             `json:"created_by"`
-	CreatedAt       time.Time          `json:"created_at"`
-	UpdatedAt       time.Time          `json:"updated_at"`
-}
+type DataSourceRow = storecontracts.DataSourceRow
 
 func (s *Store) ListAgentDataSources(ctx context.Context, tenantID contracts.TenantID, workspaceID, agentID string) ([]DataSourceRow, error) {
 	if s == nil || s.pool == nil {

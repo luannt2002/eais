@@ -1,7 +1,6 @@
 package httpapi
 
 import (
-	"context"
 	"encoding/json"
 	"net/http"
 	"strings"
@@ -9,22 +8,13 @@ import (
 
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/core/policy"
+	storecontracts "github.com/luannt2002/eais/internal/store/contracts"
 	"github.com/luannt2002/eais/observability/traces"
-	"github.com/luannt2002/eais/platform/pgstore"
 )
 
-type rbacOrgUnitStore interface {
-	ListOrgUnits(ctx context.Context, tenantID contracts.TenantID) ([]pgstore.OrgUnitRow, error)
-	UpsertOrgUnit(ctx context.Context, tenantID contracts.TenantID, u pgstore.OrgUnitRow) (pgstore.OrgUnitRow, error)
-	DeleteOrgUnit(ctx context.Context, tenantID contracts.TenantID, unitID string) (int64, error)
-}
+type rbacOrgUnitStore = storecontracts.OrgUnitStore
 
-type rbacShareStore interface {
-	ListResourceShares(ctx context.Context, tenantID contracts.TenantID, resourceType, resourceID string) ([]pgstore.ResourceShareRow, error)
-	ListSharesForGrantee(ctx context.Context, tenantID contracts.TenantID, granteeSub, resourceType, resourceID string) ([]pgstore.ResourceShareRow, error)
-	UpsertResourceShare(ctx context.Context, tenantID contracts.TenantID, sh pgstore.ResourceShareRow) (pgstore.ResourceShareRow, error)
-	DeleteResourceShare(ctx context.Context, tenantID contracts.TenantID, shareID string) (int64, error)
-}
+type rbacShareStore = storecontracts.ResourceShareStore
 
 type orgUnitUpsertInput struct {
 	UnitID            string `json:"unit_id"`
@@ -62,7 +52,7 @@ func (s *server) rbacOrgUnitsList(w http.ResponseWriter, r *http.Request, pr con
 	}
 	st, ok := any(s.st).(rbacOrgUnitStore)
 	if !ok {
-		writeJSON(w, http.StatusOK, map[string]any{"tenant_id": pr.TenantID, "units": []pgstore.OrgUnitRow{}})
+		writeJSON(w, http.StatusOK, map[string]any{"tenant_id": pr.TenantID, "units": []storecontracts.OrgUnitRow{}})
 		return
 	}
 	rows, err := st.ListOrgUnits(r.Context(), pr.TenantID)
@@ -85,7 +75,7 @@ func (s *server) rbacOrgUnitsUpsert(w http.ResponseWriter, r *http.Request, pr c
 		writeJSON(w, http.StatusBadRequest, errBody{Error: "JSON đơn vị tổ chức không hợp lệ", Fault: contracts.FaultInput})
 		return
 	}
-	row := pgstore.OrgUnitRow{
+	row := storecontracts.OrgUnitRow{
 		UnitID:            in.UnitID,
 		Name:              in.Name,
 		ParentID:          in.ParentID,
@@ -135,7 +125,7 @@ func (s *server) rbacSharesList(w http.ResponseWriter, r *http.Request, pr contr
 	}
 	st, ok := any(s.st).(rbacShareStore)
 	if !ok {
-		writeJSON(w, http.StatusOK, map[string]any{"tenant_id": pr.TenantID, "shares": []pgstore.ResourceShareRow{}})
+		writeJSON(w, http.StatusOK, map[string]any{"tenant_id": pr.TenantID, "shares": []storecontracts.ResourceShareRow{}})
 		return
 	}
 	q := r.URL.Query()
@@ -146,7 +136,7 @@ func (s *server) rbacSharesList(w http.ResponseWriter, r *http.Request, pr contr
 		return
 	}
 	if !s.fullAccess(pr) {
-		filtered := make([]pgstore.ResourceShareRow, 0, len(rows))
+		filtered := make([]storecontracts.ResourceShareRow, 0, len(rows))
 		for _, row := range rows {
 			if row.GranteeSub == pr.ID || row.GrantedBy == pr.ID {
 				filtered = append(filtered, row)
@@ -168,7 +158,7 @@ func (s *server) rbacSharesUpsert(w http.ResponseWriter, r *http.Request, pr con
 		writeJSON(w, http.StatusBadRequest, errBody{Error: "JSON chia sẻ tài nguyên không hợp lệ", Fault: contracts.FaultInput})
 		return
 	}
-	row := pgstore.ResourceShareRow{
+	row := storecontracts.ResourceShareRow{
 		ShareID:      in.ShareID,
 		ResourceType: in.ResourceType,
 		ResourceID:   in.ResourceID,

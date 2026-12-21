@@ -11,21 +11,10 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/core/policy"
+	storecontracts "github.com/luannt2002/eais/internal/store/contracts"
 )
 
-type WorkspaceMemberRow struct {
-	TenantID    contracts.TenantID `json:"tenant_id"`
-	WorkspaceID string             `json:"workspace_id"`
-	Subject     string             `json:"sso_sub"`
-	Roles       []string           `json:"roles"`
-	RoleLevel   int                `json:"role_level"`
-	CRUDRights  []string           `json:"crud_rights"`
-	EntityScope string             `json:"entity_scope"`
-	OrgUnitPath string             `json:"org_unit_path,omitempty"`
-	Status      string             `json:"status"`
-	UpdatedBy   string             `json:"updated_by,omitempty"`
-	UpdatedAt   time.Time          `json:"updated_at"`
-}
+type WorkspaceMemberRow = storecontracts.WorkspaceMemberRow
 
 func (s *Store) ListWorkspaceMembers(ctx context.Context, tenantID contracts.TenantID, workspaceID string) ([]WorkspaceMemberRow, error) {
 	if s == nil || s.pool == nil {

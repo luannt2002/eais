@@ -1,7 +1,6 @@
 package httpapi
 
 import (
-	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -16,15 +15,12 @@ import (
 	"github.com/luannt2002/eais/data/ingestion"
 	"github.com/luannt2002/eais/intelligence/rag"
 	"github.com/luannt2002/eais/internal/runtime"
+	storecontracts "github.com/luannt2002/eais/internal/store/contracts"
 	"github.com/luannt2002/eais/observability/traces"
 	"github.com/luannt2002/eais/pkg/safenet"
-	"github.com/luannt2002/eais/platform/pgstore"
 )
 
-type consentStore interface {
-	ListConsents(ctx context.Context, tenantID contracts.TenantID, limit int) ([]pgstore.ConsentRecord, error)
-	RecordConsent(ctx context.Context, tenantID contracts.TenantID, rec pgstore.ConsentRecord) (pgstore.ConsentRecord, error)
-}
+type consentStore = storecontracts.ConsentStore
 
 var (
 	googleSheetRe = regexp.MustCompile(`^/spreadsheets/d/([A-Za-z0-9_-]+)`)
@@ -198,7 +194,7 @@ func (s *server) consentsRecord(w http.ResponseWriter, r *http.Request, pr contr
 		writeJSON(w, http.StatusNotImplemented, errBody{Error: "kho lưu trữ chưa hỗ trợ nhật ký đồng ý dữ liệu", Fault: contracts.FaultCode})
 		return
 	}
-	var req pgstore.ConsentRecord
+	var req storecontracts.ConsentRecord
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<10)).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, errBody{Error: "JSON ghi nhận đồng ý không hợp lệ", Fault: contracts.FaultInput})
 		return

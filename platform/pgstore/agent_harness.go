@@ -5,6 +5,7 @@ import (
 
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/core/policy"
+	storecontracts "github.com/luannt2002/eais/internal/store/contracts"
 )
 
 const (
@@ -17,18 +18,7 @@ const (
 	MaxHarnessListItems          = 20
 )
 
-type AgentHarnessConfig struct {
-	ModelTier          string   `json:"model_tier"`
-	MaxRows            int      `json:"max_rows"`
-	TimeoutMs          int      `json:"timeout_ms"`
-	RequireApprovalFor []string `json:"require_approval_for"`
-	Engine             string   `json:"engine,omitempty"`
-	SchemaMode         string   `json:"schema_mode,omitempty"`
-	WorkspaceFacts     []string `json:"workspace_facts,omitempty"`
-	ToolGuidance       []string `json:"tool_guidance,omitempty"`
-	EnabledSkills      []string `json:"enabled_skills,omitempty"`
-	MaxPromptChars     int      `json:"max_prompt_chars,omitempty"`
-}
+type AgentHarnessConfig = storecontracts.AgentHarnessConfig
 
 var validHarnessEngines = map[string]struct{}{
 	"":         {},

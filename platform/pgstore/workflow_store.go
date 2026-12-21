@@ -6,10 +6,10 @@ import (
 	"fmt"
 	"math"
 	"strings"
-	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/luannt2002/eais/core/contracts"
+	storecontracts "github.com/luannt2002/eais/internal/store/contracts"
 )
 
 const (
@@ -19,37 +19,18 @@ const (
 	DefaultFXVNDPerUSD       = 25500.0
 )
 
-type WorkflowStatus string
+type WorkflowStatus = storecontracts.WorkflowStatus
 
 const (
-	WorkflowRunning        WorkflowStatus = "running"
-	WorkflowPausedApproval WorkflowStatus = "paused_approval"
-	WorkflowResumed        WorkflowStatus = "resumed"
-	WorkflowRejected       WorkflowStatus = "rejected"
-	WorkflowCompleted      WorkflowStatus = "completed"
-	WorkflowFailed         WorkflowStatus = "failed"
+	WorkflowRunning        = storecontracts.WorkflowRunning
+	WorkflowPausedApproval = storecontracts.WorkflowPausedApproval
+	WorkflowResumed        = storecontracts.WorkflowResumed
+	WorkflowRejected       = storecontracts.WorkflowRejected
+	WorkflowCompleted      = storecontracts.WorkflowCompleted
+	WorkflowFailed         = storecontracts.WorkflowFailed
 )
 
-func (w WorkflowStatus) Valid() bool {
-	switch w {
-	case WorkflowRunning, WorkflowPausedApproval, WorkflowResumed, WorkflowRejected, WorkflowCompleted, WorkflowFailed:
-		return true
-	default:
-		return false
-	}
-}
-
-type WorkflowRun struct {
-	RunID      string             `json:"run_id"`
-	TenantID   contracts.TenantID `json:"tenant_id"`
-	GraphID    string             `json:"graph_id"`
-	Status     string             `json:"status"`
-	Checkpoint map[string]any     `json:"checkpoint,omitempty"`
-	ApprovalID string             `json:"approval_id,omitempty"`
-	ErrorText  string             `json:"error_text,omitempty"`
-	CreatedAt  time.Time          `json:"created_at"`
-	UpdatedAt  time.Time          `json:"updated_at"`
-}
+type WorkflowRun = storecontracts.WorkflowRun
 
 func (s *Store) SaveWorkflowRun(ctx context.Context, run WorkflowRun) error {
 	if s == nil || s.pool == nil {
@@ -112,14 +93,7 @@ func (s *Store) GetWorkflowRunByApproval(ctx context.Context, tenantID contracts
 	return out, found, err
 }
 
-type ModelPricing struct {
-	ModelID        string    `json:"model_id"`
-	InputPer1MUSD  float64   `json:"input_per_1m_usd"`
-	OutputPer1MUSD float64   `json:"output_per_1m_usd"`
-	CacheReadPer1M float64   `json:"cache_read_per_1m_usd"`
-	FXVNDPerUSD    float64   `json:"fx_vnd_usd"`
-	UpdatedAt      time.Time `json:"updated_at"`
-}
+type ModelPricing = storecontracts.ModelPricing
 
 func (s *Store) UpsertModelPricing(ctx context.Context, p ModelPricing) error {
 	if s == nil || s.pool == nil {

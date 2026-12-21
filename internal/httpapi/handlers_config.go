@@ -12,18 +12,13 @@ import (
 	"github.com/luannt2002/eais/core/tenant/overlay"
 	"github.com/luannt2002/eais/internal/packloader"
 	"github.com/luannt2002/eais/internal/runtime"
+	storecontracts "github.com/luannt2002/eais/internal/store/contracts"
 	"github.com/luannt2002/eais/observability/traces"
-	"github.com/luannt2002/eais/platform/pgstore"
 )
 
-type configVersionStore interface {
-	ListConfigVersions(ctx context.Context, tenantID contracts.TenantID, limit int) ([]overlay.VersionSnapshot, error)
-	RollbackConfigVersion(ctx context.Context, tenantID contracts.TenantID, targetVersion int, actor string) (overlay.VersionSnapshot, error)
-}
+type configVersionStore = storecontracts.ConfigVersionStore
 
-type riskAuditReader interface {
-	RiskAuditSummary(ctx context.Context, tenantID contracts.TenantID, days int) (pgstore.RiskSummary, error)
-}
+type riskAuditReader = storecontracts.RiskAuditStore
 
 func (s *server) tenantConfigGet(w http.ResponseWriter, r *http.Request, pr contracts.Principal) {
 	if _, ok := s.appFor(pr); !ok {

@@ -9,34 +9,29 @@ import (
 
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/core/policy"
+	storecontracts "github.com/luannt2002/eais/internal/store/contracts"
 	"github.com/luannt2002/eais/observability/traces"
-	"github.com/luannt2002/eais/platform/pgstore"
 )
 
-type agentStore interface {
-	ListVisibleAgents(ctx context.Context, tenantID contracts.TenantID, workspaceID, subject string, actorRoleLevel int, fullScope bool) ([]pgstore.AgentRow, error)
-	GetAgent(ctx context.Context, tenantID contracts.TenantID, workspaceID, agentID string) (pgstore.AgentRow, bool, error)
-	UpsertAgent(ctx context.Context, tenantID contracts.TenantID, a pgstore.AgentRow) (pgstore.AgentRow, error)
-	DeleteAgent(ctx context.Context, tenantID contracts.TenantID, workspaceID, agentID string) (int64, error)
-}
+type agentStore = storecontracts.AgentStore
 
 type agentCreateInput struct {
-	AgentID       string                      `json:"agent_id"`
-	Name          string                      `json:"name"`
-	Description   string                      `json:"description"`
-	AgentType     string                      `json:"agent_type"`
-	SystemPrompt  string                      `json:"system_prompt"`
-	CRUDRights    []string                    `json:"crud_rights"`
-	HarnessConfig *pgstore.AgentHarnessConfig `json:"harness_config"`
+	AgentID       string                             `json:"agent_id"`
+	Name          string                             `json:"name"`
+	Description   string                             `json:"description"`
+	AgentType     string                             `json:"agent_type"`
+	SystemPrompt  string                             `json:"system_prompt"`
+	CRUDRights    []string                           `json:"crud_rights"`
+	HarnessConfig *storecontracts.AgentHarnessConfig `json:"harness_config"`
 }
 
 type agentUpdateInput struct {
-	Name          *string                     `json:"name"`
-	Description   *string                     `json:"description"`
-	SystemPrompt  *string                     `json:"system_prompt"`
-	CRUDRights    []string                    `json:"crud_rights"`
-	HarnessConfig *pgstore.AgentHarnessConfig `json:"harness_config"`
-	Status        *string                     `json:"status"`
+	Name          *string                            `json:"name"`
+	Description   *string                            `json:"description"`
+	SystemPrompt  *string                            `json:"system_prompt"`
+	CRUDRights    []string                           `json:"crud_rights"`
+	HarnessConfig *storecontracts.AgentHarnessConfig `json:"harness_config"`
+	Status        *string                            `json:"status"`
 }
 
 var allCRUDRights = []string{"create", "read", "update", "delete", "export"}
@@ -77,7 +72,7 @@ func (s *server) agentsList(w http.ResponseWriter, r *http.Request, pr contracts
 			"tenant_id":          pr.TenantID,
 			"workspace_id":       wid,
 			"caller_crud_rights": callerCRUD,
-			"agents":             []pgstore.AgentRow{},
+			"agents":             []storecontracts.AgentRow{},
 		})
 		return
 	}
@@ -139,11 +134,11 @@ func (s *server) agentsCreate(w http.ResponseWriter, r *http.Request, pr contrac
 			return
 		}
 	}
-	var harness pgstore.AgentHarnessConfig
+	var harness storecontracts.AgentHarnessConfig
 	if in.HarnessConfig != nil {
 		harness = *in.HarnessConfig
 	}
-	row := pgstore.AgentRow{
+	row := storecontracts.AgentRow{
 		WorkspaceID:    wid,
 		AgentID:        in.AgentID,
 		Name:           in.Name,

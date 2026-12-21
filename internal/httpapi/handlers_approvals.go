@@ -9,14 +9,12 @@ import (
 
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/execution/approvals"
+	"github.com/luannt2002/eais/internal/runtime"
+	storecontracts "github.com/luannt2002/eais/internal/store/contracts"
 	"github.com/luannt2002/eais/pkg/sqlguard"
-	"github.com/luannt2002/eais/platform/pgstore"
 )
 
-type workflowRunStore interface {
-	GetWorkflowRunByApproval(ctx context.Context, tenantID contracts.TenantID, approvalID string) (pgstore.WorkflowRun, bool, error)
-	SaveWorkflowRun(ctx context.Context, run pgstore.WorkflowRun) error
-}
+type workflowRunStore = storecontracts.WorkflowRunStore
 
 type submitApprovalRequest struct {
 	Action  string         `json:"action"`
@@ -190,7 +188,7 @@ func (s *server) execApprovedSQLWriteAction(ctx context.Context, pr contracts.Pr
 	}
 	if vaultDSN != "" && (strings.TrimSpace(dsnEnv) == "" || strings.EqualFold(strings.TrimSpace(connMode), "vault")) {
 		res.AuditMeta["connection_mode"] = "vault"
-		affected, err := pgstore.ExecApprovedWriteSQLFromDSN(ctx, vaultDSN, renderedWrite, allowedTables, writeArgs...)
+		affected, err := runtime.ExecApprovedWriteSQLFromDSN(ctx, vaultDSN, renderedWrite, allowedTables, writeArgs...)
 		if err != nil {
 			return res, err
 		}
@@ -203,7 +201,7 @@ func (s *server) execApprovedSQLWriteAction(ctx context.Context, pr contracts.Pr
 		return res, nil
 	}
 	res.AuditMeta["connection_mode"] = "env"
-	affected, err := pgstore.ExecApprovedWriteSQL(ctx, dsnEnv, renderedWrite, allowedTables, writeArgs...)
+	affected, err := runtime.ExecApprovedWriteSQL(ctx, dsnEnv, renderedWrite, allowedTables, writeArgs...)
 	if err != nil {
 		return res, err
 	}
@@ -244,14 +242,14 @@ func (s *server) syncApprovalWorkflow(w http.ResponseWriter, ctx context.Context
 	if decision == "approve" {
 		switch {
 		case execErr != nil:
-			run.Status, run.ErrorText = string(pgstore.WorkflowFailed), execErr.Error()
+			run.Status, run.ErrorText = string(storecontracts.WorkflowFailed), execErr.Error()
 		case execOut != nil:
-			run.Status = string(pgstore.WorkflowCompleted)
+			run.Status = string(storecontracts.WorkflowCompleted)
 		default:
-			run.Status = string(pgstore.WorkflowResumed)
+			run.Status = string(storecontracts.WorkflowResumed)
 		}
 	} else {
-		run.Status, run.ErrorText = string(pgstore.WorkflowRejected), strings.TrimSpace(reason)
+		run.Status, run.ErrorText = string(storecontracts.WorkflowRejected), strings.TrimSpace(reason)
 	}
 	if err := ws.SaveWorkflowRun(ctx, run); err != nil {
 		s.log.Warn("không cập nhật được trạng thái workflow run", "tenant", pr.TenantID, "run_id", run.RunID, "err", err)

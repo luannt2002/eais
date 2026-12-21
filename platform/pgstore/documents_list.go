@@ -7,16 +7,10 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/intelligence/rag"
+	storecontracts "github.com/luannt2002/eais/internal/store/contracts"
 )
 
-type DocumentSummary struct {
-	ID            string   `json:"id"`
-	Title         string   `json:"title"`
-	Version       int      `json:"version"`
-	Status        string   `json:"status"`
-	EffectiveFrom string   `json:"effective_from,omitempty"`
-	ACL           []string `json:"acl,omitempty"`
-}
+type DocumentSummary = storecontracts.DocumentSummary
 
 func (s *Store) ListDocuments(ctx context.Context) ([]DocumentSummary, error) {
 	tenant, err := tenantOf(ctx)
@@ -87,12 +81,7 @@ func (s *Store) UpsertDocument(ctx context.Context, info LoadInfo, d rag.Documen
 	})
 }
 
-type VectorSpaceStats struct {
-	Space      string `json:"space"`
-	VectorRows int    `json:"vector_rows"`
-	MinDim     int    `json:"min_dim"`
-	MaxDim     int    `json:"max_dim"`
-}
+type VectorSpaceStats = storecontracts.VectorSpaceStats
 
 func (s *Store) GetDocument(ctx context.Context, docID string) (rag.Document, bool, error) {
 	docID = strings.TrimSpace(docID)

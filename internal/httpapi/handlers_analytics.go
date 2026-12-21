@@ -12,19 +12,12 @@ import (
 
 	"github.com/luannt2002/eais/core/auth"
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/platform/pgstore"
+	storecontracts "github.com/luannt2002/eais/internal/store/contracts"
 )
 
-type pgAnalyticsStore interface {
-	GetBotOverview(ctx context.Context, tenantID contracts.TenantID, workspaceID string, days int) (pgstore.BotOverviewRow, error)
-	GetBotDetailAnalytics(ctx context.Context, tenantID contracts.TenantID, f pgstore.BotAnalyticsFilter) (pgstore.BotDetailAnalytics, error)
-}
+type pgAnalyticsStore = storecontracts.AnalyticsStore
 
-type pgTimelineAnalyticsStore interface {
-	GetBotHourlyTimeline(ctx context.Context, tenantID contracts.TenantID, dateStr, tzName string) (pgstore.BotHourlyTimeline, error)
-	GetKnowledgeGaps(ctx context.Context, tenantID contracts.TenantID, days, limit int) ([]pgstore.KnowledgeGapRow, error)
-	GetQuotaStatus(ctx context.Context, tenantID contracts.TenantID, period string) (pgstore.QuotaStatus, error)
-}
+type pgTimelineAnalyticsStore = storecontracts.TimelineAnalyticsStore
 
 type workspaceOverviewRow struct {
 	WorkspaceID      string  `json:"workspace_id"`
@@ -37,15 +30,15 @@ type workspaceOverviewRow struct {
 }
 
 type analyticsOverviewResp struct {
-	Days             int                      `json:"days"`
-	TotalWorkspaces  int                      `json:"total_workspaces"`
-	TotalBots        int                      `json:"total_bots"`
-	TotalRequests    int                      `json:"total_requests"`
-	TotalTokens      int64                    `json:"total_tokens"`
-	EstimatedCostUSD float64                  `json:"estimated_cost_usd"`
-	EstimatedCostVND int64                    `json:"estimated_cost_vnd"`
-	Workspaces       []workspaceOverviewRow   `json:"workspaces"`
-	Bots             []pgstore.BotOverviewRow `json:"bots"`
+	Days             int                             `json:"days"`
+	TotalWorkspaces  int                             `json:"total_workspaces"`
+	TotalBots        int                             `json:"total_bots"`
+	TotalRequests    int                             `json:"total_requests"`
+	TotalTokens      int64                           `json:"total_tokens"`
+	EstimatedCostUSD float64                         `json:"estimated_cost_usd"`
+	EstimatedCostVND int64                           `json:"estimated_cost_vnd"`
+	Workspaces       []workspaceOverviewRow          `json:"workspaces"`
+	Bots             []storecontracts.BotOverviewRow `json:"bots"`
 }
 
 func (s *server) analyticsOverview(w http.ResponseWriter, r *http.Request, pr contracts.Principal) {
@@ -93,7 +86,7 @@ func (s *server) analyticsOverview(w http.ResponseWriter, r *http.Request, pr co
 	}
 
 	type botFetchResult struct {
-		row pgstore.BotOverviewRow
+		row storecontracts.BotOverviewRow
 		ok  bool
 	}
 	fetched := make([]botFetchResult, len(targets))
@@ -114,7 +107,7 @@ func (s *server) analyticsOverview(w http.ResponseWriter, r *http.Request, pr co
 	}
 	_ = g.Wait()
 
-	bots := make([]pgstore.BotOverviewRow, 0, len(targets))
+	bots := make([]storecontracts.BotOverviewRow, 0, len(targets))
 	wsMap := make(map[string]*workspaceOverviewRow)
 	var totalReqs int
 	var totalTokens int64
@@ -179,7 +172,7 @@ func (s *server) analyticsBotDetail(w http.ResponseWriter, r *http.Request, pr c
 	if !s.fullAccess(pr) {
 		principalFilter = pr.ID
 	}
-	filter := pgstore.BotAnalyticsFilter{
+	filter := storecontracts.BotAnalyticsFilter{
 		Days:        parseQueryInt(q.Get("days"), 30, 1, 365),
 		From:        parseQueryTime(q.Get("from")),
 		To:          parseQueryTime(q.Get("to")),

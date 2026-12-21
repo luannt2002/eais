@@ -10,10 +10,11 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/luannt2002/eais/core/contracts"
+	storecontracts "github.com/luannt2002/eais/internal/store/contracts"
 	"github.com/luannt2002/eais/observability/traces"
 )
 
-var ErrNotFound = errors.New("không có bản ghi")
+var ErrNotFound = storecontracts.ErrNotFound
 
 const pgFKViolation = "23503"
 
@@ -206,12 +207,7 @@ func (s *Store) Quarantine(ctx context.Context, loadID string) ([]QuarantineReco
 	return out, err
 }
 
-type UsageRecord struct {
-	TraceID string
-	Model   string
-	Calls   int
-	Tokens  contracts.Usage
-}
+type UsageRecord = storecontracts.UsageRecord
 
 func (s *Store) SaveUsage(ctx context.Context, u UsageRecord) (inserted bool, err error) {
 	tenant, err := tenantOf(ctx)

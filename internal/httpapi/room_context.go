@@ -11,15 +11,11 @@ import (
 
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/execution/pipeline/rewrite"
+	storecontracts "github.com/luannt2002/eais/internal/store/contracts"
 	"github.com/luannt2002/eais/observability/traces"
-	"github.com/luannt2002/eais/platform/pgstore"
 )
 
-type pgRoomContextStore interface {
-	AppendRoomTurn(ctx context.Context, tenantID contracts.TenantID, roomID, question, answer, traceID string, maxWindow int) error
-	GetRoomContext(ctx context.Context, tenantID contracts.TenantID, roomID string, maxWindow int) (pgstore.RoomContextRow, error)
-	ResetRoomContext(ctx context.Context, tenantID contracts.TenantID, roomID string, maxWindow int) (pgstore.RoomContextRow, error)
-}
+type pgRoomContextStore = storecontracts.RoomContextStore
 
 const (
 	defaultRoomWindowMessages = 20

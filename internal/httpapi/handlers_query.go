@@ -12,7 +12,6 @@ import (
 	"github.com/luannt2002/eais/internal/runtime"
 	"github.com/luannt2002/eais/observability/traces"
 	"github.com/luannt2002/eais/pkg/metrics"
-	"github.com/luannt2002/eais/platform/pgstore"
 	"io"
 	"net/http"
 	"runtime/debug"
@@ -150,7 +149,7 @@ func (s *server) ask(w http.ResponseWriter, r *http.Request, pr contracts.Princi
 		fault, _ := traces.SanitizeError(err)
 		status := contracts.HTTPStatus(err)
 
-		if fault == contracts.FaultInput || fault == contracts.FaultPolicy || (fault == contracts.FaultData && pgstore.SQLState(err) != "") {
+		if fault == contracts.FaultInput || fault == contracts.FaultPolicy || (fault == contracts.FaultData && runtime.SQLState(err) != "") {
 			status = http.StatusInternalServerError
 		}
 		writeJSON(w, status, errBody{Error: "không lưu được vết của lượt này nên không giao câu trả lời (không có trace_id; xem log của server)", Fault: publicFault(fault)})

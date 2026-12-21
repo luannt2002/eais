@@ -12,16 +12,11 @@ import (
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/core/tenant/overlay"
 	"github.com/luannt2002/eais/internal/packloader"
+	storecontracts "github.com/luannt2002/eais/internal/store/contracts"
 	"github.com/luannt2002/eais/observability/traces"
-	"github.com/luannt2002/eais/platform/pgstore"
 )
 
-type configDraftStore interface {
-	GetConfigDraft(ctx context.Context, tenantID contracts.TenantID) (pgstore.ConfigDraftRecord, bool, error)
-	SaveConfigDraft(ctx context.Context, tenantID contracts.TenantID, baseVersion int, bundle overlay.ConfigBundle) error
-	DiscardConfigDraft(ctx context.Context, tenantID contracts.TenantID) error
-	PublishConfigDraft(ctx context.Context, tenantID contracts.TenantID, expectedBase int) (overlay.VersionSnapshot, error)
-}
+type configDraftStore = storecontracts.ConfigDraftStore
 
 func (s *server) tenantConfigDraftGet(w http.ResponseWriter, r *http.Request, pr contracts.Principal) {
 	if _, ok := s.appFor(pr); !ok {

@@ -10,28 +10,12 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/core/policy"
+	storecontracts "github.com/luannt2002/eais/internal/store/contracts"
 )
 
-type TenantMemberRow struct {
-	TenantID    contracts.TenantID `json:"tenant_id"`
-	Subject     string             `json:"sso_sub"`
-	WorkspaceID string             `json:"workspace_id"`
-	Roles       []string           `json:"roles"`
-	EntityScope string             `json:"entity_scope"`
-	OrgUnitPath string             `json:"org_unit_path,omitempty"`
-	Status      string             `json:"status"`
-	UpdatedBy   string             `json:"updated_by,omitempty"`
-	UpdatedAt   time.Time          `json:"updated_at"`
-}
+type TenantMemberRow = storecontracts.TenantMemberRow
 
-type BYOKKeyMeta struct {
-	Provider    string    `json:"provider"`
-	Label       string    `json:"label"`
-	Last4       string    `json:"last4"`
-	Fingerprint string    `json:"fingerprint"`
-	UpdatedBy   string    `json:"updated_by,omitempty"`
-	UpdatedAt   time.Time `json:"updated_at"`
-}
+type BYOKKeyMeta = storecontracts.BYOKKeyMeta
 
 func (s *Store) ListTenantMembers(ctx context.Context, tenantID contracts.TenantID) ([]TenantMemberRow, error) {
 	if s == nil || s.pool == nil {

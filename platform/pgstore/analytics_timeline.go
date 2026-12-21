@@ -9,50 +9,16 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/luannt2002/eais/core/contracts"
+	storecontracts "github.com/luannt2002/eais/internal/store/contracts"
 )
 
-type HourlyBucket struct {
-	Hour         int    `json:"hour"`
-	Start        string `json:"start"`
-	End          string `json:"end"`
-	Total        int    `json:"total"`
-	Resolved     int    `json:"resolved"`
-	Blocked      int    `json:"blocked"`
-	SystemFail   int    `json:"system_fail"`
-	AvgLatencyMs int64  `json:"avg_latency_ms"`
-	P95LatencyMs int64  `json:"p95_latency_ms"`
-}
+type HourlyBucket = storecontracts.HourlyBucket
 
-type BotHourlyTimeline struct {
-	TenantID        string         `json:"tenant_id"`
-	Date            string         `json:"date"`
-	Timezone        string         `json:"timezone"`
-	TotalRequests   int            `json:"total_requests"`
-	ResolvedCount   int            `json:"resolved_count"`
-	BlockedCount    int            `json:"blocked_count"`
-	SystemFailCount int            `json:"system_fail_count"`
-	Buckets         []HourlyBucket `json:"buckets"`
-	ByFault         map[string]int `json:"by_fault"`
-}
+type BotHourlyTimeline = storecontracts.BotHourlyTimeline
 
-type KnowledgeGapRow struct {
-	Question        string `json:"question"`
-	Outcome         string `json:"outcome"`
-	BlockLayer      string `json:"block_layer"`
-	HitCount        int    `json:"hit_count"`
-	UnreviewedCount int    `json:"unreviewed_count"`
-	LastSeenAt      string `json:"last_seen_at"`
-	LatestTraceID   string `json:"latest_trace_id"`
-}
+type KnowledgeGapRow = storecontracts.KnowledgeGapRow
 
-type QuotaStatus struct {
-	TenantID      string `json:"tenant_id"`
-	Period        string `json:"period"`
-	Used          int64  `json:"used"`
-	Blocked       int64  `json:"blocked"`
-	WalletBalance int64  `json:"wallet_balance"`
-	UpdatedAt     string `json:"updated_at,omitempty"`
-}
+type QuotaStatus = storecontracts.QuotaStatus
 
 func (s *Store) GetBotHourlyTimeline(ctx context.Context, tenantID contracts.TenantID, dateStr, tzName string) (BotHourlyTimeline, error) {
 	if s == nil || s.pool == nil {

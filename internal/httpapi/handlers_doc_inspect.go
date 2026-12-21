@@ -1,7 +1,6 @@
 package httpapi
 
 import (
-	"context"
 	"net/http"
 	"strings"
 	"time"
@@ -9,14 +8,12 @@ import (
 
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/intelligence/rag"
+	"github.com/luannt2002/eais/internal/runtime"
+	storecontracts "github.com/luannt2002/eais/internal/store/contracts"
 	"github.com/luannt2002/eais/observability/traces"
-	"github.com/luannt2002/eais/platform/pgstore"
 )
 
-type documentInspectorStore interface {
-	GetDocument(ctx context.Context, docID string) (rag.Document, bool, error)
-	ListVectorStats(ctx context.Context) ([]pgstore.VectorSpaceStats, error)
-}
+type documentInspectorStore = storecontracts.DocumentInspectorStore
 
 func (s *server) documentsList(w http.ResponseWriter, r *http.Request, pr contracts.Principal) {
 	if _, ok := s.appFor(pr); !ok {
@@ -28,7 +25,7 @@ func (s *server) documentsList(w http.ResponseWriter, r *http.Request, pr contra
 	}
 	dl, ok := any(s.st).(documentLister)
 	if !ok {
-		writeJSON(w, http.StatusOK, map[string]any{"documents": []pgstore.DocumentSummary{}})
+		writeJSON(w, http.StatusOK, map[string]any{"documents": []storecontracts.DocumentSummary{}})
 		return
 	}
 	docs, err := dl.ListDocuments(contracts.WithTenant(r.Context(), pr.TenantID))
@@ -38,7 +35,7 @@ func (s *server) documentsList(w http.ResponseWriter, r *http.Request, pr contra
 		return
 	}
 	full := s.fullAccess(pr)
-	filtered := make([]pgstore.DocumentSummary, 0, len(docs))
+	filtered := make([]storecontracts.DocumentSummary, 0, len(docs))
 	for _, d := range docs {
 		if canReadDocumentACL(pr, d.ACL, full) {
 			filtered = append(filtered, d)
@@ -94,12 +91,7 @@ func (s *server) documentInspect(w http.ResponseWriter, r *http.Request, pr cont
 			"min_ratio":   rt.MinRatio,
 		}
 	}
-	embedSpace := ""
-	if ps, ok := any(s.st).(*pgstore.Store); ok {
-		if sem := ps.TenantRAG(pr.TenantID).Semantic; sem != nil && sem.Embedder != nil {
-			embedSpace = sem.Embedder.Name()
-		}
-	}
+	embedSpace := runtime.ActiveEmbedSpace(s.st, pr.TenantID)
 	writeJSON(w, http.StatusOK, map[string]any{
 		"tenant_id":   pr.TenantID,
 		"document_id": doc.ID,

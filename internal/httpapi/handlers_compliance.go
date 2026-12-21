@@ -1,7 +1,6 @@
 package httpapi
 
 import (
-	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -11,14 +10,11 @@ import (
 
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/core/policy"
+	storecontracts "github.com/luannt2002/eais/internal/store/contracts"
 	"github.com/luannt2002/eais/observability/traces"
-	"github.com/luannt2002/eais/platform/pgstore"
 )
 
-type modelPricingStore interface {
-	ListModelPricing(ctx context.Context) ([]pgstore.ModelPricing, error)
-	UpsertModelPricing(ctx context.Context, p pgstore.ModelPricing) error
-}
+type modelPricingStore = storecontracts.ModelPricingStore
 
 func (s *server) governanceComplianceExport(w http.ResponseWriter, r *http.Request, pr contracts.Principal) {
 	a, ok := s.appFor(pr)
@@ -85,7 +81,7 @@ func (s *server) governancePricingList(w http.ResponseWriter, r *http.Request, p
 	}
 	ps, ok := any(s.st).(modelPricingStore)
 	if !ok || ps == nil {
-		writeJSON(w, http.StatusOK, map[string]any{"items": []pgstore.ModelPricing{}})
+		writeJSON(w, http.StatusOK, map[string]any{"items": []storecontracts.ModelPricing{}})
 		return
 	}
 	items, err := ps.ListModelPricing(r.Context())
@@ -106,7 +102,7 @@ func (s *server) governancePricingUpsert(w http.ResponseWriter, r *http.Request,
 		writeJSON(w, http.StatusNotImplemented, errBody{Error: "kho lưu trữ chưa hỗ trợ bảng giá động", Fault: contracts.FaultCode})
 		return
 	}
-	var req pgstore.ModelPricing
+	var req storecontracts.ModelPricing
 	if status, err := decodeStrict(w, r, &req, "model_id, input_per_1m_usd, output_per_1m_usd, cache_read_per_1m_usd, fx_vnd_usd"); err != nil {
 		writeJSON(w, status, errBody{Error: err.Error(), Fault: contracts.FaultInput})
 		return
