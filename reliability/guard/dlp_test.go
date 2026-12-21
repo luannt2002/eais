@@ -56,3 +56,19 @@ func TestDLPGuardCleanTextUnchanged(t *testing.T) {
 		t.Fatalf("clean text should not change: changed=%v out=%q", changed, out)
 	}
 }
+
+func TestDLPGuardTwoStageLuhnAndEntropy(t *testing.T) {
+	g, err := NewDLPGuard(DLPProfileVNStandard, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	nonLuhnOrderID := "Mã đơn hàng 1234567812345678 và placeholder sk-aaaaaaaaaaaaaaaaaaaaaaaa"
+	if g.HasPII(nonLuhnOrderID) {
+		t.Fatalf("expected non-Luhn 16-digit ID and low-entropy placeholder to NOT trigger PII")
+	}
+	validCard := "Thẻ test 4111-1111-1111-1111 và key sk-or-v1-a9f8c7b6e5d41234567890abcdef"
+	out, changed := g.Scrub(validCard)
+	if !changed || !strings.Contains(out, "[THẺ ĐÃ CHE]") || !strings.Contains(out, "[SECRET ĐÃ CHE]") {
+		t.Fatalf("expected valid Luhn card and high-entropy secret to be scrubbed, got %q", out)
+	}
+}

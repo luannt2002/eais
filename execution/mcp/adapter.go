@@ -80,6 +80,9 @@ func (a *Adapter) CallTool(ctx context.Context, pr contracts.Principal, name str
 	if !ok {
 		return nil, contracts.Errorf(contracts.FaultInput, fmt.Sprintf("mcp: unknown tool %q", name))
 	}
+	if err := validateToolArgs(spec.Schema.InputSchema, args); err != nil {
+		return nil, err
+	}
 	tctx := contracts.WithTenant(ctx, pr.TenantID)
 	if pr.WorkspaceID != "" {
 		tctx = contracts.WithWorkspace(tctx, pr.WorkspaceID)

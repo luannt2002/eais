@@ -40,7 +40,6 @@
    - `sqlguard/schema_link.go`: nhúng cứng teencode `hnay`/`hqua` và múi giờ `+07` trong gói bảo mật.
 4. **Hiệu năng & Ranh giới Đa Replica:**
    - `core/pipeline/ask.go:147`: build lại toàn bộ Entity Index (`Compile(entities)`) trên mỗi request thay vì tái sử dụng `CompiledIndex`.
-   - `observability/metrics/aggregator.go`: `TenantRegistry.byTenant` map chưa có giới hạn số tenant tối đa.
    - `platform/httpsec/ratelimit.go` & `execution/quota/meter.go`: lưu state trong RAM tiến trình thay vì dùng bảng distributed đã có trong DB.
 5. **Trùng lặp Schema & Độ Phình Scope:**
    - `0001_schema.sql` còn 3 bảng audit (`eais_audit_log`, `eais_audit_chain`, `eais_audit_logs`) và 2 bảng vector (`eais_document_vectors`, `eais_document_vectors_pgv`).
@@ -50,7 +49,5 @@
 
 ## 3. Những Gì THẬT SỰ Cần Viết Thêm Để Tăng Value (Ưu Tiên Cao)
 
-1. **Two-Stage DLP Validators (`reliability/guard/dlp.go`):** Thêm **Luhn check** cho thẻ tín dụng 16 số và **Shannon Entropy check** cho secret token để giảm dương tính giả xuống gần 0%.
-2. **Schema Drift Sync & Check CLI (`db-agent sync` / `pack check`):** Tự động so sánh `schema_snapshot` trong DB với `Saved Templates` và `SQLPack` sau mỗi lần migrate DB, tự tạm khóa (`broken_drift`) template bị gãy thay vì đợi lỗi âm thầm.
-3. **MCP `InputSchema` Runtime Validation (`execution/mcp/jsonrpc.go`):** Kiểm định chặt `args` đầu vào theo `InputSchema` trước khi dispatch tool thay vì chỉ quảng bá schema trong `tools/list`.
-4. **Rút Bộ Skill Public Gọn Nhẹ (`ai-prod-control-skill`):** Đóng gói 4 trụ giá trị ở Mục 1 thành `SKILL.md` + `references/` (5 file) + `audit/checklist-ai-prod.md` + `examples/go-primitives/` (`< 1.000` dòng Go: `safenet`, `pgcheck`, `numericguard`, `statgate`) để áp dụng cho mọi dự án AI mới.
+1. **Schema Drift Sync & Check CLI (`db-agent sync` / `pack check`):** Tự động so sánh `schema_snapshot` trong DB với `Saved Templates` và `SQLPack` sau mỗi lần migrate DB, tự tạm khóa (`broken_drift`) template bị gãy thay vì đợi lỗi âm thầm.
+2. **Rút Bộ Skill Public Gọn Nhẹ (`ai-prod-control-skill`):** Đóng gói 4 trụ giá trị ở Mục 1 thành `SKILL.md` + `references/` (5 file) + `audit/checklist-ai-prod.md` + `examples/go-primitives/` (`< 1.000` dòng Go: `safenet`, `pgcheck`, `numericguard`, `statgate`) để áp dụng cho mọi dự án AI mới.

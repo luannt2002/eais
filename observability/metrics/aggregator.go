@@ -129,6 +129,8 @@ func NewTenantRegistry(maxWindow int) *TenantRegistry {
 	}
 }
 
+const maxTrackedTenants = 1000
+
 func (r *TenantRegistry) Record(tenant, outcome string, latency time.Duration, isError bool) {
 	if r == nil || tenant == "" {
 		return
@@ -140,6 +142,10 @@ func (r *TenantRegistry) Record(tenant, outcome string, latency time.Duration, i
 		r.mu.Lock()
 		agg = r.byTenant[tenant]
 		if agg == nil {
+			if len(r.byTenant) >= maxTrackedTenants {
+				r.mu.Unlock()
+				return
+			}
 			agg = NewAggregator(r.maxWindow)
 			r.byTenant[tenant] = agg
 		}
