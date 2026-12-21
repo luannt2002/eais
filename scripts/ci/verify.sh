@@ -62,7 +62,7 @@ if [[ "$MODE" == "full" ]]; then
   echo "==> [full 3/4] isolated mutation testing on security core"
   python3 ./scripts/ci/mutation_check.py --pkg ./execution/sqlguard --file execution/sqlguard/guard.go --max-mutants 15 --min-kill-rate 0.85
   python3 ./scripts/ci/mutation_check.py --pkg ./core/policy --file core/policy/policy.go --max-mutants 15 --min-kill-rate 0.85
-  python3 ./scripts/ci/mutation_check.py --pkg ./reliability/validation --file reliability/validation/dlp.go --max-mutants 15 --min-kill-rate 0.85
+  python3 ./scripts/ci/mutation_check.py --pkg ./reliability/guard --file reliability/guard/dlp.go --max-mutants 15 --min-kill-rate 0.85
 
   if [[ -d ui/web ]]; then
     echo "==> [full 4/4] ui/web typecheck & build"

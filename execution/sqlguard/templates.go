@@ -71,7 +71,7 @@ func RenderTemplateSQL(tpl SQLReportTemplate, values map[string]string, now time
 }
 
 func validateParamValue(kind, val string) error {
-	if strings.ContainsAny(val, "';\n\r") || strings.Contains(val, "--") || strings.Contains(val, "/*") {
+	if strings.ContainsAny(val, "';\\()\n\r") || strings.Contains(val, "--") || strings.Contains(val, "/*") || strings.Contains(val, "*/") || strings.Contains(val, "$$") {
 		return errors.New("forbidden SQL meta-characters")
 	}
 	switch strings.ToLower(strings.TrimSpace(kind)) {
@@ -80,11 +80,23 @@ func validateParamValue(kind, val string) error {
 			return errors.New("must be integer")
 		}
 	case "date", "timestamp":
-		if len(val) < 10 || !isoDateRE.MatchString(val[:10]) {
-			return errors.New("must start with YYYY-MM-DD")
+		if !isValidDateOrTimestamp(val) {
+			return errors.New("must be YYYY-MM-DD, YYYY-MM-DD HH:MM:SS[+ZZ:ZZ], or RFC3339")
 		}
 	}
 	return nil
+}
+
+func isValidDateOrTimestamp(val string) bool {
+	if len(val) == 10 && isoDateRE.MatchString(val) {
+		return true
+	}
+	for _, layout := range []string{time.RFC3339, "2006-01-02 15:04:05Z07:00", "2006-01-02 15:04:05"} {
+		if _, err := time.Parse(layout, val); err == nil {
+			return true
+		}
+	}
+	return false
 }
 
 type SQLTemplateRegistry struct {

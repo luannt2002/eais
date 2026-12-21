@@ -148,18 +148,18 @@ func (f *FailoverGateway) orderedBackends() []ProviderBackend {
 		return f.Backends
 	}
 	if f.Router != nil {
-		byName := make(map[string]ProviderBackend, len(f.Backends))
+		byName := make(map[string][]ProviderBackend, len(f.Backends))
 		names := make([]string, 0, len(f.Backends))
 		for _, b := range f.Backends {
-			byName[b.Provider] = b
-			names = append(names, b.Provider)
+			if _, seen := byName[b.Provider]; !seen {
+				names = append(names, b.Provider)
+			}
+			byName[b.Provider] = append(byName[b.Provider], b)
 		}
 		ranked := f.Router.Rank(names, f.Breaker)
-		out := make([]ProviderBackend, 0, len(ranked))
+		out := make([]ProviderBackend, 0, len(f.Backends))
 		for _, name := range ranked {
-			if b, ok := byName[name]; ok {
-				out = append(out, b)
-			}
+			out = append(out, byName[name]...)
 		}
 		return out
 	}

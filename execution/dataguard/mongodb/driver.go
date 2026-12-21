@@ -169,6 +169,11 @@ func verifyMatchScope(stages []map[string]any, filters []dataguard.ScopeFilter) 
 			return fmt.Errorf("%w: missing %s=%s", ErrRowScopeViolation, f.Column, f.Value)
 		}
 	}
+	for _, stage := range stages[1:] {
+		if _, hasLookup := stage["$lookup"]; hasLookup {
+			return fmt.Errorf("%w: $lookup is forbidden when mandatory row scope is active", ErrRowScopeViolation)
+		}
+	}
 	return nil
 }
 

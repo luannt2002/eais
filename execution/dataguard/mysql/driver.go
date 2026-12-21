@@ -83,6 +83,10 @@ func scanForbiddenMySQL(raw string) error {
 }
 
 func (d *Driver) ValidateQuery(rawQuery string, policy dataguard.QueryPolicy) (dataguard.GuardResult, error) {
+	if strings.Contains(rawQuery, "#") || strings.Contains(rawQuery, "/*!") {
+		err := fmt.Errorf("%w: MySQL # or conditional comments are forbidden", ErrForbiddenMySQLOp)
+		return dataguard.GuardResult{Allowed: false, Reason: err.Error()}, err
+	}
 	if err := scanForbiddenMySQL(rawQuery); err != nil {
 		return dataguard.GuardResult{Allowed: false, Reason: err.Error()}, err
 	}

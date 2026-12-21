@@ -127,9 +127,10 @@ func lookupEntityCandidates(ctx context.Context, spec EntityLookupSpec, query st
 		}
 		cols = append(cols, mc)
 	}
-	safeTerm := strings.ReplaceAll(strings.ReplaceAll(strings.TrimSpace(query), "'", ""), ";", "")
-	rawSQL := fmt.Sprintf("SELECT %s FROM %s WHERE %s ILIKE '%%%s%%' LIMIT 10",
-		strings.Join(cols, ", "), spec.Table, spec.NameColumn, safeTerm)
+	clean := strings.TrimSpace(query)
+	clean = strings.NewReplacer("'", "", ";", "", "\r", "", "\n", "", "\\", "\\\\", "%", "\\%", "_", "\\_").Replace(clean)
+	rawSQL := fmt.Sprintf("SELECT %s FROM %s WHERE %s ILIKE '%%%s%%' ESCAPE '\\' LIMIT 10",
+		strings.Join(cols, ", "), spec.Table, spec.NameColumn, clean)
 	prep, err := Prepare(rawSQL, Options{DefaultLimit: 10, MaxLimit: 10})
 	if err != nil {
 		return nil, err

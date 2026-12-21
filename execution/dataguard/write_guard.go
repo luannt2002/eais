@@ -72,33 +72,35 @@ func ValidateWritePlan(plan WritePlan, allowedCRUD []string, requireApprovalFor 
 
 func validateSQLWrite(plan WritePlan) error {
 	raw := strings.TrimSpace(plan.RawQuery)
-	if raw == "" || strings.Contains(raw, ";") {
-		return fmt.Errorf("%w: empty or multi-statement SQL", ErrUnsafeWriteQuery)
+	if raw == "" || strings.Contains(raw, ";") || strings.Contains(raw, "--") || strings.Contains(raw, "/*") {
+		return fmt.Errorf("%w: empty, comment, or multi-statement SQL", ErrUnsafeWriteQuery)
 	}
-	low := strings.ToLower(raw)
+	normalized := strings.Join(strings.Fields(raw), " ")
+	low := strings.ToLower(normalized)
 	for _, ddl := range []string{"drop ", "truncate ", "alter ", "grant ", "revoke "} {
 		if strings.Contains(low, ddl) {
 			return fmt.Errorf("%w: DDL keyword forbidden", ErrUnsafeWriteQuery)
 		}
 	}
+	targetLow := strings.ToLower(strings.TrimSpace(plan.Target))
 	switch plan.Op {
 	case WriteCreate:
-		if !strings.HasPrefix(low, "insert into ") {
-			return fmt.Errorf("%w: create must start with INSERT INTO", ErrUnsafeWriteQuery)
+		if !strings.HasPrefix(low, "insert into "+targetLow+" ") && !strings.HasPrefix(low, "insert into "+targetLow+"(") {
+			return fmt.Errorf("%w: create must target %q with INSERT INTO", ErrUnsafeWriteQuery, plan.Target)
 		}
 	case WriteUpdate:
-		if !strings.HasPrefix(low, "update ") {
-			return fmt.Errorf("%w: update must start with UPDATE", ErrUnsafeWriteQuery)
+		if !strings.HasPrefix(low, "update "+targetLow+" ") {
+			return fmt.Errorf("%w: update must target %q with UPDATE", ErrUnsafeWriteQuery, plan.Target)
 		}
-		if !strings.Contains(low, " where ") {
-			return ErrUnscopedMutation
+		if err := requireNonTrivialWhere(low); err != nil {
+			return err
 		}
 	case WriteDelete:
-		if !strings.HasPrefix(low, "delete from ") {
-			return fmt.Errorf("%w: delete must start with DELETE FROM", ErrUnsafeWriteQuery)
+		if low != "delete from "+targetLow && !strings.HasPrefix(low, "delete from "+targetLow+" ") {
+			return fmt.Errorf("%w: delete must target %q with DELETE FROM", ErrUnsafeWriteQuery, plan.Target)
 		}
-		if !strings.Contains(low, " where ") {
-			return ErrUnscopedMutation
+		if err := requireNonTrivialWhere(low); err != nil {
+			return err
 		}
 	}
 	if plan.Engine == EnginePostgres && !strings.Contains(raw, "$1") {
@@ -106,6 +108,19 @@ func validateSQLWrite(plan WritePlan) error {
 	}
 	if plan.Engine == EngineMySQL && !strings.Contains(raw, "?") {
 		return fmt.Errorf("%w: MySQL write must use ? positional parameters", ErrUnsafeWriteQuery)
+	}
+	return nil
+}
+
+func requireNonTrivialWhere(low string) error {
+	idx := strings.Index(low, " where ")
+	if idx < 0 {
+		return ErrUnscopedMutation
+	}
+	clause := strings.TrimSpace(low[idx+len(" where "):])
+	if clause == "" || clause == "1=1" || clause == "1 = 1" || clause == "true" ||
+		strings.Contains(clause, " or 1=1") || strings.Contains(clause, " or 1 = 1") || strings.Contains(clause, " or true") {
+		return ErrUnscopedMutation
 	}
 	return nil
 }

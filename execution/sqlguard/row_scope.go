@@ -39,6 +39,19 @@ func VerifyRowScope(rawSQL string, rowScope map[string]string) error {
 	if hasTopLevelSetOp(flat) {
 		return fmt.Errorf("%w: set operations are forbidden with row_scope", ErrRowScopeViolation)
 	}
+	lowFlat := strings.ToLower(flat)
+	if strings.HasPrefix(lowFlat, "with ") {
+		if hasKeywordAnywhere(lowFlat, "values") {
+			return fmt.Errorf("%w: synthetic VALUES CTE is forbidden with row_scope", ErrRowScopeViolation)
+		}
+		if idx := findMainSelectAfterCTE(flat); idx >= 0 {
+			if hasNestedSelect(flat[idx:]) {
+				return fmt.Errorf("%w: nested subqueries are forbidden with row_scope", ErrRowScopeViolation)
+			}
+		}
+	} else if hasNestedSelect(flat) {
+		return fmt.Errorf("%w: nested subqueries are forbidden with row_scope", ErrRowScopeViolation)
+	}
 	whereClause := extractMainWhereClause(flat)
 	if whereClause == "" {
 		return fmt.Errorf("%w: missing top-level WHERE clause", ErrRowScopeViolation)
@@ -186,6 +199,53 @@ func hasEqualityConjunct(conjuncts []string, col, val string) bool {
 			lhs = strings.Trim(lhs[idx+1:], `"`)
 		}
 		if lhs == col && rhs == targetVal {
+			return true
+		}
+	}
+	return false
+}
+
+func hasNestedSelect(s string) bool {
+	depth := 0
+	inStr := false
+	low := strings.ToLower(s)
+	n := len(low)
+	for i := 0; i < n; i++ {
+		ch := low[i]
+		if ch == '\'' {
+			inStr = !inStr
+			continue
+		}
+		if inStr {
+			continue
+		}
+		if ch == '(' {
+			depth++
+			continue
+		}
+		if ch == ')' && depth > 0 {
+			depth--
+			continue
+		}
+		if depth > 0 && i+6 <= n && low[i:i+6] == "select" && (i == 0 || !isIdentByte(low[i-1])) && (i+6 == n || !isIdentByte(low[i+6])) {
+			return true
+		}
+	}
+	return false
+}
+
+func hasKeywordAnywhere(low, kw string) bool {
+	inStr := false
+	n, klen := len(low), len(kw)
+	for i := 0; i < n; i++ {
+		if low[i] == '\'' {
+			inStr = !inStr
+			continue
+		}
+		if inStr || i+klen > n {
+			continue
+		}
+		if low[i:i+klen] == kw && (i == 0 || !isIdentByte(low[i-1])) && (i+klen == n || !isIdentByte(low[i+klen])) {
 			return true
 		}
 	}

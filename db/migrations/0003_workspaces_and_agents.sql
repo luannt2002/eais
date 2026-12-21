@@ -76,11 +76,32 @@ CREATE TABLE IF NOT EXISTS eais_agents (
 CREATE INDEX IF NOT EXISTS idx_eais_workspaces_status
     ON public.eais_workspaces USING btree (tenant_id, status);
 
-CREATE INDEX IF NOT EXISTS idx_eais_workspace_members_subject
-    ON public.eais_workspace_members USING btree (tenant_id, subject, status);
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = current_schema() AND table_name = 'eais_workspace_members' AND column_name = 'sso_sub'
+    ) THEN
+        EXECUTE 'CREATE INDEX IF NOT EXISTS idx_eais_workspace_members_sub ON public.eais_workspace_members USING btree (tenant_id, sso_sub, status)';
+    ELSIF EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = current_schema() AND table_name = 'eais_workspace_members' AND column_name = 'subject'
+    ) THEN
+        EXECUTE 'CREATE INDEX IF NOT EXISTS idx_eais_workspace_members_subject ON public.eais_workspace_members USING btree (tenant_id, subject, status)';
+    END IF;
 
-CREATE INDEX IF NOT EXISTS idx_eais_data_sources_kind
-    ON public.eais_data_sources USING btree (tenant_id, workspace_id, kind, status);
+    IF EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = current_schema() AND table_name = 'eais_data_sources' AND column_name = 'source_type'
+    ) THEN
+        EXECUTE 'CREATE INDEX IF NOT EXISTS idx_eais_data_sources_type ON public.eais_data_sources USING btree (tenant_id, workspace_id, source_type, status)';
+    ELSIF EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_schema = current_schema() AND table_name = 'eais_data_sources' AND column_name = 'kind'
+    ) THEN
+        EXECUTE 'CREATE INDEX IF NOT EXISTS idx_eais_data_sources_kind ON public.eais_data_sources USING btree (tenant_id, workspace_id, kind, status)';
+    END IF;
+END $$;
 
 CREATE INDEX IF NOT EXISTS idx_eais_agents_owner
     ON public.eais_agents USING btree (tenant_id, workspace_id, owner_sub, status);

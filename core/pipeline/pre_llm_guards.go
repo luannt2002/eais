@@ -33,7 +33,8 @@ func (a *Ask) checkPreLLMGuards(pr contracts.Principal, text, traceID string, tr
 			},
 		}
 		plan := contracts.RoutePlan{Route: contracts.RouteReject, Template: "out_of_scope"}
-		dec := a.decision(pr, now, a.scrubText(text), contracts.NormalizedInput{Raw: text}, contracts.Resolution{}, contracts.Intent{}, resp)
+		scrubbed := a.scrubText(text)
+		dec := a.decision(pr, now, scrubbed, contracts.NormalizedInput{Raw: scrubbed}, contracts.Resolution{}, contracts.Intent{}, resp)
 		return Outcome{Response: resp, Plan: plan, Decision: dec, Spans: tr.Spans()}, true
 	}
 	if a.DocsOnly && isCustomerLeadHandoff(text) {
@@ -45,7 +46,8 @@ func (a *Ask) checkPreLLMGuards(pr contracts.Principal, text, traceID string, tr
 			Verdict: contracts.Verdict{Pass: true, Action: contracts.ActionAccept},
 		}
 		plan := contracts.RoutePlan{Route: contracts.RouteHumanEscalation, Template: "lead_handoff"}
-		dec := a.decision(pr, now, a.scrubText(text), contracts.NormalizedInput{Raw: text}, contracts.Resolution{}, contracts.Intent{}, resp)
+		scrubbed := a.scrubText(text)
+		dec := a.decision(pr, now, scrubbed, contracts.NormalizedInput{Raw: scrubbed}, contracts.Resolution{}, contracts.Intent{}, resp)
 		return Outcome{Response: resp, Plan: plan, Decision: dec, Spans: tr.Spans()}, true
 	}
 	return Outcome{}, false

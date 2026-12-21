@@ -39,7 +39,7 @@ func (p *PGApprovalStore) Submit(ctx context.Context, tenantID contracts.TenantI
 		rawPayload = []byte("{}")
 	}
 	rec := approvals.Record{
-		ID:          "apr-" + uuid.NewString()[:8],
+		ID:          "apr-" + uuid.NewString(),
 		TenantID:    tenantID,
 		Action:      strings.TrimSpace(action),
 		Summary:     strings.TrimSpace(summary),
@@ -123,11 +123,8 @@ func (p *PGApprovalStore) Decide(ctx context.Context, tenantID contracts.TenantI
 		if len(rawPayload) > 0 {
 			_ = json.Unmarshal(rawPayload, &rec.Payload)
 		}
-		if rec.Status != approvals.StatusPending {
-			return approvals.ErrAlreadyDecided
-		}
-		if strings.TrimSpace(approverID) == rec.RequestedBy {
-			return approvals.ErrSelfApproval
+		if err := approvals.ValidateDecision(rec, approverID); err != nil {
+			return err
 		}
 		nextStatus := approvals.StatusRejected
 		if approve {

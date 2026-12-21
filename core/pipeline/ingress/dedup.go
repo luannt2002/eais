@@ -47,7 +47,19 @@ func (d *MessageDeduper) SeenOrRecord(messageID string, now time.Time) bool {
 			}
 		}
 		if len(d.seen) >= d.maxSeen {
-			clear(d.seen)
+			var oldestKey string
+			var oldestTS time.Time
+			first := true
+			for k, ts := range d.seen {
+				if first || ts.Before(oldestTS) {
+					oldestKey = k
+					oldestTS = ts
+					first = false
+				}
+			}
+			if !first {
+				delete(d.seen, oldestKey)
+			}
 		}
 	}
 	d.seen[id] = now
