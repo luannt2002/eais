@@ -9,10 +9,10 @@ import (
 
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/core/policy"
-	"github.com/luannt2002/eais/core/tenant"
 	"github.com/luannt2002/eais/core/tenant/meta"
-	"github.com/luannt2002/eais/execution/reconcile"
+	"github.com/luannt2002/eais/internal/packloader"
 	"github.com/luannt2002/eais/internal/runtime"
+	"github.com/luannt2002/eais/plugins/reconcile"
 )
 
 func TestBatchReconcileHTTPAdapter(t *testing.T) {
@@ -20,7 +20,7 @@ func TestBatchReconcileHTTPAdapter(t *testing.T) {
 	pol.SetRole("admin", policy.RoleDef{Capabilities: []string{"knowledge.read", "metrics.read"}, Scope: "all"})
 	pol.SetRole("staff", policy.RoleDef{Capabilities: []string{"knowledge.read"}, Scope: "own"})
 
-	rt := &tenant.Runtime{Policy: pol, Meta: meta.Meta{Tenant: "t1"}}
+	rt := &packloader.Runtime{Policy: pol, Meta: meta.Meta{Tenant: "t1"}}
 	s := &server{app: &runtime.App{RT: rt}}
 
 	admin := contracts.Principal{ID: "u-admin", TenantID: "t1", Kind: contracts.PrincipalUser, Roles: []string{"admin"}}

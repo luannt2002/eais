@@ -142,13 +142,13 @@ func (s *Store) UpsertAgent(ctx context.Context, tenantID contracts.TenantID, a 
 	if name == "" {
 		return AgentRow{}, contracts.Errorf(contracts.FaultInput, "tên Bot không được rỗng")
 	}
-	atype, ok := policy.ParseAgentType(a.AgentType)
+	atype, ok := contracts.ParseAgentType(a.AgentType)
 	if !ok {
 		return AgentRow{}, contracts.Errorf(contracts.FaultInput, "agent_type không hợp lệ (chỉ hỗ trợ rag_chatbot, db_analyst)")
 	}
-	status := string(policy.AgentStatusDraft)
+	status := string(contracts.AgentStatusDraft)
 	if strings.TrimSpace(a.Status) != "" {
-		parsedStatus, okStatus := policy.ParseAgentStatus(a.Status)
+		parsedStatus, okStatus := contracts.ParseAgentStatus(a.Status)
 		if !okStatus {
 			return AgentRow{}, contracts.Errorf(contracts.FaultInput, "trạng thái Bot không hợp lệ (draft, active, paused, archived)")
 		}

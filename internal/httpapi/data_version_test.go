@@ -17,8 +17,8 @@ import (
 
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/data/entityresolution"
-	"github.com/luannt2002/eais/execution/discrepancy"
 	"github.com/luannt2002/eais/platform/pgstore"
+	"github.com/luannt2002/eais/plugins/discrepancy"
 )
 
 const noLoadMarker = "(chưa ghi nhận lần nạp)"

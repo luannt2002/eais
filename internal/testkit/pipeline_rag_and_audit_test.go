@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/core/pipeline"
+	"github.com/luannt2002/eais/execution/pipeline"
 	"github.com/luannt2002/eais/intelligence/models"
 	"github.com/luannt2002/eais/intelligence/rag"
 )

@@ -11,8 +11,8 @@ import (
 	"time"
 
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/core/tenant"
 	"github.com/luannt2002/eais/data/entityresolution"
+	"github.com/luannt2002/eais/internal/packloader"
 )
 
 type Observation struct {
@@ -124,7 +124,7 @@ type Ingester struct {
 	Classifier MessageClassifier
 }
 
-func (ing *Ingester) Run(ctx context.Context, dir string, rt *tenant.Runtime, sm SourceMap) (Result, error) {
+func (ing *Ingester) Run(ctx context.Context, dir string, rt *packloader.Runtime, sm SourceMap) (Result, error) {
 	readers := ing.Readers
 	if readers == nil {
 		readers = DefaultReaderRegistry
@@ -199,7 +199,7 @@ func (ing *Ingester) Run(ctx context.Context, dir string, rt *tenant.Runtime, sm
 	return res, nil
 }
 
-func Ingest(ctx context.Context, dir string, rt *tenant.Runtime, sm SourceMap, x TextExtractor) (Result, error) {
+func Ingest(ctx context.Context, dir string, rt *packloader.Runtime, sm SourceMap, x TextExtractor) (Result, error) {
 	return (&Ingester{Readers: DefaultReaderRegistry, Extractor: x}).Run(ctx, dir, rt, sm)
 }
 

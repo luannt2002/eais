@@ -10,13 +10,13 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/core/tenant"
 	"github.com/luannt2002/eais/core/tenant/overlay"
+	"github.com/luannt2002/eais/internal/packloader"
 )
 
 var (
-	_ tenant.ConfigSyncStore    = (*Store)(nil)
-	_ tenant.ActiveTenantLister = (*Store)(nil)
+	_ packloader.ConfigSyncStore    = (*Store)(nil)
+	_ packloader.ActiveTenantLister = (*Store)(nil)
 )
 
 func (s *Store) ListActiveTenants(ctx context.Context) ([]contracts.TenantID, error) {

@@ -263,18 +263,18 @@ func TestPureDomainLayerImports(t *testing.T) {
 
 func TestImplementedRoutesMatchRouteExecutors(t *testing.T) {
 	contractsRoutes := extractIdentSlice(t, "core/contracts/route.go", "implementedRoutes")
-	executorRoutes := extractMapSelectorKeys(t, "core/pipeline/route_executors.go", "routeExecutors")
+	executorRoutes := extractMapSelectorKeys(t, "execution/pipeline/route_executors.go", "routeExecutors")
 	if len(contractsRoutes) == 0 || len(executorRoutes) == 0 {
 		t.Fatalf("failed to extract routes: contracts=%v executors=%v", contractsRoutes, executorRoutes)
 	}
 	for r := range contractsRoutes {
 		if !executorRoutes[r] {
-			t.Errorf("implemented route %s in core/contracts/route.go has no entry in core/pipeline/route_executors.go", r)
+			t.Errorf("implemented route %s in core/contracts/route.go has no entry in execution/pipeline/route_executors.go", r)
 		}
 	}
 	for r := range executorRoutes {
 		if !contractsRoutes[r] {
-			t.Errorf("executor route %s in core/pipeline/route_executors.go is missing from implementedRoutes in core/contracts/route.go", r)
+			t.Errorf("executor route %s in execution/pipeline/route_executors.go is missing from implementedRoutes in core/contracts/route.go", r)
 		}
 	}
 }
@@ -345,6 +345,7 @@ func TestNoDomainEnvOrModeBranching(t *testing.T) {
 		"intelligence/rag/",
 		"reliability/",
 		"execution/",
+		"plugins/",
 	}
 	noModePrefixes := append(append([]string{}, noEnvPrefixes...), "intelligence/models/")
 	for _, path := range sharedGoFiles(t) {
@@ -398,7 +399,7 @@ func TestNoDomainEnvOrModeBranching(t *testing.T) {
 
 func TestKnowledgeQueryAlwaysSetsEpochSignature(t *testing.T) {
 	for _, path := range sharedGoFiles(t) {
-		if !strings.HasPrefix(path, "core/pipeline/") && !strings.HasPrefix(path, "cmd/eais/") && !strings.HasPrefix(path, "internal/") {
+		if !strings.HasPrefix(path, "execution/pipeline/") && !strings.HasPrefix(path, "cmd/eais/") && !strings.HasPrefix(path, "internal/") {
 			continue
 		}
 		fset := token.NewFileSet()
@@ -435,7 +436,7 @@ func TestKnowledgeQueryAlwaysSetsEpochSignature(t *testing.T) {
 var ticketTestFileRe = regexp.MustCompile(`(^|/)(u3b|a25|a29|k1v2|q11|l5b|overlap_\d+|s4cs\d+|tier_\d+|.*_round[2-9])_.*_test\.go$|(^|/)(u3b|a25|k1v2|q11|l5b|overlap_\d+|s4cs\d+|tier_\d+|.*_round[2-9])_test\.go$`)
 
 func TestNoTicketOrRoundTestFilenames(t *testing.T) {
-	roots := []string{"pkg", "core", "data", "intelligence", "reliability", "execution", "platform", "observability", "cmd", "internal", "evals"}
+	roots := []string{"pkg", "core", "data", "intelligence", "reliability", "execution", "plugins", "platform", "observability", "cmd", "internal", "evals"}
 	for _, root := range roots {
 		_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 			if err != nil || d.IsDir() {
@@ -530,7 +531,7 @@ func TestCmdEAISThinCompositionRoot(t *testing.T) {
 
 func TestProdGoFileLineCeiling(t *testing.T) {
 	const maxLines = 350
-	roots := []string{"pkg", "core", "data", "intelligence", "reliability", "execution", "platform", "observability", "cmd", "internal", "evals"}
+	roots := []string{"pkg", "core", "data", "intelligence", "reliability", "execution", "plugins", "platform", "observability", "cmd", "internal", "evals"}
 	for _, root := range roots {
 		_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 			if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
@@ -605,6 +606,7 @@ func TestPkgHasNoInternalDomainImports(t *testing.T) {
 		"github.com/luannt2002/eais/reliability/",
 		"github.com/luannt2002/eais/observability/",
 		"github.com/luannt2002/eais/execution/",
+		"github.com/luannt2002/eais/plugins/",
 		"github.com/luannt2002/eais/internal/",
 		"github.com/luannt2002/eais/platform/",
 	}
@@ -632,5 +634,43 @@ func TestPkgHasNoInternalDomainImports(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatalf("walk pkg: %v", err)
+	}
+}
+
+func TestCoreHasNoUpperLayerImports(t *testing.T) {
+	forbidden := []string{
+		"github.com/luannt2002/eais/data/",
+		"github.com/luannt2002/eais/intelligence/",
+		"github.com/luannt2002/eais/reliability/",
+		"github.com/luannt2002/eais/observability/",
+		"github.com/luannt2002/eais/execution/",
+		"github.com/luannt2002/eais/plugins/",
+		"github.com/luannt2002/eais/internal/",
+		"github.com/luannt2002/eais/platform/",
+	}
+	err := filepath.WalkDir("core", func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") {
+			return nil
+		}
+		fset := token.NewFileSet()
+		f, err := parser.ParseFile(fset, path, nil, parser.ImportsOnly)
+		if err != nil {
+			t.Fatalf("parse imports %s: %v", path, err)
+		}
+		for _, imp := range f.Imports {
+			val, err := strconv.Unquote(imp.Path.Value)
+			if err != nil {
+				continue
+			}
+			for _, bad := range forbidden {
+				if strings.HasPrefix(val, bad) || val == strings.TrimSuffix(bad, "/") {
+					t.Errorf("[%s] -> [core/ file imports forbidden upper-layer package %q] -> [FIX: keep core/ pure 1-way DAG with zero upper-layer imports]", filepath.ToSlash(path), val)
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("walk core: %v", err)
 	}
 }

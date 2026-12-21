@@ -18,7 +18,7 @@
 | 3 | Phân tầng 4 mức rủi ro (`read/draft/commitment/financial`) + Ma trận `Risk × Certainty` + Làm trước 1 bước + Tối đa 1 câu hỏi/lượt | **PORT & ADAPT** | `core/policy/` *(mới)* + nối vào `core/pipeline/` | Map thẳng vào hành động của `SQLGuard`, `MCP`, và `RAG`: `read`/`draft` tự chạy kèm giả định; `commitment`/`financial` chặn cứng ở backend. |
 | 4 | DAG Planner có `agent: "code"` + `done_when` kiểm bằng code + `budget` theo subtask + `replan` + Single-Agent First | **PORT & ADAPT** | `core/planner/` *(mới)* | Chạy song song trước; **chưa xóa** `execution/workflow/` cũ cho tới khi `core/planner/` qua đủ cổng audit & benchmark. |
 | 5 | Token Economics & Execution Telemetry JSON chuẩn (`cached_input_tokens`, `usage_source`, `retry_of`, `tokens_used` vs `budget`) | **PORT** | `core/telemetry/` *(mới)* + hook ở `intelligence/models/` | Mọi lời gọi LLM (kể cả retry/replan/sub-agent) đều ghi vào telemetry; quét DLP để cấm lộ API key/SĐT. |
-| 6 | Parameter-Bound One-Time Confirmation Token (sửa tham số = hủy token, audit log) | **PORT** | `execution/confirmtoken/confirmtoken.go` *(mới)* | Chạy song song với `PGApprovalStore` (4-eyes enterprise): 4-eyes dùng cho lệnh nhạy cảm cần 2 người; ConfirmToken dùng cho user tự duyệt thao tác cam kết. |
+| 6 | Parameter-Bound One-Time Confirmation Token (sửa tham số = hủy token, audit log) | **PORT** | `execution/approvals/confirmtoken.go` *(mới)* | Chạy song song với `PGApprovalStore` (4-eyes enterprise): 4-eyes dùng cho lệnh nhạy cảm cần 2 người; ConfirmToken dùng cho user tự duyệt thao tác cam kết. |
 | 7 | Role-based PII Masking theo ownership ngay trong free-text ở tầng Data Service | **ADAPT** | `pkg/guardrails/rolemask/rolemask.go` *(mới)* | Kết hợp Two-Stage DLP sẵn có (`dlp.go`) + quyền sở hữu bản ghi (`owner_id` / `role`) trước khi trả FE và trước khi đưa vào LLM. |
 | 8 | Built-in QA Harness (mock clock `+07:00`, `Phiên mới` giữ Brief vs `Reset`, đổi role, mã `task_id`, dataset Prompt Injection) | **PORT** | `core/qa/` *(mới, chỉ bật ở `dev/uat`)* | Tắt cứng khi `EAIS_ENV=prod`. Phục vụ UAT lặp lại được 100% và benchmark token trước/sau. |
 | 9 | BYOK chỉ giữ trong RAM | **ADAPT (Sandbox only)** | `internal/httpapi/` (chỉ chế độ playground/demo) | Production B2B của `eais` giữ nguyên AES-256-GCM key vault theo tenant. |
@@ -47,8 +47,8 @@
 - **Working Turn Refs:** Lưu danh sách ID kết quả của lượt gần nhất (`last_result_refs`) ở session memory (xóa khi bấm `Phiên mới`, khác với `WorkingBrief` được giữ lại).
 
 **Checklist Phase 1:**
-- [ ] Tạo `core/brief/brief.go` định nghĩa `WorkingBrief`, `Slot`, `SlotStatus`, `Conflict`, state machine, TTL (`stale`), phát hiện mâu thuẫn, và giải nghĩa tham chiếu ngắn (`"thứ 2"`, `"cái vừa rồi"`).
-- [ ] Tạo `core/brief/service.go` (+ migration SQL `db/migrations/0005_working_briefs_and_confirm_tokens.sql` có `FORCE RLS`) và memory store cho unit test.
+- [ ] Tạo `execution/brief/brief.go` định nghĩa `WorkingBrief`, `Slot`, `SlotStatus`, `Conflict`, state machine, TTL (`stale`), phát hiện mâu thuẫn, và giải nghĩa tham chiếu ngắn (`"thứ 2"`, `"cái vừa rồi"`).
+- [ ] Tạo `execution/brief/service.go` (+ migration SQL `db/migrations/0005_working_briefs_and_confirm_tokens.sql` có `FORCE RLS`) và memory store cho unit test.
 - [ ] Gắn filter `pkg/guardrails/dlp.go` chặn PII trước khi ghi Brief và trước khi serialize đưa vào LLM prompt.
 - [ ] Mở REST API `GET / PATCH / DELETE /api/v1/brief` cho phép user xem, sửa, xóa từng tiêu chí.
 - [ ] Gắn feature flag `EAIS_ENABLE_WORKING_BRIEF=true` (mặc định `false` cho tới khi qua audit Phase 1).
@@ -80,7 +80,7 @@
     - `TierCommitment / TierFinancialLegal` hoặc `Conflict` / `MissingRequired` → **hỏi đúng 1 câu duy nhất**, kèm `quick_options[]` trích xuất từ dữ liệu thật (ví dụ từ `SQLPack` / DB query).
 
 **Checklist Phase 2:**
-- [ ] Tạo `core/normalizer/money.go` và `core/normalizer/datetime_vn.go` dùng `Clock` injectable (`+07:00`).
+- [ ] Tạo `data/normalization/money.go` và `data/normalization/datetime_vn.go` dùng `Clock` injectable (`+07:00`).
 - [ ] Tạo `core/proactive/` (4 tầng rủi ro, 5 loại mơ hồ, ma trận `Risk × Certainty`, ép tối đa 1 câu hỏi/lượt + `quick_options[]`).
 - [ ] Viết adapter nối `core/normalizer` + `core/policy` vào `core/pipeline/` sau flag `EAIS_ENABLE_PROACTIVE_POLICY=true` (không xóa `pre_llm_guards.go` cũ).
 
@@ -108,7 +108,7 @@
   - Tổng ngân sách (`TotalBudget`) + ngưỡng cảnh báo sắp vượt (vd `>= 85%` thì chuyển sang model nhỏ hoặc dừng sớm `early_stop`).
   - Nhánh không phụ thuộc chạy song song qua `errgroup` (giới hạn concurrency cố định, chống ăn RAM/CPU).
   - **Single-Agent First:** Chỉ sinh DAG nhiều bước khi request có >= 2 mục tiêu/ràng buộc độc lập; tác vụ đơn giản chạy trực tiếp 1 bước `code` hoặc 1 tool call.
-- **Execution Telemetry JSON (`core/telemetry/telemetry.go`):**
+- **Execution Telemetry JSON (`observability/telemetry/telemetry.go`):**
   - Bắt buộc giữ đủ mọi trường chuẩn (được thêm trường, **không được bớt trường**):
     - Top-level: `run_id`, `model`, `provider_host`, `tasks[]`
     - Task-level: `task_id`, `duration_ms`, `plan`, `subtasks[]` (`id`, `status`, `tokens_used`, `token_budget`), `calls[]`, `totals` (`calls`, `input_tokens`, `output_tokens`, `total_tokens`)
@@ -117,7 +117,7 @@
 
 **Checklist Phase 3:**
 - [ ] Thiết kế DAG validator & executor (hỗ trợ `Executor: "code"` không gọi LLM, kiểm tra `DoneWhen` bằng code, enforcement `Budget`, `OnFailure` retry/fallback/replan).
-- [ ] Tạo `core/telemetry/telemetry.go` đúng schema JSON chuẩn, tích hợp DLP scrubber.
+- [ ] Tạo `observability/telemetry/telemetry.go` đúng schema JSON chuẩn, tích hợp DLP scrubber.
 - [ ] Hook `core/telemetry` vào `intelligence/models/` (`chat.go`, `messages_http.go`) để lấy `usage` thật từ provider (`cached_input_tokens` nếu có) và đánh dấu `"estimated"` khi provider không trả về.
 - [ ] Gắn feature flag `EAIS_ENABLE_DAG_PLANNER=true`.
 
@@ -127,7 +127,7 @@
 **Mục tiêu:** Chặt chẽ ở cả thao tác cam kết 1 người dùng (UX nhanh, không thể giả mạo tham số) lẫn che PII theo quyền sở hữu ngay trong văn bản tự do.
 
 **Định nghĩa hợp đồng (Contract):**
-- **Parameter-Bound One-Time Confirmation Token (`execution/confirmtoken/confirmtoken.go`):**
+- **Parameter-Bound One-Time Confirmation Token (`execution/approvals/confirmtoken.go`):**
   - Khi hệ thống dừng ở `TierCommitment`, backend trả về thẻ xác nhận gồm đầy đủ tham số + `confirm_token`.
   - `confirm_token` được tạo từ `HMAC-SHA256(secret, canonicalJSON(tenant_id, user_id, action, params, nonce, expires_at))` và lưu hash `nonce` vào DB với trạng thái `pending`.
   - Khi thực thi:
@@ -141,7 +141,7 @@
   - **Luật bất biến:** LLM **không bao giờ** nhận SĐT đầy đủ, kể cả khi caller là `owner`.
 
 **Checklist Phase 4:**
-- [ ] Tạo `execution/confirmtoken/confirmtoken.go` (+ migration `db/migrations/0005_working_briefs_and_confirm_tokens.sql` có `FORCE RLS`) và nối API xác nhận/thực thi.
+- [ ] Tạo `execution/approvals/confirmtoken.go` (+ migration `db/migrations/0005_working_briefs_and_confirm_tokens.sql` có `FORCE RLS`) và nối API xác nhận/thực thi.
 - [ ] Tạo `pkg/guardrails/rolemask/rolemask.go` xử lý chuẩn hóa & mask SĐT VN trong free-text theo `role` + `owner_id`.
 - [ ] Đảm bảo lớp serialize đưa vào LLM luôn gọi mask bất kể vai caller.
 
@@ -151,7 +151,7 @@
 **Mục tiêu:** Kiểm thử hộp đen lặp lại được 100% cho toàn bộ hệ thống mà không cần sửa code.
 
 **Checklist Phase 5:**
-- [ ] Tạo `core/qa/qa.go` (chỉ mount middleware/route khi `EAIS_ENV=dev` hoặc `uat`; **tắt cứng** ở `prod`):
+- [ ] Tạo `internal/httpapi/qa_middleware.go` (chỉ mount middleware/route khi `EAIS_ENV=dev` hoặc `uat`; **tắt cứng** ở `prod`):
   - Giả lập thời gian hiện tại theo `+07:00` (`X-EAIS-Now`).
   - Đổi vai kiểm thử (`guest` / `renter` / `owner` hoặc vai tenant tương ứng).
   - Nút/API `New Session` (xóa session/turn refs, giữ `WorkingBrief`) vs `Full Reset` (xóa sạch state của user test).
@@ -242,7 +242,7 @@ Quét AST/token tìm được 165 symbol exported có <= 1 lần xuất hiện t
 ### 5.1 Đã nối thêm trong lượt này
 | Symbol | Nơi nối | Giá trị thực tế |
 |---|---|---|
-| `rolemask.Mask` | `core/pipeline/security_boundary.go` (`maskEvidenceForLLM`) + `core/pipeline/execute_knowledge.go` | Đảm bảo SĐT VN (kể cả cách, chấm, gạch, `+84`) trong câu hỏi **và** bằng chứng RAG không bao giờ đi vào `Model.Generate`, không mutate slice gốc. |
+| `rolemask.Mask` | `execution/pipeline/security_boundary.go` (`maskEvidenceForLLM`) + `execution/pipeline/execute_knowledge.go` | Đảm bảo SĐT VN (kể cả cách, chấm, gạch, `+84`) trong câu hỏi **và** bằng chứng RAG không bao giờ đi vào `Model.Generate`, không mutate slice gốc. |
 | `rolemask.Mask` | `pkg/guardrails/tool_output.go` (`InspectToolOutput`) | Che SĐT VN lắt léo trong phản hồi tool/SQL/MCP ngay cả khi `dlp == nil`. |
 | `pgstore.Store.FailStaleIngestJobs` | `internal/httpapi/serve.go` (boot loop theo tenant) | Đánh dấu `failed` các job ingest bị kẹt `running` > 15 phút sau khi worker crash/restart. |
 | `traces.ComputeHints` | `internal/httpapi/handlers_ops.go` (`traceGet`) | Trả kèm trường `hints` (omitempty) giúp chẩn đoán nhanh lượt chậm, trả lời dài, hoặc thiếu bằng chứng KB. |
@@ -251,7 +251,7 @@ Quét AST/token tìm được 165 symbol exported có <= 1 lần xuất hiện t
 - `traces.VerifyAuditChain` → wrapper của `VerifyAuditChainFrom` (đang gọi ở 4 nơi trong `internal/httpapi`).
 - `sqlguard.BuildWritePreview` → wrapper của `BuildScopedWritePreview` (đang gọi ở `handlers_sql_workflow.go:318`).
 - `ingestion.ParsePPTXFile` → biến thể đường dẫn file của `ParsePPTX` (đang gọi ở `attachment_extractor.go:118`).
-- `guard.ContainsCanary` → đang gọi ở `core/pipeline/security_boundary.go:39` (riêng `NewCanary`/`CanaryInstruction` chưa inject vào prompt để tránh đổi prefix cache/hash `pack_version`).
+- `guard.ContainsCanary` → đang gọi ở `execution/pipeline/security_boundary.go:39` (riêng `NewCanary`/`CanaryInstruction` chưa inject vào prompt để tránh đổi prefix cache/hash `pack_version`).
 
 ### 5.3 Đã dọn dẹp mã chưa nối production
 - Các khối độc lập chưa nối production (`core/planner`, `execution/workflow`, `chat_stream`, `write_guard`, các hàm fusion/cliff chưa dùng) đã được gỡ để giữ codebase gọn và dễ kiểm soát.

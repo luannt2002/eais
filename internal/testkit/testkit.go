@@ -5,7 +5,7 @@ import (
 	"runtime"
 	"testing"
 
-	"github.com/luannt2002/eais/core/tenant"
+	"github.com/luannt2002/eais/internal/packloader"
 )
 
 func RootDir() string {
@@ -40,9 +40,9 @@ func WorldPath() string {
 	return filepath.Join(RootDir(), "win", "world.json")
 }
 
-func LoadRuntime(t *testing.T) *tenant.Runtime {
+func LoadRuntime(t *testing.T) *packloader.Runtime {
 	t.Helper()
-	rt, err := tenant.Load(PackDir())
+	rt, err := packloader.Load(PackDir())
 	if err != nil {
 		t.Fatalf("load testkit runtime: %v", err)
 	}

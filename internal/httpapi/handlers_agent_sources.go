@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/core/policy"
 	"github.com/luannt2002/eais/observability/traces"
 	"github.com/luannt2002/eais/pkg/keyvault"
 	"github.com/luannt2002/eais/pkg/safenet"
@@ -126,13 +125,13 @@ func (s *server) agentSourcesUpsert(w http.ResponseWriter, r *http.Request, pr c
 		writeJSON(w, http.StatusBadRequest, errBody{Error: "JSON nguồn dữ liệu không hợp lệ", Fault: contracts.FaultInput})
 		return
 	}
-	st, validST := policy.ParseSourceType(in.SourceType)
+	st, validST := contracts.ParseSourceType(in.SourceType)
 	if !validST {
 		writeJSON(w, http.StatusBadRequest, errBody{Error: "source_type bắt buộc thuộc: file, url, database", Fault: contracts.FaultInput})
 		return
 	}
-	at, _ := policy.ParseAgentType(ag.AgentType)
-	if !policy.AgentAllowsSourceType(at, st) {
+	at, _ := contracts.ParseAgentType(ag.AgentType)
+	if !contracts.AgentAllowsSourceType(at, st) {
 		writeJSON(w, http.StatusBadRequest, errBody{
 			Error: "loại Bot " + ag.AgentType + " không hỗ trợ nguồn dữ liệu loại " + string(st),
 			Fault: contracts.FaultInput,
@@ -143,7 +142,7 @@ func (s *server) agentSourcesUpsert(w http.ResponseWriter, r *http.Request, pr c
 	if cfg == nil {
 		cfg = map[string]any{}
 	}
-	if st == policy.SourceURL {
+	if st == contracts.SourceURL {
 		rawURL, _ := cfg["url"].(string)
 		if _, uerr := safenet.ValidatePublicURL(strings.TrimSpace(rawURL), false); uerr != nil {
 			writeJSON(w, http.StatusBadRequest, errBody{Error: "đường dẫn URL không hợp lệ hoặc bị chặn chống SSRF: " + uerr.Error(), Fault: contracts.FaultPolicy})
@@ -151,7 +150,7 @@ func (s *server) agentSourcesUpsert(w http.ResponseWriter, r *http.Request, pr c
 		}
 	}
 	rawSecret := strings.TrimSpace(in.Secret)
-	if st == policy.SourceDatabase && in.DBConn != nil {
+	if st == contracts.SourceDatabase && in.DBConn != nil {
 		dsn, dsnErr := buildPostgresDSNFromBody(*in.DBConn)
 		if dsnErr != nil {
 			writeJSON(w, http.StatusBadRequest, errBody{Error: dsnErr.Error(), Fault: contracts.FaultInput})
@@ -233,10 +232,10 @@ func (s *server) agentSourcesDelete(w http.ResponseWriter, r *http.Request, pr c
 		return
 	}
 	demoted := false
-	if ag.Status == string(policy.AgentStatusActive) {
+	if ag.Status == string(contracts.AgentStatusActive) {
 		if s.verifyAgentReadiness(r.Context(), pr.TenantID, ag.WorkspaceID, ag.AgentID, ag.AgentType) != nil {
 			if as, okAS := any(s.st).(agentStore); okAS {
-				ag.Status = string(policy.AgentStatusDraft)
+				ag.Status = string(contracts.AgentStatusDraft)
 				if _, uerr := as.UpsertAgent(r.Context(), pr.TenantID, ag); uerr == nil {
 					demoted = true
 				}
@@ -264,16 +263,16 @@ func (s *server) verifyAgentReadiness(ctx context.Context, tenantID contracts.Te
 	if err != nil {
 		return err
 	}
-	activeTypes := make([]policy.SourceType, 0, len(sources))
+	activeTypes := make([]contracts.SourceType, 0, len(sources))
 	for _, src := range sources {
-		if src.Status == string(policy.AgentStatusActive) {
-			if st, okST := policy.ParseSourceType(src.SourceType); okST {
+		if src.Status == string(contracts.AgentStatusActive) {
+			if st, okST := contracts.ParseSourceType(src.SourceType); okST {
 				activeTypes = append(activeTypes, st)
 			}
 		}
 	}
-	at, _ := policy.ParseAgentType(agentType)
-	return policy.CheckAgentReadiness(at, activeTypes)
+	at, _ := contracts.ParseAgentType(agentType)
+	return contracts.CheckAgentReadiness(at, activeTypes)
 }
 
 func (s *server) agentSourcesTestDB(w http.ResponseWriter, r *http.Request, pr contracts.Principal) {
@@ -281,8 +280,8 @@ func (s *server) agentSourcesTestDB(w http.ResponseWriter, r *http.Request, pr c
 	if !ok {
 		return
 	}
-	at, _ := policy.ParseAgentType(ag.AgentType)
-	if !policy.AgentAllowsSourceType(at, policy.SourceDatabase) {
+	at, _ := contracts.ParseAgentType(ag.AgentType)
+	if !contracts.AgentAllowsSourceType(at, contracts.SourceDatabase) {
 		writeJSON(w, http.StatusBadRequest, errBody{Error: "Bot loại " + ag.AgentType + " không hỗ trợ kết nối Database", Fault: contracts.FaultInput})
 		return
 	}
@@ -308,7 +307,7 @@ func (s *server) agentSourcesTestDB(w http.ResponseWriter, r *http.Request, pr c
 			writeJSON(w, http.StatusServiceUnavailable, errBody{Error: "chưa cấu hình két mã hóa bí mật (EAIS_BYOK_KEK) trên máy chủ", Fault: contracts.FaultPolicy})
 			return
 		}
-		aad := keyvault.BuildAAD(string(pr.TenantID), sid, string(policy.SourceDatabase))
+		aad := keyvault.BuildAAD(string(pr.TenantID), sid, string(contracts.SourceDatabase))
 		plain, err := ring.Decrypt(saved.EncryptedSecret, aad)
 		if err != nil {
 			writeJSON(w, http.StatusInternalServerError, errBody{Error: "không thể giải mã chuỗi kết nối DB đã lưu", Fault: contracts.FaultCode})

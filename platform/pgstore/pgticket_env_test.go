@@ -16,7 +16,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/execution/discrepancy"
+	"github.com/luannt2002/eais/plugins/discrepancy"
 )
 
 var tenantSeq atomic.Int64

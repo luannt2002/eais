@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/core/tenant"
 	"github.com/luannt2002/eais/core/tenant/overlay"
+	"github.com/luannt2002/eais/internal/packloader"
 	"github.com/luannt2002/eais/observability/traces"
 	"github.com/luannt2002/eais/platform/pgstore"
 )
@@ -42,7 +42,7 @@ func (s *server) tenantConfigDraftGet(w http.ResponseWriter, r *http.Request, pr
 	var liveVersion int
 	var draftStale bool
 	var diffCount int
-	if cs, ok := any(s.st).(tenant.ConfigSyncStore); ok {
+	if cs, ok := any(s.st).(packloader.ConfigSyncStore); ok {
 		if latest, okLive, lerr := cs.LatestConfigVersion(r.Context(), pr.TenantID); lerr == nil && okLive {
 			liveVersion = latest.Version
 			if found {
@@ -66,7 +66,7 @@ func (s *server) tenantConfigDraftSave(w http.ResponseWriter, r *http.Request, p
 		return
 	}
 	ds, ok := any(s.st).(configDraftStore)
-	cs, ok2 := any(s.st).(tenant.ConfigSyncStore)
+	cs, ok2 := any(s.st).(packloader.ConfigSyncStore)
 	if !ok || !ok2 {
 		writeJSON(w, http.StatusNotImplemented, errBody{Error: "kho lưu trữ chưa hỗ trợ bản nháp cấu hình", Fault: contracts.FaultCode})
 		return
@@ -90,7 +90,7 @@ func (s *server) tenantConfigDraftSave(w http.ResponseWriter, r *http.Request, p
 		return
 	}
 	if len(body.Bundle.PackFiles) > 0 {
-		rt, err := tenant.LoadFromBundle(body.Bundle, "draft:"+string(pr.TenantID))
+		rt, err := packloader.LoadFromBundle(body.Bundle, "draft:"+string(pr.TenantID))
 		if err != nil {
 			writeJSON(w, http.StatusUnprocessableEntity, errBody{Error: err.Error(), Fault: contracts.FaultInput})
 			return
@@ -148,7 +148,7 @@ func (s *server) tenantConfigDraftPublish(w http.ResponseWriter, r *http.Request
 		return
 	}
 	ds, ok := any(s.st).(configDraftStore)
-	cs, ok2 := any(s.st).(tenant.ConfigSyncStore)
+	cs, ok2 := any(s.st).(packloader.ConfigSyncStore)
 	if !ok || !ok2 {
 		writeJSON(w, http.StatusNotImplemented, errBody{Error: "kho lưu trữ chưa hỗ trợ xuất bản bản nháp", Fault: contracts.FaultCode})
 		return
@@ -233,7 +233,7 @@ func (s *server) resolveBundleRef(ctx context.Context, tid contracts.TenantID, r
 	ref = strings.TrimSpace(strings.ToLower(ref))
 	switch ref {
 	case "", "live":
-		cs, ok := any(s.st).(tenant.ConfigSyncStore)
+		cs, ok := any(s.st).(packloader.ConfigSyncStore)
 		if !ok {
 			return overlay.ConfigBundle{}, "", http.StatusNotImplemented, errors.New("kho lưu trữ chưa hỗ trợ đọc cấu hình")
 		}

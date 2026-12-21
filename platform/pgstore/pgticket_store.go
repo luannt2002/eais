@@ -10,7 +10,7 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/execution/discrepancy"
+	"github.com/luannt2002/eais/plugins/discrepancy"
 )
 
 type TenantTxBeginner interface {

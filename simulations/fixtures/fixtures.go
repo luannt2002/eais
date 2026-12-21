@@ -8,9 +8,9 @@ import (
 
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/core/decimal"
-	"github.com/luannt2002/eais/core/tenant"
 	"github.com/luannt2002/eais/data/entityresolution"
 	"github.com/luannt2002/eais/data/sourceoftruth"
+	"github.com/luannt2002/eais/internal/packloader"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -84,7 +84,7 @@ func LoadDirectory(path string) (entityresolution.MemoryDirectory, error) {
 	return dir, nil
 }
 
-func LoadFacts(path string, rt *tenant.Runtime, dir entityresolution.MemoryDirectory) (sourceoftruth.MemoryStore, error) {
+func LoadFacts(path string, rt *packloader.Runtime, dir entityresolution.MemoryDirectory) (sourceoftruth.MemoryStore, error) {
 	var f factsFile
 	if err := decode(path, &f); err != nil {
 		return nil, err

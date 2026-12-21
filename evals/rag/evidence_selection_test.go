@@ -12,11 +12,11 @@ import (
 	"time"
 
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/core/pipeline/evidence"
 	"github.com/luannt2002/eais/core/policy"
-	"github.com/luannt2002/eais/core/tenant"
 	"github.com/luannt2002/eais/data/normalization"
+	"github.com/luannt2002/eais/execution/pipeline/evidence"
 	"github.com/luannt2002/eais/intelligence/rag"
+	"github.com/luannt2002/eais/internal/packloader"
 	"github.com/luannt2002/eais/platform/pgstore"
 	"go.yaml.in/yaml/v3"
 )
@@ -154,7 +154,7 @@ type s7KetQua struct {
 	top3                               map[string][]string
 }
 
-func doS7(t *testing.T, bo s7Bo, docs []rag.Document, tenantID contracts.TenantID, rt *tenant.Runtime, truy s7Truy) s7KetQua {
+func doS7(t *testing.T, bo s7Bo, docs []rag.Document, tenantID contracts.TenantID, rt *packloader.Runtime, truy s7Truy) s7KetQua {
 	t.Helper()
 	pol := rt.Policy
 	kq := s7KetQua{trungTheoCau: map[string]bool{}, top3: map[string][]string{}}
@@ -243,17 +243,17 @@ func kiemKetQua(t *testing.T, ten string, bo s7Bo, kq s7KetQua) {
 	}
 }
 
-func napS7(t *testing.T) (s7Bo, []rag.Document, *tenant.Runtime) {
+func napS7(t *testing.T) (s7Bo, []rag.Document, *packloader.Runtime) {
 	t.Helper()
 	return napBoS7(t, false)
 }
 
-func napS7Do(t *testing.T) (s7Bo, []rag.Document, *tenant.Runtime) {
+func napS7Do(t *testing.T) (s7Bo, []rag.Document, *packloader.Runtime) {
 	t.Helper()
 	return napBoS7(t, true)
 }
 
-func napBoS7(t *testing.T, nhanItCau bool) (s7Bo, []rag.Document, *tenant.Runtime) {
+func napBoS7(t *testing.T, nhanItCau bool) (s7Bo, []rag.Document, *packloader.Runtime) {
 	t.Helper()
 	path := filepath.Join(s7Dir, "phat-trien.json")
 	if p := os.Getenv("EAIS_S7_BO"); p != "" {
@@ -269,7 +269,7 @@ func napBoS7(t *testing.T, nhanItCau bool) (s7Bo, []rag.Document, *tenant.Runtim
 	} else if err != nil {
 		t.Logf("%v — số đo chỉ để tham khảo", err)
 	}
-	rt, err := tenant.Load(s7Pack)
+	rt, err := packloader.Load(s7Pack)
 	if err != nil {
 		t.Fatal(err)
 	}

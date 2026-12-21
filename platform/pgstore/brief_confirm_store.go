@@ -7,20 +7,20 @@ import (
 	"time"
 
 	"github.com/jackc/pgx/v5"
-	"github.com/luannt2002/eais/core/brief"
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/execution/confirmtoken"
+	"github.com/luannt2002/eais/execution/approvals"
+	"github.com/luannt2002/eais/execution/brief"
 )
 
 type briefPG struct{ s *Store }
 type confirmPG struct{ s *Store }
 
 var _ brief.Persistence = briefPG{}
-var _ confirmtoken.Store = confirmPG{}
+var _ approvals.TokenStore = confirmPG{}
 
 func (s *Store) BriefStore() brief.Persistence { return briefPG{s} }
 
-func (s *Store) ConfirmTokenStore() confirmtoken.Store {
+func (s *Store) ConfirmTokenStore() approvals.TokenStore {
 	if s == nil || s.pool == nil {
 		return nil
 	}
@@ -137,7 +137,7 @@ func saveBrief(ctx context.Context, tx pgx.Tx, k brief.Key, b *brief.Brief) erro
 	return err
 }
 
-func (p confirmPG) Put(ctx context.Context, rec confirmtoken.Record) error {
+func (p confirmPG) Put(ctx context.Context, rec approvals.TokenRecord) error {
 	s := p.s
 	if s == nil || s.pool == nil {
 		return fmt.Errorf("pgstore: store is not initialized")
@@ -149,15 +149,15 @@ func (p confirmPG) Put(ctx context.Context, rec confirmtoken.Record) error {
 	})
 }
 
-func (p confirmPG) Consume(ctx context.Context, tenant, nonce string) (confirmtoken.Record, error) {
+func (p confirmPG) Consume(ctx context.Context, tenant, nonce string) (approvals.TokenRecord, error) {
 	s := p.s
 	if s == nil || s.pool == nil {
-		return confirmtoken.Record{}, fmt.Errorf("pgstore: store is not initialized")
+		return approvals.TokenRecord{}, fmt.Errorf("pgstore: store is not initialized")
 	}
 	if tenant == "" {
-		return confirmtoken.Record{}, confirmtoken.ErrUnknown
+		return approvals.TokenRecord{}, approvals.ErrUnknown
 	}
-	rec := confirmtoken.Record{Tenant: tenant, Nonce: nonce}
+	rec := approvals.TokenRecord{Tenant: tenant, Nonce: nonce}
 	var exp time.Time
 	found := false
 	err := runTenantTx(ctx, s, contracts.TenantID(tenant), func(tx pgx.Tx) error {
@@ -171,10 +171,10 @@ func (p confirmPG) Consume(ctx context.Context, tenant, nonce string) (confirmto
 		return err
 	})
 	if err != nil {
-		return confirmtoken.Record{}, err
+		return approvals.TokenRecord{}, err
 	}
 	if !found {
-		return confirmtoken.Record{}, confirmtoken.ErrUnknown
+		return approvals.TokenRecord{}, approvals.ErrUnknown
 	}
 	rec.Expires = exp
 	return rec, nil

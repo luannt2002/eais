@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/luannt2002/eais/core/telemetry"
 	"github.com/luannt2002/eais/intelligence/rag/retrieve"
+	"github.com/luannt2002/eais/observability/telemetry"
 	"log/slog"
 	"math"
 	"os"
@@ -15,18 +15,18 @@ import (
 	"time"
 
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/core/pipeline"
-	"github.com/luannt2002/eais/core/tenant"
 	"github.com/luannt2002/eais/core/tenant/meta"
 	"github.com/luannt2002/eais/data/entityresolution"
 	"github.com/luannt2002/eais/data/ingestion"
 	"github.com/luannt2002/eais/data/sourceoftruth"
-	"github.com/luannt2002/eais/execution/discrepancy"
+	"github.com/luannt2002/eais/execution/pipeline"
 	"github.com/luannt2002/eais/intelligence/models"
 	"github.com/luannt2002/eais/intelligence/rag"
+	"github.com/luannt2002/eais/internal/packloader"
 	"github.com/luannt2002/eais/observability/traces"
 	"github.com/luannt2002/eais/pkg/guardrails"
 	"github.com/luannt2002/eais/platform/pgstore"
+	"github.com/luannt2002/eais/plugins/discrepancy"
 )
 
 type Store interface {
@@ -69,7 +69,7 @@ type Config struct {
 }
 
 type App struct {
-	RT           *tenant.Runtime
+	RT           *packloader.Runtime
 	ConfigHash   string
 	RAGOverrides map[string]any
 	sm           ingestion.SourceMap

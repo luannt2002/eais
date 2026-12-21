@@ -96,7 +96,7 @@
       "requires_four_eyes": false,
       "description": "Tool descriptions, command catalogs, intent signals, schema/join hints, and deterministic routing guidance.",
       "repo_paths": [
-        "execution/discrepancy",
+        "plugins/discrepancy",
         "execution/toolcalling/catalog",
         "intelligence/intent",
         "intelligence/router"

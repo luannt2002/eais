@@ -15,17 +15,17 @@ import (
 	"time"
 
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/core/pipeline"
-	"github.com/luannt2002/eais/core/tenant"
 	"github.com/luannt2002/eais/data/entityresolution"
 	"github.com/luannt2002/eais/data/ingestion"
 	"github.com/luannt2002/eais/data/sourceoftruth"
-	"github.com/luannt2002/eais/execution/discrepancy"
+	"github.com/luannt2002/eais/execution/pipeline"
 	"github.com/luannt2002/eais/intelligence/models"
 	"github.com/luannt2002/eais/intelligence/rag"
+	"github.com/luannt2002/eais/internal/packloader"
 	"github.com/luannt2002/eais/observability/traces"
 	"github.com/luannt2002/eais/pkg/guardrails"
 	"github.com/luannt2002/eais/platform/pgstore"
+	"github.com/luannt2002/eais/plugins/discrepancy"
 )
 
 type quarantineLoader interface {
@@ -163,7 +163,7 @@ func (a *App) Versions(dv string) traces.Versions {
 	return traces.Versions{Pack: a.RT.PackVersion, Code: BuildRevision(), Data: dv}
 }
 
-func parseClock(cfg Config, rt *tenant.Runtime) (func() time.Time, error) {
+func parseClock(cfg Config, rt *packloader.Runtime) (func() time.Time, error) {
 	switch cfg.Now {
 	case "":
 		return nil, nil

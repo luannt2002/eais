@@ -10,9 +10,9 @@ import (
 	"time"
 
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/core/tenant"
 	"github.com/luannt2002/eais/core/tenant/meta"
 	"github.com/luannt2002/eais/intelligence/models"
+	"github.com/luannt2002/eais/internal/packloader"
 	"github.com/luannt2002/eais/platform/pgstore"
 )
 
@@ -88,7 +88,7 @@ func TestPackThresholdsWiredToIndex(t *testing.T) {
 	} {
 		t.Setenv("EAIS_RAG_MIN_SCORE", c.bien)
 		ps := &pgstore.Store{}
-		a := &runtime.App{RT: &tenant.Runtime{Meta: meta.Meta{HybridRetrieval: true, RerankThresholds: c.pack}}, Store: ps, Log: slog.New(slog.DiscardHandler)}
+		a := &runtime.App{RT: &packloader.Runtime{Meta: meta.Meta{HybridRetrieval: true, RerankThresholds: c.pack}}, Store: ps, Log: slog.New(slog.DiscardHandler)}
 		if err := a.EnableHybrid(); err != nil {
 			t.Fatalf("%s: %v", c.ten, err)
 		}

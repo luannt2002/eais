@@ -10,10 +10,10 @@ import (
 	"time"
 
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/core/pipeline"
-	"github.com/luannt2002/eais/core/tenant"
+	"github.com/luannt2002/eais/execution/pipeline"
 	"github.com/luannt2002/eais/intelligence/models"
 	"github.com/luannt2002/eais/intelligence/rag"
+	"github.com/luannt2002/eais/internal/packloader"
 	"github.com/luannt2002/eais/observability/traces"
 	"github.com/luannt2002/eais/simulations/fixtures"
 )
@@ -22,7 +22,7 @@ var today = time.Date(2026, 10, 19, 10, 0, 0, 0, time.FixedZone("ICT", 7*3600))
 
 func realAsk(t testing.TB) *pipeline.Ask {
 	t.Helper()
-	rt, err := tenant.Load("../../internal/testkit/pack")
+	rt, err := packloader.Load("../../internal/testkit/pack")
 	if err != nil {
 		t.Fatalf("nạp pack: %v", err)
 	}

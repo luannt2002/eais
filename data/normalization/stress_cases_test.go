@@ -3,8 +3,8 @@ package normalization_test
 import (
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/core/decimal"
-	"github.com/luannt2002/eais/core/tenant"
 	"github.com/luannt2002/eais/data/normalization"
+	"github.com/luannt2002/eais/internal/packloader"
 	"go.yaml.in/yaml/v3"
 	"golang.org/x/text/unicode/norm"
 	"os"
@@ -420,7 +420,7 @@ func TestNormalization30RealWorldCases(t *testing.T) {
 }
 
 func TestPackApproxSymbolMarkers(t *testing.T) {
-	rt, err := tenant.Load("../../internal/testkit/pack")
+	rt, err := packloader.Load("../../internal/testkit/pack")
 	if err != nil {
 		t.Fatal(err)
 	}

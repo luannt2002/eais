@@ -8,11 +8,11 @@ import (
 	"time"
 
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/core/tenant"
 	"github.com/luannt2002/eais/core/tenant/overlay"
 	"github.com/luannt2002/eais/evals/baseline"
 	"github.com/luannt2002/eais/intelligence/models"
 	"github.com/luannt2002/eais/intelligence/rag"
+	"github.com/luannt2002/eais/internal/packloader"
 	"github.com/luannt2002/eais/observability/traces"
 	"github.com/luannt2002/eais/pkg/safenet"
 )
@@ -116,7 +116,7 @@ func (s *server) channelsConfigGet(w http.ResponseWriter, r *http.Request, pr co
 		return
 	}
 	cfg := defaultChannelBridgeConfig()
-	if cs, ok := any(s.st).(tenant.ConfigSyncStore); ok {
+	if cs, ok := any(s.st).(packloader.ConfigSyncStore); ok {
 		if snap, found, err := cs.LatestConfigVersion(r.Context(), pr.TenantID); err == nil && found {
 			cfg = parseChannelBridgeConfig(snap.Bundle.Extra)
 		}
@@ -129,7 +129,7 @@ func (s *server) channelsConfigPut(w http.ResponseWriter, r *http.Request, pr co
 		writeJSON(w, http.StatusForbidden, errBody{Error: "cần quyền quản trị toàn phạm vi để cập nhật cấu hình kênh", Fault: contracts.FaultPolicy})
 		return
 	}
-	cs, ok := any(s.st).(tenant.ConfigSyncStore)
+	cs, ok := any(s.st).(packloader.ConfigSyncStore)
 	if !ok {
 		writeJSON(w, http.StatusNotImplemented, errBody{Error: "kho lưu trữ chưa hỗ trợ lưu cấu hình kênh", Fault: contracts.FaultCode})
 		return

@@ -14,25 +14,25 @@ import (
 	"time"
 
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/core/tenant"
 	"github.com/luannt2002/eais/core/tenant/meta"
 	"github.com/luannt2002/eais/core/tenant/overlay"
 	"github.com/luannt2002/eais/data/ingestion"
-	"github.com/luannt2002/eais/execution/discrepancy"
 	"github.com/luannt2002/eais/intelligence/models"
 	"github.com/luannt2002/eais/intelligence/rag"
+	"github.com/luannt2002/eais/internal/packloader"
 	"github.com/luannt2002/eais/platform/pgstore"
+	"github.com/luannt2002/eais/plugins/discrepancy"
 )
 
 func NewAppFromBundle(cfg Config, bundle overlay.ConfigBundle, label string, st Store, log *slog.Logger) (*App, error) {
 	if len(bundle.PackFiles) == 0 {
 		return nil, fmt.Errorf("pack bundle %s: thiếu pack_files trong eais_config_versions", label)
 	}
-	fsys := tenant.NewMemoryPackFS(bundle.PackFiles)
+	fsys := packloader.NewMemoryPackFS(bundle.PackFiles)
 	return newAppFromFS(cfg, fsys, &bundle, label, st, log)
 }
 
-func applyBundleOverrides(rt *tenant.Runtime, bundle *overlay.ConfigBundle) {
+func applyBundleOverrides(rt *packloader.Runtime, bundle *overlay.ConfigBundle) {
 	if rt == nil || bundle == nil {
 		return
 	}
@@ -83,7 +83,7 @@ func applyBundleOverrides(rt *tenant.Runtime, bundle *overlay.ConfigBundle) {
 }
 
 func newAppFromFS(cfg Config, fsys fs.FS, bundle *overlay.ConfigBundle, label string, st Store, log *slog.Logger) (*App, error) {
-	rt, err := tenant.LoadFS(fsys, label)
+	rt, err := packloader.LoadFS(fsys, label)
 	if err != nil {
 		return nil, err
 	}

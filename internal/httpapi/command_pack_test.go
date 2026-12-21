@@ -11,13 +11,13 @@ import (
 	"time"
 
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/core/tenant"
-	"github.com/luannt2002/eais/execution/discrepancy"
+	"github.com/luannt2002/eais/internal/packloader"
+	"github.com/luannt2002/eais/plugins/discrepancy"
 )
 
 func TestPackThatWithToolCommand(t *testing.T) {
 	pack := repoPath("internal/testkit/pack")
-	rt, err := tenant.Load(pack)
+	rt, err := packloader.Load(pack)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -172,15 +172,15 @@ func TestServeConfigCommandBrokenDoesNotStart(t *testing.T) {
 	t.Setenv("EAIS_SSO_ISSUER", "https://sso.test.local")
 	packDir, _ := tenantFixtures(t, uniqTenant("lenh-hong"))
 	mutatePack(t, packDir, "tools.yaml", "capability: tickets.create", `capability: ""`)
-	files, err := tenant.ReadPackFiles(packDir)
+	files, err := packloader.ReadPackFiles(packDir)
 	if err != nil {
 		t.Fatalf("ReadPackFiles: %v", err)
 	}
-	rt, err := tenant.Load(packDir)
+	rt, err := packloader.Load(packDir)
 	if err != nil {
 		t.Fatalf("Load: %v", err)
 	}
-	if _, _, err := st.SyncPackBundle(t.Context(), contracts.TenantID(rt.Meta.Tenant), tenant.BuildFullConfigBundle(rt, files), "test_broken"); err != nil {
+	if _, _, err := st.SyncPackBundle(t.Context(), contracts.TenantID(rt.Meta.Tenant), packloader.BuildFullConfigBundle(rt, files), "test_broken"); err != nil {
 		t.Fatalf("SyncPackBundle: %v", err)
 	}
 

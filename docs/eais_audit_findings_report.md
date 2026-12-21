@@ -32,8 +32,8 @@
 - **Thiếu Single Source of Truth cho Validate Pack:** `cmdPackApply` ([cmd_pack_apply.go](../internal/cli/cmd_pack_apply.go#L49-L52)) chặn `len(pack.AllowedTables) == 0`, nhưng `toolSQLPackSave` ([handlers_sql_workflow.go](../internal/httpapi/handlers_sql_workflow.go#L253-L261)) chỉ gọi `ParseWritePolicy` mà không kiểm tra `AllowedTables` rỗng — hai nơi validate lệch quy tắc nhau.
 
 ### 3. Slop, Quality, SOLID & Performance Radar
-- **Legacy Type Alias (Slop):** Tại [pack.go](../core/tenant/pack.go#L49), tồn tại `type Meta = meta.Meta` (type alias tương thích ngược cũ, cần bỏ và dùng thẳng `meta.Meta`).
-- **Tệp tiệm cận trần 350 dòng:** [pack.go](../core/tenant/pack.go) đang ở mức **338 dòng** và [handlers_sql_workflow.go](../internal/httpapi/handlers_sql_workflow.go) ở mức **330 dòng**.
+- **Legacy Type Alias (Slop):** Tại [pack.go](../internal/packloader/pack.go#L49), tồn tại `type Meta = meta.Meta` (type alias tương thích ngược cũ, cần bỏ và dùng thẳng `meta.Meta`).
+- **Tệp tiệm cận trần 350 dòng:** [pack.go](../internal/packloader/pack.go) đang ở mức **338 dòng** và [handlers_sql_workflow.go](../internal/httpapi/handlers_sql_workflow.go) ở mức **330 dòng**.
 - **N+1 DB Transactions:** Vòng lặp lưu `pack.SQLTemplates` trong `toolSQLPackSave` mở N transaction riêng lẻ thay vì gộp 1 batch transaction trong `pgstore`.
 
 ### 4. Inverse Pyramid Gates (Prose → Deterministic Gate)
@@ -67,11 +67,11 @@
 ## Step 2.2: Hỏi Đáp RAG 11 Chặng (S0→S10) Kèm Kiểm Chứng S9 & DLP
 
 ### 1. Đã tốt (Keep)
-- **Phễu giảm tải sớm & Strategy Routing:** `Ask.Handle` ([ask.go:119-214](../core/pipeline/ask.go#L119-L214)) chạy `checkPreLLMGuards` và `checkPromptExtraction` trước khi gọi retrieval/LLM, sau đó điều phối qua bảng `routeExecutors` (OCP) và thu kết quả qua `finalizeOutcome`.
+- **Phễu giảm tải sớm & Strategy Routing:** `Ask.Handle` ([ask.go:119-214](../execution/pipeline/ask.go#L119-L214)) chạy `checkPreLLMGuards` và `checkPromptExtraction` trước khi gọi retrieval/LLM, sau đó điều phối qua bảng `routeExecutors` (OCP) và thu kết quả qua `finalizeOutcome`.
 - **Kiểm toán S9 & DLP tất định:** Bộ `reliability/validation/` ([binding.go](../reliability/validation/binding.go), [table_binding.go](../reliability/validation/table_binding.go), [dlp.go](../reliability/validation/dlp.go), [prompt_leak.go](../reliability/validation/prompt_leak.go)) đối chiếu số liệu theo `*big.Rat` và lọc thông tin nhạy cảm trước khi trả về.
 
 ### 2. Logic / Architecture Issues
-- **Thứ tự rẽ nhánh `StructuredQuery` chạy muộn & bỏ qua `finalizeOutcome`:** Tại [ask.go:173-191](../core/pipeline/ask.go#L173-L191), câu hỏi DB chỉ đi vào `TryStructuredQuery` sau khi đã chạy tuần tự `Normalizer` → `entityresolution.Resolve` → `classifyAndRewrite` → `routeWithLineage` và rơi vào `RouteReject` + `OutcomeOutOfScope`. Khi `TryStructuredQuery` xử lý xong, hàm trả về ngay ở dòng 188 (chỉ qua `InspectToolOutput`), không đi qua `finalizeOutcome`.
+- **Thứ tự rẽ nhánh `StructuredQuery` chạy muộn & bỏ qua `finalizeOutcome`:** Tại [ask.go:173-191](../execution/pipeline/ask.go#L173-L191), câu hỏi DB chỉ đi vào `TryStructuredQuery` sau khi đã chạy tuần tự `Normalizer` → `entityresolution.Resolve` → `classifyAndRewrite` → `routeWithLineage` và rơi vào `RouteReject` + `OutcomeOutOfScope`. Khi `TryStructuredQuery` xử lý xong, hàm trả về ngay ở dòng 188 (chỉ qua `InspectToolOutput`), không đi qua `finalizeOutcome`.
 
 ### 3. Slop, Quality, SOLID & Performance Radar
 - **Tên hàm Test tiếng Việt không dấu (Vi phạm Iron Rule 8):** Xuất hiện nhiều tên hàm `Test*` pha tiếng Việt trong `core/pipeline/` và `reliability/validation/`:
@@ -257,7 +257,7 @@
 | Hạng mục | Phạm vi file | Tiêu chí nghiệm thu (Acceptance) |
 |---|---|---|
 | **P0-1: Khóa `Scopes` Agent Key trên SQL routes** | `internal/httpapi/handlers_sql_workflow.go`, `handlers_tool_exec.go`, `ui/web/src/components/AgentKeysPanel.tsx` | Agent Key chỉ có `knowledge.read` gọi `/v1/tools/sql/plan` hoặc `/write-preview` bị chặn `403`; UI chỉ hiển thị quyền Agent thực dùng (bỏ `delete`). |
-| **P0-2: Hybrid Context Fusion (`DB + Docs`), `ask.go` & `ProjectDBExecutor`** | `core/pipeline/ask.go`, `internal/runtime/project_db_executor.go` | Đưa `TryStructuredQuery` qua `finalizeOutcome` & check `pr.Scopes`; không nuốt `qerr` hay lộ raw `SQL:` ra chat (`project_db_executor.go:93-103`); bổ sung Hybrid DB+Docs qua S9. |
+| **P0-2: Hybrid Context Fusion (`DB + Docs`), `ask.go` & `ProjectDBExecutor`** | `execution/pipeline/ask.go`, `internal/runtime/project_db_executor.go` | Đưa `TryStructuredQuery` qua `finalizeOutcome` & check `pr.Scopes`; không nuốt `qerr` hay lộ raw `SQL:` ra chat (`project_db_executor.go:93-103`); bổ sung Hybrid DB+Docs qua S9. |
 | **P0-3: Siết Controlled Write 4-Eyes** | `pkg/sqlguard/write_preview.go`, `internal/httpapi/handlers_approvals.go` | Giải mã Vault DB Connection khi `dsnEnv == ""` trong `approvalsDecide` (`handlers_approvals.go:135`), giữ Maker-Checker (`Creator != Approver`) & `$1, $2` args, và hiển thị Preview giá trị cũ → mới trên UI. |
 | **P1-1: Upload `schema.sql` → Draft Pack & Schema Drift** | `execution/sqlguard/`, `internal/httpapi/`, `ui/web/` | Upload DDL `schema.sql` + Docs dự án sinh `Draft Pack`, auto-flag `sensitive_columns`, lint `0% LLM`, diff cảnh báo khi schema thay đổi. |
 | **P1-2: Unified Project Agent Onboarding Wizard** | `ui/web/src/components/operations/ProjectAgentStudioCard.tsx` | 1 luồng liên thông 4 bước: Nối DB/Schema → Nạp Docs dự án → Lint/Test/Publish Pack → Cấp `eais_ak_...`. |

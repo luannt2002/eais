@@ -7,7 +7,7 @@ import (
 	"net/http"
 	"testing"
 
-	"github.com/luannt2002/eais/core/telemetry"
+	"github.com/luannt2002/eais/observability/telemetry"
 )
 
 func TestTelemetryEndpointDisabledByDefault(t *testing.T) {

@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/luannt2002/eais/core/tenant"
 	"github.com/luannt2002/eais/data/ingestion"
+	"github.com/luannt2002/eais/internal/packloader"
 )
 
 const luocDoKhac = `entities_file: danh-muc.json
@@ -32,9 +32,9 @@ sources:
     carry_entity: true
 `
 
-func napLuocDo(t *testing.T, sources string) (string, ingestion.SourceMap, *tenant.Runtime) {
+func napLuocDo(t *testing.T, sources string) (string, ingestion.SourceMap, *packloader.Runtime) {
 	t.Helper()
-	rt, err := tenant.Load(packDir)
+	rt, err := packloader.Load(packDir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,7 +107,7 @@ func TestPackDeclaredCatalogSchema(t *testing.T) {
 }
 
 func TestMalformedCatalogSchemaRejected(t *testing.T) {
-	rt, err := tenant.Load(packDir)
+	rt, err := packloader.Load(packDir)
 	if err != nil {
 		t.Fatal(err)
 	}

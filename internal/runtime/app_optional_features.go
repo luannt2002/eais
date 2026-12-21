@@ -6,9 +6,9 @@ import (
 	"strconv"
 
 	"github.com/google/uuid"
-	"github.com/luannt2002/eais/core/brief"
-	"github.com/luannt2002/eais/core/pipeline"
-	"github.com/luannt2002/eais/core/telemetry"
+	"github.com/luannt2002/eais/execution/brief"
+	"github.com/luannt2002/eais/execution/pipeline"
+	"github.com/luannt2002/eais/observability/telemetry"
 	"github.com/luannt2002/eais/pkg/guardrails/rolemask"
 )
 

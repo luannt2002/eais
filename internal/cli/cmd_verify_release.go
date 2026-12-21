@@ -11,12 +11,12 @@ import (
 	"time"
 
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/core/pipeline"
-	"github.com/luannt2002/eais/core/tenant"
 	"github.com/luannt2002/eais/data/ingestion"
 	evalrag "github.com/luannt2002/eais/evals/rag"
+	"github.com/luannt2002/eais/execution/pipeline"
 	"github.com/luannt2002/eais/intelligence/models"
 	irag "github.com/luannt2002/eais/intelligence/rag"
+	"github.com/luannt2002/eais/internal/packloader"
 	"github.com/luannt2002/eais/internal/runtime"
 	"github.com/luannt2002/eais/pkg/guardrails"
 )
@@ -233,9 +233,9 @@ func buildReleaseGateDeps(live bool, packDir string) (evalrag.SemanticGateDeps, 
 	if err != nil {
 		return evalrag.SemanticGateDeps{}, "", fmt.Errorf("live answerer: %w", err)
 	}
-	var rt *tenant.Runtime
+	var rt *packloader.Runtime
 	if strings.TrimSpace(packDir) != "" {
-		loaded, err := tenant.Load(packDir)
+		loaded, err := packloader.Load(packDir)
 		if err != nil {
 			return evalrag.SemanticGateDeps{}, "", fmt.Errorf("load pack %s: %w", packDir, err)
 		}

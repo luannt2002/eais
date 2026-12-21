@@ -9,8 +9,8 @@ import (
 	"testing"
 
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/core/tenant"
 	"github.com/luannt2002/eais/core/tenant/overlay"
+	"github.com/luannt2002/eais/internal/packloader"
 	"github.com/luannt2002/eais/internal/runtime"
 )
 
@@ -39,11 +39,11 @@ func (f *fakeDBPackStore) LatestConfigVersion(_ context.Context, tid contracts.T
 
 func TestLoadDBTenantsBootsMultipleTenantsWithoutDiskPack(t *testing.T) {
 	baseDir := repoPath("internal/testkit/pack")
-	baseRT, err := tenant.Load(baseDir)
+	baseRT, err := packloader.Load(baseDir)
 	if err != nil {
 		t.Fatalf("Load(%s): %v", baseDir, err)
 	}
-	baseFiles, err := tenant.ReadPackFiles(baseDir)
+	baseFiles, err := packloader.ReadPackFiles(baseDir)
 	if err != nil {
 		t.Fatalf("ReadPackFiles(%s): %v", baseDir, err)
 	}
@@ -53,7 +53,7 @@ func TestLoadDBTenantsBootsMultipleTenantsWithoutDiskPack(t *testing.T) {
 	dbStore := &fakeDBPackStore{
 		tenants: []contracts.TenantID{"abc-infra", "acme-beta"},
 		bundles: map[contracts.TenantID]overlay.VersionSnapshot{
-			"abc-infra": {Version: 1, Source: "seed", Bundle: tenant.BuildFullConfigBundle(baseRT, baseFiles)},
+			"abc-infra": {Version: 1, Source: "seed", Bundle: packloader.BuildFullConfigBundle(baseRT, baseFiles)},
 			"acme-beta": {Version: 1, Source: "seed", Bundle: overlay.ConfigBundle{PackFiles: secondFiles}},
 		},
 	}

@@ -14,7 +14,7 @@
 
 | # | Bệnh kiến trúc (Đã đo trực tiếp trên đĩa) | Bằng chứng | Hậu quả trên Production |
 | :-: | :--- | :--- | :--- |
-| 1 | **Đảo ngược tầng nghiêm trọng trong `core/`** | `core/pipeline` kéo **17 package tầng trên** (`data/*`, `intelligence/*`, `reliability/*`, `observability/*`); `core/qa` chứa `net/http` middleware; `core/telemetry` kéo `intelligence/models`; `core/brief` kéo `reliability/rolemask`; `core/tenant/pack.go` kéo `data/*` + `intelligence/*`. | `core/` không còn là lõi thuần; sửa 1 lớp hạ tầng kéo theo biên dịch và test lại cả hệ thống. |
+| 1 | **Đảo ngược tầng nghiêm trọng trong `core/`** | `core/pipeline` kéo **17 package tầng trên** (`data/*`, `intelligence/*`, `reliability/*`, `observability/*`); `core/qa` chứa `net/http` middleware; `core/telemetry` kéo `intelligence/models`; `core/brief` kéo `reliability/rolemask`; `internal/packloader/pack.go` kéo `data/*` + `intelligence/*`. | `core/` không còn là lõi thuần; sửa 1 lớp hạ tầng kéo theo biên dịch và test lại cả hệ thống. |
 | 2 | **3 God-Packages & 1 God-Struct** | `internal/httpapi.server` (**35 field**, **138 routes**, 25 file import thẳng `pgstore`); `platform/pgstore` (**50 file**, kéo **22 package**); `execution/sqlguard` (**19 file**, 3.8k LOC trộn bảo mật SQL với NL2SQL/session/pack/cost). | Khó bảo trì, không thể tái sử dụng thư viện lõi, dễ rò rỉ phụ thuộc vòng. |
 | 3 | **11 điểm Fallback Fail-Open** | [bootstrap.go](file:///home/luannt/application/opensource/eais/internal/httpapi/bootstrap.go#L35-L81), [handlers_confirm.go](file:///home/luannt/application/opensource/eais/internal/httpapi/handlers_confirm.go#L21-L29), [sql_persistence.go](file:///home/luannt/application/opensource/eais/internal/httpapi/sql_persistence.go#L31-L90), [middleware.go](file:///home/luannt/application/opensource/eais/internal/httpapi/middleware.go#L327-L335), [model_wiring.go](file:///home/luannt/application/opensource/eais/internal/runtime/model_wiring.go#L168-L179). | DB lỗi vẫn trả `200 OK` rồi đẩy Approval/Audit Chain/Job xuống RAM; sai API key vẫn trả `200 OK`; lỗi PG rate-limit cho qua luôn. |
 | 4 | **Cấu hình phân tán (72 chỗ `os.Getenv`)** | `27` trong `internal/runtime/`, `25` trong `internal/httpapi/`, `5` trong `internal/cli/`, `6` trong `platform/pgstore/`, `middleware.go:327` đọc env **mỗi request**. | Không có Single Source of Truth cho cấu hình; typo env không bị bắt lúc boot. |
@@ -100,14 +100,14 @@ Tách độc lập ngoài Core Binary:
 | `execution/nl2sql/` | Phần còn lại của `execution/sqlguard/` (13 file) | **TÁCH** NL2SQL, `schema_link`, `workflow`, `session`, `templates`, `pack_*`, `plan_cache`, `diagnostic` khỏi `pkg/sqlguard`. |
 | `execution/dataguard/` | `execution/dataguard/{driver,registry,metadata_generic}.go` + `{postgres,mysql,mongodb}/` | **GIỮ**; **XÓA** `write_guard.go` (0 caller) và `harness_composer.go` (0 caller). |
 | `execution/mcp/` | `execution/mcp/` | **GIỮ** (tiêm `pkg/mdtable` từ runtime, bỏ import `intelligence/rag/retrieve`). |
-| `execution/quota/` | `execution/quota/meter.go` (chỉ types) | **GIỮ** `QuotaConfig`/`ConsumeDecision`; **XÓA** in-memory `Meter` (0 caller); chuyển `coalescer.go` sang `internal/httpapi/middleware/`. |
+| `execution/quota/` | `execution/quota/types.go` (chỉ types) | **GIỮ** `QuotaConfig`/`ConsumeDecision`; **XÓA** in-memory `Meter` (0 caller); chuyển `coalescer.go` sang `internal/httpapi/middleware/`. |
 
 #### E. Tầng `internal/` — Hạ Tầng Ứng Dụng & HTTP Transport (Đập Tan God-Struct & God-Store)
 | Thư mục mới | Nguồn | Hành động |
 | :--- | :--- | :--- |
 | `internal/config/` | 72 chỗ `os.Getenv` rải rác | **TẠO MỚI:** 1 struct `Config` duy nhất, `Load(getenv)` parse + validate **Fail-Fast** lúc boot (sai cú pháp/thiếu secret → `exit 1`). |
 | `internal/store/pg/` | `platform/pgstore/` (50 file) + `platform/multidb/` | **CHIA THEO BOUNDED CONTEXT:** `pg/auth`, `pg/org`, `pg/rag`, `pg/sqlagent`, `pg/governance`, `pg/trace`, `pg/jobs`, `pg/multidb`. Mọi lỗi khởi tạo DB → **Fail-Fast** (0 silent memory fallback). |
-| `internal/runtime/` | `internal/runtime/` + `core/tenant/pack.go` + `internal/httpapi/bootstrap.go` | Composition root + background worker cho `Embed` (không chặn boot!) + `ProjectDBExecutor` (vá check `pr.Scopes` & bỏ nuốt `qerr`). |
+| `internal/runtime/` | `internal/runtime/` + `internal/packloader/pack.go` + `internal/httpapi/bootstrap.go` | Composition root + background worker cho `Embed` (không chặn boot!) + `ProjectDBExecutor` (vá check `pr.Scopes` & bỏ nuốt `qerr`). |
 | `internal/httpapi/` | `internal/httpapi/` (54 file, 138 route) | **ĐẬP TAN GOD-STRUCT `server` (35 field):** tách thành `middleware/` (gồm `core/qa` chuyển sang), `httpx/`, và 8 domain router độc lập: `authapi`, `orgapi`, `askapi`, `ingestapi`, `configapi`, `obsapi` (kèm `/livez`, `/readyz`, internal Prometheus port `:9090`), `govapi`, `toolsapi`. |
 | `internal/cli/` | `internal/cli/` | **GIỮ** (dùng `internal/config`, bỏ import `evals/`). |
 | `internal/gates/` | `internal/gates/` | **NÂNG CẤP:** thêm `dag_gate_test.go` ép 1-Way Layer DAG, mở rộng `slop_gate_test.go` phủ cả `internal/`, đọc luật từ `.repo-gates.json`, thêm gate chặn `NewMemory*Store` trong `internal/httpapi` & `internal/runtime`. |
@@ -171,7 +171,7 @@ Tách độc lập ngoài Core Binary:
   2. `[PAR-A]` Xóa dead code 0 caller:
      - Xóa `execution/workflow/`, `core/planner/`, `core/pipeline/ingress/`.
      - Xóa `execution/dataguard/{write_guard.go,harness_composer.go}`, `intelligence/models/{chat_stream.go,decide.go,image_gen_harness.go,vision_rubric.go}`, bitemporal.go, `intelligence/rag/parse/{multimodal.go,google_url.go}`, cache_epoch.go, legacy golden JSON.
-     - Xóa nhánh sales-bot `isCustomerLeadHandoff` trong `core/pipeline/pre_llm_guards.go`.
+     - Xóa nhánh sales-bot `isCustomerLeadHandoff` trong `execution/pipeline/pre_llm_guards.go`.
      - Dọn hàm unwired trong `intelligence/models/{prompt_cache.go,vision_harness_pipeline.go}` và `intelligence/rag/retrieve/{fusion_rrf.go,diversity_context.go}`.
   3. `[PAR-B]` Sửa lỗi `scripts/uat/harness_library.py audit` (xử lý `qa_memory.jsonl` gitignored) và xóa 0003_workspaces_and_agents.sql (sau khi đối chiếu 100% cột/index đã có trong `0001_schema.sql`).
 - **Cổng kiểm (Binary Gate 0):**
@@ -237,13 +237,13 @@ Tách độc lập ngoài Core Binary:
      - Gộp `core/normalizer/` vào `data/normalization/`, xóa `core/normalizer/`.
      - Chuyển `core/telemetry/` → `observability/telemetry/`.
      - Chuyển `core/qa/` → internal/httpapi/middleware/qa.go.
-     - Tách `AgentType`/`SourceType`/`CheckAgentReadiness` từ `core/policy/capabilities.go` sang core/contracts/agent.go; xóa alias thừa `type Meta = meta.Meta` trong `core/tenant/pack.go`.
-     - Tách `core/tenant/pack.go` (`LoadFS`/`Runtime` compiler) sang `internal/runtime/packloader/`.
+     - Tách `AgentType`/`SourceType`/`CheckAgentReadiness` từ `core/policy/capabilities.go` sang core/contracts/agent.go; xóa alias thừa `type Meta = meta.Meta` trong `internal/packloader/pack.go`.
+     - Tách `internal/packloader/pack.go` (`LoadFS`/`Runtime` compiler) sang `internal/runtime/packloader/`.
   2. `[PAR-B]` Đưa điều phối lên đúng tầng `execution/`:
      - Chuyển `core/pipeline/{,evidence,rewrite}` → `execution/pipeline/` và tách nhỏ thành `media/`, `claims/`, `knowledge/`, `explain/`.
      - Gộp `core/brief/` + `core/proactive/` → `execution/brief/`.
      - Gộp `execution/confirmtoken/` vào `execution/approvals/` (1 mái nhà 1-Eyes & 4-Eyes).
-     - Tách `execution/quota/coalescer.go` → internal/httpapi/middleware/coalescer.go; xóa in-memory `Meter` không dùng.
+     - Tách `internal/httpapi/coalescer.go` → internal/httpapi/middleware/coalescer.go; xóa in-memory `Meter` không dùng.
      - Tiêm `pkg/mdtable` vào `execution/mcp` (bỏ import `intelligence/rag/retrieve`).
   3. `[PAR-C]` Đóng băng/tách vertical plugins ra `plugins/`:
      - Chuyển `execution/reconcile/` → `plugins/reconcile/`.

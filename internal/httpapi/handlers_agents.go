@@ -123,7 +123,7 @@ func (s *server) agentsCreate(w http.ResponseWriter, r *http.Request, pr contrac
 		writeJSON(w, http.StatusBadRequest, errBody{Error: "JSON khởi tạo Bot không hợp lệ", Fault: contracts.FaultInput})
 		return
 	}
-	if _, validType := policy.ParseAgentType(in.AgentType); !validType {
+	if _, validType := contracts.ParseAgentType(in.AgentType); !validType {
 		writeJSON(w, http.StatusBadRequest, errBody{Error: "agent_type bắt buộc thuộc: rag_chatbot, db_analyst", Fault: contracts.FaultInput})
 		return
 	}
@@ -221,12 +221,12 @@ func (s *server) agentsUpdate(w http.ResponseWriter, r *http.Request, pr contrac
 		existing.SystemPrompt = *in.SystemPrompt
 	}
 	if in.Status != nil {
-		nextStatus, okStatus := policy.ParseAgentStatus(*in.Status)
+		nextStatus, okStatus := contracts.ParseAgentStatus(*in.Status)
 		if !okStatus {
 			writeJSON(w, http.StatusBadRequest, errBody{Error: "trạng thái Bot phải thuộc: draft, active, paused, archived", Fault: contracts.FaultInput})
 			return
 		}
-		if nextStatus == policy.AgentStatusActive && existing.Status != string(policy.AgentStatusActive) {
+		if nextStatus == contracts.AgentStatusActive && existing.Status != string(contracts.AgentStatusActive) {
 			if rerr := s.verifyAgentReadiness(r.Context(), pr.TenantID, wid, aid, existing.AgentType); rerr != nil {
 				writeJSON(w, http.StatusUnprocessableEntity, errBody{Error: rerr.Error(), Fault: contracts.FaultInput})
 				return

@@ -6,7 +6,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/luannt2002/eais/execution/quota"
 	"github.com/luannt2002/eais/execution/toolcalling"
 	"github.com/luannt2002/eais/intelligence/models"
 	"github.com/luannt2002/eais/pkg/sqlguard"
@@ -57,9 +56,9 @@ func TestPromptCacheComposeAndMessageCoalescerBurst(t *testing.T) {
 		t.Fatalf("unexpected prompt cache split: static=%q dynamic=%q", s, d)
 	}
 
-	c := quota.NewMessageCoalescer(30 * time.Millisecond)
+	c := NewMessageCoalescer(30 * time.Millisecond)
 	var wg sync.WaitGroup
-	results := make([]quota.CoalesceResult, 3)
+	results := make([]CoalesceResult, 3)
 	msgs := []string{"alo", "cho em hoi", "gia can 100kg"}
 	for i, m := range msgs {
 		wg.Add(1)

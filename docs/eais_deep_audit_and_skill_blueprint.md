@@ -47,8 +47,8 @@
 2. **Logic / Architecture Issues còn lại:**
    - `/v1/confirm/redeem` chưa bọc chung với hàm thực thi hành động (dễ xảy ra caller quên kiểm `redeem` trước khi chạy side-effect).
    - `WorkingBrief` chưa tự ghi `last_result_refs` từ kết quả truy hồi/SQL.
-   - `pkg/httpsec/ratelimit.go` và `execution/quota/meter.go` còn state in-memory cục bộ khi chạy nhiều replica.
-   - `core/pipeline/pre_llm_guards.go` còn chứa heuristic sales-bot gắn với cờ `DocsOnly`.
+   - `pkg/httpsec/ratelimit.go` và `execution/quota/types.go` còn state in-memory cục bộ khi chạy nhiều replica.
+   - `execution/pipeline/pre_llm_guards.go` còn chứa heuristic sales-bot gắn với cờ `DocsOnly`.
 3. **Slop, SOLID & Big-O Radar:**
    - Có `165` symbol exported xuất hiện <= 1 lần trong prod (nhiều mục là wrapper đã có caller gián tiếp như `VerifyAuditChain`, `BuildWritePreview`, `ParsePPTXFile`). Đã ghi chi tiết tại [roadmap_sync_gofind_to_eais.md](file:///home/luannt/application/opensource/eais/docs/roadmap_sync_gofind_to_eais.md#L219-L246).
    - Không có vi phạm file > 350 dòng (`OVER_350=0`).

@@ -9,7 +9,7 @@
 | **Policy** | `core/policy/` | RBAC, phạm vi tenant, `Compile()` & `SetRole()` | `go test -count=1 ./core/policy/...` | **YES** |
 | **Decimal** | `core/decimal/` | Số học chính xác tuyệt đối `*big.Rat` | `go test -count=1 ./core/decimal/...` | No |
 | **Tenant** | `core/tenant/` | Nạp pack tenant, runtime bất biến | `go test -count=1 ./core/tenant/...` | No |
-| **Pipeline** | `core/pipeline/` | Điều phối S0–S10 & `routeExecutors` | `go test -count=1 ./core/pipeline/...` | No |
+| **Pipeline** | `execution/pipeline/` | Điều phối S0–S10 & `routeExecutors` | `go test -count=1 ./execution/pipeline/...` | No |
 | **Ingestion** | `data/ingestion/` | Đọc/trích xuất tài liệu đầu vào | `go test -count=1 ./data/ingestion/...` | No |
 | **Normalization** | `data/normalization/` | Chuẩn hóa Unicode, fold, làm sạch văn bản | `go test -count=1 ./data/normalization/...` | No |
 | **Entity Resolution** | `data/entityresolution/` | Nhận diện & giải nhập nhằng thực thể | `go test -count=1 ./data/entityresolution/...` | No |
@@ -20,7 +20,7 @@
 | **Models & Vision Harness** | `intelligence/models/` | Cổng gọi LLM/Vision/Audio/Embed vendor-agnostic, 3-Tier Vision & Image-Gen Harness, ENV config loader | `go test -count=1 ./intelligence/models/...` | No |
 | **Reliability (S9 & Guard)** | `reliability/{guard,validation,grader}` | Lá chắn DLP/Prompt-Leak (`guard`), S9 số liệu `*big.Rat` (`validation`), chấm điểm & chứng chỉ (`grader`) | `go test -count=1 ./reliability/...` | No |
 | **Approvals** | `execution/approvals/` | State machine HITL duyệt hành động | `go test -count=1 ./execution/approvals/...` | No |
-| **Discrepancy** | `execution/discrepancy/` | Pipeline lập phiếu lệch số, idempotency, atomic TX, read-back verify | `go test -count=1 ./execution/discrepancy/...` | No |
+| **Discrepancy** | `plugins/discrepancy/` | Pipeline lập phiếu lệch số, idempotency, atomic TX, read-back verify | `go test -count=1 ./plugins/discrepancy/...` | No |
 | **MCP / Quota / Reports / SQLGuard / Workflow** | `execution/{mcp,quota,reports,sqlguard,workflow}/` | Công cụ thực thi có kiểm soát & báo cáo | `go test -count=1 ./execution/...` | No |
 | **Observability** | `observability/{traces,metrics}` | Chuỗi kiểm toán SHA-256, sanitize log, metrics P50/P95 & Prometheus | `go test -count=1 ./observability/...` | No |
 | **HTTP Security** | `platform/httpsec/` | Middleware bảo mật HTTP, rate limit | `go test -count=1 ./platform/httpsec/...` | **YES** |

@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/core/pipeline/rewrite"
+	"github.com/luannt2002/eais/execution/pipeline/rewrite"
 	"github.com/luannt2002/eais/observability/traces"
 	"github.com/luannt2002/eais/platform/pgstore"
 )

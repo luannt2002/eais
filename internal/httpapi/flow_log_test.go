@@ -13,8 +13,8 @@ import (
 
 	"github.com/luannt2002/eais/core/auth"
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/core/pipeline"
-	"github.com/luannt2002/eais/core/tenant"
+	"github.com/luannt2002/eais/execution/pipeline"
+	"github.com/luannt2002/eais/internal/packloader"
 	"github.com/luannt2002/eais/observability/traces"
 )
 
@@ -35,9 +35,9 @@ func TestFlowLogConfigFromEnv(t *testing.T) {
 }
 
 func TestFlowLogSilenceParityAndFullTrace(t *testing.T) {
-	rt, err := tenant.Load("../../internal/testkit/kb/pack")
+	rt, err := packloader.Load("../../internal/testkit/kb/pack")
 	if err != nil {
-		t.Fatalf("tenant.Load: %v", err)
+		t.Fatalf("packloader.Load: %v", err)
 	}
 	pr := contracts.Principal{
 		ID:       "u-staff",

@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/core/tenant"
+	"github.com/luannt2002/eais/internal/packloader"
 	"github.com/luannt2002/eais/internal/runtime"
 	"github.com/luannt2002/eais/observability/traces"
 )
@@ -27,7 +27,7 @@ func cmdSyncPack(ctx context.Context, args []string, stdout, stderr io.Writer) i
 		return 1
 	}
 	defer st.Close()
-	reg := tenant.NewTenantRegistry()
+	reg := packloader.NewTenantRegistry()
 	for _, raw := range strings.Split(*packsCSV, ",") {
 		dir := strings.TrimSpace(raw)
 		if dir == "" {

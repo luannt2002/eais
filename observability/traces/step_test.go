@@ -272,7 +272,7 @@ func TestRecordValidate(t *testing.T) {
 }
 
 func TestBuildStepsEachSpanMapsToExactlyOneStage(t *testing.T) {
-	files, err := filepath.Glob("../../core/pipeline/*.go")
+	files, err := filepath.Glob("../../execution/pipeline/*.go")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -291,7 +291,7 @@ func TestBuildStepsEachSpanMapsToExactlyOneStage(t *testing.T) {
 		}
 	}
 	if len(seen) < 8 {
-		t.Fatalf("tiền đề: chỉ tìm thấy %d tên span trong core/pipeline (muốn ≥ 8: normalize, resolve, intent, route, execute, retrieve, generate, validate): %v", len(seen), seen)
+		t.Fatalf("tiền đề: chỉ tìm thấy %d tên span trong execution/pipeline (muốn ≥ 8: normalize, resolve, intent, route, execute, retrieve, generate, validate): %v", len(seen), seen)
 	}
 	turn := sampleTurn()
 	turn.Spans = nil

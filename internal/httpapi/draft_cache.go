@@ -11,8 +11,8 @@ import (
 	"golang.org/x/sync/singleflight"
 
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/core/tenant"
 	"github.com/luannt2002/eais/core/tenant/overlay"
+	"github.com/luannt2002/eais/internal/packloader"
 	"github.com/luannt2002/eais/internal/runtime"
 )
 
@@ -114,7 +114,7 @@ func (s *server) resolveAskAppStrict(ctx context.Context, r *http.Request, pr co
 	}
 	bundle := draftRec.Bundle
 	if len(bundle.PackFiles) == 0 {
-		if cs, ok := any(s.st).(tenant.ConfigSyncStore); ok {
+		if cs, ok := any(s.st).(packloader.ConfigSyncStore); ok {
 			if liveSnap, okLive, lerr := cs.LatestConfigVersion(ctx, pr.TenantID); lerr == nil && okLive {
 				bundle = mergeDraftPackFiles(bundle, liveSnap.Bundle.PackFiles)
 			}

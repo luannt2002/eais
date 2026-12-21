@@ -37,7 +37,7 @@
 | Package | Vai trò | Trạng thái nối |
 | :--- | :--- | :--- |
 | `core/brief/` | `WorkingBrief` state machine, caps (50 slot, 200 ký tự), TTL, conflict, ordinal, PII guard | **LIVE (sau flag `EAIS_ENABLE_WORKING_BRIEF`)** + PG RLS + `/v1/brief*` |
-| `core/normalizer/` | Chuẩn hóa tiền VN, khoảng số, ngày tương đối theo `Clock` `+07:00` (0 regex) | **LIVE** (được gọi qua `core/brief/service.go`) |
+| `core/normalizer/` | Chuẩn hóa tiền VN, khoảng số, ngày tương đối theo `Clock` `+07:00` (0 regex) | **LIVE** (được gọi qua `execution/brief/service.go`) |
 | `core/proactive/` | 4 tầng rủi ro, 5 loại mơ hồ, ma trận `Risk×Certainty` (tối đa 1 câu hỏi/lượt) | **PARTIAL** (dùng cho conflict trong `core/brief`, chưa dùng cho tool exec) |
 | `core/telemetry/` | Nhật ký thực thi & token JSON theo schema GoFind, bắt buộc scrubber DLP | **LIVE (sau flag `EAIS_ENABLE_TELEMETRY`)** + `GET /v1/telemetry` |
 | `core/qa/` | QA controls (`X-EAIS-Now`, `X-EAIS-Task-ID`) + adversarial fixture | **LIVE (sau flag `EAIS_QA_CONTROLS`, tắt cứng ở `prod`)** |

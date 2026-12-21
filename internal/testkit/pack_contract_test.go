@@ -12,12 +12,12 @@ import (
 
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/core/decimal"
-	"github.com/luannt2002/eais/core/pipeline"
 	"github.com/luannt2002/eais/core/policy"
-	"github.com/luannt2002/eais/core/tenant"
 	"github.com/luannt2002/eais/data/sourceoftruth"
+	"github.com/luannt2002/eais/execution/pipeline"
 	"github.com/luannt2002/eais/intelligence/models"
 	"github.com/luannt2002/eais/intelligence/rag"
+	"github.com/luannt2002/eais/internal/packloader"
 	"github.com/luannt2002/eais/simulations/fixtures"
 )
 
@@ -35,7 +35,7 @@ func newAskFacts(t *testing.T, factsPath string) *pipeline.Ask {
 
 func newAskWith(t *testing.T, entitiesPath, factsPath string) *pipeline.Ask {
 	t.Helper()
-	rt, err := tenant.Load("pack")
+	rt, err := packloader.Load("pack")
 	if err != nil {
 		t.Fatalf("nạp pack: %v", err)
 	}
@@ -213,7 +213,7 @@ func TestTemplateInjectedNumberRejected(t *testing.T) {
 }
 
 func TestIngestFactHongRejected(t *testing.T) {
-	rt, err := tenant.Load("pack")
+	rt, err := packloader.Load("pack")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -598,7 +598,7 @@ func TestQueryConfirmMultipleClause(t *testing.T) {
 }
 
 func TestCaseBoundaryToleranceEachSourcePair(t *testing.T) {
-	rt, err := tenant.Load("pack")
+	rt, err := packloader.Load("pack")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -785,7 +785,7 @@ func taiLieuPhamVi(acl, scope []string) rag.Document {
 }
 
 func TestScopeFallbackRAGTablePolicy(t *testing.T) {
-	rt, err := tenant.Load("pack")
+	rt, err := packloader.Load("pack")
 	if err != nil {
 		t.Fatalf("nạp pack: %v", err)
 	}

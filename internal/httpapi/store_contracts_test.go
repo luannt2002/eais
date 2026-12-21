@@ -4,7 +4,7 @@ import (
 	"testing"
 
 	"github.com/luannt2002/eais/core/auth"
-	"github.com/luannt2002/eais/core/tenant"
+	"github.com/luannt2002/eais/internal/packloader"
 	"github.com/luannt2002/eais/pkg/safenet"
 	"github.com/luannt2002/eais/platform/pgstore"
 )
@@ -28,7 +28,7 @@ var (
 	_ reportReadStore            = (*pgstore.Store)(nil)
 	_ riskAuditReader            = (*pgstore.Store)(nil)
 	_ sessionRevoker             = (*pgstore.Store)(nil)
-	_ tenant.ConfigSyncStore     = (*pgstore.Store)(nil)
+	_ packloader.ConfigSyncStore = (*pgstore.Store)(nil)
 	_ tenantMemberStore          = (*pgstore.Store)(nil)
 	_ toolCatalogStore           = (*pgstore.Store)(nil)
 	_ workflowRunStore           = (*pgstore.Store)(nil)
@@ -58,7 +58,7 @@ func TestPGStoreSatisfiesAllHTTPAPIContracts(t *testing.T) {
 		{"quotaConsumer", func() bool { _, ok := st.(quotaConsumer); return ok }()},
 		{"reportReadStore", func() bool { _, ok := st.(reportReadStore); return ok }()},
 		{"riskAuditReader", func() bool { _, ok := st.(riskAuditReader); return ok }()},
-		{"tenant.ConfigSyncStore", func() bool { _, ok := st.(tenant.ConfigSyncStore); return ok }()},
+		{"packloader.ConfigSyncStore", func() bool { _, ok := st.(packloader.ConfigSyncStore); return ok }()},
 		{"tenantMemberStore", func() bool { _, ok := st.(tenantMemberStore); return ok }()},
 		{"toolCatalogStore", func() bool { _, ok := st.(toolCatalogStore); return ok }()},
 	}

@@ -11,12 +11,12 @@ import (
 	"time"
 
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/core/pipeline"
-	"github.com/luannt2002/eais/core/tenant"
 	"github.com/luannt2002/eais/data/ingestion"
 	"github.com/luannt2002/eais/evals"
+	"github.com/luannt2002/eais/execution/pipeline"
 	"github.com/luannt2002/eais/intelligence/models"
 	"github.com/luannt2002/eais/intelligence/rag"
+	"github.com/luannt2002/eais/internal/packloader"
 	"github.com/luannt2002/eais/observability/traces"
 	"github.com/luannt2002/eais/platform/pgstore"
 	"go.yaml.in/yaml/v3"
@@ -111,7 +111,7 @@ func Run(cfg Config) (Result, error) {
 		return out, fmt.Errorf("canary chưa hỗ trợ đường PostgreSQL: chạy đường bộ nhớ")
 	}
 	ctx := context.Background()
-	rt, err := tenant.Load(cfg.Pack)
+	rt, err := packloader.Load(cfg.Pack)
 	if err != nil {
 		return out, err
 	}
@@ -226,7 +226,7 @@ func Run(cfg Config) (Result, error) {
 	return out, nil
 }
 
-func checkVariants(ctx context.Context, dir string, rt *tenant.Runtime, sm ingestion.SourceMap) (map[string]int, []string, error) {
+func checkVariants(ctx context.Context, dir string, rt *packloader.Runtime, sm ingestion.SourceMap) (map[string]int, []string, error) {
 	b, err := os.ReadFile(filepath.Join(dir, "manifest.json"))
 	if err != nil {
 		return nil, nil, err

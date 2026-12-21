@@ -12,8 +12,8 @@ import (
 	"time"
 
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/core/tenant"
 	"github.com/luannt2002/eais/execution/nl2sql"
+	"github.com/luannt2002/eais/internal/packloader"
 	"github.com/luannt2002/eais/internal/runtime"
 	"github.com/luannt2002/eais/pkg/httpsec"
 	"github.com/luannt2002/eais/platform/pgstore"
@@ -100,7 +100,7 @@ func TestInitServerStoresFailFastOnBadPathsAndNilPGPool(t *testing.T) {
 	})
 
 	t.Run("pg store with nil pool fails fast", func(t *testing.T) {
-		a := &runtime.App{Store: &pgstore.Store{}, RT: &tenant.Runtime{}}
+		a := &runtime.App{Store: &pgstore.Store{}, RT: &packloader.Runtime{}}
 		a.RT.Meta.Tenant = "t-1"
 		if _, err := initServerStores(a, log); err == nil {
 			t.Fatal("expected fail-fast error when PostgreSQL store initialization fails")

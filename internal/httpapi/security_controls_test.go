@@ -19,12 +19,12 @@ import (
 	"time"
 
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/core/pipeline"
 	"github.com/luannt2002/eais/core/policy"
-	"github.com/luannt2002/eais/core/tenant"
 	"github.com/luannt2002/eais/core/tenant/meta"
 	evalrag "github.com/luannt2002/eais/evals/rag"
 	"github.com/luannt2002/eais/execution/approvals"
+	"github.com/luannt2002/eais/execution/pipeline"
+	"github.com/luannt2002/eais/internal/packloader"
 	"github.com/luannt2002/eais/internal/runtime"
 	"github.com/luannt2002/eais/observability/traces"
 	"github.com/luannt2002/eais/platform/pgstore"
@@ -42,7 +42,7 @@ func buildMinimalTenantApp(t *testing.T, tenantID string, st *memStore) *runtime
 			Scope:        policy.ScopeAttribute,
 		},
 	})
-	rt := &tenant.Runtime{
+	rt := &packloader.Runtime{
 		Meta:        meta.Meta{Tenant: tenantID, Timezone: "Asia/Ho_Chi_Minh"},
 		Policy:      pol,
 		Location:    time.UTC,

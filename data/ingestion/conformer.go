@@ -8,14 +8,14 @@ import (
 	"time"
 
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/core/tenant"
 	"github.com/luannt2002/eais/data/entityresolution"
 	"github.com/luannt2002/eais/data/normalization"
+	"github.com/luannt2002/eais/internal/packloader"
 )
 
 type conformer struct {
 	ctx  context.Context
-	rt   *tenant.Runtime
+	rt   *packloader.Runtime
 	spec SourceSpec
 	def  interface {
 		InRange(string) error

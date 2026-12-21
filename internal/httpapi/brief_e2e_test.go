@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/luannt2002/eais/core/brief"
 	"github.com/luannt2002/eais/core/contracts"
+	"github.com/luannt2002/eais/execution/brief"
 )
 
 type briefCapableStore struct {

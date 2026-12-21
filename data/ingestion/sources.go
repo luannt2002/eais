@@ -8,7 +8,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/luannt2002/eais/core/tenant"
+	"github.com/luannt2002/eais/internal/packloader"
 	"go.yaml.in/yaml/v3"
 )
 
@@ -78,7 +78,7 @@ func (sm SourceMap) EffectiveResendWindow() time.Duration {
 	return resendWindow
 }
 
-func LoadSources(path string, rt *tenant.Runtime) (SourceMap, error) {
+func LoadSources(path string, rt *packloader.Runtime) (SourceMap, error) {
 	b, err := os.ReadFile(path)
 	if err != nil {
 		return SourceMap{}, err
@@ -86,7 +86,7 @@ func LoadSources(path string, rt *tenant.Runtime) (SourceMap, error) {
 	return LoadSourcesBytes(path, b, rt)
 }
 
-func LoadSourcesBytes(name string, b []byte, rt *tenant.Runtime) (SourceMap, error) {
+func LoadSourcesBytes(name string, b []byte, rt *packloader.Runtime) (SourceMap, error) {
 	var sm SourceMap
 	dec := yaml.NewDecoder(bytes.NewReader(b))
 	dec.KnownFields(true)
@@ -100,7 +100,7 @@ func LoadSourcesBytes(name string, b []byte, rt *tenant.Runtime) (SourceMap, err
 	return compiled, nil
 }
 
-func CompileSources(sm SourceMap, rt *tenant.Runtime) (SourceMap, error) {
+func CompileSources(sm SourceMap, rt *packloader.Runtime) (SourceMap, error) {
 	var errs []string
 	fail := func(f string, a ...any) { errs = append(errs, fmt.Sprintf(f, a...)) }
 	if sm.EntitiesFile == "" {

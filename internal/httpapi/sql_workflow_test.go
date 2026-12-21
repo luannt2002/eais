@@ -10,17 +10,17 @@ import (
 
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/core/policy"
-	"github.com/luannt2002/eais/core/tenant"
 	"github.com/luannt2002/eais/core/tenant/meta"
 	"github.com/luannt2002/eais/execution/approvals"
 	"github.com/luannt2002/eais/execution/nl2sql"
+	"github.com/luannt2002/eais/internal/packloader"
 	"github.com/luannt2002/eais/internal/runtime"
 )
 
 func TestSQLReportTemplatesHTTPRoundTripAndSafety(t *testing.T) {
 	var pol policy.Policy
 	pol.SetRole("admin", policy.RoleDef{Capabilities: []string{"knowledge.read"}, Scope: "all"})
-	rt := &tenant.Runtime{Policy: pol, Meta: meta.Meta{Tenant: "t1"}}
+	rt := &packloader.Runtime{Policy: pol, Meta: meta.Meta{Tenant: "t1"}}
 	s := &server{
 		app:          &runtime.App{RT: rt},
 		sqlTemplates: nl2sql.NewSQLTemplateRegistry(),
@@ -90,7 +90,7 @@ func TestSQLReportTemplatesHTTPRoundTripAndSafety(t *testing.T) {
 }
 
 func TestToolSQLValidateEnforcesWritePolicyAndAllowedTables(t *testing.T) {
-	rt := &tenant.Runtime{Meta: meta.Meta{Tenant: "t1"}}
+	rt := &packloader.Runtime{Meta: meta.Meta{Tenant: "t1"}}
 	s := &server{app: &runtime.App{RT: rt}}
 	staff := contracts.Principal{ID: "u-staff", TenantID: "t1", Kind: contracts.PrincipalUser, Roles: []string{"staff"}}
 
@@ -120,7 +120,7 @@ func TestToolSQLValidateEnforcesWritePolicyAndAllowedTables(t *testing.T) {
 }
 
 func TestToolSQLPackWorkspaceIsolationAndCustomSensitiveColumns(t *testing.T) {
-	rt := &tenant.Runtime{Meta: meta.Meta{Tenant: "t1"}}
+	rt := &packloader.Runtime{Meta: meta.Meta{Tenant: "t1"}}
 	s := &server{
 		app:          &runtime.App{RT: rt},
 		sqlTemplates: nl2sql.NewSQLTemplateRegistry(),
@@ -172,7 +172,7 @@ func TestToolSQLPackWorkspaceIsolationAndCustomSensitiveColumns(t *testing.T) {
 }
 
 func TestToolSQLWritePreviewAndCache(t *testing.T) {
-	rt := &tenant.Runtime{Meta: meta.Meta{Tenant: "t1"}}
+	rt := &packloader.Runtime{Meta: meta.Meta{Tenant: "t1"}}
 	s := &server{
 		app:          &runtime.App{RT: rt},
 		sqlPlanCache: nl2sql.NewSQLPlanCache(5 * 60 * 1e9),
@@ -217,7 +217,7 @@ func TestToolSQLWritePreviewAndCache(t *testing.T) {
 
 	var pol policy.Policy
 	pol.SetRole("admin", policy.RoleDef{Capabilities: []string{"*"}, Scope: "all"})
-	s.app = &runtime.App{RT: &tenant.Runtime{Policy: pol, Meta: meta.Meta{Tenant: "t1"}}}
+	s.app = &runtime.App{RT: &packloader.Runtime{Policy: pol, Meta: meta.Meta{Tenant: "t1"}}}
 	s.approvals = approvals.NewMemoryStore(16)
 	approver := contracts.Principal{ID: "u-approver", TenantID: "t1", Kind: contracts.PrincipalUser, Roles: []string{"admin"}}
 	submitBody := `{

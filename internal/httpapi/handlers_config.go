@@ -9,8 +9,8 @@ import (
 	"time"
 
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/core/tenant"
 	"github.com/luannt2002/eais/core/tenant/overlay"
+	"github.com/luannt2002/eais/internal/packloader"
 	"github.com/luannt2002/eais/internal/runtime"
 	"github.com/luannt2002/eais/observability/traces"
 	"github.com/luannt2002/eais/platform/pgstore"
@@ -30,7 +30,7 @@ func (s *server) tenantConfigGet(w http.ResponseWriter, r *http.Request, pr cont
 		writeJSON(w, http.StatusForbidden, errBody{Error: "tenant chưa được nạp trên máy chủ", Fault: contracts.FaultPolicy})
 		return
 	}
-	cs, ok := any(s.st).(tenant.ConfigSyncStore)
+	cs, ok := any(s.st).(packloader.ConfigSyncStore)
 	if !ok {
 		writeJSON(w, http.StatusNotImplemented, errBody{Error: "kho lưu trữ chưa hỗ trợ đọc cấu hình DB", Fault: contracts.FaultCode})
 		return
@@ -66,7 +66,7 @@ func (s *server) tenantConfigUpdate(w http.ResponseWriter, r *http.Request, pr c
 		writeJSON(w, http.StatusForbidden, errBody{Error: "cần quyền quản trị toàn phạm vi để cập nhật cấu hình bot", Fault: contracts.FaultPolicy})
 		return
 	}
-	cs, ok := any(s.st).(tenant.ConfigSyncStore)
+	cs, ok := any(s.st).(packloader.ConfigSyncStore)
 	if !ok {
 		writeJSON(w, http.StatusNotImplemented, errBody{Error: "kho lưu trữ chưa hỗ trợ lưu cấu hình DB", Fault: contracts.FaultCode})
 		return
@@ -90,7 +90,7 @@ func (s *server) tenantConfigUpdate(w http.ResponseWriter, r *http.Request, pr c
 		return
 	}
 	if len(body.Bundle.PackFiles) > 0 {
-		rt, err := tenant.LoadFromBundle(body.Bundle, "db:"+string(pr.TenantID))
+		rt, err := packloader.LoadFromBundle(body.Bundle, "db:"+string(pr.TenantID))
 		if err != nil {
 			writeJSON(w, http.StatusUnprocessableEntity, errBody{Error: err.Error(), Fault: contracts.FaultInput})
 			return
@@ -310,7 +310,7 @@ func (s *server) startCrossPodSync(ctx context.Context) {
 				if s.sqlPlanCache != nil {
 					s.sqlPlanCache.InvalidateTenant(string(tid))
 				}
-				cs, ok := any(s.st).(tenant.ConfigSyncStore)
+				cs, ok := any(s.st).(packloader.ConfigSyncStore)
 				if !ok {
 					return
 				}

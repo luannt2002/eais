@@ -27,7 +27,7 @@ This document maps modern **Teacher-to-Harness Distillation** research (optimizi
    - `intelligence/models/vision.go`: enforces closed JSON (`doc_type`, `ocr_text`, `visual_summary`, `fields`, `confidence`, `anomalies[]`, `unreadable_regions[]`).
 3. **Tier 3 — Post-LLM Deterministic Guard & Scoring:**
    - `intelligence/models/vision_harness_pipeline.go` (`RecoverModelJSON`): strips markdown fences & trailing commas; cleanly isolates `parse_fail` from `ok`.
-   - `core/pipeline/media_preprocess.go`: blocks `VISUAL_PROMPT_INJECTION` (including `suspected_injection` anomaly flags) before S8.
+   - `execution/pipeline/media_preprocess.go`: blocks `VISUAL_PROMPT_INJECTION` (including `suspected_injection` anomaly flags) before S8.
 
 ---
 

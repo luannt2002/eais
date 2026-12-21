@@ -10,12 +10,12 @@ import (
 	"time"
 
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/core/pipeline"
-	"github.com/luannt2002/eais/core/tenant"
 	"github.com/luannt2002/eais/data/entityresolution"
 	"github.com/luannt2002/eais/data/sourceoftruth"
+	"github.com/luannt2002/eais/execution/pipeline"
 	"github.com/luannt2002/eais/intelligence/models"
 	"github.com/luannt2002/eais/intelligence/rag"
+	"github.com/luannt2002/eais/internal/packloader"
 	"github.com/luannt2002/eais/platform/pgstore"
 )
 
@@ -129,7 +129,7 @@ func TestCorpusKnowledgeDuplicateComputeViaPG(t *testing.T) {
 }
 
 func TestQuantityHoiDuplicateCompute(t *testing.T) {
-	rt, err := tenant.Load("pack")
+	rt, err := packloader.Load("pack")
 	if err != nil {
 		t.Fatalf("pack trung tính: %v", err)
 	}

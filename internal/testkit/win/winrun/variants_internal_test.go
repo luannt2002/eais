@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/luannt2002/eais/core/tenant"
 	"github.com/luannt2002/eais/data/ingestion"
+	"github.com/luannt2002/eais/internal/packloader"
 	"github.com/luannt2002/eais/internal/testkit/win/gen"
 )
 
@@ -17,7 +17,7 @@ func TestCheckVariantsOnAllowedLech(t *testing.T) {
 	if err := gen.Generate("../world.json", dir, "functional", 42); err != nil {
 		t.Fatal(err)
 	}
-	rt, err := tenant.Load("../../pack")
+	rt, err := packloader.Load("../../pack")
 	if err != nil {
 		t.Fatal(err)
 	}

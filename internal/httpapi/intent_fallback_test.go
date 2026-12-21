@@ -10,12 +10,12 @@ import (
 	"time"
 
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/core/tenant"
 	"github.com/luannt2002/eais/intelligence/models"
 	"github.com/luannt2002/eais/intelligence/rag"
+	"github.com/luannt2002/eais/internal/packloader"
 )
 
-func exampleApp(t *testing.T, st runtime.Store, rt *tenant.Runtime, docsDir string) *runtime.App {
+func exampleApp(t *testing.T, st runtime.Store, rt *packloader.Runtime, docsDir string) *runtime.App {
 	t.Helper()
 	docs, err := rag.LoadMarkdown(docsDir, rt.Meta.Tenant)
 	if err != nil {
@@ -31,9 +31,9 @@ func exampleApp(t *testing.T, st runtime.Store, rt *tenant.Runtime, docsDir stri
 	return a
 }
 
-func loadExamplePack(t *testing.T, tenantID string) *tenant.Runtime {
+func loadExamplePack(t *testing.T, tenantID string) *packloader.Runtime {
 	t.Helper()
-	rt, err := tenant.Load(repoPath("internal/testkit/kb/pack"))
+	rt, err := packloader.Load(repoPath("internal/testkit/kb/pack"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,7 +72,7 @@ func TestDuPhongS4TheoPack(t *testing.T) {
 	if r, _ := ask(exampleApp(t, newMemStore(), bat, repoPath("internal/testkit/kb/docs")), "Căng tin mở cửa vào cuối tuần không?"); r.Outcome != contracts.OutcomeOutOfScope {
 		t.Errorf("bật, câu ngoài kho: muốn OUT_OF_SCOPE, được %s → %q", r.Outcome, r.Answer)
 	}
-	ct, err := tenant.Load(repoPath("internal/testkit/pack"))
+	ct, err := packloader.Load(repoPath("internal/testkit/pack"))
 	if err != nil {
 		t.Fatal(err)
 	}

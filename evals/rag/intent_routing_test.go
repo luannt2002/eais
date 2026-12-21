@@ -16,11 +16,11 @@ import (
 	"time"
 
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/core/pipeline"
 	"github.com/luannt2002/eais/core/policy"
-	"github.com/luannt2002/eais/core/tenant"
+	"github.com/luannt2002/eais/execution/pipeline"
 	"github.com/luannt2002/eais/intelligence/models"
 	"github.com/luannt2002/eais/intelligence/rag"
+	"github.com/luannt2002/eais/internal/packloader"
 	"github.com/luannt2002/eais/simulations/fixtures"
 	"go.yaml.in/yaml/v3"
 )
@@ -99,7 +99,7 @@ func TestS4PhuongAn(t *testing.T) {
 	}
 }
 
-func phuVaiTaiLieu(rt *tenant.Runtime, docs []rag.Document) []string {
+func phuVaiTaiLieu(rt *packloader.Runtime, docs []rag.Document) []string {
 	var them []string
 	for _, d := range docs {
 		for _, v := range d.ACL {
@@ -166,9 +166,9 @@ func ngayS4(bo s4Bo, c s4Cau) (time.Time, error) {
 	return ngayS7(s7Bo{NgayMacDinh: bo.NgayMacDinh}, c.s7Cau)
 }
 
-func napPack(t *testing.T) *tenant.Runtime {
+func napPack(t *testing.T) *packloader.Runtime {
 	t.Helper()
-	rt, err := tenant.Load(s7Pack)
+	rt, err := packloader.Load(s7Pack)
 	if err != nil {
 		t.Fatal(err)
 	}

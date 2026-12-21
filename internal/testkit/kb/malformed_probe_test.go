@@ -11,12 +11,12 @@ import (
 	"golang.org/x/text/unicode/norm"
 
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/core/pipeline"
-	"github.com/luannt2002/eais/core/tenant"
 	"github.com/luannt2002/eais/data/entityresolution"
 	"github.com/luannt2002/eais/data/sourceoftruth"
+	"github.com/luannt2002/eais/execution/pipeline"
 	"github.com/luannt2002/eais/intelligence/models"
 	"github.com/luannt2002/eais/intelligence/rag"
+	"github.com/luannt2002/eais/internal/packloader"
 )
 
 type thamDo struct {
@@ -83,7 +83,7 @@ func khoTam(t *testing.T, them map[string]string) string {
 }
 
 func TestThamDoKieuHongRAG(t *testing.T) {
-	rt, err := tenant.Load("pack")
+	rt, err := packloader.Load("pack")
 	if err != nil {
 		t.Fatal(err)
 	}

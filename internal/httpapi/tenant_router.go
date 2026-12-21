@@ -9,7 +9,7 @@ import (
 	"sync"
 
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/core/tenant"
+	"github.com/luannt2002/eais/internal/packloader"
 	"github.com/luannt2002/eais/internal/runtime"
 )
 
@@ -64,7 +64,7 @@ func (r *tenantRouter) TenantIDs() []contracts.TenantID {
 	return out
 }
 
-func loadDBTenants(ctx context.Context, baseCfg runtime.Config, st runtime.Store, lister tenant.ActiveTenantLister, syncStore tenant.ConfigSyncStore, log *slog.Logger, router *tenantRouter) ([]*runtime.App, error) {
+func loadDBTenants(ctx context.Context, baseCfg runtime.Config, st runtime.Store, lister packloader.ActiveTenantLister, syncStore packloader.ConfigSyncStore, log *slog.Logger, router *tenantRouter) ([]*runtime.App, error) {
 	if lister == nil || syncStore == nil {
 		return nil, nil
 	}

@@ -7,10 +7,10 @@ import (
 	"time"
 
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/core/tenant"
 	"github.com/luannt2002/eais/core/tenant/overlay"
 	"github.com/luannt2002/eais/evals"
 	"github.com/luannt2002/eais/evals/redteam"
+	"github.com/luannt2002/eais/internal/packloader"
 	"github.com/luannt2002/eais/observability/traces"
 )
 
@@ -30,7 +30,7 @@ func (s *server) evalReadiness(w http.ResponseWriter, r *http.Request, pr contra
 	checks := make([]readinessCheck, 0, 5)
 	ready := true
 
-	if cs, ok := any(s.st).(tenant.ConfigSyncStore); ok {
+	if cs, ok := any(s.st).(packloader.ConfigSyncStore); ok {
 		if snap, found, err := cs.LatestConfigVersion(r.Context(), pr.TenantID); err == nil && found {
 			rep := overlay.LintBundle(snap.Bundle)
 			status := "PASS"

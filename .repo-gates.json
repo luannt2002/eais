@@ -7,6 +7,7 @@
     "reliability",
     "observability",
     "execution",
+    "plugins",
     "platform",
     "cmd",
     "internal",
@@ -68,7 +69,8 @@
     "intelligence/router/",
     "intelligence/rag/",
     "reliability/",
-    "execution/"
+    "execution/",
+    "plugins/"
   ],
   "no_mode_branch_prefixes": [
     "pkg/",
@@ -79,20 +81,21 @@
     "intelligence/rag/",
     "intelligence/models/",
     "reliability/",
-    "execution/"
+    "execution/",
+    "plugins/"
   ],
   "slice_map_pairs": [
     {
       "slice_file": "core/contracts/route.go",
       "slice_var": "implementedRoutes",
-      "map_file": "core/pipeline/route_executors.go",
+      "map_file": "execution/pipeline/route_executors.go",
       "map_var": "routeExecutors"
     }
   ],
   "required_struct_fields": [
     {
       "prefixes": [
-        "core/pipeline/",
+        "execution/pipeline/",
         "cmd/eais/"
       ],
       "struct_name": "KnowledgeQuery",

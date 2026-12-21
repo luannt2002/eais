@@ -10,12 +10,12 @@ import (
 	"errors"
 	"fmt"
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/core/pipeline"
-	"github.com/luannt2002/eais/core/tenant"
 	"github.com/luannt2002/eais/data/ingestion"
 	"github.com/luannt2002/eais/data/normalization"
+	"github.com/luannt2002/eais/execution/pipeline"
 	"github.com/luannt2002/eais/intelligence/models"
 	"github.com/luannt2002/eais/intelligence/rag"
+	"github.com/luannt2002/eais/internal/packloader"
 	"github.com/luannt2002/eais/observability/traces"
 	"github.com/luannt2002/eais/platform/pgstore"
 	"go.yaml.in/yaml/v3"
@@ -51,7 +51,7 @@ func TestCaseStudy(t *testing.T) {
 		t.Fatal(err)
 	}
 	base := filepath.Dir(path)
-	rt, err := tenant.Load(resolvePath(base, run.Pack))
+	rt, err := packloader.Load(resolvePath(base, run.Pack))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -1257,7 +1257,7 @@ type doiChung struct {
 type doiChungKho struct {
 	s   *pgstore.Store
 	tid contracts.TenantID
-	rt  *tenant.Runtime
+	rt  *packloader.Runtime
 	now time.Time
 }
 

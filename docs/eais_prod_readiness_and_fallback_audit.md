@@ -21,14 +21,14 @@
 ### 1.2. Những Flow Bị Lệch, Trùng Lặp hoặc Nối Nửa Vời
 
 1. **Định tuyến `/v1/ask` ↔ Project DB (`StructuredQuery`) bị đặt ngược:**
-   - Ở [ask.go](file:///home/luannt/application/opensource/eais/core/pipeline/ask.go#L173-L185), `StructuredQuery.TryStructuredQuery` chỉ chạy khi `plan.Route == RouteReject && plan.Outcome == OutcomeOutOfScope` (làm fallback cuối).
+   - Ở [ask.go](file:///home/luannt/application/opensource/eais/execution/pipeline/ask.go#L173-L185), `StructuredQuery.TryStructuredQuery` chỉ chạy khi `plan.Route == RouteReject && plan.Outcome == OutcomeOutOfScope` (làm fallback cuối).
    - Vì `applyDocsOnlyFallback(&plan)` chạy ở dòng 173 *trước* dòng 184, nếu `DocsOnly` bật hoặc câu hỏi DB vô tình chạm rule RAG/Metric thì **nhánh DB không bao giờ chạy**.
 2. **2 Cơ chế xác nhận hành động song song, nhưng `ConfirmToken` chưa bảo vệ hành động nào:**
    - [handlers_confirm.go](file:///home/luannt/application/opensource/eais/internal/httpapi/handlers_confirm.go#L71-L99) chỉ xác minh/tiêu thụ token và trả `{"confirmed": true}`. Nó **chưa nối** vào `/v1/tools/execute/{tool_name}`, `/v1/tools/sql/write-preview`, hay `/v1/approvals/{id}/decide`.
    - Cùng lúc tồn tại `execution/approvals` (4-Eyes HITL) và `execution/confirmtoken` (1-Eyes parameter-bound).
 3. **2 Engine DAG trùng vai:** `execution/workflow/` (0 caller prod) vs `core/planner/` (chưa nối vào flow prod).
 4. **Nhiều khối chưa nối prod (Unwired Building Blocks):** `core/planner`, `intelligence/models/prompt_cache.go`, chat_stream ([handlers_stream.go](file:///home/luannt/application/opensource/eais/internal/httpapi/handlers_stream.go) chỉ stream stage-event), `intelligence/rag/retrieve/` (fusion/cliff-filter), `core/proactive` (chỉ mới dùng cho conflict của Brief).
-5. **Nghiệp vụ đặc thù bị nhét vào lõi chung:** `execution/reconcile/`, `execution/discrepancy/`, `/v1/reports/*`, `/v1/commands/*`, và nhánh sales-bot `isCustomerLeadHandoff` trong `core/pipeline/pre_llm_guards.go`.
+5. **Nghiệp vụ đặc thù bị nhét vào lõi chung:** `execution/reconcile/`, `execution/discrepancy/`, `/v1/reports/*`, `/v1/commands/*`, và nhánh sales-bot `isCustomerLeadHandoff` trong `execution/pipeline/pre_llm_guards.go`.
 
 ---
 
@@ -62,7 +62,7 @@
 | Hạng mục | Quyết định | Lý do |
 | :--- | :---: | :--- |
 | `execution/workflow/` | **Xóa** | 0 caller prod, trùng lặp với `core/planner/`. |
-| `isCustomerLeadHandoff` (`core/pipeline/pre_llm_guards.go`) | **Xóa khỏi core** | Logic sales-bot lạc chỗ trong nền tảng dữ liệu nội bộ. |
+| `isCustomerLeadHandoff` (`execution/pipeline/pre_llm_guards.go`) | **Xóa khỏi core** | Logic sales-bot lạc chỗ trong nền tảng dữ liệu nội bộ. |
 | `execution/reconcile/`, `execution/discrepancy/`, `/v1/reports/*` | **Tách repo / Cắt khỏi Core** | Nghiệp vụ đối soát đặc thù, làm phình API surface. |
 | `core/planner/`, `prompt_cache.go`, `chat_stream.go`, `retrieve/` fusion | **Đóng băng (Freeze)** | Chưa nối prod, chưa có số đo ROI thật. |
 | API/UI Lab nội bộ (`mcnemar`, `redteam`, `inspector`, `qa`) | **Tách khỏi Prod build mặc định** | Chỉ chạy ở staging/eval profile. |
@@ -109,7 +109,7 @@ Trong môi trường doanh nghiệp thật (Ngân hàng, Tài chính/Kế toán,
 | 8 | [ratelimit.go:172-180](file:///home/luannt/application/opensource/eais/platform/httpsec/ratelimit.go#L172-L180), [enterprise_wiring.go:275](file:///home/luannt/application/opensource/eais/internal/runtime/enterprise_wiring.go#L275), [tool_executor.go:114](file:///home/luannt/application/opensource/eais/internal/runtime/tool_executor.go#L114) | `EnvRPM`, `ParseBoolEnvDefault`, `configTimeout`: gặp giá trị rác (vd `EAIS_ASK_RPM=abc`, `EAIS_CRAG_ENABLED=yes1`) → **âm thầm dùng giá trị fallback** | Typo trong file `.env` / Helm chart không bao giờ bị phát hiện lúc deploy. | **Chỉ dùng default khi biến RỖNG (`""`)**. Nếu biến có giá trị mà parse lỗi → **đá lỗi boot ngay**. |
 | 9 | [handlers_tool_exec.go:23](file:///home/luannt/application/opensource/eais/internal/httpapi/handlers_tool_exec.go#L23) | `var defaultToolDLP, _ = guard.NewDLPGuard("vn_standard", nil)` — **bỏ qua lỗi `_`** | Nếu profile DLP hỏng, `defaultToolDLP` thành `nil` và tool output không được lọc PII. | Dùng `must` / khởi tạo trả lỗi ở `Serve` và **fail-fast** nếu DLP không khởi tạo được. |
 | 10 | [bootstrap.go:27-34](file:///home/luannt/application/opensource/eais/internal/httpapi/bootstrap.go#L27-L34) | `EAIS_FAILURE_FLYWHEEL_PATH` được đặt nhưng mở file lỗi → nuốt lỗi, `failures = nil` | Cấu hình ghi nhận lỗi thất bại âm thầm không hoạt động. | Nếu đã đặt env mà không mở được file → **đá lỗi boot**. |
-| 11 | [ask.go:173-185](file:///home/luannt/application/opensource/eais/core/pipeline/ask.go#L173-L185) & [grounded_fallback.go:91-105](file:///home/luannt/application/opensource/eais/core/pipeline/grounded_fallback.go#L91-L105) | `applyDocsOnlyFallback` ép `RouteClarification` → `RouteRAG`; còn `StructuredQuery` bị đẩy làm fallback của `RouteReject` | Hai nhánh fallback đè lên nhau làm rối định tuyến Docs vs DB, khó debug khi tenant có cả tài liệu lẫn DB. | **Gỡ 2 fallback chắp vá này**; thay bằng 1 bộ định tuyến S4 tường minh (Docs / DB / Hybrid / Clarify / Reject). |
+| 11 | [ask.go:173-185](file:///home/luannt/application/opensource/eais/execution/pipeline/ask.go#L173-L185) & [grounded_fallback.go:91-105](file:///home/luannt/application/opensource/eais/core/pipeline/grounded_fallback.go#L91-L105) | `applyDocsOnlyFallback` ép `RouteClarification` → `RouteRAG`; còn `StructuredQuery` bị đẩy làm fallback của `RouteReject` | Hai nhánh fallback đè lên nhau làm rối định tuyến Docs vs DB, khó debug khi tenant có cả tài liệu lẫn DB. | **Gỡ 2 fallback chắp vá này**; thay bằng 1 bộ định tuyến S4 tường minh (Docs / DB / Hybrid / Clarify / Reject). |
 
 ---
 

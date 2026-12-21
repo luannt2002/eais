@@ -5,16 +5,16 @@ import (
 	"log/slog"
 	"testing"
 
-	"github.com/luannt2002/eais/core/tenant"
 	"github.com/luannt2002/eais/core/tenant/meta"
 	"github.com/luannt2002/eais/intelligence/rag"
+	"github.com/luannt2002/eais/internal/packloader"
 	"github.com/luannt2002/eais/platform/pgstore"
 )
 
 func TestConfigureKnowledgeWiresBM25AndBoostEngine(t *testing.T) {
 	ps := &pgstore.Store{}
 	a := &App{
-		RT: &tenant.Runtime{
+		RT: &packloader.Runtime{
 			Meta: meta.Meta{
 				LexicalScoring:           meta.LexicalBM25,
 				RetrievalCacheTTLSeconds: 120,

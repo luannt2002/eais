@@ -13,9 +13,7 @@ import (
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/data/ingestion"
 	"github.com/luannt2002/eais/execution/approvals"
-	"github.com/luannt2002/eais/execution/confirmtoken"
 	"github.com/luannt2002/eais/execution/nl2sql"
-	"github.com/luannt2002/eais/execution/quota"
 	"github.com/luannt2002/eais/internal/config"
 	"github.com/luannt2002/eais/internal/runtime"
 	"github.com/luannt2002/eais/observability/traces"
@@ -71,7 +69,7 @@ type server struct {
 	roomContext          *roomContextStore
 	configLocks          *runtime.KeyedMutex
 	draftCache           *draftAppCache
-	coalescer            *quota.MessageCoalescer
+	coalescer            *MessageCoalescer
 	revokedBefore        sync.Map
 	tenantLockMu         sync.Mutex
 	tenantIngestMu       map[contracts.TenantID]*sync.Mutex
@@ -80,7 +78,7 @@ type server struct {
 	sqlPacks             *nl2sql.SQLPackStore
 	sqlPlanCache         *nl2sql.SQLPlanCache
 	sqlPricing           sqlCostPricing
-	confirm              *confirmtoken.Service
+	confirm              *approvals.ConfirmService
 	toolDLP              *guardrails.DLPGuard
 }
 
@@ -116,9 +114,9 @@ func newServerWithConfig(a *runtime.App, principals map[string]contracts.Princip
 	if err != nil {
 		return nil, fmt.Errorf("init tool DLP guard: %w", err)
 	}
-	var coalescer *quota.MessageCoalescer
+	var coalescer *MessageCoalescer
 	if cfg.RateLimit.CoalesceWindow > 0 {
-		coalescer = quota.NewMessageCoalescer(cfg.RateLimit.CoalesceWindow)
+		coalescer = NewMessageCoalescer(cfg.RateLimit.CoalesceWindow)
 	}
 	srv := &server{
 		app:                  a,

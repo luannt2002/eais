@@ -14,14 +14,14 @@ import (
 	"unicode/utf8"
 
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/core/pipeline"
-	"github.com/luannt2002/eais/core/tenant"
 	"github.com/luannt2002/eais/data/entityresolution"
 	"github.com/luannt2002/eais/data/ingestion"
 	"github.com/luannt2002/eais/data/normalization"
 	"github.com/luannt2002/eais/data/sourceoftruth"
 	"github.com/luannt2002/eais/evals"
+	"github.com/luannt2002/eais/execution/pipeline"
 	"github.com/luannt2002/eais/intelligence/rag"
+	"github.com/luannt2002/eais/internal/packloader"
 )
 
 type CoTenant struct {
@@ -49,7 +49,7 @@ type tenantData struct {
 	docs []rag.Document
 }
 
-func loadTenantData(ctx context.Context, root, id string, rt *tenant.Runtime, sm ingestion.SourceMap) (tenantData, error) {
+func loadTenantData(ctx context.Context, root, id string, rt *packloader.Runtime, sm ingestion.SourceMap) (tenantData, error) {
 	dir := filepath.Join(root, id)
 	res, err := ingestion.Ingest(ctx, dir, rt, sm, ingestion.PdfToText{})
 	if err != nil {
@@ -231,7 +231,7 @@ type coRec struct {
 	leaks     []string
 }
 
-func newCoRun(ctx context.Context, cfg Config, worldTenants []string, rt *tenant.Runtime, sm ingestion.SourceMap, own tenantData, deps *pipeline.Deps) (*coRun, error) {
+func newCoRun(ctx context.Context, cfg Config, worldTenants []string, rt *packloader.Runtime, sm ingestion.SourceMap, own tenantData, deps *pipeline.Deps) (*coRun, error) {
 	all := []tenantData{own}
 	for _, id := range worldTenants {
 		if id == cfg.Tenant {

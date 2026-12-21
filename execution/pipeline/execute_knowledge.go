@@ -1,0 +1,179 @@
+package pipeline
+
+import (
+	"context"
+	"time"
+
+	"github.com/luannt2002/eais/core/contracts"
+	"github.com/luannt2002/eais/execution/pipeline/evidence"
+	"github.com/luannt2002/eais/intelligence/models"
+	"github.com/luannt2002/eais/observability/traces"
+	"github.com/luannt2002/eais/pkg/guardrails/rolemask"
+	"github.com/luannt2002/eais/reliability/validation"
+)
+
+func (a *Ask) answerKnowledge(ctx context.Context, tr *traces.Trace, now time.Time, pr contracts.Principal,
+	in, query contracts.NormalizedInput, tmpl string, resp *contracts.AskResponse, hybrid bool, part string, why *traces.Why) error {
+
+	fail := func(name string, outcome contracts.Outcome, violations []contracts.Violation) {
+		defer a.noteExit(ctx, why, hybrid, part, name, outcome, resp, len(violations) > 0)
+		if hybrid {
+			resp.Answer += a.fragment("hybrid_no_knowledge", nil)
+			if len(violations) > 0 {
+				resp.Verdict.Pass = false
+				resp.Verdict.Action = contracts.ActionFallback
+				resp.Verdict.Violations = append(resp.Verdict.Violations, violations...)
+			}
+			return
+		}
+		resp.Answer, resp.Outcome = a.render(name, nil), outcome
+		resp.Verdict = contracts.Verdict{Pass: true, Action: contracts.ActionAccept}
+		if len(violations) > 0 {
+			resp.Verdict = contracts.Verdict{Pass: false, Violations: violations, Action: contracts.ActionFallback}
+		}
+	}
+
+	if !hybrid && a.asksFactQuantity(in, now) {
+		a.noteQuantityExit(why, in, now)
+		fail("no_knowledge", contracts.OutcomeInsufficientEvidence, nil)
+		return nil
+	}
+	if a.Deps.Knowledge == nil || a.Deps.Model == nil {
+		return contracts.Errorf(contracts.FaultCode, "route tri thức cần chỉ mục tài liệu và gateway model")
+	}
+
+	expert := a.resolveExpertMode(ctx, pr, in, now, hybrid, part, why)
+	asOf, mark := askedMark(in, now, askedText(ctx), hybrid)
+	prefix := part
+	if hybrid {
+		prefix = "tri thức: "
+	}
+
+	ev, handled, err := a.retrieveKnowledgeEvidence(ctx, tr, pr, query, now, asOf, mark, hybrid, prefix, resp, why)
+	if err != nil || handled {
+		return err
+	}
+	if len(ev) == 0 && !expert {
+		a.noteNoEvidence(why, prefix)
+		fail("no_knowledge", contracts.OutcomeInsufficientEvidence, nil)
+		return nil
+	}
+
+	ev, ok := a.filterKnowledgeEvidence(in, ev, now, hybrid, expert, prefix, why)
+	if !ok {
+		fail("no_knowledge", contracts.OutcomeInsufficientEvidence, nil)
+		return nil
+	}
+	a.recordBriefResultRefs(ctx, pr, ev)
+
+	typed := askedText(ctx)
+	secret := traces.Sanitize(in.Raw) != in.Raw || traces.Sanitize(typed) != typed
+	if expert && len(ev) == 0 && !a.noWhy {
+		why.Generate.Reason("%skhông có bằng chứng đạt (S6 / S7): chế độ %s — gọi model không kèm bằng chứng, chỉ nhận ý kiến thức nghề có nhãn", prefix, a.RT.Meta.AnswerMode)
+	}
+	role := ""
+	if p := a.RT.Meta.Prompt; p != nil {
+		role = p.Role
+		if !a.noWhy {
+			why.Generate.Reason("%slời dặn S8 của pack: tệp %s, phiên bản %s, hiệu lực từ %s (tệp nằm trong băm pack_version)", prefix, a.RT.Meta.AnswerPrompt,
+				p.Version, p.EffectiveFrom)
+		}
+	}
+	genQuestion := in.Raw
+	if a.Deps.DLP != nil {
+		if scrubbed, changed := a.Deps.DLP.Scrub(genQuestion); changed {
+			genQuestion = scrubbed
+			if !a.noWhy {
+				why.Generate.Reason("%sche PII đầu vào trước khi gọi model sinh câu", prefix)
+			}
+		}
+	}
+	genQuestion = rolemask.Mask(genQuestion, false)
+	llmEv := maskEvidenceForLLM(ev)
+	if !a.noWhy {
+		notePreLLMPayload(why, prefix, genQuestion, llmEv, role, a.RT.Meta.Temperature, a.RT.Meta.MaxTokens)
+	}
+	genReq := models.Request{
+		Question: genQuestion, Evidence: llmEv, Hybrid: hybrid, Secret: secret, Expert: expert,
+		Role: role, Temperature: a.RT.Meta.Temperature, MaxTokens: a.RT.Meta.MaxTokens,
+	}
+	draft, err := traces.Measure(tr, "generate", func() (contracts.Draft, error) {
+		return a.Deps.Model.Generate(ctx, genReq)
+	})
+	if err != nil {
+		if hybrid {
+			why.Generate.Reason("tri thức: %s (%s) — bỏ phần quy trình, giữ phần số liệu đã kiểm", traces.ModelFailed, contracts.FaultOf(err))
+			a.hybridKnowledgeError(ctx, why, resp)
+			return nil
+		}
+		return err
+	}
+	evidence.ApplyDraftGuards(&draft)
+
+	if draft.Refused {
+		why.Generate.Reason("%s%s (model %s) — không có bản nháp", prefix, traces.ModelRefused, draft.Model)
+		why.Context.Reason("%smodel: bằng chứng đã truy hồi không trả lời được câu hỏi — không trích đoạn nào", prefix)
+		fail("no_knowledge", contracts.OutcomeInsufficientEvidence, nil)
+		return nil
+	}
+
+	typedDraft, doc := expert && !draft.Verbatim, true
+	if expert && len(ev) == 0 && !typedDraft {
+		if !a.noWhy {
+			why.Generate.Reason("%sbản nháp của %s không có ý có kiểu mà không có bằng chứng: không có gì để giao", prefix, draft.Model)
+		}
+		fail("no_knowledge", contracts.OutcomeInsufficientEvidence, nil)
+		return nil
+	}
+	if typedDraft {
+		draft.Text, doc = a.typedBody(draft)
+		a.noteTyped(ctx, why, prefix, draft)
+	} else {
+		a.noteModelDraft(ctx, why, prefix, draft.Model, draft.Text)
+	}
+
+	violations := a.validateKnowledgeDraft(ctx, tr, now, draft, ev, typedDraft, prefix, why)
+	if len(violations) > 0 && draft.FastTier {
+		if !a.noWhy {
+			why.Generate.Reason("%snhánh nhanh (%s) bị S9 bác bỏ (%d vi phạm): tự động leo thang sang model mạnh", prefix, draft.Model, len(violations))
+		}
+		strongReq := genReq
+		strongReq.ForceStrong = true
+		if strongDraft, sErr := traces.Measure(tr, "generate_escalate", func() (contracts.Draft, error) {
+			return a.Deps.Model.Generate(ctx, strongReq)
+		}); sErr == nil && !strongDraft.Refused {
+			evidence.ApplyDraftGuards(&strongDraft)
+			strongTyped := expert && !strongDraft.Verbatim
+			if strongTyped {
+				strongDraft.Text, doc = a.typedBody(strongDraft)
+				a.noteTyped(ctx, why, prefix, strongDraft)
+			} else {
+				a.noteModelDraft(ctx, why, prefix, strongDraft.Model, strongDraft.Text)
+			}
+			draft = strongDraft
+			typedDraft = strongTyped
+			violations = a.validateKnowledgeDraft(ctx, tr, now, draft, ev, typedDraft, prefix, why)
+		}
+	}
+	if len(violations) > 0 {
+		if ext, ok := a.tryExtractiveFallback(ctx, why, prefix, genQuestion, draft, ev, violations); ok {
+			draft = ext
+			typedDraft = false
+		} else {
+			why.Context.Reject("%sbản nháp bị loại ở S9 nên không đoạn nào được trích dẫn", prefix)
+			a.noteRejected(ctx, why, prefix, draft.Text)
+			fail("fallback_unverified", contracts.OutcomeSystemFailure, violations)
+			return nil
+		}
+	}
+
+	if subj := validation.Subjects(query.Raw, draft, ev, a.RT.ExclusiveSubjects); len(subj) > 0 {
+		why.Context.Reject("%sbản nháp bị loại ở S9 nên không đoạn nào được trích dẫn", prefix)
+		a.noteRejected(ctx, why, prefix, draft.Text)
+		fail("no_knowledge", contracts.OutcomeInsufficientEvidence, subj)
+		return nil
+	}
+
+	a.deliverKnowledgeAnswer(draft, ev, tmpl, hybrid, typedDraft, doc, mark, asOf, prefix, resp, why)
+	return nil
+}

@@ -6,8 +6,8 @@ import (
 	"sort"
 	"time"
 
-	"github.com/luannt2002/eais/core/brief"
 	"github.com/luannt2002/eais/core/contracts"
+	"github.com/luannt2002/eais/execution/brief"
 	"github.com/luannt2002/eais/observability/traces"
 )
 

@@ -10,7 +10,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/core/policy"
 )
 
 type DataSourceRow struct {
@@ -124,7 +123,7 @@ func (s *Store) UpsertAgentDataSource(ctx context.Context, tenantID contracts.Te
 	if name == "" {
 		return DataSourceRow{}, contracts.Errorf(contracts.FaultInput, "tên nguồn dữ liệu không được rỗng")
 	}
-	st, ok := policy.ParseSourceType(ds.SourceType)
+	st, ok := contracts.ParseSourceType(ds.SourceType)
 	if !ok {
 		return DataSourceRow{}, contracts.Errorf(contracts.FaultInput, "source_type không hợp lệ (chỉ hỗ trợ file, url, database)")
 	}

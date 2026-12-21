@@ -10,8 +10,8 @@ import (
 	"time"
 
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/core/tenant"
 	"github.com/luannt2002/eais/core/tenant/overlay"
+	"github.com/luannt2002/eais/internal/packloader"
 	"github.com/luannt2002/eais/observability/traces"
 	"github.com/luannt2002/eais/platform/pgstore"
 )
@@ -51,7 +51,7 @@ func (s *server) tenantProvision(w http.ResponseWriter, r *http.Request, pr cont
 		writeJSON(w, http.StatusForbidden, errBody{Error: "chỉ quản trị nền tảng mới được khởi tạo tenant mới", Fault: contracts.FaultPolicy})
 		return
 	}
-	cs, ok := any(s.st).(tenant.ConfigSyncStore)
+	cs, ok := any(s.st).(packloader.ConfigSyncStore)
 	ms, ok2 := any(s.st).(tenantMemberStore)
 	if !ok || !ok2 {
 		writeJSON(w, http.StatusNotImplemented, errBody{Error: "kho lưu trữ chưa hỗ trợ khởi tạo tenant DB-First", Fault: contracts.FaultCode})
@@ -85,7 +85,7 @@ func (s *server) tenantProvision(w http.ResponseWriter, r *http.Request, pr cont
 		writeJSON(w, http.StatusInternalServerError, errBody{Error: "không tạo được gói cấu hình JSON", Fault: contracts.FaultCode})
 		return
 	}
-	if _, err := tenant.LoadFromBundle(bundle, "db:"+tidStr); err != nil {
+	if _, err := packloader.LoadFromBundle(bundle, "db:"+tidStr); err != nil {
 		writeJSON(w, http.StatusUnprocessableEntity, errBody{Error: err.Error(), Fault: contracts.FaultInput})
 		return
 	}
@@ -120,7 +120,7 @@ func (s *server) tenantProvision(w http.ResponseWriter, r *http.Request, pr cont
 		s.log.Warn("không thêm được thành viên khởi tạo tenant", "tenant", tid, "principal", pr.ID, "err", err)
 	}
 	s.hotReloadTenant(tid, snap.Bundle)
-	s.recordAudit(r.Context(), tid, "tenant-init-"+tidStr, "tenant.provision", map[string]any{
+	s.recordAudit(r.Context(), tid, "tenant-init-"+tidStr, "packloader.provision", map[string]any{
 		"actor": pr.ID, "workspace_id": wsID, "bot_mode": mode, "version": snap.Version,
 	}, time.Now().UTC())
 	writeJSON(w, http.StatusCreated, map[string]any{

@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/luannt2002/eais/core/tenant"
 	"github.com/luannt2002/eais/data/normalization"
+	"github.com/luannt2002/eais/internal/packloader"
 	"github.com/xuri/excelize/v2"
 )
 
@@ -110,7 +110,7 @@ func TestPhase1Fix1_MessageClassifierNegationAwareAndDI(t *testing.T) {
 		t.Fatalf("expected 15m, got %v", got)
 	}
 
-	rt, err := tenant.Load("../../internal/testkit/pack")
+	rt, err := packloader.Load("../../internal/testkit/pack")
 	if err != nil {
 		t.Fatalf("load pack: %v", err)
 	}

@@ -3,9 +3,9 @@ package runtime
 import (
 	"testing"
 
-	"github.com/luannt2002/eais/core/tenant"
 	"github.com/luannt2002/eais/core/tenant/meta"
 	"github.com/luannt2002/eais/core/tenant/overlay"
+	"github.com/luannt2002/eais/internal/packloader"
 	"github.com/luannt2002/eais/pkg/guardrails"
 )
 
@@ -13,7 +13,7 @@ func TestApplyBundleOverrides(t *testing.T) {
 	temp := 0.15
 	ansOn := true
 	minCover := 0.42
-	rt := &tenant.Runtime{
+	rt := &packloader.Runtime{
 		Meta:      meta.Meta{ID: "t1", Tenant: "t1", Version: "1.0"},
 		Templates: map[string]string{},
 	}

@@ -9,8 +9,8 @@ import (
 	"time"
 
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/core/tenant"
 	"github.com/luannt2002/eais/execution/quota"
+	"github.com/luannt2002/eais/internal/packloader"
 	"github.com/luannt2002/eais/observability/traces"
 )
 
@@ -19,7 +19,7 @@ type quotaConsumer interface {
 }
 
 func (s *server) tenantQuotaConfig(ctx context.Context, tid contracts.TenantID) quota.QuotaConfig {
-	cs, ok := any(s.st).(tenant.ConfigSyncStore)
+	cs, ok := any(s.st).(packloader.ConfigSyncStore)
 	if !ok {
 		return quota.QuotaConfig{}
 	}
@@ -82,9 +82,9 @@ func (s *server) checkTenantQuota(ctx context.Context, w http.ResponseWriter, pr
 	return true
 }
 
-func coalesceBurstMessage(ctx context.Context, c *quota.MessageCoalescer, tid contracts.TenantID, roomID, text string) (quota.CoalesceResult, error) {
+func coalesceBurstMessage(ctx context.Context, c *MessageCoalescer, tid contracts.TenantID, roomID, text string) (CoalesceResult, error) {
 	if c == nil || strings.TrimSpace(roomID) == "" {
-		return quota.CoalesceResult{Coalesced: false, Merged: text}, nil
+		return CoalesceResult{Coalesced: false, Merged: text}, nil
 	}
 	return c.Submit(ctx, string(tid)+":"+strings.TrimSpace(roomID), text)
 }

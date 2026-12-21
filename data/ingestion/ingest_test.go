@@ -3,8 +3,8 @@ package ingestion_test
 import (
 	"context"
 	"github.com/go-pdf/fpdf"
-	"github.com/luannt2002/eais/core/tenant"
 	"github.com/luannt2002/eais/data/ingestion"
+	"github.com/luannt2002/eais/internal/packloader"
 	"github.com/xuri/excelize/v2"
 	"os"
 	"os/exec"
@@ -111,7 +111,7 @@ func dataset(t *testing.T) string {
 
 func ingest(t *testing.T, dir string) ingestion.Result {
 	t.Helper()
-	rt, err := tenant.Load(packDir)
+	rt, err := packloader.Load(packDir)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -233,7 +233,7 @@ func TestIngestFiveFormatsToObservationsOrQuarantine(t *testing.T) {
 }
 
 func TestLoadSourcesRejectsBrokenMaps(t *testing.T) {
-	rt, err := tenant.Load(packDir)
+	rt, err := packloader.Load(packDir)
 	if err != nil {
 		t.Fatal(err)
 	}

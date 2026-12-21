@@ -15,7 +15,7 @@ import (
 	"github.com/luannt2002/eais/core/auth"
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/core/policy"
-	"github.com/luannt2002/eais/core/tenant"
+	"github.com/luannt2002/eais/internal/packloader"
 )
 
 func TestBearerToken(t *testing.T) {
@@ -58,7 +58,7 @@ func TestLoopbackHost(t *testing.T) {
 }
 
 func TestFullAccessTheoPolicy(t *testing.T) {
-	rt, err := tenant.Load(repoPath("internal/testkit/pack"))
+	rt, err := packloader.Load(repoPath("internal/testkit/pack"))
 	if err != nil {
 		t.Fatal(err)
 	}

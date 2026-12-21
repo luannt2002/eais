@@ -9,16 +9,16 @@ import (
 	"time"
 
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/core/pipeline"
-	"github.com/luannt2002/eais/core/tenant"
 	"github.com/luannt2002/eais/data/ingestion"
+	"github.com/luannt2002/eais/execution/pipeline"
+	"github.com/luannt2002/eais/internal/packloader"
 )
 
 var ngayHoi = time.Date(2026, 10, 24, 10, 0, 0, 0, time.FixedZone("ICT", 7*3600))
 
 func napVaHoi(t *testing.T) (*pipeline.Ask, ingestion.Result) {
 	t.Helper()
-	rt, err := tenant.Load("pack")
+	rt, err := packloader.Load("pack")
 	if err != nil {
 		t.Fatalf("pack SME: %v", err)
 	}

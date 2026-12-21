@@ -6,12 +6,12 @@ import (
 	"time"
 
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/core/tenant"
 	"github.com/luannt2002/eais/data/normalization"
+	"github.com/luannt2002/eais/internal/packloader"
 )
 
 func TestConstructionPackLabelAndCountNouns(t *testing.T) {
-	rt, err := tenant.Load("../../internal/testkit/pack")
+	rt, err := packloader.Load("../../internal/testkit/pack")
 	if err != nil {
 		t.Fatal(err)
 	}
