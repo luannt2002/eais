@@ -92,7 +92,11 @@ func (s *server) toolSQLConnectionGet(w http.ResponseWriter, r *http.Request, pr
 		writeJSON(w, http.StatusForbidden, errBody{Error: "tenant chưa được nạp trên máy chủ", Fault: contracts.FaultPolicy})
 		return
 	}
-	pack, ok := s.loadSQLPack(r.Context(), pr)
+	pack, ok, pErr := s.loadSQLPack(r.Context(), pr)
+	if pErr != nil {
+		s.writeSQLStoreError(w, pErr)
+		return
+	}
 	if !ok {
 		writeJSON(w, http.StatusOK, map[string]any{"configured": false, "mode": "none"})
 		return
@@ -151,7 +155,11 @@ func (s *server) toolSQLConnectionSave(w http.ResponseWriter, r *http.Request, p
 		writeJSON(w, http.StatusInternalServerError, errBody{Error: "mã hóa chuỗi kết nối DB thất bại", Fault: contracts.FaultCode})
 		return
 	}
-	pack, _ := s.loadSQLPack(r.Context(), pr)
+	pack, _, pErr := s.loadSQLPack(r.Context(), pr)
+	if pErr != nil {
+		s.writeSQLStoreError(w, pErr)
+		return
+	}
 	pack.Tenant = string(pr.TenantID)
 	pack.EncryptedDSN = ct
 	pack.DBTarget = target
@@ -172,14 +180,53 @@ func (s *server) toolSQLConnectionDelete(w http.ResponseWriter, r *http.Request,
 		writeJSON(w, http.StatusForbidden, errBody{Error: "tenant chưa được nạp trên máy chủ", Fault: contracts.FaultPolicy})
 		return
 	}
-	pack, ok := s.loadSQLPack(r.Context(), pr)
+	pack, ok, pErr := s.loadSQLPack(r.Context(), pr)
+	if pErr != nil {
+		s.writeSQLStoreError(w, pErr)
+		return
+	}
 	if ok {
 		pack.EncryptedDSN = ""
 		pack.DBTarget = ""
-		_ = s.saveSQLPack(r.Context(), pr, pack)
+		if err := s.saveSQLPack(r.Context(), pr, pack); err != nil {
+			s.writeSQLStoreError(w, err)
+			return
+		}
 	}
 	s.recordAudit(r.Context(), pr.TenantID, "sql.connection.delete", pr.ID, map[string]any{
 		"scope": sqlguard.ScopeKey(string(pr.TenantID), string(pr.WorkspaceID)),
 	}, time.Now())
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "configured": false, "mode": "none"})
+}
+
+func (s *server) toolSQLPackSave(w http.ResponseWriter, r *http.Request, pr contracts.Principal) {
+	if _, ok := s.appFor(pr); !ok {
+		writeJSON(w, http.StatusForbidden, errBody{Error: "tenant chưa được nạp trên máy chủ", Fault: contracts.FaultPolicy})
+		return
+	}
+	var pack sqlguard.SQLPack
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 256<<10)).Decode(&pack); err != nil {
+		writeJSON(w, http.StatusBadRequest, errBody{Error: "JSON gói cấu hình SQL không hợp lệ", Fault: contracts.FaultInput})
+		return
+	}
+	if err := pack.Validate(); err != nil {
+		writeJSON(w, http.StatusUnprocessableEntity, errBody{Error: err.Error(), Fault: contracts.FaultInput})
+		return
+	}
+	prev, hasPrev, pErr := s.loadSQLPack(r.Context(), pr)
+	if pErr != nil {
+		s.writeSQLStoreError(w, pErr)
+		return
+	}
+	if hasPrev && strings.TrimSpace(pack.EncryptedDSN) == "" {
+		pack.EncryptedDSN = prev.EncryptedDSN
+		pack.DBTarget = prev.DBTarget
+	}
+	scope := sqlguard.ScopeKey(string(pr.TenantID), string(pr.WorkspaceID))
+	if err := s.saveSQLPackWithTemplates(r.Context(), pr, pack); err != nil {
+		writeJSON(w, http.StatusInternalServerError, errBody{Error: err.Error(), Fault: contracts.FaultCode})
+		return
+	}
+	s.recordAudit(r.Context(), pr.TenantID, "sql.pack.save", pr.ID, map[string]any{"scope": scope, "tables": len(pack.AllowedTables), "templates": len(pack.SQLTemplates)}, time.Now())
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "scope": scope, "tables": len(pack.AllowedTables), "templates": len(pack.SQLTemplates)})
 }

@@ -6,18 +6,31 @@ import (
 	"io"
 	"os"
 
+	"github.com/luannt2002/eais/internal/config"
 	"github.com/luannt2002/eais/observability/traces"
 	"github.com/luannt2002/eais/platform/pgstore"
 	"go.yaml.in/yaml/v3"
 )
 
 func OpenStore(ctx context.Context, stderr io.Writer) (*pgstore.Store, bool) {
-	_, dsn := pgstore.EnvDSN()
+	return OpenStoreWithPool(ctx, config.PGConfig{}, stderr)
+}
+
+func OpenStoreWithPool(ctx context.Context, pgCfg config.PGConfig, stderr io.Writer) (*pgstore.Store, bool) {
+	dsn := pgCfg.DSN
+	if dsn == "" {
+		_, dsn = pgstore.EnvDSN()
+	}
 	if dsn == "" {
 		fmt.Fprintln(stderr, "thiếu EAIS_PG_DSN (vai ứng dụng eais_app; xem deploy/docker-compose.yml)")
 		return nil, false
 	}
-	st, err := pgstore.Open(ctx, dsn)
+	st, err := pgstore.OpenWithOptions(ctx, dsn, pgstore.PoolOptions{
+		MaxConns:        pgCfg.MaxConns,
+		MinConns:        pgCfg.MinConns,
+		ConnMaxLifetime: pgCfg.ConnMaxLifetime,
+		ConnMaxIdleTime: pgCfg.ConnMaxIdleTime,
+	})
 	if err != nil {
 		fmt.Fprintln(stderr, "không mở được kho:", traces.Sanitize(err.Error()))
 		return nil, false

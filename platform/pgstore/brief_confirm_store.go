@@ -20,7 +20,12 @@ var _ confirmtoken.Store = confirmPG{}
 
 func (s *Store) BriefStore() brief.Persistence { return briefPG{s} }
 
-func (s *Store) ConfirmTokenStore() confirmtoken.Store { return confirmPG{s} }
+func (s *Store) ConfirmTokenStore() confirmtoken.Store {
+	if s == nil || s.pool == nil {
+		return nil
+	}
+	return confirmPG{s}
+}
 
 func briefLockKey(k brief.Key) string { return k.Tenant + "\x1f" + k.Workspace + "\x1f" + k.User }
 

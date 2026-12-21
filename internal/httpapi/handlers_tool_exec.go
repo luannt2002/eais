@@ -20,8 +20,6 @@ import (
 	"github.com/luannt2002/eais/reliability/guard"
 )
 
-var defaultToolDLP, _ = guard.NewDLPGuard("vn_standard", nil)
-
 type toolExecuteBody struct {
 	Arguments        string `json:"arguments"`
 	DryRun           bool   `json:"dry_run"`
@@ -213,7 +211,10 @@ func (s *server) dispatchBoundTool(ctx context.Context, toolName string, kind ca
 			}
 			defer httpResp.Body.Close()
 			respBytes, _ := io.ReadAll(io.LimitReader(httpResp.Body, 64<<10))
-			checked := guard.InspectToolOutput(string(respBytes), defaultToolDLP)
+			if s.toolDLP == nil {
+				return nil, fmt.Errorf("policy: bộ lọc DLP công cụ chưa được khởi tạo")
+			}
+			checked := guard.InspectToolOutput(string(respBytes), s.toolDLP)
 			if checked.Blocked {
 				return nil, fmt.Errorf("policy: phản hồi công cụ chứa prompt injection ẩn (%s)", checked.Reason)
 			}
@@ -290,7 +291,13 @@ func (s *server) toolSQLValidate(w http.ResponseWriter, r *http.Request, pr cont
 	}
 	extraSens := body.SensitiveColumns
 	if len(extraSens) == 0 {
-		if pack, ok := s.loadSQLPack(r.Context(), pr); ok {
+		pack, ok, pErr := s.loadSQLPack(r.Context(), pr)
+		if pErr != nil {
+			fault, msg := traces.SanitizeError(pErr)
+			writeJSON(w, contracts.HTTPStatus(pErr), errBody{Error: msg, Fault: publicFault(fault)})
+			return
+		}
+		if ok {
 			extraSens = pack.SensitiveColumns
 			if len(body.AllowedTables) == 0 {
 				body.AllowedTables = pack.AllowedTables

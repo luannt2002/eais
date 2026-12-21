@@ -68,7 +68,12 @@ func (s *server) toolSQLIntrospect(w http.ResponseWriter, r *http.Request, pr co
 	}
 	var snap sqlguard.SchemaSnapshot
 	var err error
-	if pack, ok := s.loadSQLPack(r.Context(), pr); ok && strings.TrimSpace(body.DSNEnv) == "" {
+	pack, ok, pErr := s.loadSQLPack(r.Context(), pr)
+	if pErr != nil {
+		s.writeSQLStoreError(w, pErr)
+		return
+	}
+	if ok && strings.TrimSpace(body.DSNEnv) == "" {
 		if directDSN, hasVault, derr := decryptSQLPackDSN(pr, pack); derr == nil && hasVault {
 			snap, err = pgstore.IntrospectSchemaFromDSN(r.Context(), directDSN, body.AllowedTables)
 		} else {

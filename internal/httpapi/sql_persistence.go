@@ -2,11 +2,13 @@ package httpapi
 
 import (
 	"context"
+	"net/http"
 	"strings"
 	"time"
 
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/execution/sqlguard"
+	"github.com/luannt2002/eais/observability/traces"
 )
 
 type sqlPersistenceStore interface {
@@ -20,6 +22,14 @@ type sqlPersistenceStore interface {
 	GetSQLSession(ctx context.Context, tenantID contracts.TenantID, ws contracts.WorkspaceID, sessionID string) (sqlguard.SQLSessionState, bool, error)
 }
 
+func (s *server) writeSQLStoreError(w http.ResponseWriter, err error) {
+	fault, msg := traces.SanitizeError(err)
+	if s.log != nil {
+		s.log.Error("sql persistence store error", "fault", fault, "err", msg)
+	}
+	writeJSON(w, contracts.HTTPStatus(err), errBody{Error: msg, Fault: publicFault(fault)})
+}
+
 func (s *server) sqlPGStore() (sqlPersistenceStore, bool) {
 	if s == nil || s.st == nil {
 		return nil, false
@@ -28,16 +38,19 @@ func (s *server) sqlPGStore() (sqlPersistenceStore, bool) {
 	return ps, ok && ps != nil
 }
 
-func (s *server) loadSQLPack(ctx context.Context, pr contracts.Principal) (sqlguard.SQLPack, bool) {
+func (s *server) loadSQLPack(ctx context.Context, pr contracts.Principal) (sqlguard.SQLPack, bool, error) {
 	if ps, ok := s.sqlPGStore(); ok {
-		if pack, found, err := ps.GetSQLPack(ctx, pr.TenantID, pr.WorkspaceID); err == nil && found {
-			return pack, true
+		pack, found, err := ps.GetSQLPack(ctx, pr.TenantID, pr.WorkspaceID)
+		if err != nil {
+			return sqlguard.SQLPack{}, false, err
 		}
+		return pack, found, nil
 	}
 	if s.sqlPacks != nil {
-		return s.sqlPacks.Get(sqlguard.ScopeKey(string(pr.TenantID), string(pr.WorkspaceID)))
+		pack, found := s.sqlPacks.Get(sqlguard.ScopeKey(string(pr.TenantID), string(pr.WorkspaceID)))
+		return pack, found, nil
 	}
-	return sqlguard.SQLPack{}, false
+	return sqlguard.SQLPack{}, false, nil
 }
 
 func (s *server) saveSQLPack(ctx context.Context, pr contracts.Principal, pack sqlguard.SQLPack) error {
@@ -79,16 +92,19 @@ func (s *server) saveSQLPackWithTemplates(ctx context.Context, pr contracts.Prin
 	return nil
 }
 
-func (s *server) loadSQLSession(ctx context.Context, pr contracts.Principal, sid string) (sqlguard.SQLSessionState, bool) {
+func (s *server) loadSQLSession(ctx context.Context, pr contracts.Principal, sid string) (sqlguard.SQLSessionState, bool, error) {
 	if ps, ok := s.sqlPGStore(); ok {
-		if st, found, err := ps.GetSQLSession(ctx, pr.TenantID, pr.WorkspaceID, sid); err == nil && found {
-			return st, true
+		st, found, err := ps.GetSQLSession(ctx, pr.TenantID, pr.WorkspaceID, sid)
+		if err != nil {
+			return sqlguard.SQLSessionState{}, false, err
 		}
+		return st, found, nil
 	}
 	if s.sqlSessions != nil {
-		return s.sqlSessions.Get(sqlguard.ScopeKey(string(pr.TenantID), string(pr.WorkspaceID)), sid)
+		st, found := s.sqlSessions.Get(sqlguard.ScopeKey(string(pr.TenantID), string(pr.WorkspaceID)), sid)
+		return st, found, nil
 	}
-	return sqlguard.SQLSessionState{}, false
+	return sqlguard.SQLSessionState{}, false, nil
 }
 
 func (s *server) saveSQLSession(ctx context.Context, pr contracts.Principal, st sqlguard.SQLSessionState) error {
@@ -103,46 +119,54 @@ func (s *server) saveSQLSession(ctx context.Context, pr contracts.Principal, st 
 	return nil
 }
 
-func (s *server) resetSQLSession(ctx context.Context, pr contracts.Principal, sid string) {
+func (s *server) resetSQLSession(ctx context.Context, pr contracts.Principal, sid string) error {
 	sid = strings.TrimSpace(sid)
 	if sid == "" {
-		return
+		return nil
 	}
 	scope := sqlguard.ScopeKey(string(pr.TenantID), string(pr.WorkspaceID))
-	if s.sqlSessions != nil {
-		s.sqlSessions.Delete(scope, sid)
-	}
 	if ps, ok := s.sqlPGStore(); ok {
-		_ = ps.SaveSQLSession(ctx, pr.TenantID, pr.WorkspaceID, sqlguard.SQLSessionState{
+		if err := ps.SaveSQLSession(ctx, pr.TenantID, pr.WorkspaceID, sqlguard.SQLSessionState{
 			SessionID: sid,
 			TenantID:  scope,
 			UpdatedAt: time.Now().UTC(),
-		})
-	}
-}
-
-func (s *server) listSQLTemplates(ctx context.Context, pr contracts.Principal) []sqlguard.SQLReportTemplate {
-	if ps, ok := s.sqlPGStore(); ok {
-		if items, err := ps.ListSQLTemplates(ctx, pr.TenantID, pr.WorkspaceID); err == nil && len(items) > 0 {
-			return items
+		}); err != nil {
+			return err
 		}
 	}
-	if s.sqlTemplates != nil {
-		return s.sqlTemplates.List(sqlguard.ScopeKey(string(pr.TenantID), string(pr.WorkspaceID)))
+	if s.sqlSessions != nil {
+		s.sqlSessions.Delete(scope, sid)
 	}
 	return nil
 }
 
-func (s *server) getSQLTemplate(ctx context.Context, pr contracts.Principal, id string) (sqlguard.SQLReportTemplate, bool) {
+func (s *server) listSQLTemplates(ctx context.Context, pr contracts.Principal) ([]sqlguard.SQLReportTemplate, error) {
 	if ps, ok := s.sqlPGStore(); ok {
-		if tpl, found, err := ps.GetSQLTemplate(ctx, pr.TenantID, pr.WorkspaceID, id); err == nil && found {
-			return tpl, true
+		items, err := ps.ListSQLTemplates(ctx, pr.TenantID, pr.WorkspaceID)
+		if err != nil {
+			return nil, err
 		}
+		return items, nil
 	}
 	if s.sqlTemplates != nil {
-		return s.sqlTemplates.Get(sqlguard.ScopeKey(string(pr.TenantID), string(pr.WorkspaceID)), id)
+		return s.sqlTemplates.List(sqlguard.ScopeKey(string(pr.TenantID), string(pr.WorkspaceID))), nil
 	}
-	return sqlguard.SQLReportTemplate{}, false
+	return nil, nil
+}
+
+func (s *server) getSQLTemplate(ctx context.Context, pr contracts.Principal, id string) (sqlguard.SQLReportTemplate, bool, error) {
+	if ps, ok := s.sqlPGStore(); ok {
+		tpl, found, err := ps.GetSQLTemplate(ctx, pr.TenantID, pr.WorkspaceID, id)
+		if err != nil {
+			return sqlguard.SQLReportTemplate{}, false, err
+		}
+		return tpl, found, nil
+	}
+	if s.sqlTemplates != nil {
+		tpl, found := s.sqlTemplates.Get(sqlguard.ScopeKey(string(pr.TenantID), string(pr.WorkspaceID)), id)
+		return tpl, found, nil
+	}
+	return sqlguard.SQLReportTemplate{}, false, nil
 }
 
 func (s *server) saveSQLTemplate(ctx context.Context, pr contracts.Principal, tpl sqlguard.SQLReportTemplate) error {

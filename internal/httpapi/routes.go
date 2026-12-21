@@ -11,6 +11,8 @@ import (
 
 func (s *server) handler() http.Handler {
 	mux := http.NewServeMux()
+	mux.HandleFunc("GET /livez", s.livez)
+	mux.HandleFunc("GET /readyz", s.readyz)
 	mux.HandleFunc("GET /healthz", s.healthz)
 	mux.HandleFunc("GET /.well-known/oauth-authorization-server", s.oauthWellKnown)
 
@@ -26,6 +28,15 @@ func (s *server) handler() http.Handler {
 	mux.HandleFunc("GET /v1/telemetry", s.adminOnly(s.telemetryExport))
 
 	return s.logged(s.recoverPanic(httpsec.SecurityHeaders(os.Getenv("EAIS_CORS_ORIGINS"), s.guardHost(qa.Middleware(qaControlsEnabled(os.Getenv), mux)))))
+}
+
+func (s *server) opsHandler() http.Handler {
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /livez", s.livez)
+	mux.HandleFunc("GET /readyz", s.readyz)
+	mux.HandleFunc("GET /healthz", s.healthz)
+	mux.HandleFunc("GET /metrics", s.opsMetrics)
+	return mux
 }
 
 func (s *server) registerAuthRoutes(mux *http.ServeMux) {
@@ -194,7 +205,6 @@ func (s *server) registerBriefRoutes(mux *http.ServeMux) {
 }
 
 func (s *server) registerConfirmRoutes(mux *http.ServeMux) {
-	s.confirm = s.buildConfirmService()
 	if s.confirm == nil {
 		return
 	}

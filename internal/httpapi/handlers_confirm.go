@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"time"
@@ -11,22 +12,30 @@ import (
 	"github.com/google/uuid"
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/execution/confirmtoken"
+	"github.com/luannt2002/eais/platform/pgstore"
 )
 
-func (s *server) buildConfirmService() *confirmtoken.Service {
+func (s *server) buildConfirmService() (*confirmtoken.Service, error) {
 	secret := os.Getenv("EAIS_CONFIRM_TOKEN_SECRET")
 	if secret == "" {
-		return nil
+		return nil, nil
 	}
-	var store confirmtoken.Store = confirmtoken.NewMemoryStore()
+	var store confirmtoken.Store
 	if pg, ok := any(s.st).(interface{ ConfirmTokenStore() confirmtoken.Store }); ok {
 		store = pg.ConfirmTokenStore()
+		if store == nil {
+			return nil, errors.New("confirmtoken: PostgreSQL store returned nil ConfirmTokenStore")
+		}
+	} else if _, isPG := any(s.st).(*pgstore.Store); isPG {
+		return nil, errors.New("confirmtoken: PostgreSQL store missing ConfirmTokenStore")
+	} else {
+		store = confirmtoken.NewMemoryStore()
 	}
 	svc, err := confirmtoken.NewWithStore([]byte(secret), 5*time.Minute, nil, s.confirmAudit, store)
 	if err != nil {
-		return nil
+		return nil, fmt.Errorf("init confirmtoken service: %w", err)
 	}
-	return svc
+	return svc, nil
 }
 
 func (s *server) confirmAudit(e confirmtoken.Event) {

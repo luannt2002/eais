@@ -107,7 +107,7 @@ func TestServeFailClosedEnvGuards(t *testing.T) {
 	t.Setenv("EAIS_SSO_ISSUER", "https://sso.test.local")
 	t.Setenv("EAIS_SSO_SIGNING_KEY", "short-key")
 	errBuf.Reset()
-	if code := Serve(context.Background(), runtime.Config{Pack: "p", Data: "d"}, ServeOptions{}, &out, &errBuf); code != 2 || !strings.Contains(errBuf.String(), "JWT signer") {
+	if code := Serve(context.Background(), runtime.Config{Pack: "p", Data: "d"}, ServeOptions{}, &out, &errBuf); code != 2 || (!strings.Contains(errBuf.String(), "EAIS_SSO_SIGNING_KEY") && !strings.Contains(errBuf.String(), "JWT signer")) {
 		t.Fatalf("expected fail-closed on <32B signing key, code=%d err=%q", code, errBuf.String())
 	}
 

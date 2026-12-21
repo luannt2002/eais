@@ -222,7 +222,7 @@ func TestGenerateModelErrorThenTrich(t *testing.T) {
 	if want.Outcome != contracts.OutcomeResolved || len(want.Citations) == 0 {
 		t.Fatalf("mốc extractive: %s %q", want.Outcome, want.Answer)
 	}
-	for cheDo, lyDo := range map[string]string{"500": "model lỗi third_party:", "400": "model lỗi code", "rong": "model lỗi third_party:",
+	for cheDo, lyDo := range map[string]string{"500": "model lỗi third_party:", "rong": "model lỗi third_party:",
 		"het-gio": "model lỗi third_party:", "van-xuoi": "bản nháp sai khuôn CLAIM_UNBOUND", "thieu-answer": "bản nháp sai khuôn CLAIM_UNBOUND",
 		"id-rong": "bản nháp sai khuôn CLAIM_UNBOUND", "cat": "model lỗi third_party:"} {
 		e, err := s8Env(t, true)
@@ -246,9 +246,29 @@ func TestGenerateModelErrorThenTrich(t *testing.T) {
 		if !strings.Contains(vet, "do model extractive (dự phòng — "+lyDo) {
 			t.Errorf("%s: vết S8 phải ghi dự phòng kèm lý do %q", cheDo, lyDo)
 		}
-		if l := e.serverLog(); strings.Contains(l, "MÔ HÌNH") || !strings.Contains(l, "lượt này trích nguyên văn") || (cheDo == "400") != strings.Contains(l, "level=ERROR msg=\"model sinh câu bị từ chối: lỗi CẤU HÌNH") {
-			t.Errorf("%s: log phải ghi dự phòng, không chứa chữ model viết; riêng 4xx là ERROR cấu hình", cheDo)
+		if l := e.serverLog(); strings.Contains(l, "MÔ HÌNH") || !strings.Contains(l, "lượt này trích nguyên văn") {
+			t.Errorf("%s: log phải ghi dự phòng, không chứa chữ model viết", cheDo)
 		}
+	}
+
+	e400, err := s8Env(t, true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.cheDo.Store("400")
+	req400, _ := http.NewRequest(http.MethodPost, e400.ts.URL+"/v1/ask", strings.NewReader(`{"text":"`+qRAG+`","conversation_id":"c400","message_id":"m400"}`))
+	req400.Header.Set("Authorization", "Bearer "+tokEng)
+	req400.Header.Set("Content-Type", "application/json")
+	resp400, err := http.DefaultClient.Do(req400)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp400.Body.Close()
+	if resp400.StatusCode != http.StatusBadGateway {
+		t.Errorf("400 config fault: expected HTTP 502 fail-fast, got %d", resp400.StatusCode)
+	}
+	if !strings.Contains(e400.serverLog(), "level=ERROR msg=\"model sinh câu bị từ chối: lỗi CẤU HÌNH") {
+		t.Errorf("400 config fault: expected ERROR config log, got %q", e400.serverLog())
 	}
 }
 

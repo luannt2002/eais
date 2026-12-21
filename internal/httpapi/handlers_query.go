@@ -21,16 +21,32 @@ import (
 	"unicode/utf8"
 )
 
-func (s *server) healthz(w http.ResponseWriter, r *http.Request) {
+func (s *server) livez(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+func (s *server) readyz(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), 2*time.Second)
 	defer cancel()
 	if err := s.st.Ping(ctx); err != nil {
 		fault, msg := traces.SanitizeError(err)
-		s.log.Error("healthz: kho không trả lời", "fault", fault, "lỗi", msg)
+		if s.log != nil {
+			s.log.Error("readyz: kho không trả lời", "fault", fault, "lỗi", msg)
+		}
 		writeJSON(w, http.StatusServiceUnavailable, map[string]string{"status": "degraded", "reason": "postgres"})
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+func (s *server) healthz(w http.ResponseWriter, r *http.Request) {
+	s.readyz(w, r)
+}
+
+func (s *server) opsMetrics(w http.ResponseWriter, _ *http.Request) {
+	w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
+	w.WriteHeader(http.StatusOK)
+	_, _ = io.WriteString(w, metrics.FormatPrometheusAll(s.metrics.SnapshotAll()))
 }
 
 func (s *server) metricsGet(w http.ResponseWriter, r *http.Request, pr contracts.Principal) {

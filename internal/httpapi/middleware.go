@@ -63,7 +63,7 @@ func (s *server) logged(next http.Handler) http.Handler {
 		}
 		sw := &statusWriter{ResponseWriter: w}
 		next.ServeHTTP(sw, r)
-		if r.URL.Path == "/healthz" && sw.status == http.StatusOK {
+		if (r.URL.Path == "/healthz" || r.URL.Path == "/livez" || r.URL.Path == "/readyz") && sw.status == http.StatusOK {
 			return
 		}
 		s.log.Info("yêu cầu", "method", r.Method, "path", r.URL.Path, "status", sw.status, "ms", time.Since(start).Milliseconds(), "trace_id", w.Header().Get("X-Trace-Id"))
@@ -324,9 +324,21 @@ func (s *server) limitPrincipal(lim *httpsec.SlidingRateLimiter, next func(http.
 			writeJSON(w, http.StatusTooManyRequests, errBody{Error: "vượt quá giới hạn tần suất yêu cầu, vui lòng thử lại sau", Fault: contracts.FaultPolicy})
 			return
 		}
-		if strings.EqualFold(strings.TrimSpace(os.Getenv("EAIS_DISTRIBUTED_RATELIMIT")), "true") {
+		if s.distributedRateLimit || strings.EqualFold(strings.TrimSpace(os.Getenv("EAIS_DISTRIBUTED_RATELIMIT")), "true") {
 			if ws, ok := any(s.st).(safenet.WindowCounterStore); ok && ws != nil {
-				if allowed, wait, err := ws.IncrementWindow(r.Context(), "ask|"+key, time.Minute, 120); err == nil && !allowed {
+				rpm := s.askRPM
+				if rpm <= 0 {
+					rpm = 120
+				}
+				allowed, wait, err := ws.IncrementWindow(r.Context(), "ask|"+key, time.Minute, rpm)
+				if err != nil {
+					if s.log != nil {
+						s.log.Error("distributed rate limit counter failed", "key", key, "err", traces.Sanitize(err.Error()))
+					}
+					writeJSON(w, http.StatusServiceUnavailable, errBody{Error: "bộ đếm giới hạn tần suất tạm thời không khả dụng", Fault: contracts.Infra("ratelimit")})
+					return
+				}
+				if !allowed {
 					w.Header().Set("Retry-After", httpsec.RetryAfterSeconds(wait))
 					writeJSON(w, http.StatusTooManyRequests, errBody{Error: "vượt quá giới hạn tần suất toàn cụm, vui lòng thử lại sau", Fault: contracts.FaultPolicy})
 					return

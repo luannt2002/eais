@@ -161,7 +161,11 @@ func (s *server) execApprovedSQLWriteAction(ctx context.Context, pr contracts.Pr
 	allowedTables := extractStringSlice(rec.Payload["allowed_tables"])
 	writeArgs, _ := rec.Payload["write_args"].([]any)
 
-	if pack, ok := s.loadSQLPack(ctx, pr); ok {
+	pack, ok, pErr := s.loadSQLPack(ctx, pr)
+	if pErr != nil {
+		return res, pErr
+	}
+	if ok {
 		if strings.TrimSpace(dsnEnv) != "" && strings.TrimSpace(pack.DSNEnv) != "" && strings.TrimSpace(dsnEnv) != strings.TrimSpace(pack.DSNEnv) {
 			return res, contracts.Errorf(contracts.FaultPolicy, "dsn_env trong approval payload không khớp với SQL pack của tenant")
 		}

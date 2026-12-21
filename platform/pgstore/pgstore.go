@@ -40,8 +40,35 @@ type knowledgeEntry struct {
 	ix   *rag.MemoryIndex
 }
 
+type PoolOptions struct {
+	MaxConns        int32
+	MinConns        int32
+	ConnMaxLifetime time.Duration
+	ConnMaxIdleTime time.Duration
+}
+
 func Open(ctx context.Context, dsn string) (*Store, error) {
-	pool, err := pgxpool.New(ctx, dsn)
+	return OpenWithOptions(ctx, dsn, PoolOptions{})
+}
+
+func OpenWithOptions(ctx context.Context, dsn string, opts PoolOptions) (*Store, error) {
+	pcfg, err := pgxpool.ParseConfig(dsn)
+	if err != nil {
+		return nil, contracts.Label(contracts.Infra("postgres"), err)
+	}
+	if opts.MaxConns > 0 {
+		pcfg.MaxConns = opts.MaxConns
+	}
+	if opts.MinConns > 0 {
+		pcfg.MinConns = opts.MinConns
+	}
+	if opts.ConnMaxLifetime > 0 {
+		pcfg.MaxConnLifetime = opts.ConnMaxLifetime
+	}
+	if opts.ConnMaxIdleTime > 0 {
+		pcfg.MaxConnIdleTime = opts.ConnMaxIdleTime
+	}
+	pool, err := pgxpool.NewWithConfig(ctx, pcfg)
 	if err != nil {
 		return nil, contracts.Label(contracts.Infra("postgres"), err)
 	}

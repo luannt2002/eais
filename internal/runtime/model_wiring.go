@@ -143,6 +143,21 @@ func (f AnswerFallback) Generate(ctx context.Context, req models.Request) (contr
 		d, err := f.Model.Generate(mctx, req)
 		cancel()
 		countUsage(ctx, d.Usage)
+		if err != nil {
+			fault, msg := traces.SanitizeError(err)
+			if fault == contracts.FaultCode {
+				if f.Log != nil {
+					f.Log.Error("model sinh câu bị từ chối: lỗi CẤU HÌNH — kiểm EAIS_ANSWER_* (khoá / model / điểm cuối)", "fault", fault, "lỗi", msg)
+				}
+				return contracts.Draft{}, &contracts.Fault{Label: contracts.ThirdParty("answer", "config"), Err: err}
+			}
+			if contracts.IsThirdParty(err) && !contracts.Retryable(err) {
+				if f.Log != nil {
+					f.Log.Error("model sinh câu bị từ chối: TÀI KHOẢN nhà cung cấp (hết số dư / chưa thanh toán / không có quyền)", "fault", fault, "lỗi", msg)
+				}
+				return contracts.Draft{}, err
+			}
+		}
 		if req.RawPrompt && err == nil && strings.TrimSpace(d.Text) != "" {
 			return d, nil
 		}
@@ -168,17 +183,15 @@ func evidenceHasSecret(ev []contracts.Evidence) bool {
 func (f AnswerFallback) unusable(d contracts.Draft, err error, ev []contracts.Evidence) string {
 	if err != nil {
 		fault, msg := traces.SanitizeError(err)
-		if fault == contracts.FaultCode {
-			f.Log.Error("model sinh câu bị từ chối: lỗi CẤU HÌNH — kiểm EAIS_ANSWER_* (khoá / model / điểm cuối); lượt này trích nguyên văn", "fault", fault, "lỗi", msg)
-		} else if contracts.IsThirdParty(err) && !contracts.Retryable(err) {
-			f.Log.Error("model sinh câu bị từ chối: TÀI KHOẢN nhà cung cấp (hết số dư / chưa thanh toán / không có quyền); lượt này trích nguyên văn", "fault", fault, "lỗi", msg)
-		} else {
-			f.Log.Warn("model sinh câu lỗi: lượt này trích nguyên văn", "fault", fault, "lỗi", msg)
+		if f.Log != nil {
+			f.Log.Warn("model sinh câu lỗi tạm thời: lượt này trích nguyên văn", "fault", fault, "lỗi", msg)
 		}
 		return "model lỗi " + fault
 	}
 	if v := validation.Bound(d, ev); !d.Refused && len(v) > 0 {
-		f.Log.Warn("model sinh câu trả bản nháp sai khuôn: lượt này trích nguyên văn", "vi_pham", v[0].Code, "so_claim", len(d.Claims))
+		if f.Log != nil {
+			f.Log.Warn("model sinh câu trả bản nháp sai khuôn: lượt này trích nguyên văn", "vi_pham", v[0].Code, "so_claim", len(d.Claims))
+		}
 		return "bản nháp sai khuôn " + v[0].Code
 	}
 	return ""

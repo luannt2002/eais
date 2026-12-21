@@ -36,7 +36,12 @@ func (s *server) toolSQLPlan(w http.ResponseWriter, r *http.Request, pr contract
 	var sensitiveCols []string
 	var rowScopeFilters map[string]string
 	var vaultDSN string
-	if pack, ok := s.loadSQLPack(r.Context(), pr); ok {
+	pack, hasPack, pErr := s.loadSQLPack(r.Context(), pr)
+	if pErr != nil {
+		s.writeSQLStoreError(w, pErr)
+		return
+	}
+	if hasPack {
 		isAdmin := pr.HasRole("admin") || pr.HasRole("platform_super_admin")
 		if len(body.AllowedTables) == 0 || !isAdmin {
 			body.AllowedTables = pack.AllowedTables
@@ -88,7 +93,12 @@ func (s *server) toolSQLPlan(w http.ResponseWriter, r *http.Request, pr contract
 	var prevState sqlguard.SQLSessionState
 	hasPrevHistory := false
 	if sid != "" {
-		if prev, ok := s.loadSQLSession(r.Context(), pr, sid); ok {
+		prev, ok, sErr := s.loadSQLSession(r.Context(), pr, sid)
+		if sErr != nil {
+			s.writeSQLStoreError(w, sErr)
+			return
+		}
+		if ok {
 			prevState = prev
 			hasPrevHistory = len(prev.History) > 0
 		}
@@ -141,8 +151,10 @@ func (s *server) toolSQLPlan(w http.ResponseWriter, r *http.Request, pr contract
 	}
 	usageRec := usageAcc.Record("", "")
 	if plan.Diagnostic != nil {
-		if tpl, matched := sqlguard.MatchTemplateForQuestion(s.listSQLTemplates(r.Context(), pr), body.Question); matched {
-			plan.Diagnostic.MatchedTemplateID = tpl.ID
+		if tpls, tErr := s.listSQLTemplates(r.Context(), pr); tErr == nil {
+			if tpl, matched := sqlguard.MatchTemplateForQuestion(tpls, body.Question); matched {
+				plan.Diagnostic.MatchedTemplateID = tpl.ID
+			}
 		}
 		enrichSQLDiagnostic(plan.Diagnostic, usageRec.Tokens, s.sqlPricing)
 	}
@@ -168,7 +180,11 @@ func (s *server) toolSQLTemplatesList(w http.ResponseWriter, r *http.Request, pr
 		writeJSON(w, http.StatusForbidden, errBody{Error: "tenant chưa được nạp trên máy chủ", Fault: contracts.FaultPolicy})
 		return
 	}
-	items := s.listSQLTemplates(r.Context(), pr)
+	items, err := s.listSQLTemplates(r.Context(), pr)
+	if err != nil {
+		s.writeSQLStoreError(w, err)
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }
 
@@ -200,7 +216,11 @@ func (s *server) toolSQLTemplatesRun(w http.ResponseWriter, r *http.Request, pr 
 		return
 	}
 	id := strings.TrimSpace(r.PathValue("id"))
-	tpl, ok := s.getSQLTemplate(r.Context(), pr, id)
+	tpl, ok, err := s.getSQLTemplate(r.Context(), pr, id)
+	if err != nil {
+		s.writeSQLStoreError(w, err)
+		return
+	}
 	if !ok {
 		writeJSON(w, http.StatusNotFound, errBody{Error: "không tìm thấy template SQL", Fault: contracts.FaultInput})
 		return
@@ -229,7 +249,12 @@ func (s *server) toolSQLTemplatesRun(w http.ResponseWriter, r *http.Request, pr 
 			return
 		}
 		var extraSens []string
-		if pack, ok := s.loadSQLPack(r.Context(), pr); ok {
+		pack, hasPack, pErr := s.loadSQLPack(r.Context(), pr)
+		if pErr != nil {
+			s.writeSQLStoreError(w, pErr)
+			return
+		}
+		if hasPack {
 			extraSens = pack.SensitiveColumns
 		}
 		for i, row := range rows {
@@ -249,33 +274,6 @@ func (s *server) toolSQLTemplatesRun(w http.ResponseWriter, r *http.Request, pr 
 		"rows":        rows,
 		"row_count":   len(rows),
 	})
-}
-
-func (s *server) toolSQLPackSave(w http.ResponseWriter, r *http.Request, pr contracts.Principal) {
-	if _, ok := s.appFor(pr); !ok {
-		writeJSON(w, http.StatusForbidden, errBody{Error: "tenant chưa được nạp trên máy chủ", Fault: contracts.FaultPolicy})
-		return
-	}
-	var pack sqlguard.SQLPack
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 256<<10)).Decode(&pack); err != nil {
-		writeJSON(w, http.StatusBadRequest, errBody{Error: "JSON gói cấu hình SQL không hợp lệ", Fault: contracts.FaultInput})
-		return
-	}
-	if err := pack.Validate(); err != nil {
-		writeJSON(w, http.StatusUnprocessableEntity, errBody{Error: err.Error(), Fault: contracts.FaultInput})
-		return
-	}
-	if prev, ok := s.loadSQLPack(r.Context(), pr); ok && strings.TrimSpace(pack.EncryptedDSN) == "" {
-		pack.EncryptedDSN = prev.EncryptedDSN
-		pack.DBTarget = prev.DBTarget
-	}
-	scope := sqlguard.ScopeKey(string(pr.TenantID), string(pr.WorkspaceID))
-	if err := s.saveSQLPackWithTemplates(r.Context(), pr, pack); err != nil {
-		writeJSON(w, http.StatusInternalServerError, errBody{Error: err.Error(), Fault: contracts.FaultCode})
-		return
-	}
-	s.recordAudit(r.Context(), pr.TenantID, "sql.pack.save", pr.ID, map[string]any{"scope": scope, "tables": len(pack.AllowedTables), "templates": len(pack.SQLTemplates)}, time.Now())
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "scope": scope, "tables": len(pack.AllowedTables), "templates": len(pack.SQLTemplates)})
 }
 
 type sqlWritePreviewBody struct {
@@ -301,7 +299,12 @@ func (s *server) toolSQLWritePreview(w http.ResponseWriter, r *http.Request, pr 
 	}
 	var extraSens []string
 	var rowScope map[string]string
-	if pack, ok := s.loadSQLPack(r.Context(), pr); ok {
+	pack, hasPack, pErr := s.loadSQLPack(r.Context(), pr)
+	if pErr != nil {
+		s.writeSQLStoreError(w, pErr)
+		return
+	}
+	if hasPack {
 		extraSens = pack.SensitiveColumns
 		if strings.TrimSpace(body.WritePolicy) == "" {
 			body.WritePolicy = string(pack.WritePolicy)

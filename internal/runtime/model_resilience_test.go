@@ -2,6 +2,8 @@ package runtime
 
 import (
 	"context"
+	"log/slog"
+	"net/http"
 	"strings"
 	"testing"
 
@@ -74,5 +76,62 @@ func TestApplyTenantRAGOverrides(t *testing.T) {
 	})
 	if !got.CRAGEnabled || string(got.RetrievalStrategy) != "AUTO" {
 		t.Fatalf("expected CRAGEnabled=true and AUTO strategy, got %+v", got)
+	}
+}
+
+func TestAnswerFallbackFailFastOnConfigAndAccountErrors(t *testing.T) {
+	ev := []contracts.Evidence{{ID: "D#1", Text: "policy text"}}
+	failFastCases := []struct {
+		name string
+		err  error
+	}{
+		{"fault code config error", contracts.Errorf(contracts.FaultCode, "invalid model name")},
+		{"http 401 unauthorized", contracts.Errorf(contracts.ThirdParty("chat_completions", "http_401"), "invalid api key")},
+		{"http 402 payment required", contracts.Errorf(contracts.ThirdParty("chat_completions", "http_402"), "insufficient credits")},
+		{"http 403 forbidden", contracts.Errorf(contracts.ThirdParty("chat_completions", "http_403"), "access denied")},
+	}
+	for _, tc := range failFastCases {
+		t.Run(tc.name, func(t *testing.T) {
+			fb := AnswerFallback{
+				Model:  &stubResilientGateway{name: "llm", err: tc.err},
+				Budget: AnswerBudget,
+				Log:    slog.New(slog.DiscardHandler),
+			}
+			_, err := fb.Generate(context.Background(), models.Request{Question: "what is policy?", Evidence: ev})
+			if err == nil {
+				t.Fatalf("expected fail-fast error for %s, got nil (extractive fallback)", tc.name)
+			}
+			if status := contracts.HTTPStatus(err); status != http.StatusBadGateway && status != http.StatusServiceUnavailable {
+				t.Fatalf("expected 502/503 HTTP status for %s, got %d (%v)", tc.name, status, err)
+			}
+		})
+	}
+}
+
+func TestAnswerFallbackAllowsExtractiveOnTransientAndSecret(t *testing.T) {
+	ev := []contracts.Evidence{{ID: "D#1", Text: "policy text"}}
+	transientCases := []struct {
+		name string
+		err  error
+	}{
+		{"rate limit 429", contracts.Errorf(contracts.ThirdParty("chat_completions", contracts.KindRateLimit), "429")},
+		{"unavailable 503", contracts.Errorf(contracts.ThirdParty("chat_completions", contracts.KindUnavailable), "503")},
+		{"timeout", contracts.Errorf(contracts.ThirdParty("chat_completions", contracts.KindTimeout), "timeout")},
+	}
+	for _, tc := range transientCases {
+		t.Run(tc.name, func(t *testing.T) {
+			fb := AnswerFallback{
+				Model:  &stubResilientGateway{name: "llm", err: tc.err},
+				Budget: AnswerBudget,
+				Log:    slog.New(slog.DiscardHandler),
+			}
+			d, err := fb.Generate(context.Background(), models.Request{Question: "what is policy?", Evidence: ev})
+			if err != nil {
+				t.Fatalf("expected extractive fallback for transient %s, got err: %v", tc.name, err)
+			}
+			if !strings.Contains(d.Model, "extractive") {
+				t.Fatalf("expected extractive model name, got %q", d.Model)
+			}
+		})
 	}
 }

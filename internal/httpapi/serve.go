@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/luannt2002/eais/internal/runtime"
 	"io"
 	"log/slog"
 	"net"
@@ -17,6 +16,8 @@ import (
 
 	"github.com/luannt2002/eais/core/auth"
 	"github.com/luannt2002/eais/core/contracts"
+	"github.com/luannt2002/eais/internal/config"
+	"github.com/luannt2002/eais/internal/runtime"
 	"github.com/luannt2002/eais/observability/traces"
 )
 
@@ -27,6 +28,11 @@ type ServeOptions struct {
 }
 
 func Serve(parent context.Context, cfg runtime.Config, opts ServeOptions, stdout, stderr io.Writer) int {
+	appCfg, err := config.Load(os.Getenv)
+	if err != nil {
+		fmt.Fprintln(stderr, "serve:", err)
+		return 2
+	}
 	verifier, delSigner, err := buildAuthFromEnv(os.Getenv)
 	if err != nil {
 		fmt.Fprintln(stderr, "serve:", err)
@@ -38,12 +44,9 @@ func Serve(parent context.Context, cfg runtime.Config, opts ServeOptions, stdout
 	}
 	addr := strings.TrimSpace(opts.Addr)
 	if addr == "" {
-		addr = strings.TrimSpace(os.Getenv("EAIS_LISTEN"))
+		addr = appCfg.HTTP.ListenAddr
 	}
-	if addr == "" {
-		addr = ":8080"
-	}
-	hostGuard := runtime.EnvBool(os.Getenv, "EAIS_HOST_GUARD")
+	hostGuard := appCfg.HTTP.HostGuard
 	if hostGuard {
 		if err := checkListenAddr(addr); err != nil {
 			fmt.Fprintln(stderr, "serve:", err)
@@ -57,7 +60,7 @@ func Serve(parent context.Context, cfg runtime.Config, opts ServeOptions, stdout
 	if log == nil {
 		log = slog.New(slog.NewJSONHandler(stderr, nil))
 	}
-	st, ok := runtime.OpenStore(ctx, stderr)
+	st, ok := runtime.OpenStoreWithPool(ctx, appCfg.PG, stderr)
 	if !ok {
 		return 1
 	}
@@ -76,12 +79,16 @@ func Serve(parent context.Context, cfg runtime.Config, opts ServeOptions, stdout
 	}
 	primary := dbApps[0]
 	flowCfg := runtime.LoadFlowLogConfig(os.Getenv)
-	srv := newServer(primary, opts.StaticPrincipals, log)
+	srv, err := newServerWithConfig(primary, opts.StaticPrincipals, log, appCfg)
+	if err != nil {
+		fmt.Fprintln(stderr, "serve:", traces.Sanitize(err.Error()))
+		return 1
+	}
 	srv.tenants = router
 	a := primary
 	srv.flowLog = flowCfg.NewLogger(stderr)
 	srv.hostGuard = hostGuard
-	srv.inspectorEnabled = hostGuard && runtime.EnvBool(os.Getenv, "EAIS_INSPECTOR_ENABLED")
+	srv.inspectorEnabled = hostGuard && appCfg.HTTP.InspectorEnabled
 	if verifier != nil {
 		jwtAuth := auth.NewJWTAuthenticator(verifier, st, st)
 		var del *auth.DelegationService
@@ -110,51 +117,125 @@ func Serve(parent context.Context, cfg runtime.Config, opts ServeOptions, stdout
 		fmt.Fprintln(stderr, "serve:", err)
 		return 2
 	}
-	ectx, ecancel := context.WithTimeout(ctx, ingestTimeout)
+
+	var opsLn net.Listener
+	var opsServer *http.Server
+	if appCfg.HTTP.OpsListenAddr != "" {
+		opsLn, err = net.Listen("tcp", appCfg.HTTP.OpsListenAddr)
+		if err != nil {
+			ln.Close()
+			fmt.Fprintln(stderr, "serve: ops listener:", err)
+			return 2
+		}
+		opsServer = &http.Server{
+			Handler:           srv.opsHandler(),
+			ReadHeaderTimeout: appCfg.HTTP.ReadHeaderTimeout,
+			ReadTimeout:       appCfg.HTTP.ReadTimeout,
+			IdleTimeout:       appCfg.HTTP.IdleTimeout,
+			MaxHeaderBytes:    16 << 10,
+			ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),
+		}
+	}
+
+	bootCtx, bootCancel := context.WithTimeout(ctx, 30*time.Second)
 	for _, tid := range router.TenantIDs() {
-		if n, ferr := st.FailStaleIngestJobs(ectx, tid, 15*time.Minute); ferr != nil {
+		if n, ferr := st.FailStaleIngestJobs(bootCtx, tid, 15*time.Minute); ferr != nil {
 			log.Warn("fail stale ingest jobs failed", "tenant", tid, "err", traces.Sanitize(ferr.Error()))
 		} else if n > 0 {
 			log.Info("marked stale ingest jobs failed", "tenant", tid, "count", n)
 		}
-		ta, ok := router.ForTenant(tid)
-		if !ok {
-			continue
-		}
-		if _, err = ta.Embed(ectx); err != nil {
-			ecancel()
-			ln.Close()
-			fmt.Fprintln(stderr, "serve:", traces.Sanitize(err.Error()))
-			return 1
-		}
 	}
-	ecancel()
+	bootCancel()
 
+	startBackgroundEmbed(ctx, router, log)
 	srv.startCrossPodSync(ctx)
-	log.Info("khởi động máy chủ", "addr", ln.Addr().String(), "tenant", a.TenantID(), "model", a.Model.Name, "code_version", runtime.BuildRevision())
+
+	log.Info("khởi động máy chủ", "addr", ln.Addr().String(), "ops_addr", appCfg.HTTP.OpsListenAddr, "tenant", a.TenantID(), "model", a.Model.Name, "code_version", runtime.BuildRevision())
 	fmt.Fprintf(stdout, "đang nghe http://%s\n", ln.Addr())
 	hs := &http.Server{
 		Handler:           srv.handler(),
-		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       30 * time.Second,
-		IdleTimeout:       60 * time.Second,
+		ReadHeaderTimeout: appCfg.HTTP.ReadHeaderTimeout,
+		ReadTimeout:       appCfg.HTTP.ReadTimeout,
+		IdleTimeout:       appCfg.HTTP.IdleTimeout,
 		MaxHeaderBytes:    16 << 10,
 		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),
 	}
-	done := make(chan error, 1)
+	done := make(chan error, 2)
 	go func() { done <- hs.Serve(ln) }()
+	if opsServer != nil {
+		go func() {
+			if serr := opsServer.Serve(opsLn); serr != nil && !errors.Is(serr, http.ErrServerClosed) {
+				done <- fmt.Errorf("ops server: %w", serr)
+			}
+		}()
+	}
 	select {
 	case err := <-done:
 		fmt.Fprintln(stderr, "serve:", err)
 		return 1
 	case <-ctx.Done():
 	}
-	shutCtx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	shutCtx, cancel := context.WithTimeout(context.Background(), appCfg.HTTP.ShutdownGrace)
 	defer cancel()
+	if opsServer != nil {
+		if err := opsServer.Shutdown(shutCtx); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			fmt.Fprintln(stderr, "serve: tắt ops server chưa gọn:", err)
+		}
+	}
 	if err := hs.Shutdown(shutCtx); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		fmt.Fprintln(stderr, "serve: tắt chưa gọn:", err)
 	}
 	return 0
+}
+
+func startBackgroundEmbed(ctx context.Context, router *tenantRouter, log *slog.Logger) {
+	if router == nil {
+		return
+	}
+	go func() {
+		for _, tid := range router.TenantIDs() {
+			if ctx.Err() != nil {
+				return
+			}
+			ta, ok := router.ForTenant(tid)
+			if !ok {
+				continue
+			}
+			embedTenantWithBackoff(ctx, tid, ta, log, 5, time.Second)
+		}
+	}()
+}
+
+func embedTenantWithBackoff(ctx context.Context, tid contracts.TenantID, ta *runtime.App, log *slog.Logger, maxAttempts int, initialBackoff time.Duration) {
+	backoff := initialBackoff
+	for attempt := 1; attempt <= maxAttempts; attempt++ {
+		if ctx.Err() != nil {
+			return
+		}
+		ectx, ecancel := context.WithTimeout(ctx, ingestTimeout)
+		_, err := ta.Embed(ectx)
+		ecancel()
+		if err == nil {
+			return
+		}
+		if log != nil {
+			log.Warn("background tenant embed failed", "tenant", tid, "attempt", attempt, "max_attempts", maxAttempts, "err", traces.Sanitize(err.Error()))
+		}
+		if attempt == maxAttempts {
+			return
+		}
+		timer := time.NewTimer(backoff)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return
+		case <-timer.C:
+		}
+		backoff *= 2
+		if backoff > 60*time.Second {
+			backoff = 60 * time.Second
+		}
+	}
 }
 
 func listenLoopback(addr string) (net.Listener, error) {

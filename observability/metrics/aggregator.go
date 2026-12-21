@@ -166,3 +166,16 @@ func (r *TenantRegistry) Snapshot(tenant string) Snapshot {
 	}
 	return agg.Snapshot()
 }
+
+func (r *TenantRegistry) SnapshotAll() map[string]Snapshot {
+	out := map[string]Snapshot{}
+	if r == nil {
+		return out
+	}
+	r.mu.RLock()
+	defer r.mu.RUnlock()
+	for tenant, agg := range r.byTenant {
+		out[tenant] = agg.Snapshot()
+	}
+	return out
+}
