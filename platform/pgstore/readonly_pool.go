@@ -21,6 +21,7 @@ const (
 	defaultMaxExplainPlanRows  = 500000.0
 	maxReadOnlyPools           = 32
 	maxSchemaCacheEntries      = 256
+	maxReturnedReadOnlyRows    = 10000
 )
 
 type explainEnvelope struct {
@@ -100,20 +101,25 @@ func acquireReadOnlyPool(ctx context.Context, dsn, label string) (*pgxpool.Pool,
 		return nil, contracts.Errorf(contracts.FaultPolicy, fmt.Sprintf("%s: vai superuser / BYPASSRLS bị từ chối", label))
 	}
 
+	var evicted *pgxpool.Pool
 	globalReadOnlyPools.mu.Lock()
-	defer globalReadOnlyPools.mu.Unlock()
 	if existing, ok := globalReadOnlyPools.pools[key]; ok {
+		globalReadOnlyPools.mu.Unlock()
 		pool.Close()
 		return existing, nil
 	}
 	if len(globalReadOnlyPools.pools) >= maxReadOnlyPools {
 		for k, old := range globalReadOnlyPools.pools {
-			old.Close()
+			evicted = old
 			delete(globalReadOnlyPools.pools, k)
 			break
 		}
 	}
 	globalReadOnlyPools.pools[key] = pool
+	globalReadOnlyPools.mu.Unlock()
+	if evicted != nil {
+		go evicted.Close()
+	}
 	return pool, nil
 }
 
@@ -129,6 +135,9 @@ func (r ReadOnlySQLRunner) resolveDSN() (string, string, error) {
 	name := strings.TrimSpace(r.DSNEnv)
 	if !validDSNEnvName.MatchString(name) {
 		return "", "", contracts.Errorf(contracts.FaultInput, "dsn_env phải là tên biến môi trường hợp lệ (chỉ gồm chữ, số, dấu gạch dưới)")
+	}
+	if isForbiddenPlatformEnv(name) {
+		return "", "", contracts.Errorf(contracts.FaultPolicy, "dsn_env không được phép trỏ vào biến nội bộ của nền tảng")
 	}
 	dsn := strings.TrimSpace(os.Getenv(name))
 	if dsn == "" {
@@ -184,6 +193,9 @@ func (r ReadOnlySQLRunner) QueryReadOnlyArgs(ctx context.Context, sql string, ar
 			cols[i] = f.Name
 		}
 		for rows.Next() {
+			if len(outRows) >= maxReturnedReadOnlyRows {
+				break
+			}
 			vals, err := rows.Values()
 			if err != nil {
 				return err

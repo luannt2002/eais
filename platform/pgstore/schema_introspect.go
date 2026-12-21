@@ -91,6 +91,14 @@ func (c *schemaSingleflightCache) getOrLoad(key string, now time.Time, fn func()
 
 var validDSNEnvName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 
+func isForbiddenPlatformEnv(name string) bool {
+	up := strings.ToUpper(strings.TrimSpace(name))
+	if up == "EAIS_PG_DSN" || up == "EAIS_PG_ADMIN_DSN" || up == "EAIS_SSO_SIGNING_KEY" || up == "EAIS_MASTER_KEY" || up == "EAIS_KEYVAULT_KEYS" {
+		return true
+	}
+	return strings.HasPrefix(up, "EAIS_BYOK_KEK") || strings.HasPrefix(up, "DATABASE_URL")
+}
+
 func connectSafeReadOnly(ctx context.Context, envName string) (*pgx.Conn, error) {
 	return connectSafeFromEnv(ctx, envName, true)
 }
@@ -99,6 +107,9 @@ func connectSafeFromEnv(ctx context.Context, envName string, readOnly bool) (*pg
 	name := strings.TrimSpace(envName)
 	if !validDSNEnvName.MatchString(name) {
 		return nil, contracts.Errorf(contracts.FaultInput, "dsn_env phải là tên biến môi trường hợp lệ (chỉ gồm chữ, số, dấu gạch dưới)")
+	}
+	if isForbiddenPlatformEnv(name) {
+		return nil, contracts.Errorf(contracts.FaultPolicy, "dsn_env không được phép trỏ vào biến nội bộ của nền tảng")
 	}
 	dsn := strings.TrimSpace(os.Getenv(name))
 	if dsn == "" {
@@ -125,7 +136,7 @@ func connectSafeDSN(ctx context.Context, dsn, label string, readOnly bool) (*pgx
 		_ = conn.Close(ctx)
 		return nil, contracts.Label(contracts.Infra("postgres"), err)
 	}
-	if super || (readOnly && bypass) {
+	if super || bypass {
 		_ = conn.Close(ctx)
 		return nil, contracts.Errorf(contracts.FaultPolicy, fmt.Sprintf("%s: vai superuser / BYPASSRLS bị từ chối", label))
 	}

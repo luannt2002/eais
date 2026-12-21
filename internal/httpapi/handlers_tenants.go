@@ -36,7 +36,7 @@ func isPlatformAdminAllowed(pr contracts.Principal) bool {
 	raw := strings.TrimSpace(os.Getenv("EAIS_PLATFORM_ADMINS"))
 	if raw == "" {
 		env := strings.ToLower(strings.TrimSpace(os.Getenv("EAIS_ENV")))
-		return env != "prod" && env != "production" && env != "staging"
+		return env == "dev" || env == "test"
 	}
 	for _, item := range strings.Split(raw, ",") {
 		if strings.TrimSpace(item) == pr.ID {

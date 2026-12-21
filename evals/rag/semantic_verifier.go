@@ -128,8 +128,14 @@ func RunSemanticReleaseGateWithDeps(ctx context.Context, pr contracts.Principal,
 	var passedCount, scoreSum int
 	for _, probe := range probes {
 		start := time.Now()
-		ev, _ := ix.Retrieve(ctx, pr, probe.Query, 5)
+		ev, retErr := ix.Retrieve(ctx, pr, probe.Query, 5)
 		elapsed := time.Since(start).Milliseconds()
+		if retErr != nil {
+			out.ReadyForProd = false
+			out.FailedProbes++
+			out.BlockReasons = append(out.BlockReasons, "retrieval error: "+retErr.Error())
+			continue
+		}
 
 		ids := make([]string, 0, len(ev))
 		scores := make([]float64, 0, len(ev))

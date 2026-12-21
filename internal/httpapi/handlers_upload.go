@@ -105,7 +105,12 @@ func (s *server) uploadDocument(w http.ResponseWriter, r *http.Request, pr contr
 		writeJSON(w, http.StatusConflict, errBody{Error: "đang có một lần nạp hoặc tải lên khác; thử lại sau", Fault: contracts.FaultData})
 		return
 	}
-	defer tmu.Unlock()
+	unlockSync := true
+	defer func() {
+		if unlockSync {
+			tmu.Unlock()
+		}
+	}()
 
 	r.Body = http.MaxBytesReader(w, r.Body, maxUploadBytes+64*1024)
 	if err := r.ParseMultipartForm(maxUploadBytes); err != nil {
@@ -187,7 +192,14 @@ func (s *server) uploadDocument(w http.ResponseWriter, r *http.Request, pr contr
 	}
 	docStem := sanitizeDocStem(hdr.Filename)
 	if strings.EqualFold(strings.TrimSpace(r.URL.Query().Get("async")), "true") {
+		unlockSync = false
 		go func() {
+			defer func() {
+				if rec := recover(); rec != nil {
+					s.jobs.MarkFailed(pr.TenantID, job.ID, "async ingest panicked")
+				}
+				tmu.Unlock()
+			}()
 			bgCtx, bgCancel := context.WithTimeout(context.Background(), ingestTimeout)
 			defer bgCancel()
 			if err := persistUploadedMarkdown(bgCtx, targetApp, docStem, md); err != nil {
@@ -197,11 +209,7 @@ func (s *server) uploadDocument(w http.ResponseWriter, r *http.Request, pr contr
 			}
 			_, _ = s.jobs.MarkCompleted(pr.TenantID, job.ID, docStem, dryRunRep.TotalChunks)
 		}()
-		writeJSON(w, http.StatusAccepted, map[string]any{
-			"job":           job,
-			"async":         true,
-			"ingest_report": ingestReportView(dryRunRep),
-		})
+		writeJSON(w, http.StatusAccepted, map[string]any{"job": job, "async": true, "ingest_report": ingestReportView(dryRunRep)})
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), ingestTimeout)

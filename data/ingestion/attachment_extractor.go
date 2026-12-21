@@ -62,6 +62,9 @@ func (e *AttachmentExtractor) loadBytes(ctx context.Context, att contracts.Attac
 		if !ok {
 			return nil, contracts.Errorf(contracts.FaultInput, "data_uri tệp không hợp lệ")
 		}
+		if base64.StdEncoding.DecodedLen(len(payload)) > maxAttachmentFileBytes+3 {
+			return nil, contracts.Errorf(contracts.FaultInput, "tệp đính kèm vượt quá 8MB")
+		}
 		raw, err := base64.StdEncoding.DecodeString(payload)
 		if err != nil {
 			return nil, contracts.Errorf(contracts.FaultInput, "không giải mã được base64 của tệp đính kèm")

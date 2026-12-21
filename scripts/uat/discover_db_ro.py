@@ -12,6 +12,7 @@ a skeleton Project Pack JSON + the recommended EAIS_<PROJECT>_RO_DSN env line.
 import argparse
 import json
 import os
+import shlex
 import subprocess
 import sys
 
@@ -48,7 +49,7 @@ def main():
 
     cmd = ["psql", "-h", db_host, "-p", db_port, "-U", db_user, "-d", db_name, "-Atc", sql_check]
     if ssh_host and ssh_user:
-        remote_cmd = f"psql -h {db_host} -p {db_port} -U {db_user} -d {db_name} -Atc \"{sql_check}\""
+        remote_cmd = " ".join(["psql", "-h", shlex.quote(db_host), "-p", shlex.quote(db_port), "-U", shlex.quote(db_user), "-d", shlex.quote(db_name), "-Atc", shlex.quote(sql_check)])
         cmd = ["ssh", "-o", "BatchMode=yes", f"{ssh_user}@{ssh_host}", remote_cmd]
 
     proc = subprocess.run(cmd, capture_output=True, text=True, timeout=15)
@@ -63,7 +64,7 @@ def main():
 
     cmd_tbl = ["psql", "-h", db_host, "-p", db_port, "-U", db_user, "-d", db_name, "-Atc", sql_tables]
     if ssh_host and ssh_user:
-        remote_tbl = f"psql -h {db_host} -p {db_port} -U {db_user} -d {db_name} -Atc \"{sql_tables}\""
+        remote_tbl = " ".join(["psql", "-h", shlex.quote(db_host), "-p", shlex.quote(db_port), "-U", shlex.quote(db_user), "-d", shlex.quote(db_name), "-Atc", shlex.quote(sql_tables)])
         cmd_tbl = ["ssh", "-o", "BatchMode=yes", f"{ssh_user}@{ssh_host}", remote_tbl]
     tbl_proc = subprocess.run(cmd_tbl, capture_output=True, text=True, timeout=15)
     tables = [t.strip() for t in tbl_proc.stdout.splitlines() if t.strip()]

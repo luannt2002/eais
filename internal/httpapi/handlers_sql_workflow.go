@@ -37,10 +37,11 @@ func (s *server) toolSQLPlan(w http.ResponseWriter, r *http.Request, pr contract
 	var rowScopeFilters map[string]string
 	var vaultDSN string
 	if pack, ok := s.loadSQLPack(r.Context(), pr); ok {
-		if len(body.AllowedTables) == 0 {
+		isAdmin := pr.HasRole("admin") || pr.HasRole("platform_super_admin")
+		if len(body.AllowedTables) == 0 || !isAdmin {
 			body.AllowedTables = pack.AllowedTables
 		}
-		if len(body.Schema.Tables) == 0 {
+		if len(body.Schema.Tables) == 0 || !isAdmin {
 			body.Schema = pack.SchemaSnapshot()
 		}
 		if len(body.RequiredSlots) == 0 {
@@ -49,7 +50,7 @@ func (s *server) toolSQLPlan(w http.ResponseWriter, r *http.Request, pr contract
 		if body.Breakdown == nil {
 			body.Breakdown = pack.Breakdown
 		}
-		if strings.TrimSpace(body.DSNEnv) == "" {
+		if strings.TrimSpace(body.DSNEnv) == "" || !isAdmin {
 			body.DSNEnv = pack.DSNEnv
 			if d, hasVault, derr := decryptSQLPackDSN(pr, pack); derr == nil && hasVault {
 				vaultDSN = d
@@ -92,7 +93,7 @@ func (s *server) toolSQLPlan(w http.ResponseWriter, r *http.Request, pr contract
 			hasPrevHistory = len(prev.History) > 0
 		}
 	}
-	cacheable := !hasPrevHistory && !body.RequireConfirmation && dryRun && s.sqlPlanCache != nil && len(body.Filters) == 0 && strings.TrimSpace(body.EntityID) == "" && strings.TrimSpace(body.EntityQuery) == ""
+	cacheable := !hasPrevHistory && len(rowScopeFilters) == 0 && !body.RequireConfirmation && dryRun && s.sqlPlanCache != nil && len(body.Filters) == 0 && strings.TrimSpace(body.EntityID) == "" && strings.TrimSpace(body.EntityQuery) == ""
 	if cacheable {
 		if cached, ok := s.sqlPlanCache.Get(scope, body.Question, time.Now()); ok {
 			cached.SessionID = sid

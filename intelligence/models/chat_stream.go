@@ -9,11 +9,12 @@ import (
 	"io"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/platform/safenet"
 )
+
+var sharedStreamClient = safenet.NewClient(safenet.Options{Timeout: 0, MaxRedirects: 0})
 
 func (m *Chat) StreamGenerate(ctx context.Context, req Request, onToken func(delta string)) (contracts.Draft, error) {
 	system, user := req.Role, req.Question
@@ -66,7 +67,7 @@ func (m *Chat) StreamGenerate(ctx context.Context, req Request, onToken func(del
 
 	client := m.Client
 	if client == nil {
-		client = safenet.NewClient(safenet.Options{Timeout: 60 * time.Second, MaxRedirects: 0})
+		client = sharedStreamClient
 	}
 	resp, err := client.Do(httpReq)
 	if err != nil {

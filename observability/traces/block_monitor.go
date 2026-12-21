@@ -107,11 +107,12 @@ func (m *BlockMonitor) Record(tenantID contracts.TenantID, traceID, question, ou
 		return
 	}
 	layer, heur, reason := ClassifyBlockHeuristic(outcome, question, preLLMSummary)
+	safeQuestion := PrecutWhitespace(Sanitize(strings.TrimSpace(question)), 500)
 	ev := BlockEvent{
 		TraceID:         strings.TrimSpace(traceID),
 		TenantID:        tenantID,
 		Timestamp:       time.Now().UTC().Format(time.RFC3339),
-		Question:        strings.TrimSpace(question),
+		Question:        safeQuestion,
 		Outcome:         strings.ToUpper(strings.TrimSpace(outcome)),
 		Route:           strings.ToUpper(strings.TrimSpace(route)),
 		BlockLayer:      layer,
@@ -121,8 +122,8 @@ func (m *BlockMonitor) Record(tenantID contracts.TenantID, traceID, question, ou
 		Verdict:         VerdictUnreviewed,
 	}
 	m.mu.Lock()
-	defer m.mu.Unlock()
 	m.upsertInMemory(ev)
+	m.mu.Unlock()
 	m.appendToDisk(ev)
 }
 
