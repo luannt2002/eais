@@ -1,0 +1,108 @@
+package confirmtoken
+
+import (
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+)
+
+var secret = []byte(strings.Repeat("s", 32))
+
+func req(slot string) Binding {
+	return Binding{Tenant: "t1", User: "u1", Action: "book_viewing", Params: map[string]any{"listing": "L1", "slot": slot, "msg": "chào"}}
+}
+
+func newSvc(t *testing.T, now func() time.Time, ev *[]string) *Service {
+	s, err := New(secret, 5*time.Minute, now, func(e Event) {
+		if ev != nil {
+			*ev = append(*ev, e.Kind)
+		}
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+func TestHappyPathOnceOnly(t *testing.T) {
+	var ev []string
+	s := newSvc(t, nil, &ev)
+	tok, _ := s.Issue(req("09:00"))
+	if err := s.Redeem(tok, req("09:00")); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Redeem(tok, req("09:00")); err != ErrUnknown {
+		t.Fatalf("replay phải bị chặn: %v", err)
+	}
+	if strings.Join(ev, ",") != "issued,redeemed,rejected_replay" {
+		t.Fatalf("audit: %v", ev)
+	}
+}
+
+func TestEditedParamsInvalidatesToken(t *testing.T) {
+	s := newSvc(t, nil, nil)
+	tok, _ := s.Issue(req("09:00"))
+	if err := s.Redeem(tok, req("15:00")); err != ErrParamsChanged {
+		t.Fatalf("sửa tham số phải ErrParamsChanged: %v", err)
+	}
+
+	if err := s.Redeem(tok, req("09:00")); err != ErrUnknown {
+		t.Fatalf("token phải đã bị hủy: %v", err)
+	}
+}
+
+func TestContextBindingAndExpiry(t *testing.T) {
+	cur := time.Now()
+	s := newSvc(t, func() time.Time { return cur }, nil)
+	tok, _ := s.Issue(req("09:00"))
+	other := req("09:00")
+	other.User = "attacker"
+	if err := s.Redeem(tok, other); err != ErrContext {
+		t.Fatalf("khác user: %v", err)
+	}
+	tok2, _ := s.Issue(req("09:00"))
+	cur = cur.Add(10 * time.Minute)
+	if err := s.Redeem(tok2, req("09:00")); err != ErrExpired {
+		t.Fatalf("hết hạn: %v", err)
+	}
+}
+
+func TestForgedAndMalformed(t *testing.T) {
+	s := newSvc(t, nil, nil)
+	tok, _ := s.Issue(req("09:00"))
+	parts := strings.Split(tok, ".")
+	forged := parts[0] + "." + parts[1] + "." + strings.Repeat("0", 64)
+	if err := s.Redeem(forged, req("09:00")); err != ErrParamsChanged {
+		t.Fatalf("chữ ký giả: %v", err)
+	}
+	for _, bad := range []string{"", "a.b", "a.b.c.d", "x.notnum.sig"} {
+		if err := s.Redeem(bad, req("09:00")); err == nil {
+			t.Errorf("%q phải lỗi", bad)
+		}
+	}
+	if _, err := New([]byte("short"), time.Minute, nil, nil); err != ErrWeakSecret {
+		t.Fatal("secret yếu phải bị từ chối")
+	}
+}
+
+func TestConcurrentRedeemExactlyOnce(t *testing.T) {
+	s := newSvc(t, nil, nil)
+	tok, _ := s.Issue(req("09:00"))
+	var ok int32
+	var wg sync.WaitGroup
+	for i := 0; i < 50; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			if s.Redeem(tok, req("09:00")) == nil {
+				atomic.AddInt32(&ok, 1)
+			}
+		}()
+	}
+	wg.Wait()
+	if ok != 1 {
+		t.Fatalf("đúng 1 lần thành công, got %d", ok)
+	}
+}
