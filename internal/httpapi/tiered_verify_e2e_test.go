@@ -72,7 +72,20 @@ func TestTieredParserSidecarWithBatchLayoutFeeds5StepGate(t *testing.T) {
 		MinPassRate:    0.95,
 		MinAvgScore:    85,
 		RequireZeroRed: true,
-	}, evalrag.SemanticGateDeps{})
+	}, evalrag.SemanticGateDeps{
+		AnswerRunner: func(ctx context.Context, ix *rag.MemoryIndex, p contracts.Principal, q string) (evalrag.AnswerVerificationResult, error) {
+			ev, err := ix.Retrieve(ctx, p, q, 3)
+			if err != nil || len(ev) == 0 {
+				return evalrag.AnswerVerificationResult{Outcome: "OUT_OF_SCOPE"}, err
+			}
+			return evalrag.AnswerVerificationResult{
+				Outcome:     "ANSWERED",
+				AnswerText:  "Safety helmet and high-visibility vest are mandatory on site.",
+				CitationIDs: []string{ev[0].ID},
+				LatencyMs:   15,
+			}, nil
+		},
+	})
 	if !verdict.ReadyForProd || len(verdict.Reports) != 2 {
 		t.Fatalf("expected ReadyForProd=true with 2 reports, got %+v", verdict)
 	}

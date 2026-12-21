@@ -88,6 +88,7 @@ type MemoryIndex struct {
 	LexicalScorer LexicalScorer
 	Booster       *retrieve.BoostEngine
 	Cache         *retrieve.RetrievalCache
+	Flight        *retrieve.RetrievalFlight
 	vocab         *lazyVocab
 	sections      *lazySections
 }

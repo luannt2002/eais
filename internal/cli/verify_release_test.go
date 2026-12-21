@@ -36,11 +36,11 @@ func TestVerifyReleaseCLIGeneratesHTMLJSONAndCertificate(t *testing.T) {
 		"-min-pass-rate", "0.95",
 		"-min-avg-score", "80",
 	}, &stdout, &stderr)
-	if code != 0 {
-		t.Fatalf("verify-release failed (code=%d): stdout=%s stderr=%s", code, stdout.String(), stderr.String())
+	if code != 1 {
+		t.Fatalf("expected fail-closed exit code 1 without live AnswerRunner, got code=%d: stdout=%s stderr=%s", code, stdout.String(), stderr.String())
 	}
-	if !strings.Contains(stdout.String(), "ready=true") {
-		t.Fatalf("expected ready=true in stdout, got %q", stdout.String())
+	if !strings.Contains(stdout.String(), "ready=false") {
+		t.Fatalf("expected ready=false in stdout when no LLM is wired, got %q", stdout.String())
 	}
 
 	rawHTML, err := os.ReadFile(outHTML)
@@ -55,8 +55,8 @@ func TestVerifyReleaseCLIGeneratesHTMLJSONAndCertificate(t *testing.T) {
 	if err := json.Unmarshal(rawJSON, &payload); err != nil {
 		t.Fatalf("unmarshal payload: %v", err)
 	}
-	if !payload.ReadyForProd || len(payload.Certificates) != 2 || payload.Certificates[0] == "" {
-		t.Fatalf("expected ReadyForProd=true and 2 SHA-256 certificates, got %+v", payload)
+	if payload.ReadyForProd || len(payload.Certificates) != 2 || payload.Certificates[0] == "" {
+		t.Fatalf("expected ReadyForProd=false (no live LLM) and 2 SHA-256 certificates, got %+v", payload)
 	}
 }
 
