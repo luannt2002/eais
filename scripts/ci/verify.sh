@@ -24,7 +24,7 @@ EOF
 fi
 
 echo "==> [1/5] gofmt check"
-UNFORMATTED="$(gofmt -l pkg core data intelligence reliability execution plugins platform observability cmd internal evals .agents/skills/eais-verify/scripts .agents/skills/repo-quality-gate/scripts 2>/dev/null || true)"
+UNFORMATTED="$(gofmt -l pkg core data intelligence reliability execution plugins observability cmd internal evals .agents/skills/eais-verify/scripts .agents/skills/repo-quality-gate/scripts 2>/dev/null || true)"
 if [[ -n "$UNFORMATTED" ]]; then
   echo "FAIL: unformatted Go files (run 'gofmt -w' on these):" >&2
   echo "$UNFORMATTED" >&2

@@ -8,7 +8,7 @@ import (
 
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/data/ingestion"
-	"github.com/luannt2002/eais/platform/pgstore"
+	pgstore "github.com/luannt2002/eais/internal/store/pg"
 )
 
 var muonGhiChu = map[string]string{

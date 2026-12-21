@@ -35,7 +35,7 @@
       "description": "Role framing, prompt templates, Agent system prompts, and declarative project packs (never used for security or access control).",
       "repo_paths": [
         "intelligence/models",
-        "platform/pgstore/agent_store.go",
+        "internal/store/pg/org/agent_store.go",
         "ui/web/src/components/SystemPromptStudio.tsx",
         "scripts/uat/project_pack.example.json",
         "testdata"
@@ -176,7 +176,7 @@
         ".agents/hooks.json",
         ".agents/hooks",
         "execution/mcp",
-        "platform"
+        "internal/store/pg"
       ],
       "owner_boundary": "Requires security and codeowner review; never auto-mutated at runtime."
     }

@@ -18,7 +18,7 @@ var vietnameseTestNameRe = regexp.MustCompile(`(DanhTinh|KhongTenHang|TenHang|Bo
 
 var allRepoRoots = []string{
 	"pkg", "core", "data", "intelligence", "reliability", "observability",
-	"execution", "plugins", "platform", "cmd", "internal", "evals",
+	"execution", "plugins", "cmd", "internal", "evals",
 }
 
 func TestAllPackagesHaveEnglishTestNames(t *testing.T) {

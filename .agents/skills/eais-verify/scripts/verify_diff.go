@@ -30,7 +30,7 @@ var coreCodeownerPrefixes = []string{
 	"pkg/safenet/",
 	"pkg/sqlguard/",
 	"pkg/guardrails/",
-	"platform/pgstore/",
+	"internal/store/pg/",
 	"db/migrations/",
 }
 

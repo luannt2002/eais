@@ -1,0 +1,689 @@
+package pg
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"github.com/luannt2002/eais/internal/store/pg/reports"
+	"net"
+	"net/url"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
+
+	"github.com/luannt2002/eais/core/contracts"
+	"github.com/luannt2002/eais/plugins/discrepancy"
+)
+
+const u1HazardSQL = `
+CREATE FUNCTION k2_stmt_hazard() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $f$
+BEGIN
+  IF NEW.reason_detail = 'k2:kill-self' THEN
+    PERFORM pg_terminate_backend(pg_backend_pid());
+    PERFORM pg_sleep(10);
+  END IF;
+  RETURN NEW;
+END $f$;
+CREATE TRIGGER k2_stmt_hazard BEFORE INSERT ON eais_audit_log FOR EACH ROW EXECUTE FUNCTION k2_stmt_hazard();
+
+CREATE FUNCTION k2_commit_hazard() RETURNS trigger LANGUAGE plpgsql AS $f$
+BEGIN
+  IF NEW.reason_detail LIKE 'k2:commit-sleep:%' THEN
+    PERFORM pg_sleep(split_part(NEW.reason_detail, ':', 3)::float8);
+  ELSIF NEW.reason_detail = 'k2:commit-raise' THEN
+    RAISE EXCEPTION 'k2: lỗi giả lập ở COMMIT' USING ERRCODE = 'P0001';
+  ELSIF NEW.reason_detail = 'k2:commit-raise-23505' THEN
+    RAISE EXCEPTION 'k2: vi phạm duy nhất giả lập ở COMMIT' USING ERRCODE = '23505';
+  END IF;
+  RETURN NULL;
+END $f$;
+CREATE CONSTRAINT TRIGGER k2_commit_hazard AFTER INSERT ON eais_audit_log DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION k2_commit_hazard();
+`
+
+type u1Row struct {
+	id, how, raw, safe, class, truth string
+}
+
+type u1Lab struct {
+	*pgEnv
+	mu   sync.Mutex
+	rows []u1Row
+}
+
+func newU1Lab(t *testing.T) *u1Lab {
+	t.Helper()
+	lab := &u1Lab{pgEnv: newScratchEnv(t, "u1")}
+	if _, err := lab.admin.Exec(context.Background(), u1HazardSQL); err != nil {
+		t.Fatalf("gài bẫy: %v", err)
+	}
+	return lab
+}
+
+func withParams(t *testing.T, dsn string, params map[string]string) string {
+	t.Helper()
+	u, err := url.Parse(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	q := u.Query()
+	for k, v := range params {
+		q.Set(k, v)
+	}
+	u.RawQuery = q.Encode()
+	return u.String()
+}
+
+func (l *u1Lab) newPG(app string, session map[string]string) *PGTicketStore {
+	l.t.Helper()
+	params := map[string]string{"application_name": app, "pool_max_conns": "2"}
+	dsn := l.appDSN
+	for k, v := range session {
+		if k == "@host" {
+			u, err := url.Parse(dsn)
+			if err != nil {
+				l.t.Fatal(err)
+			}
+			u.Host = v
+			dsn = u.String()
+			continue
+		}
+		params[k] = v
+	}
+	st, err := Open(context.Background(), withParams(l.t, dsn, params))
+	if err != nil {
+		l.t.Fatal(err)
+	}
+	l.t.Cleanup(func() { closeWithin(l.t, "pool của ca "+app, st.Close) })
+	return NewPGTicketStore(st)
+}
+
+func (l *u1Lab) unit(n int, key, marker string) discrepancy.WriteUnit {
+	u := richUnit(n, "p-1", key)
+	u.Audit.ReasonDetail = marker
+	return u
+}
+
+func (l *u1Lab) begin(ctx context.Context, st *PGTicketStore) pgx.Tx {
+	l.t.Helper()
+	tx, err := st.DB().BeginTenantTx(ctx)
+	if err != nil {
+		l.t.Fatal(err)
+	}
+	return tx
+}
+
+func (l *u1Lab) pidOf(ctx context.Context, tx pgx.Tx) int {
+	l.t.Helper()
+	var pid int
+	if err := tx.QueryRow(ctx, "SELECT pg_backend_pid()").Scan(&pid); err != nil {
+		l.t.Fatal(err)
+	}
+	return pid
+}
+
+func (l *u1Lab) kill(pid int) {
+	l.t.Helper()
+	var ok bool
+	if err := l.admin.QueryRow(context.Background(), "SELECT pg_terminate_backend(pid) FROM pg_stat_activity WHERE pid = $1 AND datname = current_database()", pid).Scan(&ok); err != nil || !ok {
+		l.t.Fatalf("không kết thúc được backend %d trong database tạm: %v %v", pid, ok, err)
+	}
+}
+
+func (l *u1Lab) waitGone(pid int) {
+	l.t.Helper()
+	l.eventually(5*time.Second, "backend vẫn còn", func() bool {
+		var n int
+		if err := l.admin.QueryRow(context.Background(), "SELECT count(*) FROM pg_stat_activity WHERE pid = $1", pid).Scan(&n); err != nil {
+			l.t.Fatal(err)
+		}
+		return n == 0
+	})
+}
+
+func (l *u1Lab) waitBackend(app, cond string) int {
+	l.t.Helper()
+	var pid int
+	l.eventually(8*time.Second, "chưa thấy backend của ca ở trạng thái "+cond, func() bool {
+		err := l.admin.QueryRow(context.Background(),
+			"SELECT pid FROM pg_stat_activity WHERE datname = current_database() AND application_name = $1 AND "+cond+" LIMIT 1", app).Scan(&pid)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			l.t.Fatal(err)
+		}
+		return err == nil
+	})
+	return pid
+}
+
+func (l *u1Lab) eventually(limit time.Duration, msg string, ok func() bool) {
+	l.t.Helper()
+	for deadline := time.Now().Add(limit); time.Now().Before(deadline); time.Sleep(15 * time.Millisecond) {
+		if ok() {
+			return
+		}
+	}
+	l.t.Fatalf("quá %v: %s", limit, msg)
+}
+
+func (l *u1Lab) use(t *testing.T) { t.Helper(); l.pgEnv.t = t }
+
+func (l *u1Lab) ticketsOf(tn contracts.TenantID) int {
+	return l.countWhere("eais_discrepancy_tickets", tn, "")
+}
+
+func (l *u1Lab) settle(tn contracts.TenantID, d time.Duration) int {
+	time.Sleep(d)
+	return l.ticketsOf(tn)
+}
+
+func chain(err error) string {
+	var parts []string
+	var walk func(error)
+	walk = func(e error) {
+		if e == nil || e == discrepancy.ErrBeforeCommit || e == discrepancy.ErrCommitUnknown || e == discrepancy.ErrUniqueViolation {
+			return
+		}
+		if pe, ok := e.(*pgconn.PgError); ok {
+			parts = append(parts, fmt.Sprintf("PgError{%s %s}", pe.SeverityUnlocalized, pe.Code))
+			return
+		}
+		switch x := e.(type) {
+		case interface{ Unwrap() []error }:
+			for _, c := range x.Unwrap() {
+				walk(c)
+			}
+			return
+		case interface{ Unwrap() error }:
+			if name := fmt.Sprintf("%T", e); !strings.HasPrefix(name, "*fmt.wrap") {
+				parts = append(parts, name)
+			}
+			walk(x.Unwrap())
+			return
+		}
+		parts = append(parts, fmt.Sprintf("%T(%v)", e, e))
+	}
+	walk(err)
+	return strings.Join(parts, " > ")
+}
+
+func sentinel(err error) string {
+	switch {
+	case err == nil:
+		return "nil"
+	case errors.Is(err, discrepancy.ErrUniqueViolation):
+		return "discrepancy.ErrUniqueViolation"
+	case errors.Is(err, discrepancy.ErrBeforeCommit):
+		return "discrepancy.ErrBeforeCommit"
+	case errors.Is(err, discrepancy.ErrCommitUnknown):
+		return "discrepancy.ErrCommitUnknown"
+	}
+	return "KHÔNG PHÂN LOẠI"
+}
+
+func (l *u1Lab) record(id, how string, raw, classified error, truth string) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.rows = append(l.rows, u1Row{id: id, how: how, raw: chain(raw), safe: strconv.FormatBool(pgconn.SafeToRetry(raw)), class: sentinel(classified), truth: truth})
+}
+
+func truthOf(n int) string {
+	if n == 0 {
+		return "0 phiếu"
+	}
+	return fmt.Sprintf("%d phiếu", n)
+}
+
+func TestU1BoundaryCommit(t *testing.T) {
+	lab := newU1Lab(t)
+	ctx := context.Background()
+	wantClass := func(t *testing.T, id string, got error, want error) {
+		t.Helper()
+		if !errors.Is(got, want) {
+			t.Errorf("%s: muốn %v, được %s (%v)", id, want, sentinel(got), chain(got))
+		}
+		for _, other := range []error{discrepancy.ErrBeforeCommit, discrepancy.ErrCommitUnknown, discrepancy.ErrUniqueViolation} {
+			if other != want && errors.Is(got, other) {
+				t.Errorf("%s: không được vừa là %v vừa là %v", id, want, other)
+			}
+		}
+	}
+	asPg := func(err error) *pgconn.PgError {
+		var pe *pgconn.PgError
+		if errors.As(err, &pe) {
+			return pe
+		}
+		return nil
+	}
+
+	t.Run("a1 backend tự kết thúc ở INSERT audit", func(t *testing.T) {
+		lab.use(t)
+		st, tn := lab.newPG("k2_u1_a1", nil), lab.tenant("a1")
+		err := st.WriteTicket(ctxOf(tn), lab.unit(1, "EX-03", "k2:kill-self"))
+		wantClass(t, "a1", err, discrepancy.ErrBeforeCommit)
+		lab.record("a1", "trigger BEFORE INSERT audit gọi pg_terminate_backend(pg_backend_pid())", err, err, truthOf(lab.settle(tn, 100*time.Millisecond)))
+		if lab.ticketsOf(tn) != 0 {
+			t.Errorf("a1: backend chết trước COMMIT mà còn phiếu")
+		}
+	})
+	t.Run("a1b backend bị kết thúc khi đang rảnh giữa hai câu lệnh", func(t *testing.T) {
+		lab.use(t)
+		st, tn := lab.newPG("k2_u1_a1b", nil), lab.tenant("a1b")
+		ctx := ctxOf(tn)
+		tx := lab.begin(ctx, st)
+		pid := lab.pidOf(ctx, tx)
+		lab.kill(pid)
+		lab.waitGone(pid)
+		raw := st.InsertUnit(ctx, tx, lab.unit(2, "EX-03", ""))
+		if raw == nil {
+			t.Fatalf("a1b: INSERT trên kết nối đã chết phải lỗi")
+		}
+		_ = tx.Rollback(ctx)
+		got := reports.ClassifyTicketStatement(raw)
+		wantClass(t, "a1b", got, discrepancy.ErrBeforeCommit)
+		lab.record("a1b", "admin pg_terminate_backend khi giao dịch rảnh; câu INSERT kế tiếp", raw, got, truthOf(lab.ticketsOf(tn)))
+	})
+	t.Run("a2 backend bị kết thúc giữa INSERT cuối và COMMIT", func(t *testing.T) {
+		lab.use(t)
+		st, tn := lab.newPG("k2_u1_a2", nil), lab.tenant("a2")
+		ctx := ctxOf(tn)
+		tx := lab.begin(ctx, st)
+		if err := st.InsertUnit(ctx, tx, lab.unit(3, "EX-03", "")); err != nil {
+			t.Fatal(err)
+		}
+		pid := lab.pidOf(ctx, tx)
+		lab.kill(pid)
+		lab.waitGone(pid)
+		raw := tx.Commit(ctx)
+		if raw == nil {
+			t.Fatalf("a2: COMMIT trên kết nối đã chết phải lỗi")
+		}
+		got := reports.ClassifyTicketCommit(raw)
+		lab.record("a2", "admin pg_terminate_backend sau INSERT cuối, rồi tx.Commit", raw, got, truthOf(lab.ticketsOf(tn)))
+
+		if pe := asPg(raw); pe == nil || pe.SeverityUnlocalized != "FATAL" || pe.Code != "57P01" || pgconn.SafeToRetry(raw) {
+			t.Errorf("a2: muốn PgError FATAL 57P01, không SafeToRetry; được %v (SafeToRetry=%v)", chain(raw), pgconn.SafeToRetry(raw))
+		}
+		wantClass(t, "a2", got, discrepancy.ErrCommitUnknown)
+		if lab.ticketsOf(tn) != 0 {
+			t.Errorf("a2: backend chết trước COMMIT mà còn phiếu")
+		}
+	})
+
+	t.Run("b backend bị kết thúc đang chạy COMMIT", func(t *testing.T) {
+		lab.use(t)
+		st, tn := lab.newPG("k2_u1_b", nil), lab.tenant("b")
+		done := make(chan error, 1)
+		go func() { done <- st.WriteTicket(ctxOf(tn), lab.unit(4, "EX-03", "k2:commit-sleep:10")) }()
+		pid := lab.waitBackend("k2_u1_b", "state = 'active' AND query = 'commit'")
+		lab.kill(pid)
+		var err error
+		select {
+		case err = <-done:
+		case <-time.After(10 * time.Second):
+			t.Fatal("b: WriteTicket không trả sau khi backend bị kết thúc")
+		}
+		wantClass(t, "b", err, discrepancy.ErrCommitUnknown)
+		lab.record("b", "trigger hoãn pg_sleep(10) trong COMMIT; admin pg_terminate_backend giữa lúc ngủ", err, err, truthOf(lab.settle(tn, 300*time.Millisecond)))
+		if lab.ticketsOf(tn) != 0 {
+			t.Errorf("b: backend chết trong COMMIT trước khi xong mà còn phiếu")
+		}
+	})
+
+	t.Run("c1 ngữ cảnh bị huỷ ngay trước COMMIT", func(t *testing.T) {
+		lab.use(t)
+		st, tn := lab.newPG("k2_u1_c1", nil), lab.tenant("c1")
+		base := ctxOf(tn)
+		ctx, cancel := context.WithCancel(base)
+		defer cancel()
+		tx := lab.begin(ctx, st)
+		if err := st.InsertUnit(ctx, tx, lab.unit(5, "EX-03", "")); err != nil {
+			t.Fatal(err)
+		}
+		cancel()
+		raw := tx.Commit(ctx)
+		if raw == nil || !pgconn.SafeToRetry(raw) {
+			t.Fatalf("c1: COMMIT với ngữ cảnh đã huỷ phải lỗi và SafeToRetry (chưa gửi gì), được %v", chain(raw))
+		}
+		got := reports.ClassifyTicketCommit(raw)
+		wantClass(t, "c1", got, discrepancy.ErrBeforeCommit)
+		lab.record("c1", "cancel() rồi tx.Commit (ngữ cảnh đã xong trước khi gửi COMMIT)", raw, got, truthOf(lab.settle(tn, 200*time.Millisecond)))
+		if lab.ticketsOf(tn) != 0 {
+			t.Errorf("c1: COMMIT chưa gửi mà còn phiếu")
+		}
+	})
+	t.Run("c2 ngữ cảnh hết hạn trong lúc COMMIT còn chạy trigger hoãn", func(t *testing.T) {
+		lab.use(t)
+		st, tn := lab.newPG("k2_u1_c2", nil), lab.tenant("c2")
+		ctx, cancel := context.WithTimeout(ctxOf(tn), 2500*time.Millisecond)
+		defer cancel()
+		start := time.Now()
+		err := st.WriteTicket(ctx, lab.unit(6, "EX-03", "k2:commit-sleep:6"))
+		took := time.Since(start)
+		wantClass(t, "c2", err, discrepancy.ErrCommitUnknown)
+		if !errors.Is(err, context.DeadlineExceeded) || asPg(err) != nil || pgconn.SafeToRetry(err) {
+			t.Errorf("c2: muốn errTimeout bọc DeadlineExceeded (không PgError, không SafeToRetry), được %v", chain(err))
+		}
+		if took < 2*time.Second || took > 5500*time.Millisecond {
+			t.Errorf("c2: WriteTicket phải trả quanh hạn chót 2,5 s (cửa sổ COMMIT dài 6 s), mất %v", took)
+		}
+
+		lab.eventually(10*time.Second, "c2: backend của ca chưa kết thúc", func() bool {
+			var n int
+			if err := lab.admin.QueryRow(context.Background(), "SELECT count(*) FROM pg_stat_activity WHERE application_name = 'k2_u1_c2' AND state <> 'idle'").Scan(&n); err != nil {
+				t.Fatal(err)
+			}
+			return n == 0
+		})
+		lab.record("c2", "ngữ cảnh 2,5 s; trigger hoãn pg_sleep(6) trong COMMIT; pgx gửi CancelRequest", err, err, truthOf(lab.ticketsOf(tn))+" (máy chủ bị cắt ngang và huỷ)")
+	})
+
+	for _, c := range []struct {
+		id, how string
+		mode    proxyMode
+		timeout time.Duration
+	}{
+		{"c3", "cầu TCP giữ phản hồi COMMIT; ngữ cảnh 2 s hết hạn khi chờ", proxyHold, 2 * time.Second},
+		{"c4", "cầu TCP cắt kết nối ngay khi phản hồi COMMIT về tới nó", proxyCut, 5 * time.Second},
+	} {
+		t.Run(c.id+" "+c.how, func(t *testing.T) {
+			lab.use(t)
+			tn := lab.tenant(c.id)
+			proxy := newCommitProxy(t, lab.appDSN, c.mode)
+			st := lab.newPG("k2_u1_"+c.id, map[string]string{"@host": proxy.addr()})
+			ctx, cancel := context.WithTimeout(ctxOf(tn), c.timeout)
+			defer cancel()
+			err := st.WriteTicket(ctx, lab.unit(14, "EX-03", ""))
+			wantClass(t, c.id, err, discrepancy.ErrCommitUnknown)
+			if asPg(err) != nil {
+				t.Errorf("%s: muốn lỗi mạng / hết hạn, không phải PgError: %v", c.id, chain(err))
+			}
+
+			if c.mode == proxyHold && (pgconn.SafeToRetry(err) || !errors.Is(err, context.DeadlineExceeded)) {
+				t.Errorf("c3: muốn errTimeout bọc DeadlineExceeded không SafeToRetry, được %v (SafeToRetry=%v)", chain(err), pgconn.SafeToRetry(err))
+			}
+			if c.mode == proxyCut && (!pgconn.SafeToRetry(err) || !errors.Is(err, pgconn.ErrConnClosed)) {
+				t.Errorf("c4: muốn \"conn closed\" mang SafeToRetry=true (hình dạng gây hiểu lầm đã đo), được %v (SafeToRetry=%v)", chain(err), pgconn.SafeToRetry(err))
+			}
+			if proxy.commits.Load() != 1 {
+				t.Fatalf("%s: cầu phải thấy đúng 1 lệnh COMMIT đi qua, thấy %d", c.id, proxy.commits.Load())
+			}
+			var truth string
+			lab.eventually(5*time.Second, c.id+": phiếu không xuất hiện dù COMMIT đã tới máy chủ", func() bool {
+				if lab.ticketsOf(tn) == 1 {
+					truth = "1 phiếu: ĐÃ GHI dù bên gọi nhận lỗi"
+					return true
+				}
+				return false
+			})
+			lab.record(c.id, c.how, err, err, truth)
+		})
+	}
+
+	blocker := func(t *testing.T, tn contracts.TenantID) pgx.Tx {
+		t.Helper()
+		tx := lab.begin(ctxOf(tn), lab.pg)
+		if err := lab.pg.InsertUnit(ctxOf(tn), tx, lab.unit(7, "EX-03", "")); err != nil {
+			t.Fatal(err)
+		}
+		return tx
+	}
+	t.Run("d1 lock_timeout khi chờ khoá chỉ mục duy nhất", func(t *testing.T) {
+		lab.use(t)
+		st, tn := lab.newPG("k2_u1_d1", map[string]string{"lock_timeout": "300"}), lab.tenant("d1")
+		blk := blocker(t, tn)
+		defer blk.Rollback(ctx)
+		start := time.Now()
+		err := st.WriteTicket(ctxOf(tn), lab.unit(8, "EX-03", ""))
+		took := time.Since(start)
+		wantClass(t, "d1", err, discrepancy.ErrBeforeCommit)
+		if pe := asPg(err); pe == nil || pe.Code != "55P03" {
+			t.Errorf("d1: muốn PgError 55P03 (lock_not_available), được %v", chain(err))
+		}
+		if took < 250*time.Millisecond || took > 3*time.Second {
+			t.Errorf("d1: lock_timeout 300 ms mà chờ %v", took)
+		}
+		lab.record("d1", "lock_timeout=300ms; INSERT phiếu chờ khoá do giao dịch khác giữ", err, err, "0 phiếu của bên chờ (bên giữ khoá chưa commit)")
+		if err := blk.Rollback(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if n := lab.settle(tn, 100*time.Millisecond); n != 0 {
+			t.Errorf("d1: còn %d phiếu", n)
+		}
+	})
+	t.Run("d2 statement_timeout khi chờ khoá chỉ mục duy nhất", func(t *testing.T) {
+		lab.use(t)
+		st, tn := lab.newPG("k2_u1_d2", map[string]string{"statement_timeout": "300"}), lab.tenant("d2")
+		blk := blocker(t, tn)
+		defer blk.Rollback(ctx)
+		err := st.WriteTicket(ctxOf(tn), lab.unit(9, "EX-03", ""))
+		wantClass(t, "d2", err, discrepancy.ErrBeforeCommit)
+		if pe := asPg(err); pe == nil || pe.Code != "57014" {
+			t.Errorf("d2: muốn PgError 57014 (query_canceled), được %v", chain(err))
+		}
+		lab.record("d2", "statement_timeout=300ms; INSERT phiếu chờ khoá", err, err, "0 phiếu của bên chờ")
+		if err := blk.Rollback(ctx); err != nil {
+			t.Fatal(err)
+		}
+	})
+	t.Run("d3 ngữ cảnh hết hạn khi chờ khoá", func(t *testing.T) {
+		lab.use(t)
+		st, tn := lab.newPG("k2_u1_d3", nil), lab.tenant("d3")
+		blk := blocker(t, tn)
+		defer blk.Rollback(ctx)
+		cctx, cancel := context.WithTimeout(ctxOf(tn), 400*time.Millisecond)
+		defer cancel()
+		err := st.WriteTicket(cctx, lab.unit(10, "EX-03", ""))
+		wantClass(t, "d3", err, discrepancy.ErrBeforeCommit)
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Errorf("d3: lỗi phải mở ra được context.DeadlineExceeded: %v", chain(err))
+		}
+
+		if err := blk.Rollback(ctx); err != nil {
+			t.Fatal(err)
+		}
+		n := lab.settle(tn, 400*time.Millisecond)
+		if n != 0 {
+			t.Errorf("d3: backend mồ côi đã ghi %d phiếu sau khi khoá được nhả", n)
+		}
+		lab.record("d3", "ngữ cảnh 400ms; INSERT phiếu chờ khoá, pgx đóng kết nối", err, err, truthOf(n)+", kể cả 400 ms sau khi bên giữ khoá nhả")
+	})
+	t.Run("d4 bên giữ khoá commit khi bên chờ đang chờ", func(t *testing.T) {
+		lab.use(t)
+		st, tn := lab.newPG("k2_u1_d4", nil), lab.tenant("d4")
+		blk := blocker(t, tn)
+		defer blk.Rollback(ctx)
+		done := make(chan error, 1)
+		go func() { done <- st.WriteTicket(ctxOf(tn), lab.unit(11, "EX-03", "")) }()
+		lab.waitBackend("k2_u1_d4", "wait_event_type = 'Lock'")
+		if err := blk.Commit(ctx); err != nil {
+			t.Fatal(err)
+		}
+		var err error
+		select {
+		case err = <-done:
+		case <-time.After(10 * time.Second):
+			t.Fatal("d4: WriteTicket không trả sau khi khoá được nhả")
+		}
+		wantClass(t, "d4", err, discrepancy.ErrUniqueViolation)
+		if pe := asPg(err); pe == nil || pe.Code != "23505" {
+			t.Errorf("d4: muốn PgError 23505, được %v", chain(err))
+		}
+		lab.record("d4", "bên giữ khoá COMMIT lúc INSERT của bên chờ đang bị chặn", err, err, truthOf(lab.ticketsOf(tn))+" (của bên giữ khoá)")
+		if lab.ticketsOf(tn) != 1 {
+			t.Errorf("d4: muốn đúng 1 phiếu (của bên giữ khoá), có %d", lab.ticketsOf(tn))
+		}
+	})
+
+	for _, c := range []struct {
+		id, marker, how string
+		want            error
+		code            string
+	}{
+		{"e1", "k2:commit-raise", "trigger hoãn báo lỗi P0001 ở COMMIT", discrepancy.ErrBeforeCommit, "P0001"},
+		{"e2", "k2:commit-raise-23505", "trigger hoãn báo 23505 ở COMMIT", discrepancy.ErrUniqueViolation, "23505"},
+	} {
+		t.Run(c.id+" "+c.how, func(t *testing.T) {
+			lab.use(t)
+			st, tn := lab.newPG("k2_u1_"+c.id, nil), lab.tenant(c.id)
+			err := st.WriteTicket(ctxOf(tn), lab.unit(12, "EX-03", c.marker))
+			wantClass(t, c.id, err, c.want)
+			if pe := asPg(err); pe == nil || pe.Code != c.code || pe.SeverityUnlocalized != "ERROR" {
+				t.Errorf("%s: muốn PgError ERROR %s ở COMMIT, được %v", c.id, c.code, chain(err))
+			}
+			lab.record(c.id, c.how, err, err, truthOf(lab.settle(tn, 200*time.Millisecond)))
+			if lab.ticketsOf(tn) != 0 {
+				t.Errorf("%s: PG đã trả lỗi cho COMMIT mà còn phiếu", c.id)
+			}
+		})
+	}
+
+	t.Run("f statement_timeout không cắt công việc của COMMIT", func(t *testing.T) {
+		lab.use(t)
+		st, tn := lab.newPG("k2_u1_f", map[string]string{"statement_timeout": "500"}), lab.tenant("f")
+		err := st.WriteTicket(ctxOf(tn), lab.unit(15, "EX-03", "k2:commit-sleep:2"))
+		if err != nil {
+			t.Errorf("f: statement_timeout=500ms không được cắt COMMIT đang chạy trigger hoãn 2 s; được lỗi %v", chain(err))
+		}
+		lab.record("f", "statement_timeout=500ms; trigger hoãn pg_sleep(2) trong COMMIT", err, err, truthOf(lab.ticketsOf(tn))+" (COMMIT chạy hết cửa sổ)")
+		if lab.ticketsOf(tn) != 1 {
+			t.Errorf("f: muốn 1 phiếu, có %d", lab.ticketsOf(tn))
+		}
+	})
+
+	t.Run("g ngữ cảnh đã hết hạn trước khi mở giao dịch", func(t *testing.T) {
+		lab.use(t)
+		st, tn := lab.newPG("k2_u1_g", nil), lab.tenant("g")
+		cctx, cancel := context.WithCancel(ctxOf(tn))
+		cancel()
+		err := st.WriteTicket(cctx, lab.unit(13, "EX-03", ""))
+		wantClass(t, "g", err, discrepancy.ErrBeforeCommit)
+		lab.record("g", "ngữ cảnh đã huỷ trước WriteTicket", err, err, truthOf(lab.ticketsOf(tn)))
+	})
+
+	t.Logf("\n%s", renderU1(lab.rows))
+}
+
+func renderU1(rows []u1Row) string {
+	var b strings.Builder
+	b.WriteString("BẢNG ĐO U1 (cột: ca | cách dựng | pgx trả (chuỗi kiểu lỗi, trong ra ngoài) | SafeToRetry | phân loại của discrepancy.Store | sự thật ở DB)\n")
+	for _, r := range rows {
+		fmt.Fprintf(&b, "%-4s | %s | %s | %s | %s | %s\n", r.id, r.how, r.raw, r.safe, r.class, r.truth)
+	}
+	return b.String()
+}
+
+type proxyMode int
+
+const (
+	proxyHold proxyMode = iota
+	proxyCut
+)
+
+type commitProxy struct {
+	ln       net.Listener
+	upstream string
+	mode     proxyMode
+	commits  atomic.Int32
+	wg       sync.WaitGroup
+	logf     func(format string, args ...any)
+}
+
+var terminateMsg = []byte("X\x00\x00\x00\x04")
+
+var commitQuery = []byte("Q\x00\x00\x00\x0bcommit\x00")
+
+func newCommitProxy(t *testing.T, dsn string, mode proxyMode) *commitProxy {
+	t.Helper()
+	u, err := url.Parse(dsn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := &commitProxy{ln: ln, upstream: u.Host, mode: mode}
+	p.wg.Add(1)
+	go func() {
+		defer p.wg.Done()
+		for {
+			c, err := ln.Accept()
+			if err != nil {
+				return
+			}
+			p.wg.Add(1)
+			go func() { defer p.wg.Done(); p.pipe(c) }()
+		}
+	}()
+	t.Cleanup(func() { ln.Close(); p.wg.Wait() })
+	return p
+}
+
+func (p *commitProxy) addr() string { return p.ln.Addr().String() }
+
+func (p *commitProxy) pipe(client net.Conn) {
+	server, err := net.Dial("tcp", p.upstream)
+	if err != nil {
+		client.Close()
+		return
+	}
+	var armed atomic.Bool
+	done := make(chan struct{})
+	go func() {
+		defer client.Close()
+		buf := make([]byte, 32<<10)
+		for {
+			n, err := server.Read(buf)
+			if p.logf != nil {
+				p.logf("máy chủ → bên gọi: %d byte, loại %q, armed=%v, lỗi=%v", n, buf[:min(n, 1)], armed.Load(), err)
+			}
+			if n > 0 {
+				if armed.Load() {
+					if p.mode == proxyCut {
+						if tc, ok := client.(*net.TCPConn); ok {
+							_ = tc.SetLinger(0)
+						}
+						return
+					}
+					<-done
+					return
+				}
+				if _, werr := client.Write(buf[:n]); werr != nil {
+					return
+				}
+			}
+			if err != nil {
+				return
+			}
+		}
+	}()
+	buf := make([]byte, 32<<10)
+	for {
+		n, err := client.Read(buf)
+		if p.logf != nil {
+			p.logf("bên gọi → máy chủ: %d byte, loại %q, lỗi=%v", n, buf[:min(n, 1)], err)
+		}
+		if n > 0 {
+			if bytes.Contains(buf[:n], commitQuery) {
+				armed.Store(true)
+				p.commits.Add(1)
+			}
+			_, werr := server.Write(buf[:n])
+			if werr != nil || (armed.Load() && bytes.Contains(buf[:n], terminateMsg)) {
+				break
+			}
+		}
+		if err != nil {
+			break
+		}
+	}
+	close(done)
+	server.Close()
+	client.Close()
+}

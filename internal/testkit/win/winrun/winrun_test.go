@@ -13,9 +13,9 @@ import (
 	"strings"
 	"testing"
 
+	pgstore "github.com/luannt2002/eais/internal/store/pg"
 	"github.com/luannt2002/eais/internal/testkit/win/gen"
 	"github.com/luannt2002/eais/internal/testkit/win/winrun"
-	"github.com/luannt2002/eais/platform/pgstore"
 )
 
 func TestWinRatchet(t *testing.T) {

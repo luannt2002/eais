@@ -374,7 +374,7 @@ func TestKnowledgeQueryAlwaysSetsEpochSignature(t *testing.T) {
 var ticketTestFileRe = regexp.MustCompile(`(^|/)(u3b|a25|a29|k1v2|q11|l5b|overlap_\d+|s4cs\d+|tier_\d+|.*_round[2-9])_.*_test\.go$|(^|/)(u3b|a25|k1v2|q11|l5b|overlap_\d+|s4cs\d+|tier_\d+|.*_round[2-9])_test\.go$`)
 
 func TestNoTicketOrRoundTestFilenames(t *testing.T) {
-	roots := []string{"pkg", "core", "data", "intelligence", "reliability", "execution", "plugins", "platform", "observability", "cmd", "internal", "evals"}
+	roots := []string{"pkg", "core", "data", "intelligence", "reliability", "execution", "plugins", "observability", "cmd", "internal", "evals"}
 	for _, root := range roots {
 		_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 			if err != nil || d.IsDir() {
@@ -443,7 +443,7 @@ func TestCmdEAISHasNoDirectPGXImports(t *testing.T) {
 			for _, imp := range f.Imports {
 				val := strings.Trim(imp.Path.Value, `"`)
 				if strings.HasPrefix(val, "github.com/jackc/pgx") {
-					t.Errorf("[%s] -> [Direct pgx SQL import inside thin entrypoint/transport layer] -> [FIX: move SQL persistence into platform/pgstore and inject via interface]", filepath.ToSlash(path))
+					t.Errorf("[%s] -> [Direct pgx SQL import inside thin entrypoint/transport layer] -> [FIX: move SQL persistence into internal/store/pg and inject via interface]", filepath.ToSlash(path))
 				}
 			}
 		}
@@ -469,7 +469,7 @@ func TestCmdEAISThinCompositionRoot(t *testing.T) {
 
 func TestProdGoFileLineCeiling(t *testing.T) {
 	const maxLines = 350
-	roots := []string{"pkg", "core", "data", "intelligence", "reliability", "execution", "plugins", "platform", "observability", "cmd", "internal", "evals"}
+	roots := []string{"pkg", "core", "data", "intelligence", "reliability", "execution", "plugins", "observability", "cmd", "internal", "evals"}
 	for _, root := range roots {
 		_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 			if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
@@ -503,7 +503,7 @@ func TestExecutionLayerHasNoDirectPGXImports(t *testing.T) {
 		}
 		for _, imp := range f.Imports {
 			if strings.Contains(imp.Path.Value, "jackc/pgx") {
-				t.Errorf("[%s] -> [Direct pgx import %s in execution/ violates DIP] -> [FIX: define pure port interface in execution/ and move pgx adapter into platform/pgstore/]", filepath.ToSlash(path), imp.Path.Value)
+				t.Errorf("[%s] -> [Direct pgx import %s in execution/ violates DIP] -> [FIX: define pure port interface in execution/ and move pgx adapter into internal/store/pg/]", filepath.ToSlash(path), imp.Path.Value)
 			}
 		}
 		return nil

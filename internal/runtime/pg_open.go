@@ -7,8 +7,8 @@ import (
 	"os"
 
 	"github.com/luannt2002/eais/internal/config"
+	pgstore "github.com/luannt2002/eais/internal/store/pg"
 	"github.com/luannt2002/eais/observability/traces"
-	"github.com/luannt2002/eais/platform/pgstore"
 	"go.yaml.in/yaml/v3"
 )
 

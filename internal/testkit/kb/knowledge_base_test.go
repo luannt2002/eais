@@ -16,7 +16,7 @@ import (
 	"github.com/luannt2002/eais/intelligence/models"
 	"github.com/luannt2002/eais/intelligence/rag"
 	"github.com/luannt2002/eais/internal/packloader"
-	"github.com/luannt2002/eais/platform/pgstore"
+	pgstore "github.com/luannt2002/eais/internal/store/pg"
 )
 
 var ngayHoi = time.Date(2026, 10, 20, 10, 0, 0, 0, time.FixedZone("ICT", 7*3600))

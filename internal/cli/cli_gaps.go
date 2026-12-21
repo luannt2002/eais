@@ -9,8 +9,8 @@ import (
 	"strings"
 
 	"github.com/luannt2002/eais/core/contracts"
+	pgstore "github.com/luannt2002/eais/internal/store/pg"
 	"github.com/luannt2002/eais/observability/traces"
-	"github.com/luannt2002/eais/platform/pgstore"
 )
 
 var gapOutcomes = []string{string(contracts.OutcomeInsufficientEvidence), string(contracts.OutcomeOutOfScope), string(contracts.OutcomeSourceConflict)}

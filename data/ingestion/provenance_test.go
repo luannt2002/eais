@@ -12,7 +12,7 @@ import (
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/data/ingestion"
 	"github.com/luannt2002/eais/data/sourceoftruth"
-	"github.com/luannt2002/eais/platform/pgstore"
+	pgstore "github.com/luannt2002/eais/internal/store/pg"
 )
 
 func nguonGoc(f sourceoftruth.Fact) string {

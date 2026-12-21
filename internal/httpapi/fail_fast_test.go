@@ -15,8 +15,8 @@ import (
 	"github.com/luannt2002/eais/execution/nl2sql"
 	"github.com/luannt2002/eais/internal/packloader"
 	"github.com/luannt2002/eais/internal/runtime"
+	pgstore "github.com/luannt2002/eais/internal/store/pg"
 	"github.com/luannt2002/eais/pkg/httpsec"
-	"github.com/luannt2002/eais/platform/pgstore"
 )
 
 type failingSQLStore struct {

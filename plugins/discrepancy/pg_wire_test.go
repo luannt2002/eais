@@ -17,7 +17,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/platform/pgstore"
+	pgstore "github.com/luannt2002/eais/internal/store/pg"
 	"github.com/luannt2002/eais/plugins/discrepancy"
 )
 

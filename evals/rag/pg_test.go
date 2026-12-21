@@ -12,7 +12,7 @@ import (
 	"github.com/luannt2002/eais/core/policy"
 	"github.com/luannt2002/eais/evals"
 	"github.com/luannt2002/eais/intelligence/rag"
-	"github.com/luannt2002/eais/platform/pgstore"
+	pgstore "github.com/luannt2002/eais/internal/store/pg"
 )
 
 func TestCaseKnowledgeViaPG(t *testing.T) {

@@ -17,7 +17,7 @@ import (
 	"github.com/luannt2002/eais/execution/pipeline/evidence"
 	"github.com/luannt2002/eais/intelligence/rag"
 	"github.com/luannt2002/eais/internal/packloader"
-	"github.com/luannt2002/eais/platform/pgstore"
+	pgstore "github.com/luannt2002/eais/internal/store/pg"
 	"go.yaml.in/yaml/v3"
 )
 

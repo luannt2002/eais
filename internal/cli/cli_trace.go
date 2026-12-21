@@ -11,8 +11,8 @@ import (
 
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/internal/runtime"
+	pgstore "github.com/luannt2002/eais/internal/store/pg"
 	"github.com/luannt2002/eais/observability/traces"
-	"github.com/luannt2002/eais/platform/pgstore"
 )
 
 func traceOpen(ctx context.Context, name string, args []string, stderr io.Writer, nargs int) (st *pgstore.Store, tctx context.Context, rest []string, tenantID string, ok bool) {

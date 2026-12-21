@@ -9,7 +9,7 @@ Follow these non-negotiable invariants on every change in `eais`. Keep this rule
 
 ## 1. Canonical Layered Topology (One-Way DAG)
 - Reference `docs/architecture.md`, `docs/operations.md`, and `docs/security.md` before adding or moving files.
-- Layers: `pkg/` (pure primitives, 0 internal imports) · `core/` (stdlib + `pkg/` only) · `data/` · `intelligence/` · `reliability/` · `observability/` · `execution/` · `plugins/` · `platform/` + `db/migrations/` (PostgreSQL `FORCE RLS`) · `cmd/eais/` & `internal/`.
+- Layers: `pkg/` (pure primitives, 0 internal imports) · `core/` (stdlib + `pkg/` only) · `data/` · `intelligence/` · `reliability/` · `observability/` · `execution/` · `plugins/` · `internal/store/pg/` + `db/migrations/` (PostgreSQL `FORCE RLS`) · `cmd/eais/` & `internal/`.
 - Pure domain (`core/contracts`, `core/decimal`, `core/policy`, `intelligence/router`, `intelligence/rag`, `data/sourceoftruth`) MUST NOT import concrete infra (`pgx`, `net/http` servers, file drivers). Depend on consumer-defined interfaces (DIP).
 
 ## 2. Hard Size, Style & Naming Ceilings
@@ -30,7 +30,7 @@ Follow these non-negotiable invariants on every change in `eais`. Keep this rule
   - `internal/httpapi/middleware.go`: Cross-cutting HTTP middleware only (`recoverPanic`, `logged`, `guardHost`, `authed`, `limitIP`, `limitPrincipal`).
   - `internal/httpapi/routes.go`: **Single Route Table** — ALL `mux.HandleFunc(...)` registrations live here, grouped by domain (enforced deterministically by `scripts/ci/fe_gate.sh`).
   - `internal/httpapi/handlers_<domain>.go`: Thin HTTP adapter for ONE domain (decode → call domain/store → write JSON).
-  - Pure domain / algorithms / validation: `core/`, `data/`, `intelligence/`, `reliability/`, `execution/`, `observability/`; SQL/RLS persistence: `platform/pgstore/` + `db/migrations/`.
+  - Pure domain / algorithms / validation: `core/`, `data/`, `intelligence/`, `reliability/`, `execution/`, `observability/`; SQL/RLS persistence: `internal/store/pg/` + `db/migrations/`.
 - **Exact Lookup Over Substring:** Use precompiled `map[K]struct{}` ($O(1)$, 0 allocs) or typed enums instead of `strings.ToLower` + `strings.Contains` on canonical codes/enums.
 - **Zero Unnecessary Regex (Deterministic ASCII Checks First):** NEVER write natural-language regexes, SQL-grammar regexes, or even simple slug/identifier regexes (`regexp.MustCompile("^[a-z0-9_-]+$")`). Use explicit typed flags (`SessionOverrides`), precompiled `map[string]struct{}` sets, deterministic ASCII byte-loop validators (0 allocs, O(n)), and the real SQL lexer (`tokenize()`). Reserve `regexp` strictly as a last resort when no simple deterministic parser exists.
 - **Illegal States Unrepresentable:** Use typed enums (`ExecutionMode`, `RouteKind`, `Outcome`, `ScopeKind`, `ValueKind`), validated constructors, and synchronized mutators (e.g., always use `Policy.SetRole()` — never mutate `Policy.Roles` directly after `Compile()`).
@@ -57,7 +57,7 @@ All 6 gates in `internal/gates/` MUST stay 100% green: `dag_gate_test.go`, `fail
 - **Review Proof, Not Code:** Unit tests alone are not sufficient for behavioral/UI changes. Follow `.agents/skills/eais-verify/SKILL.md` and provide concrete verification artifacts (failing → passing test, actual runtime API/CLI/trace output, or UI screenshot).
 - **Code-First & Stop-the-Line:** For ambiguous tasks, restate the goal in plain language before editing; sketch real types/interfaces instead of long abstract plans. For bugs, reproduce with evidence before fixing (`Triage → Repro → Minimal Provable Fix`).
 - **Agent-Friendly CLIs (`cmd/`, `tools/`):** Use subcommands, rich `--help`, `--dry-run` on destructive actions, machine-readable JSON output, and actionable errors telling the caller what to do next.
-- **Core Codeowners (Mandatory Human Approval):** Any change touching `core/policy/`, `core/contracts/`, `core/auth/`, `pkg/httpsec/`, `pkg/keyvault/`, `pkg/safenet/`, `pkg/sqlguard/`, `pkg/guardrails/`, `platform/pgstore/`, `db/migrations/`, `.repo-gates.json`, or `internal/gates/` requires explicit human review and runtime proof before merge.
+- **Core Codeowners (Mandatory Human Approval):** Any change touching `core/policy/`, `core/contracts/`, `core/auth/`, `pkg/httpsec/`, `pkg/keyvault/`, `pkg/safenet/`, `pkg/sqlguard/`, `pkg/guardrails/`, `internal/store/pg/`, `db/migrations/`, `.repo-gates.json`, or `internal/gates/` requires explicit human review and runtime proof before merge.
 
 ## 6. 8-Component Harness Budget & On-Demand Skill Triggers
 Prefer on-demand `skills` → deterministic `scripts` → isolated `subagents` → tool-loop `plugins`/hooks over adding always-on prose (hard cap enforced in `.agents/harness_manifest.json` via `scripts/uat/harness_library.py audit`). Load skills only when triggered:

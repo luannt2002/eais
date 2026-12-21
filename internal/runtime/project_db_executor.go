@@ -11,9 +11,9 @@ import (
 	"github.com/luannt2002/eais/execution/dataguard"
 	"github.com/luannt2002/eais/execution/nl2sql"
 	"github.com/luannt2002/eais/intelligence/models"
+	pgstore "github.com/luannt2002/eais/internal/store/pg"
 	"github.com/luannt2002/eais/pkg/keyvault"
 	"github.com/luannt2002/eais/pkg/sqlguard"
-	"github.com/luannt2002/eais/platform/pgstore"
 )
 
 type sqlPackReader interface {

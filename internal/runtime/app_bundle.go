@@ -20,7 +20,7 @@ import (
 	"github.com/luannt2002/eais/intelligence/models"
 	"github.com/luannt2002/eais/intelligence/rag"
 	"github.com/luannt2002/eais/internal/packloader"
-	"github.com/luannt2002/eais/platform/pgstore"
+	pgstore "github.com/luannt2002/eais/internal/store/pg"
 	"github.com/luannt2002/eais/plugins/discrepancy"
 )
 

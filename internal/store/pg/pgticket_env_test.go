@@ -1,0 +1,201 @@
+package pg
+
+import (
+	"context"
+	"fmt"
+	"net/url"
+	"os"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
+
+	"github.com/luannt2002/eais/core/contracts"
+	"github.com/luannt2002/eais/plugins/discrepancy"
+)
+
+var tenantSeq atomic.Int64
+
+type pgEnv struct {
+	t        *testing.T
+	adminDSN string
+	appDSN   string
+	store    *Store
+	admin    *pgxpool.Pool
+	pg       *PGTicketStore
+
+	mu      sync.Mutex
+	tenants []string
+}
+
+func newPGEnv(t *testing.T) *pgEnv {
+	t.Helper()
+	admin, app := EnvDSN()
+	if admin == "" || app == "" {
+		t.Skip("chưa có EAIS_PG_ADMIN_DSN / EAIS_PG_DSN — xem deploy/docker-compose.yml")
+	}
+	return openPGEnv(t, admin, app, 8)
+}
+
+func openPGEnv(t *testing.T, admin, app string, appConns int) *pgEnv {
+	t.Helper()
+	ctx := context.Background()
+	if err := Migrate(ctx, admin); err != nil {
+		t.Fatalf("migrate: %v", err)
+	}
+	st, err := Open(ctx, withPoolMax(app, appConns))
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	ad, err := pgxpool.New(ctx, withPoolMax(admin, 3))
+	if err != nil {
+		st.Close()
+		t.Fatalf("kết nối quản trị: %v", err)
+	}
+	e := &pgEnv{t: t, adminDSN: admin, appDSN: app, store: st, admin: ad, pg: NewPGTicketStore(st)}
+	t.Cleanup(func() {
+		e.cleanup()
+		ad.Close()
+		closeWithin(t, "pool ứng dụng", st.Close)
+	})
+	return e
+}
+
+func closeWithin(t *testing.T, what string, closeFn func()) {
+	t.Helper()
+	done := make(chan struct{})
+	go func() { closeFn(); close(done) }()
+	select {
+	case <-done:
+	case <-time.After(10 * time.Second):
+		t.Errorf("%s không đóng được sau 10 s: còn kết nối bị giữ, nghĩa là có giao dịch bị rò (không Commit / Rollback)", what)
+	}
+}
+
+func newScratchEnv(t *testing.T, tag string) *pgEnv {
+	t.Helper()
+	admin, app := EnvDSN()
+	if admin == "" || app == "" {
+		t.Skip("chưa có EAIS_PG_ADMIN_DSN / EAIS_PG_DSN — xem deploy/docker-compose.yml")
+	}
+	au, err1 := url.Parse(admin)
+	pu, err2 := url.Parse(app)
+	if err1 != nil || err2 != nil || au.User == nil || pu.User == nil {
+		t.Skipf("DSN không ở dạng URL có tên vai (docs/ops/README.md) — không dựng được database tạm: %v %v", err1, err2)
+	}
+	name := fmt.Sprintf("%s_%s_%d_%d", strings.TrimPrefix(au.Path, "/"), tag, os.Getpid(), time.Now().UnixNano()%1_000_000)
+	ctx := context.Background()
+	conn, err := pgx.Connect(ctx, admin)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := conn.Exec(ctx, "CREATE DATABASE "+pgx.Identifier{name}.Sanitize()); err != nil {
+		conn.Close(ctx)
+		t.Fatal(err)
+	}
+	t.Cleanup(func() {
+		defer conn.Close(context.Background())
+		if _, err := conn.Exec(context.Background(), "DROP DATABASE IF EXISTS "+pgx.Identifier{name}.Sanitize()+" WITH (FORCE)"); err != nil {
+			t.Errorf("dọn database tạm %s: %v", name, err)
+		}
+	})
+	au.Path, pu.Path = "/"+name, "/"+name
+	return openPGEnv(t, au.String(), pu.String(), 4)
+}
+
+func withPoolMax(dsn string, n int) string {
+	u, err := url.Parse(dsn)
+	if err != nil || u.User == nil {
+		return dsn
+	}
+	q := u.Query()
+	q.Set("pool_max_conns", strconv.Itoa(n))
+	u.RawQuery = q.Encode()
+	return u.String()
+}
+
+func (e *pgEnv) tenant(label string) contracts.TenantID {
+	id := fmt.Sprintf("k2-%s-%d-%d", label, os.Getpid(), tenantSeq.Add(1))
+	e.mu.Lock()
+	e.tenants = append(e.tenants, id)
+	e.mu.Unlock()
+	return contracts.TenantID(id)
+}
+
+func (e *pgEnv) cleanup() {
+	if os.Getenv("EAIS_KEEP_TEST_ROWS") != "" {
+		return
+	}
+	e.mu.Lock()
+	tenants := append([]string(nil), e.tenants...)
+	e.mu.Unlock()
+	if len(tenants) == 0 {
+		return
+	}
+	ctx := context.Background()
+	for _, table := range []string{"eais_commands", "eais_audit_log", "eais_discrepancy_tickets"} {
+		if _, err := e.admin.Exec(ctx, "DELETE FROM "+table+" WHERE tenant_id = ANY($1)", tenants); err != nil {
+			fmt.Fprintln(os.Stderr, "dọn dòng test của kho phiếu:", table, err)
+		}
+	}
+}
+
+func ctxOf(tn contracts.TenantID) context.Context {
+	return contracts.WithTenant(context.Background(), tn)
+}
+
+func (e *pgEnv) countWhere(table string, tn contracts.TenantID, where string, args ...any) int {
+	e.t.Helper()
+	var n int
+	q := "SELECT count(*) FROM " + table + " WHERE tenant_id = $1"
+	if where != "" {
+		q += " AND (" + where + ")"
+	}
+	if err := e.admin.QueryRow(context.Background(), q, append([]any{string(tn)}, args...)...).Scan(&n); err != nil {
+		e.t.Fatalf("đếm %s: %v", table, err)
+	}
+	return n
+}
+
+func (e *pgEnv) openTickets(tn contracts.TenantID) int {
+	e.t.Helper()
+	return e.countWhere("eais_discrepancy_tickets", tn, "status = 'OPEN'")
+}
+
+func (e *pgEnv) ledgerRows(tn contracts.TenantID) int {
+	e.t.Helper()
+	return e.countWhere("eais_commands", tn, "")
+}
+
+func (e *pgEnv) auditRows(tn contracts.TenantID, outcome discrepancy.AuditOutcome, reason discrepancy.ReasonCode, caller string) int {
+	e.t.Helper()
+	return e.countWhere("eais_audit_log", tn,
+		"($2 = '' OR outcome = $2) AND ($3 = '' OR reason_code = $3) AND ($4 = '' OR caller_id = $4)",
+		string(outcome), string(reason), caller)
+}
+
+func (e *pgEnv) ticketIDs(tn contracts.TenantID) []string {
+	e.t.Helper()
+	rows, err := e.admin.Query(context.Background(), "SELECT id FROM eais_discrepancy_tickets WHERE tenant_id = $1 ORDER BY created_at, id", string(tn))
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			e.t.Fatal(err)
+		}
+		out = append(out, id)
+	}
+	if err := rows.Err(); err != nil {
+		e.t.Fatal(err)
+	}
+	return out
+}

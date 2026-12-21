@@ -7,8 +7,8 @@ import (
 	"io"
 	"strings"
 
+	pgstore "github.com/luannt2002/eais/internal/store/pg"
 	"github.com/luannt2002/eais/observability/traces"
-	"github.com/luannt2002/eais/platform/pgstore"
 )
 
 func NewFlags(name string, stderr io.Writer) *flag.FlagSet {

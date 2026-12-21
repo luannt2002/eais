@@ -23,9 +23,9 @@ import (
 	"github.com/luannt2002/eais/intelligence/models"
 	"github.com/luannt2002/eais/intelligence/rag"
 	"github.com/luannt2002/eais/internal/packloader"
+	pgstore "github.com/luannt2002/eais/internal/store/pg"
 	"github.com/luannt2002/eais/observability/traces"
 	"github.com/luannt2002/eais/pkg/guardrails"
-	"github.com/luannt2002/eais/platform/pgstore"
 	"github.com/luannt2002/eais/plugins/discrepancy"
 )
 

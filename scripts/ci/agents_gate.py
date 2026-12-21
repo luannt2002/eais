@@ -16,7 +16,7 @@ LEGACY_RE = re.compile(r"(?i)(kho_bao_cao|medispa|workgpt|innocom|10\.0\.0\.226)
 SKILL_SLUG_RE = re.compile(r"^[a-z0-9][a-z0-9-]*$")
 TRACKED_PREFIXES = (
     "scripts/", "docs/", "core/", "data/", "intelligence/", "reliability/",
-    "execution/", "platform/", "observability/", "internal/", "db/", "ui/",
+    "execution/", "observability/", "internal/", "db/", "ui/",
     ".agents/", ".github/",
 )
 SKIP_DIRS = {".git", "node_modules", ".uat", ".traces", "dist", "vendor"}

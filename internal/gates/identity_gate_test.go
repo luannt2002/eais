@@ -55,8 +55,8 @@ var legacyAllowed = map[string]allowance{
 	"internal/gates/identity_gate_test.go":        {0, "FALSE_POSITIVE"},
 	"intelligence/models/messages_http.go":        {1, "COMPATIBILITY_ALIAS"},
 	"intelligence/models/messages_params_test.go": {7, "COMPATIBILITY_ALIAS"},
-	"platform/pgstore/env.go":                     {1, "COMPATIBILITY_ALIAS"},
-	"platform/pgstore/pgstore_test.go":            {10, "COMPATIBILITY_ALIAS"},
+	"internal/store/pg/env.go":                    {1, "COMPATIBILITY_ALIAS"},
+	"internal/store/pg/pgstore_test.go":           {10, "COMPATIBILITY_ALIAS"},
 }
 
 func skipped(rel string, d fs.DirEntry) bool {

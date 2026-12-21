@@ -20,7 +20,7 @@ func TestIsCoreCodeownerPath(t *testing.T) {
 		{name: "core auth file", path: "core/auth/jwt.go", want: true},
 		{name: "pkg httpsec", path: "pkg/httpsec/middleware.go", want: true},
 		{name: "pkg keyvault", path: "pkg/keyvault/store.go", want: true},
-		{name: "platform pgstore", path: "platform/pgstore/rls.go", want: true},
+		{name: "internal store pg", path: "internal/store/pg/rls.go", want: true},
 		{name: "db migration", path: "db/migrations/001_init.sql", want: true},
 		{name: "repo gates config", path: ".repo-gates.json", want: true},
 		{name: "root gate test", path: "slop_gate_test.go", want: true},
