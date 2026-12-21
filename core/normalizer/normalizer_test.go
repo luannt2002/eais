@@ -102,3 +102,13 @@ func TestResolveRelative(t *testing.T) {
 		t.Errorf("Chủ nhật hỏi 'thứ 7 này' phải ra 2027-01-02, got %v", got.From)
 	}
 }
+
+func TestFindMoneySkipsUnitlessNumbers(t *testing.T) {
+	m, ok := FindMoney("thứ 7 tuần sau tối đa 12 triệu", 1000)
+	if !ok || m.VND != 12_000_000 {
+		t.Fatalf("%+v %v", m, ok)
+	}
+	if _, ok := FindMoney("10 đồng nghiệp hỏi 2 phương án", 1000); ok {
+		t.Fatal("không được nhận nhiễu")
+	}
+}

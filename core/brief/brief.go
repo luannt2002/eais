@@ -1,10 +1,19 @@
 package brief
 
 import (
+	"context"
+	"errors"
 	"sort"
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
+)
+
+const (
+	MaxSlots      = 50
+	MaxKeyRunes   = 64
+	MaxValueRunes = 200
 )
 
 type Status string
@@ -70,7 +79,7 @@ func New() *Brief {
 
 func (b *Brief) Apply(key, value string, src Source, ttl time.Duration, now time.Time, pii PIIChecker) Outcome {
 	key, value = strings.TrimSpace(key), strings.TrimSpace(value)
-	if key == "" || value == "" {
+	if key == "" || value == "" || utf8.RuneCountInString(value) > MaxValueRunes || utf8.RuneCountInString(key) > MaxKeyRunes {
 		return Outcome{Kind: OutIgnored}
 	}
 	if pii != nil && pii(value) {
@@ -83,6 +92,9 @@ func (b *Brief) Apply(key, value string, src Source, ttl time.Duration, now time
 		newStatus = Confirmed
 	}
 	cur, ok := b.Slots[key]
+	if !ok && len(b.Slots) >= MaxSlots {
+		return Outcome{Kind: OutIgnored}
+	}
 	set := func(kind OutcomeKind) Outcome {
 		b.Slots[key] = &Slot{Key: key, Value: value, Status: newStatus, Source: src, UpdatedAt: now, TTL: ttl}
 		delete(b.Conflicts, key)
@@ -110,6 +122,9 @@ func (b *Brief) Apply(key, value string, src Source, ttl time.Duration, now time
 		}
 		if !explicit {
 			return Outcome{Kind: OutIgnored}
+		}
+		if pending, has := b.Conflicts[key]; has && strings.EqualFold(pending.NewValue, value) {
+			return set(OutSet)
 		}
 		c := &Conflict{Key: key, OldValue: cur.Value, NewValue: value}
 		b.Conflicts[key] = c
@@ -202,6 +217,56 @@ func (b *Brief) FullReset()  { *b = *New() }
 
 type Key struct{ Tenant, Workspace, User string }
 
+type Persistence interface {
+	Update(ctx context.Context, k Key, fn func(*Brief) error) error
+	View(ctx context.Context, k Key) (*Brief, error)
+	Remove(ctx context.Context, k Key) error
+}
+
+func (k Key) valid() bool { return k.Tenant != "" && k.User != "" }
+
+func (s *Store) Update(ctx context.Context, k Key, fn func(*Brief) error) error {
+	if !k.valid() {
+		return ErrBadKey
+	}
+	var err error
+	s.With(k, func(b *Brief) { err = fn(b) })
+	return err
+}
+
+func (s *Store) View(ctx context.Context, k Key) (*Brief, error) {
+	if !k.valid() {
+		return nil, ErrBadKey
+	}
+	var out *Brief
+	s.With(k, func(b *Brief) { out = b.Clone() })
+	return out, nil
+}
+
+func (s *Store) Remove(ctx context.Context, k Key) error {
+	if !k.valid() {
+		return ErrBadKey
+	}
+	s.mu.Lock()
+	delete(s.m, k)
+	s.mu.Unlock()
+	return nil
+}
+
+func (b *Brief) Clone() *Brief {
+	c := New()
+	for k, v := range b.Slots {
+		cp := *v
+		c.Slots[k] = &cp
+	}
+	for k, v := range b.Conflicts {
+		cp := *v
+		c.Conflicts[k] = &cp
+	}
+	c.LastResultRefs = append([]string(nil), b.LastResultRefs...)
+	return c
+}
+
 type Store struct {
 	mu sync.Mutex
 	m  map[Key]*Brief
@@ -223,3 +288,5 @@ func (s *Store) With(k Key, fn func(*Brief)) bool {
 	fn(b)
 	return true
 }
+
+var ErrBadKey = errors.New("brief: thiếu tenant hoặc user")

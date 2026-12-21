@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"github.com/luannt2002/eais/core/qa"
 	"net/http"
 	"os"
 
@@ -20,8 +21,11 @@ func (s *server) handler() http.Handler {
 	s.registerObservabilityRoutes(mux)
 	s.registerGovernanceRoutes(mux)
 	s.registerCommandRoutes(mux)
+	s.registerBriefRoutes(mux)
+	mux.HandleFunc("GET /v1/telemetry", s.adminOnly(s.telemetryExport))
+	s.registerConfirmRoutes(mux)
 
-	return s.logged(s.recoverPanic(httpsec.SecurityHeaders(os.Getenv("EAIS_CORS_ORIGINS"), s.guardHost(mux))))
+	return s.logged(s.recoverPanic(httpsec.SecurityHeaders(os.Getenv("EAIS_CORS_ORIGINS"), s.guardHost(qa.Middleware(qaControlsEnabled(os.Getenv), mux)))))
 }
 
 func (s *server) registerAuthRoutes(mux *http.ServeMux) {

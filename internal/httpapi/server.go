@@ -5,6 +5,7 @@ import (
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/data/ingestion"
 	"github.com/luannt2002/eais/execution/approvals"
+	"github.com/luannt2002/eais/execution/confirmtoken"
 	"github.com/luannt2002/eais/execution/quota"
 	"github.com/luannt2002/eais/execution/sqlguard"
 	"github.com/luannt2002/eais/internal/runtime"
@@ -74,6 +75,7 @@ type server struct {
 	sqlPacks         *sqlguard.SQLPackStore
 	sqlPlanCache     *sqlguard.SQLPlanCache
 	sqlPricing       sqlCostPricing
+	confirm          *confirmtoken.Service
 }
 
 func coalescerFromEnv() *quota.MessageCoalescer {

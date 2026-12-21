@@ -58,19 +58,21 @@ type Deps struct {
 	Rewriter        QueryRewriter
 	History         ConversationHistory
 	DLP             *guard.DLPGuard
+	Brief           BriefObserver
 	LeakBaseline    *guard.LeakBaseline
 	DataVersion     string
 	Now             func() time.Time
 }
 
 type Ask struct {
-	RT               *tenant.Runtime
-	Deps             Deps
-	DocsOnly         bool
-	GroundedFallback bool
-	noWhy            bool
-	beforeDecision   func(resp *contracts.AskResponse)
-	afterDecision    func(d *traces.Decision)
+	RT                *tenant.Runtime
+	Deps              Deps
+	DocsOnly          bool
+	GroundedFallback  bool
+	BriefHistoryTurns int
+	noWhy             bool
+	beforeDecision    func(resp *contracts.AskResponse)
+	afterDecision     func(d *traces.Decision)
 }
 
 type Outcome struct {
@@ -136,6 +138,10 @@ func (a *Ask) Handle(ctx context.Context, pr contracts.Principal, req contracts.
 			PackVersion: a.RT.PackVersion, TraceID: traceID}
 		d := a.decision(pr, now, a.scrubText(req.Text), contracts.NormalizedInput{Raw: a.scrubText(effectiveText)}, contracts.Resolution{}, contracts.Intent{}, resp)
 		return Outcome{Response: resp, Decision: d, Spans: tr.Spans(), TotalMs: tr.TotalMs()}, nil
+	}
+	ctx, briefObs := a.observeBrief(ctx, pr, effectiveText, now)
+	if briefObs.Question != nil {
+		return a.briefConflictOutcome(pr, req.Text, traceID, tr, now, briefObs), nil
 	}
 	in, _ := traces.Measure(tr, "normalize", func() (contracts.NormalizedInput, error) {
 		return a.RT.Normalizer.Normalize(effectiveText, normalization.Options{Now: now}), nil

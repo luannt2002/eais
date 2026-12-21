@@ -120,10 +120,11 @@ func (a *App) SetAsk(dv string) {
 		Audio: a.Audio, FileExtractor: ingestion.NewAttachmentExtractor(), ToolExecutor: NewCatalogToolExecutor(a.Store),
 		StructuredQuery: NewProjectDBExecutor(a.Store, a.Model),
 		DataVersion:     dv, Now: a.Clock, Rewriter: a.Rewriter, History: a.History, DLP: a.DLP, LeakBaseline: leakBase}
+	briefTurns := a.applyOptionalFeatures(&d)
 	if name := a.RT.KnowledgeFallback; name != "" {
 		d.IntentFallback = pipeline.KnowledgeProbeFor(knowledge, name, a.RT.KnowledgeMinCover)
 	}
-	a.ask.Store(&pipeline.Ask{RT: a.RT, Deps: d, DocsOnly: a.DocsOnly, GroundedFallback: a.RT.Meta.AnswerModel})
+	a.ask.Store(&pipeline.Ask{RT: a.RT, Deps: d, DocsOnly: a.DocsOnly, GroundedFallback: a.RT.Meta.AnswerModel, BriefHistoryTurns: briefTurns})
 }
 
 func (a *App) Ask() *pipeline.Ask { return a.ask.Load() }

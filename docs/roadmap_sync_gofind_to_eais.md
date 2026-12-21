@@ -204,14 +204,35 @@ Sau khi hoàn thành Phase 1–3, chạy cùng 1 tập 5–10 kịch bản đa l
 
 ## 4. Bảng theo dõi tiến độ tổng (Master Tracker)
 
-Cập nhật 2026-12-21. Gate repo cấm mọi comment trong Go và cấm trường `Tenant` trong kiểu tên `*Request*`; mô tả hợp đồng nằm ở tài liệu này. Package thực tế khác tên kế hoạch: `core/proactive` (thay `core/policy` để không đụng package cũ), `execution/confirmtoken`, `reliability/rolemask`.
+Cập nhật 2026-12-21 (lượt nối vào luồng thật). Gate repo cấm comment trong Go, cấm trường `Tenant` trong kiểu `*Request*`, cấm rẽ nhánh theo mode `dev/prod` trong package domain, cấm file prod trên 350 dòng. Tên package thực tế: `core/proactive`, `execution/confirmtoken`, `reliability/rolemask`.
 
-| Phase | Package đã viết | Cổng 1 Unit | Cổng 2 Repo (vet + test ./... + gates) | Cổng 3 Live/Injection | Cổng 4 Token Audit | Còn thiếu |
+### 4.1 Cờ bật (mặc định TẮT, tắt thì hành vi cũ giữ nguyên)
+
+| Biến môi trường | Tác dụng |
+|---|---|
+| `EAIS_ENABLE_WORKING_BRIEF=true` | Ghi brief mỗi lượt hỏi, đưa `<bo_nho>` vào lớp viết lại câu hỏi, conflict thì hỏi lại 1 câu, bật `/v1/brief*` |
+| `EAIS_BRIEF_HISTORY_TURNS=1` | Khi có brief, chỉ gửi 1 lượt lịch sử (mặc định 3) cho lớp viết lại |
+| `EAIS_CONFIRM_TOKEN_SECRET` (>= 32 byte) | Bật `/v1/confirm/issue` và `/v1/confirm/redeem` |
+| `EAIS_ENABLE_TELEMETRY=true` | Bọc model trả lời bằng recorder, bật `GET /v1/telemetry` (chỉ admin) |
+| `EAIS_QA_CONTROLS=true` | Bật header `X-EAIS-Now`, `X-EAIS-Task-ID`; luôn tắt khi `EAIS_ENV` là `prod`/`production` |
+
+### 4.2 Trạng thái từng phase
+
+| Phase | Đã làm | Cổng 1 Unit | Cổng 2 Repo | Cổng 3 Live | Cổng 4 Token | Còn thiếu |
 |---|---|---|---|---|---|---|
-| 1 | `core/brief` (state machine, conflict, TTL, ordinal, Store cách ly tenant) | PASS | PASS | chưa | chưa | store Postgres + migration RLS, REST `/api/v1/brief`, nối DLP thật làm PIIChecker, flag |
-| 2 | `core/normalizer` (tiền, khoảng số, ngày VN, Clock +07:00), `core/proactive` (4 tầng rủi ro, 5 mơ hồ, Risk×Certainty, tối đa 1 câu hỏi) | PASS | PASS | chưa | chưa | nối vào `core/pipeline` sau flag |
-| 3 | `core/planner` (DAG, code-first, budget, retry/fallback/replan, confirm gate), `core/telemetry` (schema GoFind, scrub bắt buộc) | PASS (-race) | PASS | chưa | chưa | hook telemetry vào `intelligence/models`, bật `include_usage` cho SSE |
-| 4 | `execution/confirmtoken` (HMAC, một lần, gắn tham số, audit), `reliability/rolemask` (không regexp, fuzz 26M execs) | PASS (-race, fuzz) | PASS | chưa | chưa | store Postgres cho token, nối mask vào data service và serializer LLM |
-| 5 | chưa | - | - | - | - | `core/qa`, fixture bẩn có Prompt Injection |
+| 1 brief | state machine, caps (50 slot, 200 ký tự), PII chặn (DLP + built-in phone/email), Postgres store (migration `0005`, FORCE RLS, advisory lock), REST `/v1/brief*`, nối pipeline | PASS | PASS | PASS (Postgres thật, DB mới) | xem 4.3 | ordinal `last_result_refs` chưa có nơi ghi trong pipeline chung |
+| 2 normalizer + proactive | nối qua brief: hỏi conflict 1 câu bằng `proactive.Decide` | PASS | PASS | PASS (HTTP e2e) | - | `proactive` mới dùng cho conflict, chưa dùng cho phân tầng hành động trong tool exec |
+| 3 planner + telemetry | telemetry bọc model, per-task theo ctx, trần 20000 call, endpoint admin | PASS | PASS | PASS (HTTP e2e) | xem 4.3 | `core/planner` CHƯA nối vào luồng nào (thư viện độc lập) |
+| 4 confirmtoken + rolemask | token Postgres (tiêu thụ nguyên tử), REST issue/redeem, audit qua `recordAudit` | PASS | PASS | PASS (Postgres thật, 20 goroutine) | - | `rolemask` chưa nối vào data service/serializer thật; redeem chỉ xác minh, người gọi tự thực thi |
+| 5 qa | header QA, fixture 7 bản ghi (SĐT lắt léo, 3 injection, giá cũ) | PASS | PASS | PASS | - | - |
 
-Mọi package mới chưa được nối vào luồng chạy thật: code cũ giữ nguyên, hành vi sản phẩm chưa đổi. Chưa đo token Flag OFF vs ON nên chưa có con số tiết kiệm.
+### 4.3 Cổng 4: số đo thật (prompt_tokens do provider trả, model `openrouter/free`, 3 lần mỗi ca, lớp viết lại câu hỏi)
+
+| Ca | prompt_tokens trung bình | So với baseline |
+|---|---|---|
+| baseline: 3 lượt lịch sử, không brief | 765.7 | - |
+| brief + 1 lượt lịch sử | 539.3 | -29.6% |
+| chỉ brief, không lịch sử | 429.0 | -44.0% |
+| không lịch sử, không brief (sàn: system prompt) | 388.3 | - |
+
+Giới hạn của số đo: (1) chỉ một lời gọi (lớp viết lại), không phải cả luồng hỏi; (2) lịch sử là dữ liệu tổng hợp, câu trả lời mỗi lượt khoảng 90 từ; (3) chưa đo chất lượng viết lại vì model free hết thời gian chờ ở 2 lần chạy đầu và hay trả `finish_reason=length`, nên chưa biết bỏ bớt lịch sử có làm câu viết lại kém đi không. Nếu bật brief mà không đặt `EAIS_BRIEF_HISTORY_TURNS` thì token tăng nhẹ (thêm khối `<bo_nho>`), không giảm.

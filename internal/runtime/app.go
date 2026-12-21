@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/luannt2002/eais/core/telemetry"
 	"github.com/luannt2002/eais/intelligence/rag/retrieve"
 	"log/slog"
 	"math"
@@ -77,6 +78,7 @@ type App struct {
 	DataRoot     string
 	Clock        func() time.Time
 	Model        *MeteredModel
+	Telemetry    *telemetry.Recorder
 	Vision       pipeline.VisionExtractor
 	Audio        pipeline.AudioTranscriber
 

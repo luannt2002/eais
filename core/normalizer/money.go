@@ -215,3 +215,19 @@ func leadingInt(s string) (int, error) {
 	}
 	return n, nil
 }
+
+func FindMoney(text string, minVND int64) (MoneyResult, bool) {
+	for i := 0; i < len(text); i++ {
+		if !isDigitByte(text[i]) {
+			continue
+		}
+		if i > 0 && (isDigitByte(text[i-1]) || text[i-1] == '.' || text[i-1] == ',') {
+			continue
+		}
+		m, err := ParseMoneyVND(text[i:])
+		if err == nil && m.HadUnit && m.VND >= minVND {
+			return m, true
+		}
+	}
+	return MoneyResult{}, false
+}

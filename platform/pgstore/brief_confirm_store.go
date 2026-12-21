@@ -1,0 +1,176 @@
+package pgstore
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"time"
+
+	"github.com/jackc/pgx/v5"
+	"github.com/luannt2002/eais/core/brief"
+	"github.com/luannt2002/eais/core/contracts"
+	"github.com/luannt2002/eais/execution/confirmtoken"
+)
+
+type briefPG struct{ s *Store }
+type confirmPG struct{ s *Store }
+
+var _ brief.Persistence = briefPG{}
+var _ confirmtoken.Store = confirmPG{}
+
+func (s *Store) BriefStore() brief.Persistence { return briefPG{s} }
+
+func (s *Store) ConfirmTokenStore() confirmtoken.Store { return confirmPG{s} }
+
+func briefLockKey(k brief.Key) string { return k.Tenant + "\x1f" + k.Workspace + "\x1f" + k.User }
+
+func (p briefPG) Update(ctx context.Context, k brief.Key, fn func(*brief.Brief) error) error {
+	s := p.s
+	if s == nil || s.pool == nil {
+		return fmt.Errorf("pgstore: store is not initialized")
+	}
+	if k.Tenant == "" || k.User == "" {
+		return brief.ErrBadKey
+	}
+	return runTenantTx(ctx, s, contracts.TenantID(k.Tenant), func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", briefLockKey(k)); err != nil {
+			return err
+		}
+		b, err := loadBrief(ctx, tx, k)
+		if err != nil {
+			return err
+		}
+		if err := fn(b); err != nil {
+			return err
+		}
+		return saveBrief(ctx, tx, k, b)
+	})
+}
+
+func (p briefPG) View(ctx context.Context, k brief.Key) (*brief.Brief, error) {
+	s := p.s
+	if s == nil || s.pool == nil {
+		return nil, fmt.Errorf("pgstore: store is not initialized")
+	}
+	if k.Tenant == "" || k.User == "" {
+		return nil, brief.ErrBadKey
+	}
+	var out *brief.Brief
+	err := runTenantTx(ctx, s, contracts.TenantID(k.Tenant), func(tx pgx.Tx) error {
+		b, err := loadBrief(ctx, tx, k)
+		out = b
+		return err
+	})
+	return out, err
+}
+
+func (p briefPG) Remove(ctx context.Context, k brief.Key) error {
+	s := p.s
+	if s == nil || s.pool == nil {
+		return fmt.Errorf("pgstore: store is not initialized")
+	}
+	if k.Tenant == "" || k.User == "" {
+		return brief.ErrBadKey
+	}
+	return runTenantTx(ctx, s, contracts.TenantID(k.Tenant), func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `DELETE FROM eais_working_briefs WHERE tenant_id = $1 AND workspace_id = $2 AND user_id = $3`,
+			k.Tenant, k.Workspace, k.User)
+		return err
+	})
+}
+
+func loadBrief(ctx context.Context, tx pgx.Tx, k brief.Key) (*brief.Brief, error) {
+	var slots, conflicts, refs []byte
+	err := tx.QueryRow(ctx, `SELECT slots, conflicts, result_refs FROM eais_working_briefs
+		WHERE tenant_id = $1 AND workspace_id = $2 AND user_id = $3`, k.Tenant, k.Workspace, k.User).Scan(&slots, &conflicts, &refs)
+	if err == pgx.ErrNoRows {
+		return brief.New(), nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	b := brief.New()
+	if err := json.Unmarshal(slots, &b.Slots); err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal(conflicts, &b.Conflicts); err != nil {
+		return nil, err
+	}
+	if err := json.Unmarshal(refs, &b.LastResultRefs); err != nil {
+		return nil, err
+	}
+	if b.Slots == nil {
+		b.Slots = map[string]*brief.Slot{}
+	}
+	if b.Conflicts == nil {
+		b.Conflicts = map[string]*brief.Conflict{}
+	}
+	return b, nil
+}
+
+func saveBrief(ctx context.Context, tx pgx.Tx, k brief.Key, b *brief.Brief) error {
+	slots, err := json.Marshal(b.Slots)
+	if err != nil {
+		return err
+	}
+	conflicts, err := json.Marshal(b.Conflicts)
+	if err != nil {
+		return err
+	}
+	refs, err := json.Marshal(b.LastResultRefs)
+	if err != nil {
+		return err
+	}
+	if string(refs) == "null" {
+		refs = []byte("[]")
+	}
+	_, err = tx.Exec(ctx, `INSERT INTO eais_working_briefs (tenant_id, workspace_id, user_id, slots, conflicts, result_refs, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, now())
+		ON CONFLICT (tenant_id, workspace_id, user_id)
+		DO UPDATE SET slots = EXCLUDED.slots, conflicts = EXCLUDED.conflicts, result_refs = EXCLUDED.result_refs, updated_at = now()`,
+		k.Tenant, k.Workspace, k.User, slots, conflicts, refs)
+	return err
+}
+
+func (p confirmPG) Put(ctx context.Context, rec confirmtoken.Record) error {
+	s := p.s
+	if s == nil || s.pool == nil {
+		return fmt.Errorf("pgstore: store is not initialized")
+	}
+	return runTenantTx(ctx, s, contracts.TenantID(rec.Tenant), func(tx pgx.Tx) error {
+		_, err := tx.Exec(ctx, `INSERT INTO eais_confirm_tokens (tenant_id, nonce, user_id, action, expires_at)
+			VALUES ($1, $2, $3, $4, $5)`, rec.Tenant, rec.Nonce, rec.User, rec.Action, rec.Expires)
+		return err
+	})
+}
+
+func (p confirmPG) Consume(ctx context.Context, tenant, nonce string) (confirmtoken.Record, error) {
+	s := p.s
+	if s == nil || s.pool == nil {
+		return confirmtoken.Record{}, fmt.Errorf("pgstore: store is not initialized")
+	}
+	if tenant == "" {
+		return confirmtoken.Record{}, confirmtoken.ErrUnknown
+	}
+	rec := confirmtoken.Record{Tenant: tenant, Nonce: nonce}
+	var exp time.Time
+	found := false
+	err := runTenantTx(ctx, s, contracts.TenantID(tenant), func(tx pgx.Tx) error {
+		err := tx.QueryRow(ctx, `UPDATE eais_confirm_tokens SET used_at = now()
+			WHERE tenant_id = $1 AND nonce = $2 AND used_at IS NULL
+			RETURNING user_id, action, expires_at`, tenant, nonce).Scan(&rec.User, &rec.Action, &exp)
+		if err == pgx.ErrNoRows {
+			return nil
+		}
+		found = err == nil
+		return err
+	})
+	if err != nil {
+		return confirmtoken.Record{}, err
+	}
+	if !found {
+		return confirmtoken.Record{}, confirmtoken.ErrUnknown
+	}
+	rec.Expires = exp
+	return rec, nil
+}

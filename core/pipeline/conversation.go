@@ -85,7 +85,7 @@ func (a *Ask) rewrite(ctx context.Context, now time.Time, pr contracts.Principal
 	if asked := askedText(ctx); traces.Sanitize(in.Raw) != in.Raw || traces.Sanitize(asked) != asked || slices.ContainsFunc(hist, func(t Turn) bool { return traces.Sanitize(t.Question+"\n"+t.Answer) != t.Question+"\n"+t.Answer }) {
 		return keep("câu hỏi / lịch sử mang chuỗi giống bí mật — không gửi ra dịch vụ ngoài")
 	}
-	r, err := a.Deps.Rewriter.Rewrite(ctx, RewriteRequest{Question: a.scrubText(in.Raw), History: hist, Vocabulary: vocab})
+	r, err := a.Deps.Rewriter.Rewrite(ctx, RewriteRequest{Question: a.scrubText(in.Raw), History: hist, Brief: briefLinesFrom(ctx), Vocabulary: vocab})
 	switch {
 	case err != nil && !transientThirdParty(err):
 		return out, err
@@ -159,7 +159,11 @@ func (a *Ask) recentHistory(ctx context.Context, pr contracts.Principal, conv st
 	if a.Deps.History == nil {
 		return nil, nil
 	}
-	return a.Deps.History.Recent(ctx, pr.TenantID, pr.ID, conv, rewriteHistoryTurns)
+	n := rewriteHistoryTurns
+	if a.BriefHistoryTurns > 0 && a.BriefHistoryTurns < n && len(briefLinesFrom(ctx)) > 0 {
+		n = a.BriefHistoryTurns
+	}
+	return a.Deps.History.Recent(ctx, pr.TenantID, pr.ID, conv, n)
 }
 
 func (a *Ask) knowledgeIntent(pr contracts.Principal, name string) bool {

@@ -15,10 +15,10 @@ const (
 )
 
 var (
-	errUploadTooLarge      = errors.New("tệp tải lên vượt quá giới hạn 20MB")
-	errUploadMissingFile   = errors.New("thiếu trường file trong yêu cầu tải lên")
-	errUploadNotMultipart  = errors.New("yêu cầu phải là multipart/form-data chứa trường file (tối đa 20MB)")
-	globalUploadSemaphore  = make(chan struct{}, defaultMaxConcurrentUploads)
+	errUploadTooLarge     = errors.New("tệp tải lên vượt quá giới hạn 20MB")
+	errUploadMissingFile  = errors.New("thiếu trường file trong yêu cầu tải lên")
+	errUploadNotMultipart = errors.New("yêu cầu phải là multipart/form-data chứa trường file (tối đa 20MB)")
+	globalUploadSemaphore = make(chan struct{}, defaultMaxConcurrentUploads)
 )
 
 func tryAcquireUploadSlot() (func(), bool) {

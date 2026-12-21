@@ -55,7 +55,10 @@ type Log struct {
 	Model        string `json:"model"`
 	ProviderHost string `json:"provider_host"`
 	Tasks        []Task `json:"tasks"`
+	DroppedCalls int    `json:"dropped_calls"`
 }
+
+const MaxCalls = 20000
 
 type Usage struct {
 	Reported          bool
@@ -101,7 +104,22 @@ func estimate(text string) int { return (utf8.RuneCountInString(text) + 3) / 4 }
 
 func (r *Recorder) RecordCall(turn int, agent, subtaskID, purpose string, u Usage, inText, outText string, retryOf *string, latency time.Duration) string {
 	r.mu.Lock()
+	cur := r.current
+	r.mu.Unlock()
+	return r.RecordCallFor(cur, turn, agent, subtaskID, purpose, u, inText, outText, retryOf, latency)
+}
+
+func (r *Recorder) RecordCallFor(taskID string, turn int, agent, subtaskID, purpose string, u Usage, inText, outText string, retryOf *string, latency time.Duration) string {
+	r.mu.Lock()
 	defer r.mu.Unlock()
+	total := 0
+	for i := range r.log.Tasks {
+		total += len(r.log.Tasks[i].Calls)
+	}
+	if total >= MaxCalls {
+		r.log.DroppedCalls++
+		return ""
+	}
 	r.seq++
 	id := "c" + itoa(r.seq)
 	c := Call{CallID: id, Turn: turn, Agent: agent, SubtaskID: subtaskID, Purpose: purpose,
@@ -111,7 +129,7 @@ func (r *Recorder) RecordCall(turn int, agent, subtaskID, purpose string, u Usag
 	} else {
 		c.InputTokens, c.OutputTokens, c.UsageSource = estimate(inText), estimate(outText), UsageEstimated
 	}
-	t := r.task(r.current)
+	t := r.task(taskID)
 	t.Calls = append(t.Calls, c)
 	return id
 }
