@@ -204,14 +204,14 @@ Sau khi hoàn thành Phase 1–3, chạy cùng 1 tập 5–10 kịch bản đa l
 
 ## 4. Bảng theo dõi tiến độ tổng (Master Tracker)
 
-Cập nhật 2026-12-21. Gate repo cấm mọi comment trong Go và cấm trường Tenant trong kiểu *Request*; mô tả hợp đồng nằm ở tài liệu này. Package thực tế khác tên kế hoạch:  (thay  để không đụng package cũ), , .
+Cập nhật 2026-12-21. Gate repo cấm mọi comment trong Go và cấm trường `Tenant` trong kiểu tên `*Request*`; mô tả hợp đồng nằm ở tài liệu này. Package thực tế khác tên kế hoạch: `core/proactive` (thay `core/policy` để không đụng package cũ), `execution/confirmtoken`, `reliability/rolemask`.
 
 | Phase | Package đã viết | Cổng 1 Unit | Cổng 2 Repo (vet + test ./... + gates) | Cổng 3 Live/Injection | Cổng 4 Token Audit | Còn thiếu |
 |---|---|---|---|---|---|---|
-| 1 |  (state machine, conflict, TTL, ordinal, Store cách ly tenant) | PASS | PASS | chưa | chưa | store Postgres + migration RLS, REST , nối DLP thật làm PIIChecker, flag |
-| 2 |  (tiền, khoảng số, ngày VN, Clock +07:00),  (4 tầng rủi ro, 5 mơ hồ, Risk×Certainty, tối đa 1 câu hỏi) | PASS | PASS | chưa | chưa | nối vào  sau flag |
-| 3 |  (DAG, code-first, budget, retry/fallback/replan, confirm gate),  (schema GoFind, scrub bắt buộc) | PASS (-race) | PASS | chưa | chưa | hook telemetry vào , bật  cho SSE |
-| 4 |  (HMAC, một lần, gắn tham số, audit),  (không regexp, fuzz 26M execs) | PASS (-race, fuzz) | PASS | chưa | chưa | store Postgres cho token, nối mask vào tầng data service và serializer LLM |
-| 5 | chưa | - | - | - | - | , fixture bẩn có Prompt Injection |
+| 1 | `core/brief` (state machine, conflict, TTL, ordinal, Store cách ly tenant) | PASS | PASS | chưa | chưa | store Postgres + migration RLS, REST `/api/v1/brief`, nối DLP thật làm PIIChecker, flag |
+| 2 | `core/normalizer` (tiền, khoảng số, ngày VN, Clock +07:00), `core/proactive` (4 tầng rủi ro, 5 mơ hồ, Risk×Certainty, tối đa 1 câu hỏi) | PASS | PASS | chưa | chưa | nối vào `core/pipeline` sau flag |
+| 3 | `core/planner` (DAG, code-first, budget, retry/fallback/replan, confirm gate), `core/telemetry` (schema GoFind, scrub bắt buộc) | PASS (-race) | PASS | chưa | chưa | hook telemetry vào `intelligence/models`, bật `include_usage` cho SSE |
+| 4 | `execution/confirmtoken` (HMAC, một lần, gắn tham số, audit), `reliability/rolemask` (không regexp, fuzz 26M execs) | PASS (-race, fuzz) | PASS | chưa | chưa | store Postgres cho token, nối mask vào data service và serializer LLM |
+| 5 | chưa | - | - | - | - | `core/qa`, fixture bẩn có Prompt Injection |
 
 Mọi package mới chưa được nối vào luồng chạy thật: code cũ giữ nguyên, hành vi sản phẩm chưa đổi. Chưa đo token Flag OFF vs ON nên chưa có con số tiết kiệm.
