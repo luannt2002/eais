@@ -194,6 +194,11 @@ func RunSemanticReleaseGateWithDeps(ctx context.Context, pr contracts.Principal,
 					actualLatencyMs = ans.LatencyMs
 				}
 			}
+		} else {
+			outcome = "UNVERIFIED_NO_LLM"
+			s9Violations = append(s9Violations, "no live AnswerRunner wired; refusing synthetic S9 pass")
+			out.ReadyForProd = false
+			out.BlockReasons = append(out.BlockReasons, "no live AnswerRunner wired; refusing synthetic S9 pass")
 		}
 
 		rep := grader.VerifyPipeline(grader.PipelineVerifyInput{
@@ -299,7 +304,7 @@ func RunSemanticReleaseGateWithDeps(ctx context.Context, pr contracts.Principal,
 
 func matchesAllSubstrings(text string, subs []string) bool {
 	if len(subs) == 0 {
-		return true
+		return false
 	}
 	lower := strings.ToLower(text)
 	for _, s := range subs {

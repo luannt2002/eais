@@ -64,13 +64,19 @@ def run_with_overlay(pkg, abs_src, mutated_content, timeout_s=30):
         try:
             proc = subprocess.run(
                 ["go", "test", "-count=1", "-overlay", overlay, pkg],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.STDOUT,
+                text=True,
                 timeout=timeout_s,
             )
-            return proc.returncode != 0
+            if proc.returncode == 0:
+                return "survived"
+            out = proc.stdout or ""
+            if "[build failed]" in out or "syntax error" in out or "undefined:" in out or "[setup failed]" in out:
+                return "compile_error"
+            return "killed"
         except subprocess.TimeoutExpired:
-            return True
+            return "killed"
 
 
 def main():
@@ -87,20 +93,23 @@ def main():
         sys.exit(2)
 
     mutants = find_mutants(abs_src, args.max_mutants)
-    killed, survived = 0, []
+    killed, compile_errors, survived = 0, 0, []
     print(f"MUTATION_START pkg={args.pkg} file={args.file} mutants={len(mutants)}")
     for m in mutants:
-        if run_with_overlay(args.pkg, abs_src, m["content"]):
+        status = run_with_overlay(args.pkg, abs_src, m["content"])
+        if status == "killed":
             killed += 1
+        elif status == "compile_error":
+            compile_errors += 1
         else:
             survived.append({"line": m["line"], "op": m["op"], "orig": m["orig"]})
 
-    total = len(mutants)
-    rate = (killed / total) if total else 1.0
-    print(f"MUTATION_SUMMARY: killed={killed}/{total} ({rate:.1%}) survived={len(survived)} min_required={args.min_kill_rate:.0%}")
+    evaluated = killed + len(survived)
+    rate = (killed / evaluated) if evaluated > 0 else 0.0
+    print(f"MUTATION_SUMMARY: killed={killed}/{evaluated} ({rate:.1%}) survived={len(survived)} compile_errors={compile_errors} min_required={args.min_kill_rate:.0%}")
     for s in survived:
         print(f"  SURVIVED {args.file}:{s['line']} [{s['op']}]  {s['orig']}")
-    sys.exit(0 if rate >= args.min_kill_rate else 1)
+    sys.exit(0 if (evaluated > 0 and rate >= args.min_kill_rate) else 1)
 
 
 if __name__ == "__main__":

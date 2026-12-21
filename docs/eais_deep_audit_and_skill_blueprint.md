@@ -100,3 +100,33 @@ ai-prod-control-skill/
 1. **Không bê code sân khấu sang:** Chỉ đưa vào `examples/` những primitive **chạy thật, ngắn gọn, có unit test chứng minh** — bỏ sạch `prompt_cache.go` chưa nối, bỏ sạch fake redteam, bỏ sạch hardcode tiếng Việt.
 2. **Mỗi nguyên lý đều đi kèm 1 "Anti-Pattern cảnh báo":** Ví dụ khi dạy về `RowScope` hoặc `EXPLAIN`, ghi rõ ngay bài học xương máu đã audit được từ `eais` (chặn CTE alias bypass, phải parse JSON output của `EXPLAIN` chứ không `_, err := tx.Exec`, cấm `strings.ReplaceAll` cho SQL template).
 3. **Làm chậm mà chắc — mỗi tuần rút đúng 1 file reference + 1 gói `examples/` nhỏ** song song với việc học **Stanford CS329Z**.
+
+---
+
+## Phần 4: Kết Quả Re-Audit Sau Khi Vá & Kiểm Chứng Live (2026-12-21)
+
+### 1. Các hạng mục đã vá xong & kiểm chứng thực tế
+- **CRITICAL / HIGH / MEDIUM (commit `5a5afde`):**
+  - Migration `0003_workspaces_and_agents.sql`: đã chạy thực tế `0001` → `0003` trên PostgreSQL 16 + `pgvector` sạch (`eais_live_test`) → **PASS (`ON_ERROR_STOP=1`)**.
+  - `pgstore`: `ReadOnlySQLRunner` chuyển sang `pgxpool` cache; `ExplainReadOnly` parse JSON thật (`ValidateExplainPlanJSON`) kiểm ngưỡng `Total Cost` & `Plan Rows`; `PGApprovalStore` dùng `approvals.ValidateDecision` + full UUID.
+  - `sqlguard` & `dataguard`: chặn `VALUES` CTE và nested subquery với `row_scope`; siết `validateParamValue` + escape `ILIKE`; kiểm khớp `plan.Target` & chặn `WHERE 1=1`; chặn `#`/`/*!` ở MySQL và `$lookup` ở MongoDB có `row_scope`.
+  - `pipeline`, `ingress/dedup`, `failover`, `verify.sh`: che PII trong decision log, eviction phần tử cũ nhất, chống ghi đè provider trùng tên, sửa đường dẫn `reliability/guard/dlp.go`.
+- **THEATER / OVER-ENGINEERING (đợt vá tiếp theo):**
+  - [semantic_verifier.go](file:///home/luannt/application/opensource/eais/evals/rag/semantic_verifier.go): **cấm tự bịa `ReadyForProd = true`** khi `AnswerRunner == nil`; sửa `matchesAllSubstrings` không auto-pass khi `ExpectedSubstrings` rỗng.
+  - [dlp.go](file:///home/luannt/application/opensource/eais/reliability/guard/dlp.go): bỏ rule trần gây dương tính giả lên mã đơn hàng 12 số, giữ rule CCCD có ngữ cảnh.
+  - [mutation_check.py](file:///home/luannt/application/opensource/eais/scripts/ci/mutation_check.py): tách `compile_error` ra khỏi `killed` để không thổi phồng kill rate (kiểm chứng trên `dlp.go`: `killed=8/9 (88.9%)`, `compile_errors=0`).
+
+### 2. Bằng chứng chạy Live thật (0 Mock — OpenRouter Free + PostgreSQL `c1-database`)
+- Môi trường: PostgreSQL 16 + `pgvector` (khôi phục dump thật `adapchunk_dev.dump` từ `luannt2002/c1-database` vào `c1_adapchunk_test` với user `c1_ro` chỉ có `GRANT SELECT`), model miễn phí `openrouter/free`.
+- Kết quả thực tế:
+  1. `pgstore.TestReadOnlyDSN` với superuser DSN → **Bị từ chối đúng thiết kế** (`vai superuser / BYPASSRLS bị từ chối`).
+  2. `pgstore.IntrospectSchemaFromDSN` với `c1_ro` → **Đọc thành công 3 bảng thật** (`19 cols` mỗi bảng).
+  3. `sqlguard.PlanSQLWorkflow` gọi `openrouter/free` → sinh câu `SELECT COUNT(*) AS total_records FROM adapchunk_chunks`, qua `SQLGuard` + `ExplainReadOnly` (parse JSON thật) + `QueryReadOnly` → trả về **`total_records: 4`** từ DB thật.
+  4. `sqlguard.VerifyRowScope` với `WITH fake(tenant_id) AS (VALUES ('t1')) ...` → **Bị chặn**.
+  5. `ragcases.RunSemanticReleaseGateWithDeps` khi `AnswerRunner == nil` → **`ReadyForProd=false`** (từ chối tự chấm đậu).
+- *Lưu ý minh bạch:* OpenRouter hiện không có model Embedding/Rerank giá `$0` nên `.env` chỉ bật `EAIS_ANSWER_MODEL=openrouter/free`, để trống model Embed/Rerank để không phát sinh phí.
+
+### 3. Nợ kiến trúc còn lại (Chưa đụng — để dành cho đợt tái cấu trúc hoặc rút Skill)
+- **Dead / unwired code:** `prompt_cache.go`, `fusion_rrf.go`, `cache_flight.go`, `CliffDetectFilter` chưa nối vào luồng chính; `intelligence/models/` chưa có SSE token streaming thật (vẫn dùng `io.ReadAll`).
+- **Domain leakage & schema trùng lặp:** `pre_llm_guards.go` vẫn gắn regex sales-bot theo `DocsOnly`; `question_split.go` & `intent/classify.go` còn heuristic tiếng Việt cứng; `0001_schema.sql` còn 3 bảng audit và 2 bảng vector song song.
+- **Redteam thật:** `evals/redteam/redteam.go` vẫn là 6 unit test deterministic (chưa gọi LLM adversarial thật).

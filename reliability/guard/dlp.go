@@ -25,7 +25,6 @@ type compiledDLPRule struct {
 var vnStandardDLPRules = []compiledDLPRule{
 	{re: regexp.MustCompile(`(?:\+84|0)[35789]\d{8}\b`), replacement: "[SĐT ĐÃ CHE]"},
 	{re: regexp.MustCompile(`(?i)(?:cccd|cmnd|căn\s*cước|chứng\s*minh(?:\s*nhân\s*dân)?)[:\s#-]*(?:\d{9}|\d{12})\b`), replacement: "CCCD [CCCD/ID ĐÃ CHE]"},
-	{re: regexp.MustCompile(`\b0\d{11}\b`), replacement: "[CCCD/ID ĐÃ CHE]"},
 	{re: regexp.MustCompile(`\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b`), replacement: "[EMAIL ĐÃ CHE]"},
 	{re: regexp.MustCompile(`(?i)(?:stk|số tài khoản|tài khoản|acc|account|iban)[:\s]*([0-9]{8,16})`), replacement: "STK: [SỐ TK ĐÃ BẢO VỆ]"},
 	{re: regexp.MustCompile(`\b\d{4}[-\s]?\d{4}[-\s]?\d{4}[-\s]?\d{4}\b`), replacement: "[THẺ ĐÃ CHE]"},
