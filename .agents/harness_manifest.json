@@ -80,6 +80,9 @@
       "repo_paths": [
         ".agents/skills/eais-llm-qa-agent/memory/qa_memory.jsonl",
         ".agents/skills/eais-verify/references/feature-map.md",
+        "docs/architecture.md",
+        "docs/operations.md",
+        "docs/security.md",
         "docs/harness_engineering_guide.md"
       ],
       "owner_boundary": "Append only causal, non-confounded lessons (helped/hurt); never store tenant secrets, task-specific guesses, or grader verdicts."

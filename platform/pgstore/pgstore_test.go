@@ -57,7 +57,7 @@ func uniq(p string) contracts.TenantID {
 	return contracts.TenantID(id)
 }
 
-func TestGUCGetFromNguCanh(t *testing.T) {
+func TestGUCReadsFromContext(t *testing.T) {
 	s, _, _ := open(t)
 	a := uniq("ta")
 	got, err := s.Setting(contracts.WithTenant(context.Background(), a))
@@ -301,7 +301,7 @@ func TestMigration0002DinhDanhEAIS(t *testing.T) {
 	}
 }
 
-func TestLoadDongThoiCungTenant(t *testing.T) {
+func TestLoadConcurrentlySameTenant(t *testing.T) {
 	s, admin, _ := open(t)
 	ctx := context.Background()
 	tenant := uniq("ccl")

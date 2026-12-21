@@ -67,7 +67,7 @@ func cutAnswer(n int) func(*contracts.AskResponse) {
 	}
 }
 
-func TestTraceS10QueryGiaoIsTrimBeforeDecisionThenS10IsStepLechStartMoney(t *testing.T) {
+func TestTraceS10TrimmedQueryRecordsExpectedStageCount(t *testing.T) {
 	for _, c := range []struct {
 		name, q string
 		cut     int

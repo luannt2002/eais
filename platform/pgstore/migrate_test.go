@@ -16,7 +16,7 @@ import (
 	"github.com/luannt2002/eais/platform/pgstore"
 )
 
-func TestMigrateDongThoiTrenDBTrong(t *testing.T) {
+func TestMigrateConcurrentlyOnEmptyDB(t *testing.T) {
 	_, admin, app := open(t)
 	const rounds, workers = 3, 12
 	for r := 0; r < rounds; r++ {

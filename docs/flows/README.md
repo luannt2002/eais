@@ -13,5 +13,6 @@
 
 ---
 
-## Kế hoạch Kiến trúc Next-Gen (Nâng cấp lớn)
-- [EAIS Next-Gen Architecture Plan](../eais_next_gen_plan.md) — Workspace & Agent CRUD · Tách bạch `System Prompt` vs `Harness` · Multi-DB Driver Registry (PostgreSQL / MySQL / MongoDB) · Semantic Metadata Adapter cho DB Generic (ABMS CRM).
+## Kiến trúc hệ thống EAIS
+- [Kiến trúc hệ thống EAIS](../architecture.md) — Bản đồ thư mục, pipeline S0→S10, luồng ingest, SQLGuard & Action Gate, bảng phụ thuộc một chiều.
+- [Kiến trúc Project DB Agent](../project_agent_architecture.md) — Cô lập theo `(tenant_id, workspace_id)`, 4 lớp chặn DB và Multi-DB Driver Registry.

@@ -226,7 +226,7 @@ func stageList(rec traces.Record) []string {
 
 var nineStages = []string{"C0", "C1", "C2", "C3", "C4", "C4b", "C5", "C6", "C7"}
 
-func TestCommandHTTPNotYetXacThuc(t *testing.T) {
+func TestCommandHTTPUnauthenticated(t *testing.T) {
 	e, cs := newCmdEnv(t)
 	var first []byte
 	for i, tok := range []string{"", "t-khong-co", "dev-khong-co"} {
@@ -651,7 +651,7 @@ func (s *ctxSpyStore) WriteTicket(ctx context.Context, u discrepancy.WriteUnit) 
 	return s.cmdStore.WriteTicket(ctx, u)
 }
 
-func TestCommandHandlerRunFooterNguCanhBenGoiWithHan(t *testing.T) {
+func TestCommandHandlerRespectsCallerContextDeadline(t *testing.T) {
 	spy := &ctxSpyStore{cmdStore: &cmdStore{memStore: newMemStore(), ticketMem: newTicketMem()}}
 	e := newEnv(t, spy)
 	wantResult(t, e.cmd(tokPM, cmdReq(71, "EX-03", dayAgo)), 200, discrepancy.StatusDone, "", "", discrepancy.RetryNone)

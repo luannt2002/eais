@@ -99,7 +99,7 @@ func TestLoadWithVersionRejectVersionInvalid(t *testing.T) {
 	}
 }
 
-func TestLoadRecordsSameGiaoDichWithData(t *testing.T) {
+func TestLoadRecordsInSameTransactionWithData(t *testing.T) {
 	s, admin, _ := open(t)
 	a := uniq("ta")
 	ctx := contracts.WithTenant(context.Background(), a)

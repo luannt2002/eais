@@ -49,7 +49,7 @@ func gucOf(t *testing.T, s *Store) string {
 	return *v
 }
 
-func TestBeginTenantTxDatGUCAndNoRoSangGiaoDichAfter(t *testing.T) {
+func TestBeginTenantTxSetsGUCWithoutLeakingToNextTx(t *testing.T) {
 	s := openForTx(t, 1)
 	a, b := contracts.TenantID("k2-guc-a"), contracts.TenantID("k2-guc-b")
 	for i, c := range []struct {
@@ -137,7 +137,7 @@ func TestBeginTenantTxErrorCommitNoIsGroupVaoInfra(t *testing.T) {
 	}
 }
 
-func TestBeginTenantTxErrorOpenGiaoDichWithLabelInfra(t *testing.T) {
+func TestBeginTenantTxOpenErrorTaggedInfra(t *testing.T) {
 	s := openForTx(t, 1)
 	s.Close()
 	ctx := contracts.WithTenant(context.Background(), "k2-guc-a")

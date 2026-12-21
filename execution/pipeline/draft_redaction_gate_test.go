@@ -50,7 +50,7 @@ func TestDraftLedgerSettleMaskBeforeWhenTrim(t *testing.T) {
 	}
 }
 
-func TestDraftLedgerSettleNoChangeWhenWithoutGiDeMask(t *testing.T) {
+func TestDraftLedgerSettleUnchangedWhenNothingToMask(t *testing.T) {
 	a := &Ask{}
 	ctx, led := withLedger(context.Background())
 	var why traces.Why

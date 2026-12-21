@@ -329,7 +329,7 @@ func TestGenerateModelSecretNoSend(t *testing.T) {
 	}
 }
 
-func TestGenerateModelSecretAfterTextToanCorpus(t *testing.T) {
+func TestGenerateModelSecretAfterFullCorpusText(t *testing.T) {
 	const hoi = qRAG + " \uFF58sk-AAAAAAAAAAAAAAAAAAAA"
 	if traces.Sanitize(hoi) == hoi {
 		t.Fatal("tiền đề: bộ che phải nhận câu gốc là có bí mật")

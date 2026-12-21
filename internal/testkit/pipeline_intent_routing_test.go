@@ -475,7 +475,7 @@ func queryAnswered(t *testing.T, q string) {
 	}
 }
 
-func TestS4AS02NghiaTienTheoCauTruc(t *testing.T) {
+func TestS4AS02StructuralCurrencyMeaning(t *testing.T) {
 	for _, q := range []string{
 		"EX-03 hôm nay dùng dầu hết bao nhiêu đồng?",
 		"EX-03 hôm nay đốt dầu hết bao nhiêu VND?",
@@ -611,7 +611,7 @@ func TestS4AS03ScopeQueryConfirmQuantitySameChieuDo(t *testing.T) {
 	}
 }
 
-func TestS4AS03ClauseHoiAndNguCanhBeforeAfter(t *testing.T) {
+func TestS4AS03QueryClauseAndSurroundingContext(t *testing.T) {
 	for _, c := range []struct{ q, intent, number string }{
 		{"EX-03 hôm nay được cấp mấy lít dầu?", "fuel_issued", "3.850"},
 		{"EX-03 hôm nay đốt mấy lít dầu?", "fuel_consumed", "3.782"},
@@ -626,7 +626,7 @@ func TestS4AS03ClauseHoiAndNguCanhBeforeAfter(t *testing.T) {
 	askBackMeaning(t, "EX-03 hôm nay đội báo bao nhiêu dầu, theo hoá đơn?")
 }
 
-func TestS4AS04CumNghiaOMenhDeNguCanhVanDuocNoiRa(t *testing.T) {
+func TestS4AS04MeaningInContextClauseStillSurfaced(t *testing.T) {
 	for note, qs := range map[string][]string{
 		notWrite: {
 			"Ghi nhận EX-03 hôm nay dùng 3782 L dầu. Vậy hôm nay EX-03 tiêu thụ bao nhiêu dầu?",

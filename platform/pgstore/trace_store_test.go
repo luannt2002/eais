@@ -228,7 +228,7 @@ func TestTraceRejectTenantDifferent(t *testing.T) {
 	}
 }
 
-func TestTraceChangeSharedRoleExceedRLSThayDataMask(t *testing.T) {
+func TestTraceSharedRoleRLSReadsMaskedData(t *testing.T) {
 	s, admin, _ := open(t)
 	a := uniq("ta")
 	traceA, loadA := vetSeed(t, s, a)
@@ -793,7 +793,7 @@ func TestTraceMigration0003HoiFromSideStatusDich(t *testing.T) {
 	}
 }
 
-func TestTraceCodeReturnRescueIsLamSachChangeThenReject(t *testing.T) {
+func TestTraceRedactedRescueCodeRejected(t *testing.T) {
 	s := &pgstore.Store{}
 	a := uniq("ta")
 	ctx := contracts.WithTenant(context.Background(), a)

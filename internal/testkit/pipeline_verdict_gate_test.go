@@ -25,7 +25,7 @@ func noVerdictOK(t *testing.T, q string, r contracts.AskResponse) {
 	}
 }
 
-func TestQueryProbeConfirmNoPhanQuyetInvalid(t *testing.T) {
+func TestQueryProbeConfirmAvoidsInvalidVerdict(t *testing.T) {
 	a := newAsk(t)
 	for _, c := range []struct{ q, right string }{
 		{"Định mức 5000 L, vậy EX-03 hôm nay được cấp con số 3850 đúng không?", "Đúng."},
@@ -54,7 +54,7 @@ func TestQueryProbeConfirmNoPhanQuyetInvalid(t *testing.T) {
 	}
 }
 
-func TestGatePhanQuyetCumIsLamLostPhanQuyet(t *testing.T) {
+func TestVerdictGatePhrasePreservesVerdict(t *testing.T) {
 	a := newAsk(t)
 	bases := []struct{ head, tail, verdict string }{
 		{"EX-03 hôm nay", "được cấp 3850 L đúng không?", "Đúng."},
@@ -84,7 +84,7 @@ func TestGatePhanQuyetCumIsLamLostPhanQuyet(t *testing.T) {
 	}
 }
 
-func TestGatePhanQuyetFromDuplicateComputeKeepsPhanQuyet(t *testing.T) {
+func TestVerdictGateDuplicateComputeKeepsVerdict(t *testing.T) {
 	a := newAsk(t)
 	for _, c := range []struct{ q, verdict string }{
 		{"Cho hỏi EX-03 hôm nay được cấp 3850 L đúng không?", "Đúng."},
@@ -100,7 +100,7 @@ func TestGatePhanQuyetFromDuplicateComputeKeepsPhanQuyet(t *testing.T) {
 	}
 }
 
-func TestGatePhanQuyetSourceAndNguCanh(t *testing.T) {
+func TestVerdictGateSourceAndContext(t *testing.T) {
 	a := newAsk(t)
 	for _, c := range []struct{ q, verdict string }{
 		{"Phiếu xuất kho ghi 3.850 L dầu cho EX-03 hôm nay đúng không?", "Đúng."},
@@ -118,7 +118,7 @@ func TestGatePhanQuyetSourceAndNguCanh(t *testing.T) {
 	}
 }
 
-func TestGatePhanQuyetPatternNoPhanQuyet(t *testing.T) {
+func TestVerdictGatePatternWithoutVerdict(t *testing.T) {
 	a := newAsk(t)
 	q := "EX-03 hôm nay được cấp 3850 L tại bể A đúng không?"
 	r := ask(t, a, user("director", ""), q).Response
@@ -142,7 +142,7 @@ func TestVerdictGateUnresolvedDimension(t *testing.T) {
 	}
 }
 
-func TestGatePhanQuyetAuditChangeKhang(t *testing.T) {
+func TestVerdictGateAuditRefutation(t *testing.T) {
 	std, low := newAsk(t), newAskFacts(t, "seed/facts-low-trust.json")
 	for _, c := range []struct {
 		q   string
@@ -210,7 +210,7 @@ func TestGatePhanQuyetAuditChangeKhang(t *testing.T) {
 	}
 }
 
-func TestGatePhanQuyetAuditChangeKhangRound2(t *testing.T) {
+func TestVerdictGateAuditRefutationFollowUp(t *testing.T) {
 	std := newAsk(t)
 	tiers := newAskWith(t, "seed/entities-four-tier.json", "seed/facts-low-trust.json")
 	for _, q := range []string{
@@ -247,7 +247,7 @@ func TestGatePhanQuyetAuditChangeKhangRound2(t *testing.T) {
 	}
 }
 
-func TestGatePhanQuyetAuditLane3(t *testing.T) {
+func TestVerdictGateAuditLaneThree(t *testing.T) {
 	std := newAsk(t)
 	tiers := newAskWith(t, "seed/entities-four-tier.json", "seed/facts-low-trust.json")
 	for _, c := range []struct {
@@ -310,7 +310,7 @@ func TestGatePhanQuyetAuditLane3(t *testing.T) {
 	}
 }
 
-func TestGatePhanQuyetRound5(t *testing.T) {
+func TestVerdictGateExtendedCases(t *testing.T) {
 	std := newAsk(t)
 	tiers := newAskWith(t, "seed/entities-four-tier.json", "seed/facts-low-trust.json")
 	for _, c := range []struct {

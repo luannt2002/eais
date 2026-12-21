@@ -43,7 +43,7 @@ func hoiSoTay(t *testing.T, a *Ask, vai, conv, cau string) Outcome {
 	return out
 }
 
-func TestKnowledgeChunkWithoutDieuQuestionChange(t *testing.T) {
+func TestKnowledgeChunkWithoutClauseQuestionChange(t *testing.T) {
 	a, m := soTayAsk(t)
 	out := hoiSoTay(t, a, "nhan-vien", "c1", "Theo quy định, nghỉ phép năm được bao nhiêu ngày một năm?")
 	if out.Response.Outcome != contracts.OutcomeInsufficientEvidence || out.Response.Answer != a.RT.Templates["no_knowledge"] || len(out.Response.Citations) != 0 {
@@ -78,7 +78,7 @@ func TestKnowledgeChunkArrayFullPreserves(t *testing.T) {
 	}
 }
 
-func TestKnowledgeMocThoiGian(t *testing.T) {
+func TestKnowledgeTimeAnchor(t *testing.T) {
 	a, _ := soTayAsk(t)
 	for _, c := range []struct {
 		cau, chua string

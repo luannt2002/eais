@@ -14,7 +14,7 @@ import (
 	"github.com/luannt2002/eais/core/contracts"
 )
 
-func TestRAGTronUngDung(t *testing.T) {
+func TestRAGFullAppEndToEnd(t *testing.T) {
 	st, _ := openPG(t)
 	tn := uniqTenant("rag-e2e")
 	packDir, dataRoot := tenantFixtures(t, tn)

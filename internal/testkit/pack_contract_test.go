@@ -152,7 +152,7 @@ func TestHoiDauCauDuong(t *testing.T) {
 	}
 }
 
-func TestChangeCachVietPreservesMeaning(t *testing.T) {
+func TestAlternateSpellingPreservesMeaning(t *testing.T) {
 	a := newAsk(t)
 	director := user("director", "")
 	key := func(out pipeline.Outcome) string {

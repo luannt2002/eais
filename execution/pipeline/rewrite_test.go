@@ -284,7 +284,7 @@ func (lichSuHong) Append(context.Context, contracts.TenantID, string, string, Tu
 	return contracts.Label(contracts.Infra("lich-su"), errors.New("hỏng"))
 }
 
-func TestLichSuLoi(t *testing.T) {
+func TestHistoryError(t *testing.T) {
 	a, _ := soTayAsk(t)
 	a.Deps.Rewriter, a.Deps.History = &vietLaiGia{}, lichSuHong{}
 	if _, err := a.Handle(context.Background(), soTayNguoi(a, "nhan-vien"), contracts.AskRequest{ConversationID: "c", MessageID: "m", Text: "Giá vàng hôm nay bao nhiêu?"}); contracts.FaultOf(err) != contracts.Infra("lich-su") {
@@ -362,7 +362,7 @@ func TestRewriteRaoAuditReadLap(t *testing.T) {
 	}
 }
 
-func TestAnchorLamConditionNoChangeDateHoi(t *testing.T) {
+func TestAnchorConditionPreservesQueryDate(t *testing.T) {
 	a, _ := soTayAsk(t)
 	out := hoiSoTay(t, a, "nhan-vien", "c", "Nhân viên vào làm năm 2025 thì nghỉ phép phải gửi đơn trước bao lâu?")
 	if r := out.Response; !strings.Contains(r.Answer, "5 ngày làm việc") || len(r.Citations) == 0 || r.Citations[0].Source.DocumentVersion != 2 {

@@ -48,7 +48,7 @@ Vì vậy, khi cần sửa hành vi của AI, **luôn chọn đòn bẩy theo th
 - **`INV` (Invariant — *cách agent làm việc*, độc lập chủ đề):** `guardrails`, `tool_guidance`, `subagents`, `scripts`, `plugins`. Phép thử: nếu đổi sang lĩnh vực nghiệp vụ khác mà chỉnh sửa vẫn có ích → thuộc `INV`.
 - **`DOM` (Domain — *tri thức chuyên gia*):** `system_prompt`, `memory`, `skills`. Phép thử: nếu chỉnh sửa chỉ đúng cho quy trình nghiệp vụ / schema cụ thể → thuộc `DOM`.
 
-*(Tách bạch `system_prompt` (không tất định) khỏi `guardrails`/`plugins`/`scripts` (tất định) khớp 100% với Trụ cột 2 trong [docs/eais_next_gen_plan.md](eais_next_gen_plan.md).)*
+*(Tách bạch `system_prompt` (không tất định) khỏi `guardrails`/`plugins`/`scripts` (tất định) khớp 100% với mô hình bảo mật trong [docs/security.md](security.md).)*
 
 ---
 

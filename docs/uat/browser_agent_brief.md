@@ -19,7 +19,7 @@ You are a real human tester of the EAIS console at `http://127.0.0.1:5173` (SSO 
 |---|---|
 | `/login` | SSO login button; SSO page: `Chọn đăng nhập` on the account card |
 | nav | `Đăng xuất` |
-| `/access` | `Kiểm định xoay khóa v1 → v2`, member form, agent key form (`Thu hồi`) |
+| `/access` | Key-rotation check button, member form, agent key form (`Thu hồi`) |
 | `/ingest` | file input, `valid_from`/`valid_to` date inputs, upload button, `Soi kiểm định` (drawer, `?doc=`) |
 | `/governance?tab=config` | preset chips (`CSKH Thương mại`), System Instructions, `Tùy chỉnh 5 câu mẫu`, capability toggles, `Lưu nháp`, `So sánh (N)`, `Xuất bản nháp`, `Lưu & áp dụng ngay`, rollback buttons in the version list, BYOK card (add, `Thu hồi`) |
 | `/query` | question box, attach button, send, `Sao chép link phòng`, `Làm mới ngữ cảnh`, X-Ray |
@@ -39,7 +39,7 @@ You are a real human tester of the EAIS console at `http://127.0.0.1:5173` (SSO 
 6. **Operations**: SQLGuard DROP/UPDATE 422, SELECT 200; MCP `tools/list` and `tools/call`; Red-Team 6/6; McNemar; Compare; tool template + binding + execute (`dry_run` true 200, metadata IP 422); channel webhook SSRF 422; reconcile, resolve ticket, decide record; approval submit, self-approve 403, switch to `reviewer`, approve 200, WorkflowRunsCard shows `resumed`.
 7. **Rollback/logout/isolation**: roll back config to an older version; `Đăng xuất` then `/query` redirects to `/login`; `?tenant=abc-infra` is refused; as `staff` run Force Logout check (admin revokes staff, staff gets 401).
 
-## Chat protocol (phase 4): few seeds, then think
+## Chat protocol (step 4): few seeds, then think
 
 Do NOT follow a fixed question list. Use at most 4 generic seed turns in the real chat box:
 1. `Chào bạn, bạn là ai và hỗ trợ được những gì?`

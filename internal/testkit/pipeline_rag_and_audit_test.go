@@ -96,7 +96,7 @@ func (loiTruyXuat) Retrieve(context.Context, contracts.Principal, string, int) (
 	return nil, errors.New("chỉ mục không trả lời")
 }
 
-func TestRAGHybridModelLoi(t *testing.T) {
+func TestRAGHybridModelError(t *testing.T) {
 	a, _ := newAskPhienBan(t, sopBan(2, rag.StatusApproved, "2026-03-01", "", "48 giờ"))
 	a.Deps.Model = modelLoi{}
 	r := ask(t, a, user("director", ""), cauGhep).Response

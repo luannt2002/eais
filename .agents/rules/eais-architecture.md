@@ -7,10 +7,10 @@ description: EAIS Clean-Room Architecture, SOLID/Big-O invariants, 350-line SRP 
 
 Follow these non-negotiable invariants on every change in `eais`. Keep this rule thin — deterministic enforcement lives in the automated gates below.
 
-## 1. Canonical 7-Layer Topology (Zero Drift)
-- Reference `docs/repo_structure_blueprint.md` before adding or moving files.
-- Layers: `core/` (immutable kernel & S0–S10 orchestrator) · `data/` (ingestion/normalization/entity/truth) · `intelligence/` (intent/router/rag/models) · `reliability/` (guard/validation/grader) · `execution/` (approvals/dataguard/discrepancy/mcp/quota/reconcile/sqlguard/toolcalling/workflow) · `platform/` + `db/migrations/` (PostgreSQL RLS) · `observability/` (traces/metrics) · `cmd/` (`eais`).
-- Pure domain logic (`core/contracts`, `core/decimal`, `core/policy`, `intelligence/router`, `data/sourceoftruth`) MUST NOT import concrete infra (`pgx`, `net/http` servers, file-format drivers). Depend on consumer-defined interfaces (DIP).
+## 1. Canonical Layered Topology (One-Way DAG)
+- Reference `docs/architecture.md`, `docs/operations.md`, and `docs/security.md` before adding or moving files.
+- Layers: `pkg/` (pure primitives, 0 internal imports) · `core/` (stdlib + `pkg/` only) · `data/` · `intelligence/` · `reliability/` · `observability/` · `execution/` · `plugins/` · `platform/` + `db/migrations/` (PostgreSQL `FORCE RLS`) · `cmd/eais/` & `internal/`.
+- Pure domain (`core/contracts`, `core/decimal`, `core/policy`, `intelligence/router`, `intelligence/rag`, `data/sourceoftruth`) MUST NOT import concrete infra (`pgx`, `net/http` servers, file drivers). Depend on consumer-defined interfaces (DIP).
 
 ## 2. Hard Size, Style & Naming Ceilings
 - **Production `.go` files:** strictly `<= 350` lines (current repo count `> 350` is **0**). Split by SRP before a file crosses 350 lines; keep functions focused (`< 40` lines).
@@ -50,18 +50,14 @@ Follow these non-negotiable invariants on every change in `eais`. Keep this rule
 go test -count=1 ./<modified-packages>/...
 ```
 *(Run `./scripts/ci/verify.sh --full` before release/PR merge.)*
-All 4 architecture gates in `internal/gates/` MUST stay 100% green:
-- `slop_gate_test.go` (0 comment slop, 100% English filenames & `Test*` names across all 10 repo roots)
-- `architecture_test.go` (no tenant/domain literals in shared code, no tenant field on request types)
-- `identity_gate_test.go` (EAIS identity only)
-- `vendor_gate_test.go` (no vendor names in code)
+All 6 gates in `internal/gates/` MUST stay 100% green: `dag_gate_test.go`, `failfast_gate_test.go`, `slop_gate_test.go`, `architecture_test.go`, `identity_gate_test.go`, `vendor_gate_test.go`.
 
 ## 5. Runtime Proof, Agent-Friendly CLI & Core Codeowners
 - **Grounding & Feature Map (`deepcoding`):** Check `.agents/skills/eais-verify/references/feature-map.md` to jump directly to the right package and 1-line verify command instead of blind grepping.
 - **Review Proof, Not Code:** Unit tests alone are not sufficient for behavioral/UI changes. Follow `.agents/skills/eais-verify/SKILL.md` and provide concrete verification artifacts (failing → passing test, actual runtime API/CLI/trace output, or UI screenshot).
 - **Code-First & Stop-the-Line:** For ambiguous tasks, restate the goal in plain language before editing; sketch real types/interfaces instead of long abstract plans. For bugs, reproduce with evidence before fixing (`Triage → Repro → Minimal Provable Fix`).
 - **Agent-Friendly CLIs (`cmd/`, `tools/`):** Use subcommands, rich `--help`, `--dry-run` on destructive actions, machine-readable JSON output, and actionable errors telling the caller what to do next.
-- **Core Codeowners (Mandatory Human Approval):** Any change touching `core/policy/`, `core/contracts/`, `core/auth/`, `platform/httpsec/`, `platform/keyvault/`, `platform/pgstore/`, `db/migrations/`, `.repo-gates.json`, or `internal/gates/` requires explicit human review and runtime proof before merge.
+- **Core Codeowners (Mandatory Human Approval):** Any change touching `core/policy/`, `core/contracts/`, `core/auth/`, `pkg/httpsec/`, `pkg/keyvault/`, `pkg/safenet/`, `pkg/sqlguard/`, `pkg/guardrails/`, `platform/pgstore/`, `db/migrations/`, `.repo-gates.json`, or `internal/gates/` requires explicit human review and runtime proof before merge.
 
 ## 6. 8-Component Harness Budget & On-Demand Skill Triggers
 Prefer on-demand `skills` → deterministic `scripts` → isolated `subagents` → tool-loop `plugins`/hooks over adding always-on prose (hard cap enforced in `.agents/harness_manifest.json` via `scripts/uat/harness_library.py audit`). Load skills only when triggered:

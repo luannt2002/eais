@@ -313,7 +313,7 @@ func TestS7DropPhatTrienViaPG(t *testing.T) {
 	}
 }
 
-func TestS7PhepDoPhanBiet(t *testing.T) {
+func TestS7DistinctMeasurementEvidence(t *testing.T) {
 	bo, docs, rt := napS7(t)
 	var moToang []rag.Document
 	for _, d := range docs {

@@ -114,7 +114,7 @@ func TestCanaryTwoTenantSachAndPreservesQueryAnswer(t *testing.T) {
 	}
 }
 
-func TestCanaryChangeSharedDuong(t *testing.T) {
+func TestCanarySharedPathIsolation(t *testing.T) {
 	for _, c := range []struct {
 		name string
 		wrap func(*sharedStore) coStore
@@ -167,7 +167,7 @@ func TestCanaryQuetEachPhanOfQueryAnswer(t *testing.T) {
 	}
 }
 
-func TestCanaryChangeSharedDuongDanhThree(t *testing.T) {
+func TestCanarySharedPathThreeRuns(t *testing.T) {
 	cfg := canaryCfg(t)
 	cfg.Canary, cfg.wrapStore = true, func(s *sharedStore) coStore { return leakDirectory{s} }
 	frozen, err := Run(cfg)

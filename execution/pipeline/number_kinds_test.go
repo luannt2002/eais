@@ -191,7 +191,7 @@ func TestNumberKindsS9KeepsLegacyNegative(t *testing.T) {
 	}
 }
 
-func TestSectionRefsBangHinh(t *testing.T) {
+func TestSectionRefsTablesAndFigures(t *testing.T) {
 	a, _ := soTayAsk(t)
 	for s, want := range map[string][2]string{
 		"bảng 3.3 mẫu lần 2 cộng lại":       {"", "bang 3.3"},

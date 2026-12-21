@@ -747,7 +747,7 @@ func TestTraceNoLostWhenClientNgat(t *testing.T) {
 	}
 }
 
-func TestBlocksXacThucUnscoredCorpus(t *testing.T) {
+func TestBlocksUnverifiedCorpus(t *testing.T) {
 	e, ms := memEnv(t)
 	before := ms.touched
 	for _, path := range []string{"/v1/ask", "/v1/ingest"} {

@@ -29,7 +29,7 @@ func TestProbeMaDungTron(t *testing.T) {
 	}
 }
 
-func TestProbeGomSoHieuBang(t *testing.T) {
+func TestProbeMergesTableIdentifiers(t *testing.T) {
 	a, _ := soTayAsk(t)
 	in := a.RT.Normalizer.Normalize("bảng 3.9 khác bảng 3.8 chỗ nào", normalization.Options{Now: time.Now()})
 	kho := khoDoan{doanBang("B39", "Bảng 3.9. Công thức sơn phủ mờ lần 2", "| Nhựa | 85 |")}

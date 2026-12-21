@@ -199,7 +199,7 @@ func TestKnowledgeDerivedNumberRequireNumberDocument(t *testing.T) {
 	}
 }
 
-func TestKnowledgeSoHieuBangNguoiGo(t *testing.T) {
+func TestKnowledgeTypedTableIdentifier(t *testing.T) {
 	a, _ := soTayAsk(t)
 	a.RT.Meta.NumberKinds = true
 	a.Deps.Knowledge = khoDoan{doanBang("BANG-2-4", "Bảng 2.4. Thời hạn duyệt", "| Thời gian duyệt (ngày) | 2 |")}

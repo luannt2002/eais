@@ -104,7 +104,7 @@ func TestLineS8ViaForMaskScopeAndWithholdQuoted(t *testing.T) {
 	}
 }
 
-func TestNoteDeliveredPhanBietNamHinh(t *testing.T) {
+func TestNoteDeliveredDistinguishesYearAndFigure(t *testing.T) {
 	a := &Ask{}
 	draft := "1. Khi lượng xuất kho lệch quá dung sai, tổ trưởng kho lập biên bản đối soát."
 	dr, dh := textDigest(draft)

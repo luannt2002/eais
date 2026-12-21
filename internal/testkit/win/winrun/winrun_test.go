@@ -222,7 +222,7 @@ func TestG1RatchetChanDuoc(t *testing.T) {
 	}
 }
 
-func TestLoadKnownApproxSaiDang(t *testing.T) {
+func TestLoadKnownApproxMalformed(t *testing.T) {
 	const good = "k1 được=false muốn=true nguyên nhân\n"
 	for _, c := range []struct {
 		name, content string

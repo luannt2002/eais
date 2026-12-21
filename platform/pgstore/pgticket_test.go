@@ -311,7 +311,7 @@ func TestPGTicketRejectWhenMissingTenant(t *testing.T) {
 	}
 }
 
-func TestPGTicketWriteAuditGiaoDichRieng(t *testing.T) {
+func TestPGTicketWritesAuditInSeparateTx(t *testing.T) {
 	e := newPGEnv(t)
 	tn := e.tenant("aud")
 	base := richUnit(9, "p-1", "EX-03").Audit
@@ -964,7 +964,7 @@ func pgErr(code, severity string) error {
 	return &pgconn.PgError{Code: code, Severity: severity, SeverityUnlocalized: severity, Message: "lỗi giả"}
 }
 
-func TestPGTicketPhanLoaiLoi(t *testing.T) {
+func TestPGTicketClassifiesErrors(t *testing.T) {
 	deadline := context.DeadlineExceeded
 	type row struct {
 		name   string

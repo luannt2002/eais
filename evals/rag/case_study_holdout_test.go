@@ -170,7 +170,7 @@ func TestStartReport(t *testing.T) {
 	}
 }
 
-func TestDaoDong(t *testing.T) {
+func TestHoldoutVariance(t *testing.T) {
 	lan := []ketQuaCa{{Bo: "b", Ma: "1", Dat: true}, {Bo: "b", Ma: "2", Dat: true}, {Bo: "b", Ma: "1", Dat: true}, {Bo: "b", Ma: "2"}, {Bo: "b", Ma: "1", Dat: true}, {Bo: "b", Ma: "2", Dat: true}}
 	got := daoDong(lan, 3)
 	if !strings.Contains(got, "1/2 câu đổi kết luận") || !strings.Contains(got, "- b/2: ĐẠT · TRƯỢT · ĐẠT") || strings.Contains(got, "b/1:") {
@@ -202,7 +202,7 @@ func TestDropLineDapHide(t *testing.T) {
 	}
 }
 
-func TestGiamKhaoBong(t *testing.T) {
+func TestHoldoutShadowGrader(t *testing.T) {
 	ev := []contracts.Evidence{{ID: "E1", Text: "a"}, {ID: "E2", Text: "b"}, {ID: "E1", Text: "a"}}
 	tra := func(idx []int, err error) chonDoan {
 		return func(_ context.Context, _ string, doan []string) ([]int, error) {

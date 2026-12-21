@@ -327,7 +327,7 @@ func TestDryRunRejectsSameContainerNameDifferentPort(t *testing.T) {
 	}
 }
 
-func TestChayThuReusePGChiNhanDungMot(t *testing.T) {
+func TestDryRunReusePGAcceptsSingleFlag(t *testing.T) {
 	where := map[string]struct {
 		running bool
 		env     []string

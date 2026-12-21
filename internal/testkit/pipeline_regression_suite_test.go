@@ -385,7 +385,7 @@ func TestL5bCountNumberPackDeclaredNotDate(t *testing.T) {
 	}
 }
 
-func TestL5bGiaTriDaNeuXetCaMenhDe(t *testing.T) {
+func TestL5bStatedValueEvaluatesFullClause(t *testing.T) {
 	askBack(t, "Nhận xét định mức tiêu thụ bao nhiêu thì hợp lý với 3782 L dầu của EX-03 hôm nay", notEval)
 }
 
@@ -686,7 +686,7 @@ func TestQueryProcedurePureIfTwoEntityStillIsQueryProcedure(t *testing.T) {
 	}
 }
 
-func TestAnchorTimeNotYetReadAllowedNoPhanQuyetForPeriodDifferent(t *testing.T) {
+func TestAnchorTimeUnmatchedPeriodDoesNotAssertVerdict(t *testing.T) {
 	a := newAsk(t)
 	for _, c := range []struct{ text, raw string }{
 		{"EX-03 năm 2025 được cấp 3850 L đúng không?", "năm 2025"},
@@ -731,7 +731,7 @@ func TestAnchorTimeNotYetReadAllowedNoPhanQuyetForPeriodDifferent(t *testing.T) 
 	}
 }
 
-func TestAnchorTimeMatchPeriodReadAllowedStillPhanQuyet(t *testing.T) {
+func TestAnchorTimeMatchedPeriodAssertsVerdict(t *testing.T) {
 	a := newAsk(t)
 	for _, c := range []struct{ text, prefix string }{
 		{"EX-03 hôm nay tuần 43 được cấp 3850 L đúng không?", "Đúng."},
@@ -758,7 +758,7 @@ func TestAnchorTimeMatchPeriodReadAllowedStillPhanQuyet(t *testing.T) {
 	}
 }
 
-func TestQueryConfirmNoIfQuantityNaoNoPhanQuyetByNumberLabel(t *testing.T) {
+func TestQueryConfirmWithoutQuantityDoesNotAssertByLabel(t *testing.T) {
 	a := newAsk(t)
 	text := "Tuần 43 EX-03 được cấp dầu đúng không?"
 	hoiLaiVe(t, ask(t, a, user("director", ""), text).Response, text, "period", "Tuần 43")
@@ -856,7 +856,7 @@ func TestClarifySideAnchorTimeNoAdjacentCandidateAndRejectsChange(t *testing.T) 
 	}
 }
 
-func TestQueryConfirmMultipleNumberNoPhanQuyetInvalid(t *testing.T) {
+func TestQueryConfirmMultipleNumbersAvoidsInvalidVerdict(t *testing.T) {
 	a := newAsk(t)
 	for _, q := range []string{
 		"Định mức 5.000 L nên EX-03 hôm nay được cấp 3850 đúng không?",
@@ -897,7 +897,7 @@ func TestQueryConfirmAnchorNotYetReadAllowedThenClarify(t *testing.T) {
 	}
 }
 
-func TestQueryConfirmSingleSideStillPhanQuyet(t *testing.T) {
+func TestQueryConfirmSingleSideStillAssertsVerdict(t *testing.T) {
 	a := newAsk(t)
 	for _, c := range []struct{ q, prefix string }{
 		{"EX-03 hôm nay được cấp 3850 L đúng không?", "Đúng."},
@@ -986,7 +986,7 @@ func TestConfirmQuerySpaceThousandsOverlappingEquipmentClarifies(t *testing.T) {
 	}
 }
 
-func TestGroupNghinDifferentChieuHoacNguCanhNoBlocksPhanQuyet(t *testing.T) {
+func TestThousandsGroupDifferentDimensionOrContextDoesNotBlockVerdict(t *testing.T) {
 	a := newAsk(t)
 	for _, c := range []struct{ text, prefix string }{
 		{"EX-03 hôm nay được cấp 3 850 lít, vậy 3850 L đúng không?", "Đúng."},

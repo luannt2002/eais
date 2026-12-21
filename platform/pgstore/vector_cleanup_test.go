@@ -12,7 +12,7 @@ import (
 	"github.com/luannt2002/eais/intelligence/rag"
 )
 
-func TestSingleVectorNoGianLegacy(t *testing.T) {
+func TestVectorCleanupIgnoresLegacyRows(t *testing.T) {
 	admin, app := EnvDSN()
 	if admin == "" || app == "" {
 		t.Skip("chưa có EAIS_PG_ADMIN_DSN / EAIS_PG_DSN — xem deploy/docker-compose.yml")
@@ -75,7 +75,7 @@ func TestSingleVectorNoGianLegacy(t *testing.T) {
 	}
 }
 
-func TestDonVectorVaiVuotRLSChiTenantMinh(t *testing.T) {
+func TestVectorCleanupWithBypassRLSScopedToOwnTenant(t *testing.T) {
 	admin, app := EnvDSN()
 	if admin == "" || app == "" {
 		t.Skip("chưa có EAIS_PG_ADMIN_DSN / EAIS_PG_DSN — xem deploy/docker-compose.yml")

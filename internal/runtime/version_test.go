@@ -99,7 +99,7 @@ func TestBuildRevisionThat(t *testing.T) {
 	}
 }
 
-func TestVersionCodeNoIsLamSachMask(t *testing.T) {
+func TestVersionCodeIsNotRedacted(t *testing.T) {
 	for name, v := range map[string]string{
 		"mã git":              "0123456789abcdef0123456789abcdef01234567",
 		"mã git bẩn":          "0123456789abcdef0123456789abcdef01234567+dirty",

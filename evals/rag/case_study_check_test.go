@@ -78,7 +78,7 @@ func TestMapDropQuery(t *testing.T) {
 	}
 }
 
-func TestDanhGiaTangSai(t *testing.T) {
+func TestEvalScoresWrongLayer(t *testing.T) {
 	co := func(text string) lanTruy { return lanTruy{ev: []contracts.Evidence{{ID: "D#1", Text: text}}, calls: 1} }
 	rong := lanTruy{calls: 1}
 	out := func(route contracts.RouteKind, o contracts.Outcome, ans string) pipeline.Outcome {
