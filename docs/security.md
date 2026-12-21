@@ -7,7 +7,7 @@ EAIS áp dụng mô hình **Defense-in-Depth & Fail-Closed** ở cả lớp ứn
 ## 1. Cô Lập Đa Tenant Bằng PostgreSQL `FORCE RLS`
 
 - Mọi bảng dữ liệu theo tenant trong `db/migrations/` bật `ENABLE ROW LEVEL SECURITY` và `FORCE ROW LEVEL SECURITY`.
-- Mọi truy vấn từ `platform/pgstore/` chạy trong transaction đã thiết lập biến phiên (`SET LOCAL app.tenant_id = ...`) lấy trực tiếp từ `contracts.Principal` đã xác thực.
+- Mọi truy vấn từ `internal/store/pg/*` chạy trong transaction đã thiết lập biến phiên (`SET LOCAL app.tenant_id = ...`) qua `internal/store/pg/pgtx/` lấy trực tiếp từ `contracts.Principal` đã xác thực; lớp `internal/httpapi/` (gồm `httpx/`, `middleware/`) chỉ giao tiếp qua hợp đồng thuần `internal/store/contracts/` và bị khóa cấm import `internal/store/pg/*`.
 - Tài khoản ứng dụng (`eais_app`) bị cấm quyền `rolsuper` và `rolbypassrls`.
 - Cổng AST `TestRequestTypesHaveNoTenantField` (`internal/gates/architecture_test.go`) cấm mọi `*Request` struct mang trường `Tenant` hoặc `Principal` từ phía client — tenant luôn đến duy nhất từ ngữ cảnh xác thực.
 
@@ -54,5 +54,5 @@ EAIS áp dụng mô hình **Defense-in-Depth & Fail-Closed** ở cả lớp ứn
 
 ## 6. Chuỗi Kiểm Toán SHA-256 & Duyệt 4 Mắt (4-Eyes HITL)
 
-- **Audit Chain SHA-256 (`internal/httpapi/bootstrap.go`, `platform/pgstore/`):** Mỗi bản ghi kiểm toán liên kết băm SHA-256 với bản ghi liền trước (append-only, fail-closed nếu ghi lỗi), cho phép xác minh toàn vẹn qua `GET /v1/audit/chain` và xuất gói tuân thủ qua `POST /v1/governance/compliance-export`.
+- **Audit Chain SHA-256 (`internal/httpapi/bootstrap.go`, `internal/store/pg/governance/`):** Mỗi bản ghi kiểm toán liên kết băm SHA-256 với bản ghi liền trước (append-only, fail-closed nếu ghi lỗi), cho phép xác minh toàn vẹn qua `GET /v1/audit/chain` và xuất gói tuân thủ qua `POST /v1/governance/compliance-export`.
 - **4-Eyes Approval & ConfirmToken (`execution/approvals/`, `internal/httpapi/handlers_confirm.go`):** Hành động rủi ro cao yêu cầu người duyệt khác người đề xuất (tự duyệt trả `403`) và mã xác nhận dùng một lần (`ConfirmToken`) ký HMAC-SHA256 khóa chặt tham số thực thi.

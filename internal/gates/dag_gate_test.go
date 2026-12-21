@@ -20,10 +20,11 @@ func TestDAGPkgHasNoInternalImports(t *testing.T) {
 		"github.com/luannt2002/eais/execution",
 		"github.com/luannt2002/eais/plugins",
 		"github.com/luannt2002/eais/internal",
+		"github.com/luannt2002/eais/internal/store",
 		"github.com/luannt2002/eais/cmd",
 		"github.com/luannt2002/eais/evals",
 	}
-	assertNoForbiddenImports(t, "pkg", forbidden, "keep pkg/ pure with zero internal repository imports")
+	assertNoForbiddenImports(t, "pkg", forbidden, false, "keep pkg/ pure with zero internal repository imports")
 }
 
 func TestDAGCoreHasNoUpperLayerImports(t *testing.T) {
@@ -35,14 +36,23 @@ func TestDAGCoreHasNoUpperLayerImports(t *testing.T) {
 		"github.com/luannt2002/eais/execution",
 		"github.com/luannt2002/eais/plugins",
 		"github.com/luannt2002/eais/internal",
+		"github.com/luannt2002/eais/internal/store",
 		"github.com/luannt2002/eais/cmd",
 		"github.com/luannt2002/eais/evals",
 	}
-	assertNoForbiddenImports(t, "core", forbidden, "keep core/ strictly one-way with zero upper-layer imports")
+	assertNoForbiddenImports(t, "core", forbidden, false, "keep core/ strictly one-way with zero upper-layer imports")
 }
 
-func assertNoForbiddenImports(t *testing.T, root string, forbidden []string, fixHint string) {
+func TestDAGHTTPAPIHasNoPGStoreImports(t *testing.T) {
+	forbidden := []string{
+		"github.com/luannt2002/eais/internal/store/pg",
+	}
+	assertNoForbiddenImports(t, "internal/httpapi", forbidden, true, "depend on internal/store/contracts interfaces instead of internal/store/pg")
+}
+
+func assertNoForbiddenImports(t *testing.T, root string, forbidden []string, prodOnly bool, fixHint string) {
 	t.Helper()
+	checked := 0
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -56,6 +66,10 @@ func assertNoForbiddenImports(t *testing.T, root string, forbidden []string, fix
 		if !strings.HasSuffix(path, ".go") {
 			return nil
 		}
+		if prodOnly && strings.HasSuffix(path, "_test.go") {
+			return nil
+		}
+		checked++
 		fset := token.NewFileSet()
 		f, err := parser.ParseFile(fset, path, nil, parser.ImportsOnly)
 		if err != nil {
@@ -69,6 +83,7 @@ func assertNoForbiddenImports(t *testing.T, root string, forbidden []string, fix
 			for _, bad := range forbidden {
 				if val == bad || strings.HasPrefix(val, bad+"/") {
 					t.Errorf("[%s] -> [imports forbidden package %q] -> [FIX: %s]", filepath.ToSlash(path), val, fixHint)
+					break
 				}
 			}
 		}
@@ -76,5 +91,8 @@ func assertNoForbiddenImports(t *testing.T, root string, forbidden []string, fix
 	})
 	if err != nil {
 		t.Fatalf("walk %s: %v", root, err)
+	}
+	if checked == 0 {
+		t.Fatalf("no Go files found under %s", root)
 	}
 }

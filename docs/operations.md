@@ -79,10 +79,10 @@ Mọi vai trò mô hình dùng chung quy ước `EAIS_<ROLE>_PROVIDER`, `EAIS_<R
 
 ## 4. Vận Hành HA Đa Replica
 
-- **Trạng thái dùng chung trên PostgreSQL:** Toàn bộ tenant pack, agent keys, phiên bị thu hồi, audit chain, ingest jobs, working briefs và confirm tokens được lưu bền vững trên PostgreSQL (`FORCE RLS`).
-- **Đồng bộ xuyên pod (`startCrossPodSync`):** Các replica đồng bộ cấu hình & trạng thái tenant mà không giữ trạng thái cục bộ độc quyền.
-- **Rate limit phân tán:** Đặt `EAIS_DISTRIBUTED_RATELIMIT=true` để hạn mức RPM được thực thi nhất quán giữa tất cả các replica.
-- **Tự phục hồi job treo:** Khi bất kỳ replica nào khởi động, `FailStaleIngestJobs` đánh dấu thất bại các job ingest bị kẹt quá 15 phút để tránh tắc hàng đợi.
+- **Trạng thái dùng chung trên PostgreSQL (`internal/store/pg/*`):** Toàn bộ tenant pack, agent keys, phiên bị thu hồi, audit chain, ingest jobs, working briefs và confirm tokens được lưu bền vững trên PostgreSQL (`FORCE RLS`) và gắn vào lớp HTTP (`internal/httpapi/{httpx,middleware}`) qua các hợp đồng thuần trong `internal/store/contracts/`.
+- **Đồng bộ xuyên pod (`startCrossPodSync`):** Các replica đồng bộ cấu hình & trạng thái tenant (`internal/store/pg/governance/`) mà không giữ trạng thái cục bộ độc quyền.
+- **Rate limit phân tán:** Đặt `EAIS_DISTRIBUTED_RATELIMIT=true` để hạn mức RPM được thực thi nhất quán giữa tất cả các replica (`internal/store/pg/governance/`, `internal/httpapi/middleware/`).
+- **Tự phục hồi job treo:** Khi bất kỳ replica nào khởi động, `FailStaleIngestJobs` (`internal/store/pg/obs/`) đánh dấu thất bại các job ingest bị kẹt quá 15 phút để tránh tắc hàng đợi.
 - **Graceful Shutdown:** Khi nhận `SIGTERM`, cả API server và Ops server ngừng nhận kết nối mới và chờ tối đa `EAIS_SHUTDOWN_GRACE_SECONDS` để hoàn tất request đang chạy.
 
 ---

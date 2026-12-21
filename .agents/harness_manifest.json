@@ -62,7 +62,8 @@
         "execution/dataguard",
         "pkg/sqlguard",
         "pkg/httpsec",
-        "pkg/safenet"
+        "pkg/safenet",
+        "internal/httpapi/middleware"
       ],
       "owner_boundary": "Core codeowners only; automated harness edits are forbidden. Every addition to always-on rules must respect always_on_max_chars."
     },
@@ -176,6 +177,7 @@
         ".agents/hooks.json",
         ".agents/hooks",
         "execution/mcp",
+        "internal/store/contracts",
         "internal/store/pg"
       ],
       "owner_boundary": "Requires security and codeowner review; never auto-mutated at runtime."

@@ -15,8 +15,9 @@ EAIS là **lớp kiểm soát tất định (deterministic control layer) cho AI
 | **Reliability** | `reliability/` | Kiểm định đầu ra S9 (`validation`), chấm điểm chất lượng (`grader`). |
 | **Observability** | `observability/` | Vết thực thi S0→S10 (`traces`) và nhật ký thực thi (`telemetry`). |
 | **Execution** | `execution/` | Điều phối pipeline S0→S10 (`pipeline`), `nl2sql`, `dataguard` (Postgres/MySQL/MongoDB), `approvals` (4-Eyes), `mcp` (JSON-RPC), `toolcalling`, `quota`, `brief`. |
-| **Plugins & Platform** | `plugins/`, `platform/` | Tiện ích mở rộng (`discrepancy`, `reconcile`) và lưu trữ PostgreSQL `FORCE RLS` (`platform/pgstore`, `platform/multidb`). |
-| **Entrypoints & Internal** | `cmd/eais/`, `internal/` | Composition root mỏng (`cmd/eais`), nạp cấu hình Fail-Fast (`internal/config`), HTTP API (`internal/httpapi`), wiring runtime (`internal/runtime`), CLI (`internal/cli`), cổng kiến trúc (`internal/gates`). |
+| **Plugins** | `plugins/` | Tiện ích mở rộng nghiệp vụ độc lập (`discrepancy`, `reconcile`). |
+| **Storage & Persistence** | `internal/store/` | Hợp đồng lưu trữ thuần (`internal/store/contracts/`) và adapter PostgreSQL `FORCE RLS` + `pgvector` (`internal/store/pg/{auth,governance,multidb,obs,org,pgtx,rag,reports,sqlagent}`). |
+| **Entrypoints & Internal** | `cmd/eais/`, `internal/` | Composition root mỏng (`cmd/eais`), nạp cấu hình Fail-Fast (`internal/config`), HTTP API (`internal/httpapi/`, `internal/httpapi/{httpx,middleware}`), wiring runtime (`internal/runtime`), CLI (`internal/cli`), cổng kiến trúc (`internal/gates`). |
 
 Chi tiết kiến trúc & luồng xử lý xem tại [docs/architecture.md](docs/architecture.md).
 

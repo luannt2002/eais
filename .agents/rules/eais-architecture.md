@@ -9,7 +9,7 @@ Follow these non-negotiable invariants on every change in `eais`. Keep this rule
 
 ## 1. Canonical Layered Topology (One-Way DAG)
 - Reference `docs/architecture.md`, `docs/operations.md`, and `docs/security.md` before adding or moving files.
-- Layers: `pkg/` (pure primitives, 0 internal imports) · `core/` (stdlib + `pkg/` only) · `data/` · `intelligence/` · `reliability/` · `observability/` · `execution/` · `plugins/` · `internal/store/pg/` + `db/migrations/` (PostgreSQL `FORCE RLS`) · `cmd/eais/` & `internal/`.
+- Layers: `pkg/` (pure primitives, 0 internal imports) · `core/` (stdlib + `pkg/` only) · `data/` · `intelligence/` · `reliability/` · `observability/` · `execution/` · `plugins/` · `internal/store/contracts/` (pure storage ports) · `internal/store/pg/` + `db/migrations/` (PostgreSQL `FORCE RLS`) · `cmd/eais/` & `internal/` (including `internal/httpapi/{httpx,middleware}`).
 - Pure domain (`core/contracts`, `core/decimal`, `core/policy`, `intelligence/router`, `intelligence/rag`, `data/sourceoftruth`) MUST NOT import concrete infra (`pgx`, `net/http` servers, file drivers). Depend on consumer-defined interfaces (DIP).
 
 ## 2. Hard Size, Style & Naming Ceilings
@@ -21,16 +21,17 @@ Follow these non-negotiable invariants on every change in `eais`. Keep this rule
 - **Zero 1-line pass-through wrappers, dead code, or legacy type aliases.**
 
 ## 3. Correctness, SOLID & Big-O Invariants
-- **Thin Composition Root (`cmd/` = Wiring Only, Zero Business Logic):** `cmd/eais/{main.go,serve.go,app.go}` are strictly DI/Composition Roots (parse flags/ENV, wire dependencies, start HTTP/CLI). **NEVER** implement domain state machines, algorithms, formatters, storage logic, or middleware internals inside `cmd/eais/`. Place domain/service logic in its canonical layer (`core/`, `data/`, `intelligence/`, `reliability/`, `execution/`, `observability/`, `platform/`, `evals/`) and inject it via interfaces (Hexagonal / Ports & Adapters).
+- **Thin Composition Root (`cmd/` = Wiring Only, Zero Business Logic):** `cmd/eais/{main.go,serve.go,app.go}` are strictly DI/Composition Roots (parse flags/ENV, wire dependencies, start HTTP/CLI). **NEVER** implement domain state machines, algorithms, formatters, storage logic, or middleware internals inside `cmd/eais/`. Place domain/service logic in its canonical layer (`core/`, `data/`, `intelligence/`, `reliability/`, `execution/`, `observability/`, `internal/store/`, `evals/`) and inject it via interfaces (Hexagonal / Ports & Adapters).
 - **Pre-Edit Placement Check (Việc nào → Đúng file đó):** Before touching ANY file, match its responsibility strictly to the canonical slot below — NEVER dump routes into `server.go` or `handlers_*.go`, and NEVER dump domain logic into `cmd/` or `httpapi/`:
   - `cmd/eais/main.go` (≤ 20 lines): OS entrypoint only (`cli.Run`).
   - `internal/httpapi/serve.go`: HTTP server lifecycle, flags/ENV, TLS, graceful shutdown.
   - `internal/httpapi/bootstrap.go`: Store initialization (`jobs`, `approvals`, `audit`, `failures`) + `s.recordAudit(...)` (never `_, _ = s.auditChain.Append`).
   - `internal/httpapi/server.go`: `type server struct` + `newServer(...)` + core request DTOs only.
-  - `internal/httpapi/middleware.go`: Cross-cutting HTTP middleware only (`recoverPanic`, `logged`, `guardHost`, `authed`, `limitIP`, `limitPrincipal`).
+  - `internal/httpapi/httpx/`: Shared JSON decode & HTTP response helpers.
+  - `internal/httpapi/middleware/` & `internal/httpapi/middleware.go`: Cross-cutting HTTP middleware (`recoverPanic`, `logged`, `guardHost`, `authed`, `limitIP`, `limitPrincipal`, transport, coalescer, QA controls).
   - `internal/httpapi/routes.go`: **Single Route Table** — ALL `mux.HandleFunc(...)` registrations live here, grouped by domain (enforced deterministically by `scripts/ci/fe_gate.sh`).
-  - `internal/httpapi/handlers_<domain>.go`: Thin HTTP adapter for ONE domain (decode → call domain/store → write JSON).
-  - Pure domain / algorithms / validation: `core/`, `data/`, `intelligence/`, `reliability/`, `execution/`, `observability/`; SQL/RLS persistence: `internal/store/pg/` + `db/migrations/`.
+  - `internal/httpapi/handlers_<domain>.go`: Thin HTTP adapter for ONE domain (decode → call domain/store contract → write JSON; production `internal/httpapi/` MUST NOT import `internal/store/pg/*`).
+  - Pure domain / algorithms / validation: `core/`, `data/`, `intelligence/`, `reliability/`, `execution/`, `observability/`; storage contracts: `internal/store/contracts/`; SQL/RLS persistence: `internal/store/pg/*` + `db/migrations/`.
 - **Exact Lookup Over Substring:** Use precompiled `map[K]struct{}` ($O(1)$, 0 allocs) or typed enums instead of `strings.ToLower` + `strings.Contains` on canonical codes/enums.
 - **Zero Unnecessary Regex (Deterministic ASCII Checks First):** NEVER write natural-language regexes, SQL-grammar regexes, or even simple slug/identifier regexes (`regexp.MustCompile("^[a-z0-9_-]+$")`). Use explicit typed flags (`SessionOverrides`), precompiled `map[string]struct{}` sets, deterministic ASCII byte-loop validators (0 allocs, O(n)), and the real SQL lexer (`tokenize()`). Reserve `regexp` strictly as a last resort when no simple deterministic parser exists.
 - **Illegal States Unrepresentable:** Use typed enums (`ExecutionMode`, `RouteKind`, `Outcome`, `ScopeKind`, `ValueKind`), validated constructors, and synchronized mutators (e.g., always use `Policy.SetRole()` — never mutate `Policy.Roles` directly after `Compile()`).

@@ -52,16 +52,18 @@ eais/
 ├── plugins/                  # Mở rộng nghiệp vụ độc lập
 │   ├── discrepancy/          # Quản lý phiếu lệch số liệu
 │   └── reconcile/            # Đối soát sổ sách bằng *big.Rat
-├── platform/                 # Hạ tầng lưu trữ & kết nối DB
-│   ├── multidb/              # Registry kết nối DB dự án (read-only)
-│   └── pgstore/              # Adapter PostgreSQL FORCE RLS + pgvector
-├── internal/                 # Lớp ứng dụng nội bộ
+├── internal/                 # Lớp ứng dụng & lưu trữ nội bộ
 │   ├── cli/                  # Lệnh CLI (serve, migrate, pack-apply, sync-pack, verify-release)
 │   ├── config/               # Nạp & kiểm định biến môi trường Fail-Fast
 │   ├── gates/                # Cổng kiến trúc tự động (DAG, Fail-Fast, Slop, Identity, Vendor)
 │   ├── httpapi/              # HTTP server, single route table (routes.go), thin handlers
+│   │   ├── httpx/            # Tiện ích giải mã & phản hồi JSON chuẩn
+│   │   └── middleware/       # Transport middleware, coalescer & QA controls
 │   ├── packloader/           # Nạp và kiểm định tenant pack
 │   ├── runtime/              # Dependency injection & wiring runtime
+│   ├── store/                # Lớp lưu trữ phân tách hợp đồng và adapter PostgreSQL
+│   │   ├── contracts/        # Hợp đồng lưu trữ thuần (port interfaces, 0 pgx)
+│   │   └── pg/               # Adapter PostgreSQL FORCE RLS + pgvector (auth, governance, multidb, obs, org, pgtx, rag, reports, sqlagent)
 │   └── testkit/              # Fixture & bộ test tích hợp
 ├── db/migrations/            # SQL schema PostgreSQL FORCE RLS + pgvector
 └── ui/web/                   # Web Console (React + TypeScript + Vite)
@@ -92,7 +94,7 @@ eais/
 2. **Tiered Parsing (`intelligence/rag/parse/`):** Phân tích PDF, DOCX, XLSX, PPTX, CSV, JSON, Markdown, TXT; tách tài liệu lỗi vào hàng đợi cách ly (`quarantine`).
 3. **Sanitize & Prompt-Injection Defang:** Vô hiệu hóa chuỗi chỉ dẫn giả mạo nhúng trong tài liệu trước khi lưu chunk.
 4. **BiTemporal Chunking & Audit (`intelligence/rag/chunk/`, `intelligence/rag/audit/`):** Gắn nhãn hiệu lực thời gian (`valid_from`/`valid_to`), giữ nguyên cấu trúc bảng và cấp chứng chỉ chất lượng chunk.
-5. **Embedding & Persistence (`platform/pgstore/`):** Tạo vector embedding theo batch (`EAIS_EMBED_BATCH`) và lưu xuống PostgreSQL (`pgvector` + `FORCE RLS`). Khi boot, `FailStaleIngestJobs` tự động đánh dấu thất bại các job treo quá 15 phút.
+5. **Embedding & Persistence (`internal/store/pg/rag/`, `internal/store/pg/obs/`):** Tạo vector embedding theo batch (`EAIS_EMBED_BATCH`) và lưu xuống PostgreSQL (`pgvector` + `FORCE RLS`). Khi boot, `FailStaleIngestJobs` tự động đánh dấu thất bại các job treo quá 15 phút.
 
 ---
 
@@ -115,8 +117,9 @@ eais/
 
 | Tầng | Được phép import | Cấm import |
 |---|---|---|
-| `pkg/*` | Go stdlib & thư viện bên thứ ba cần thiết | **Mọi package nội bộ** (`core/`, `data/`, `intelligence/`, `reliability/`, `observability/`, `execution/`, `plugins/`, `platform/`, `internal/`, `cmd/`, `evals/`) |
-| `core/*` | Go stdlib, `pkg/*` | `data/`, `intelligence/`, `reliability/`, `observability/`, `execution/`, `plugins/`, `platform/`, `internal/`, `cmd/`, `evals/` |
+| `pkg/*` | Go stdlib & thư viện bên thứ ba cần thiết | **Mọi package nội bộ** (`core/`, `data/`, `intelligence/`, `reliability/`, `observability/`, `execution/`, `plugins/`, `internal/` gồm `internal/store/`, `cmd/`, `evals/`) |
+| `core/*` | Go stdlib, `pkg/*` | `data/`, `intelligence/`, `reliability/`, `observability/`, `execution/`, `plugins/`, `internal/` (gồm `internal/store/`), `cmd/`, `evals/` |
 | Pure Domain (`core/contracts`, `core/decimal`, `core/policy`, `intelligence/router`, `intelligence/rag`, `data/sourceoftruth`) | Tầng dưới thuần | `github.com/jackc/pgx`, `database/sql`, `github.com/xuri/excelize`, `archive/zip` |
-| `execution/*` | `pkg/*`, `core/*`, `data/*`, `intelligence/*`, `reliability/*`, `observability/*` | `github.com/jackc/pgx` trực tiếp (phải tiêm qua port interface từ `platform/pgstore`) |
-| `cmd/eais/`, `internal/httpapi/`, `internal/cli/`, `internal/runtime/` | Wiring & adapter HTTP/CLI | `github.com/jackc/pgx` trực tiếp (SQL sống duy nhất trong `platform/pgstore/`) |
+| `execution/*` | `pkg/*`, `core/*`, `data/*`, `intelligence/*`, `reliability/*`, `observability/*` | `github.com/jackc/pgx` trực tiếp (phải tiêm qua port interface, adapter nằm trong `internal/store/pg/`) |
+| `internal/httpapi/` (gồm `httpx/`, `middleware/`) | `pkg/*`, `core/*`, domain layers & `internal/store/contracts/` | `github.com/jackc/pgx` và `internal/store/pg/*` trong mã production (khóa bởi `TestDAGHTTPAPIHasNoPGStoreImports`) |
+| `cmd/eais/`, `internal/cli/`, `internal/runtime/` | Wiring & adapter CLI/runtime | `github.com/jackc/pgx` trực tiếp (SQL sống duy nhất trong `internal/store/pg/`) |
