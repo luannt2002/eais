@@ -6,7 +6,9 @@ import { ApiError, deleteRoomContext, getRoomContext, postAsk, postAskStream } f
 import { getTenantConfig } from '../api/governance'
 import type { Attachment, OutputKind } from '../api/types'
 import { attachmentPolicy, isAttachmentAllowed } from '../components/query/attachmentPolicy'
+import { ConfirmActionCard } from '../components/query/ConfirmActionCard'
 import { QueryMessageFeed } from '../components/query/QueryMessageFeed'
+import { WorkingBriefPanel } from '../components/query/WorkingBriefPanel'
 import { QueryEvidenceSidebar } from '../components/QueryEvidenceSidebar'
 import { StatusBadge } from '../components/StatusBadge'
 import { TraceXRayDrawer } from '../components/TraceXRayDrawer'
@@ -33,6 +35,7 @@ export function QueryPage() {
   const [customRoomId, setCustomRoomId] = useState(() => searchParams.get('room') ?? '')
   const [attachments, setAttachments] = useState<Attachment[]>([])
   const [requestedOutput, setRequestedOutput] = useState<OutputKind | ''>('')
+  const [rightTab, setRightTab] = useState<'evidence' | 'brief' | 'confirm'>('evidence')
   const [visibleRoomCount, setVisibleRoomCount] = useState(ROOM_PAGE_STEP)
   const fileInputRef = useRef<HTMLInputElement | null>(null)
   const chatEndRef = useRef<HTMLDivElement | null>(null)
@@ -424,13 +427,41 @@ export function QueryPage() {
               </div>
             }
             right={
-              <div className="min-h-[320px] lg:h-full lg:pl-2">
-                <QueryEvidenceSidebar
-                  response={activeTurn?.response}
-                  selectedTraceId={selectedRoomTraceId}
-                  copiedId={copiedId}
-                  onCopy={copyText}
-                />
+              <div className="min-h-[320px] lg:h-full lg:pl-2 flex flex-col gap-2">
+                <div className="inline-flex rounded-control border border-line bg-surface-muted/50 p-0.5 self-start shrink-0">
+                  {(
+                    [
+                      ['evidence', 'Bằng chứng'],
+                      ['brief', 'Bộ nhớ (Brief)'],
+                      ['confirm', 'Xác nhận'],
+                    ] as const
+                  ).map(([id, label]) => (
+                    <button
+                      key={id}
+                      type="button"
+                      onClick={() => setRightTab(id)}
+                      className={`px-2.5 py-1 text-xs font-medium rounded-control cursor-pointer transition-colors ${
+                        rightTab === id
+                          ? 'bg-surface text-ink shadow-sm'
+                          : 'text-ink-muted hover:text-ink'
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex-1 min-h-0">
+                  {rightTab === 'evidence' && (
+                    <QueryEvidenceSidebar
+                      response={activeTurn?.response}
+                      selectedTraceId={selectedRoomTraceId}
+                      copiedId={copiedId}
+                      onCopy={copyText}
+                    />
+                  )}
+                  {rightTab === 'brief' && <WorkingBriefPanel />}
+                  {rightTab === 'confirm' && <ConfirmActionCard />}
+                </div>
               </div>
             }
           />

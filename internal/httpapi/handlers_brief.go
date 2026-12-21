@@ -11,15 +11,6 @@ import (
 	"github.com/luannt2002/eais/observability/traces"
 )
 
-func (s *server) registerBriefRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("GET /v1/brief", s.authed(s.briefGet))
-	mux.HandleFunc("PATCH /v1/brief", s.authed(s.briefPatch))
-	mux.HandleFunc("DELETE /v1/brief", s.authed(s.briefReset))
-	mux.HandleFunc("DELETE /v1/brief/{key}", s.authed(s.briefDeleteKey))
-	mux.HandleFunc("POST /v1/brief/session", s.authed(s.briefNewSession))
-	mux.HandleFunc("POST /v1/brief/conflicts/{key}/resolve", s.authed(s.briefResolve))
-}
-
 func (s *server) briefService(w http.ResponseWriter, pr contracts.Principal) (*brief.Service, bool) {
 	app, ok := s.appFor(pr)
 	if !ok {

@@ -22,8 +22,8 @@ func (s *server) handler() http.Handler {
 	s.registerGovernanceRoutes(mux)
 	s.registerCommandRoutes(mux)
 	s.registerBriefRoutes(mux)
-	mux.HandleFunc("GET /v1/telemetry", s.adminOnly(s.telemetryExport))
 	s.registerConfirmRoutes(mux)
+	mux.HandleFunc("GET /v1/telemetry", s.adminOnly(s.telemetryExport))
 
 	return s.logged(s.recoverPanic(httpsec.SecurityHeaders(os.Getenv("EAIS_CORS_ORIGINS"), s.guardHost(qa.Middleware(qaControlsEnabled(os.Getenv), mux)))))
 }
@@ -182,4 +182,22 @@ func (s *server) registerCommandRoutes(mux *http.ServeMux) {
 			mux.HandleFunc("POST /v1/commands/"+name, s.authed(s.command(p)))
 		}
 	}
+}
+
+func (s *server) registerBriefRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /v1/brief", s.authed(s.briefGet))
+	mux.HandleFunc("PATCH /v1/brief", s.authed(s.briefPatch))
+	mux.HandleFunc("DELETE /v1/brief", s.authed(s.briefReset))
+	mux.HandleFunc("DELETE /v1/brief/{key}", s.authed(s.briefDeleteKey))
+	mux.HandleFunc("POST /v1/brief/session", s.authed(s.briefNewSession))
+	mux.HandleFunc("POST /v1/brief/conflicts/{key}/resolve", s.authed(s.briefResolve))
+}
+
+func (s *server) registerConfirmRoutes(mux *http.ServeMux) {
+	s.confirm = s.buildConfirmService()
+	if s.confirm == nil {
+		return
+	}
+	mux.HandleFunc("POST /v1/confirm/issue", s.authed(s.confirmIssue))
+	mux.HandleFunc("POST /v1/confirm/redeem", s.authed(s.confirmRedeem))
 }

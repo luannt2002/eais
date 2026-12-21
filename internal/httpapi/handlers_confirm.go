@@ -35,15 +35,6 @@ func (s *server) confirmAudit(e confirmtoken.Event) {
 	}, e.At.UTC())
 }
 
-func (s *server) registerConfirmRoutes(mux *http.ServeMux) {
-	s.confirm = s.buildConfirmService()
-	if s.confirm == nil {
-		return
-	}
-	mux.HandleFunc("POST /v1/confirm/issue", s.authed(s.confirmIssue))
-	mux.HandleFunc("POST /v1/confirm/redeem", s.authed(s.confirmRedeem))
-}
-
 type confirmBody struct {
 	Token  string         `json:"token"`
 	Action string         `json:"action"`
