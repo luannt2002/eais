@@ -9,7 +9,7 @@ import (
 	"github.com/luannt2002/eais/core/brief"
 	"github.com/luannt2002/eais/core/pipeline"
 	"github.com/luannt2002/eais/core/telemetry"
-	"github.com/luannt2002/eais/reliability/rolemask"
+	"github.com/luannt2002/eais/pkg/guardrails/rolemask"
 )
 
 func (a *App) applyOptionalFeatures(d *pipeline.Deps) int {

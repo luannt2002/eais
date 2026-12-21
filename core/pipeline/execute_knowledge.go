@@ -8,7 +8,7 @@ import (
 	"github.com/luannt2002/eais/core/pipeline/evidence"
 	"github.com/luannt2002/eais/intelligence/models"
 	"github.com/luannt2002/eais/observability/traces"
-	"github.com/luannt2002/eais/reliability/rolemask"
+	"github.com/luannt2002/eais/pkg/guardrails/rolemask"
 	"github.com/luannt2002/eais/reliability/validation"
 )
 

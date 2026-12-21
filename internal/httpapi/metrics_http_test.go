@@ -12,7 +12,7 @@ import (
 
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/core/policy"
-	"github.com/luannt2002/eais/observability/metrics"
+	"github.com/luannt2002/eais/pkg/metrics"
 )
 
 func TestMetricsHTTPEnforcesRBACAndTenantIsolation(t *testing.T) {

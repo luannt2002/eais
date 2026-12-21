@@ -13,9 +13,9 @@ import (
 
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/core/tenant"
-	"github.com/luannt2002/eais/execution/sqlguard"
+	"github.com/luannt2002/eais/execution/nl2sql"
 	"github.com/luannt2002/eais/internal/runtime"
-	"github.com/luannt2002/eais/platform/httpsec"
+	"github.com/luannt2002/eais/pkg/httpsec"
 	"github.com/luannt2002/eais/platform/pgstore"
 )
 
@@ -24,36 +24,36 @@ type failingSQLStore struct {
 	err error
 }
 
-func (f failingSQLStore) SaveSQLPack(context.Context, contracts.TenantID, contracts.WorkspaceID, sqlguard.SQLPack) error {
+func (f failingSQLStore) SaveSQLPack(context.Context, contracts.TenantID, contracts.WorkspaceID, nl2sql.SQLPack) error {
 	return f.err
 }
 
-func (f failingSQLStore) SaveSQLPackWithTemplates(context.Context, contracts.TenantID, contracts.WorkspaceID, sqlguard.SQLPack) error {
+func (f failingSQLStore) SaveSQLPackWithTemplates(context.Context, contracts.TenantID, contracts.WorkspaceID, nl2sql.SQLPack) error {
 	return f.err
 }
 
-func (f failingSQLStore) GetSQLPack(context.Context, contracts.TenantID, contracts.WorkspaceID) (sqlguard.SQLPack, bool, error) {
-	return sqlguard.SQLPack{}, false, f.err
+func (f failingSQLStore) GetSQLPack(context.Context, contracts.TenantID, contracts.WorkspaceID) (nl2sql.SQLPack, bool, error) {
+	return nl2sql.SQLPack{}, false, f.err
 }
 
-func (f failingSQLStore) SaveSQLTemplate(context.Context, contracts.TenantID, contracts.WorkspaceID, sqlguard.SQLReportTemplate) error {
+func (f failingSQLStore) SaveSQLTemplate(context.Context, contracts.TenantID, contracts.WorkspaceID, nl2sql.SQLReportTemplate) error {
 	return f.err
 }
 
-func (f failingSQLStore) ListSQLTemplates(context.Context, contracts.TenantID, contracts.WorkspaceID) ([]sqlguard.SQLReportTemplate, error) {
+func (f failingSQLStore) ListSQLTemplates(context.Context, contracts.TenantID, contracts.WorkspaceID) ([]nl2sql.SQLReportTemplate, error) {
 	return nil, f.err
 }
 
-func (f failingSQLStore) GetSQLTemplate(context.Context, contracts.TenantID, contracts.WorkspaceID, string) (sqlguard.SQLReportTemplate, bool, error) {
-	return sqlguard.SQLReportTemplate{}, false, f.err
+func (f failingSQLStore) GetSQLTemplate(context.Context, contracts.TenantID, contracts.WorkspaceID, string) (nl2sql.SQLReportTemplate, bool, error) {
+	return nl2sql.SQLReportTemplate{}, false, f.err
 }
 
-func (f failingSQLStore) SaveSQLSession(context.Context, contracts.TenantID, contracts.WorkspaceID, sqlguard.SQLSessionState) error {
+func (f failingSQLStore) SaveSQLSession(context.Context, contracts.TenantID, contracts.WorkspaceID, nl2sql.SQLSessionState) error {
 	return f.err
 }
 
-func (f failingSQLStore) GetSQLSession(context.Context, contracts.TenantID, contracts.WorkspaceID, string) (sqlguard.SQLSessionState, bool, error) {
-	return sqlguard.SQLSessionState{}, false, f.err
+func (f failingSQLStore) GetSQLSession(context.Context, contracts.TenantID, contracts.WorkspaceID, string) (nl2sql.SQLSessionState, bool, error) {
+	return nl2sql.SQLSessionState{}, false, f.err
 }
 
 type stubWindowStore struct {
@@ -138,14 +138,14 @@ func TestNewServerEFailFastOnInvalidEnterpriseRAGConfig(t *testing.T) {
 func TestSQLPersistenceFailFastOnPGErrorNoRAMFallback(t *testing.T) {
 	pgErr := contracts.Label(contracts.Infra("postgres"), errors.New("connection refused"))
 	pr := contracts.Principal{ID: "u-1", TenantID: "t-1", WorkspaceID: "ws-1"}
-	scope := sqlguard.ScopeKey("t-1", "ws-1")
+	scope := nl2sql.ScopeKey("t-1", "ws-1")
 
-	packs := sqlguard.NewSQLPackStore()
-	packs.Save(scope, sqlguard.SQLPack{Tenant: "t-1", AllowedTables: []string{"orders"}})
-	sessions := sqlguard.NewSQLSessionStore()
-	sessions.Save(scope, sqlguard.SQLSessionState{SessionID: "s-1", TenantID: scope})
-	templates := sqlguard.NewSQLTemplateRegistry()
-	_ = templates.Save(scope, sqlguard.SQLReportTemplate{ID: "tpl-1", Name: "report"})
+	packs := nl2sql.NewSQLPackStore()
+	packs.Save(scope, nl2sql.SQLPack{Tenant: "t-1", AllowedTables: []string{"orders"}})
+	sessions := nl2sql.NewSQLSessionStore()
+	sessions.Save(scope, nl2sql.SQLSessionState{SessionID: "s-1", TenantID: scope})
+	templates := nl2sql.NewSQLTemplateRegistry()
+	_ = templates.Save(scope, nl2sql.SQLReportTemplate{ID: "tpl-1", Name: "report"})
 
 	srv := &server{
 		st:           failingSQLStore{err: pgErr},

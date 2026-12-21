@@ -7,9 +7,9 @@ import (
 	"time"
 
 	"github.com/luannt2002/eais/execution/quota"
-	"github.com/luannt2002/eais/execution/sqlguard"
 	"github.com/luannt2002/eais/execution/toolcalling"
 	"github.com/luannt2002/eais/intelligence/models"
+	"github.com/luannt2002/eais/pkg/sqlguard"
 )
 
 func TestSQLGuardBlocksInjectionAndAllowsReadOnlySelect(t *testing.T) {

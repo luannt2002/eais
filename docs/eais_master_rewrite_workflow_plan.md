@@ -63,9 +63,9 @@ Tách độc lập ngoài Core Binary:
 | `pkg/guardrails/` | `reliability/guard/` + `reliability/rolemask/` | Two-Stage DLP, `rolemask` (0 regex), prompt injection/leak, reasoning strip, tool-output mask. |
 | `pkg/sqlguard/` | `execution/sqlguard/{lexer,guard,column_guard,policy,row_scope,write_preview}.go` | **Tách riêng lõi bảo mật SQL tất định** (Lexer/AST read-only, column/alias mask, row_scope, parameterized write_preview). |
 | `pkg/docparse/` | `data/ingestion/{docx_*,xlsx_*,pptx_*,pdf_reader,readers}.go` + `intelligence/rag/parse/{convert,csv_table,json_doc,pdf,layout*}.go` | **Gom toàn bộ bộ phân tích tài liệu** (PDF/DOCX/XLSX/PPTX/CSV/JSON/Layout) về 1 nơi duy nhất. |
-| `pkg/jsonrepair/` | `execution/toolcalling/jsonrepair.go` | Sửa JSON từ LLM (phá vỡ phụ thuộc ngược `intelligence -> execution`). |
+| `pkg/jsonrepair/` | `pkg/jsonrepair/jsonrepair.go` | Sửa JSON từ LLM (phá vỡ phụ thuộc ngược `intelligence -> execution`). |
 | `pkg/toolcalling/` | `execution/toolcalling/dispatcher.go` + `catalog/` | Parallel tool dispatcher + tool catalog schema. |
-| `pkg/mdtable/` | `intelligence/rag/retrieve/table_calc.go` | Tính toán bảng Markdown (phá vỡ phụ thuộc `execution/mcp -> intelligence/rag/retrieve`). |
+| `pkg/mdtable/` | `pkg/mdtable/table_calc.go` | Tính toán bảng Markdown (phá vỡ phụ thuộc `execution/mcp -> intelligence/rag/retrieve`). |
 | `pkg/pgxkit/` | `platform/pgstore/{tenanttx,pgerr,readonly_pool,vector_backend}.go` | 4 primitive Postgres thuần (`FORCE RLS` TX, lỗi PG, pool RO + `EXPLAIN` guard, `pgvector` backend). |
 
 #### B. Tầng `core/` — Lõi Domain Thuần (Thu Gọn Từ 17 Xuống 5 Package)
@@ -215,8 +215,8 @@ Tách độc lập ngoài Core Binary:
   2. `[PAR-B]` Tách lõi bảo mật SQL & tiện ích chung:
      - Tách `execution/sqlguard/{lexer,guard,column_guard,policy,row_scope,write_preview}.go` → `pkg/sqlguard`.
      - Chuyển 13 file còn lại của `execution/sqlguard/` → `execution/nl2sql/`.
-     - Chuyển `execution/toolcalling/jsonrepair.go` → `pkg/jsonrepair`; `dispatcher.go` + `catalog/` → `pkg/toolcalling`.
-     - Chuyển `intelligence/rag/retrieve/table_calc.go` → `pkg/mdtable`.
+     - Chuyển `pkg/jsonrepair/jsonrepair.go` → `pkg/jsonrepair`; `dispatcher.go` + `catalog/` → `pkg/toolcalling`.
+     - Chuyển `pkg/mdtable/table_calc.go` → `pkg/mdtable`.
   3. `[PAR-C]` Gom bộ parse tài liệu & PG primitives:
      - Gom `data/ingestion/{docx_*,xlsx_*,pptx_*,pdf_reader,readers}.go` + `intelligence/rag/parse/*` → `pkg/docparse` (kèm sửa `ParseDOCXFile` streaming `zip.OpenReader` & giới hạn đọc file từ audit findings).
      - Tách `platform/pgstore/{tenanttx,pgerr,readonly_pool,vector_backend}.go` → `pkg/pgxkit`.

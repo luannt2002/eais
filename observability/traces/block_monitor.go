@@ -7,7 +7,7 @@ import (
 	"time"
 
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/reliability/guard"
+	"github.com/luannt2002/eais/pkg/guardrails"
 )
 
 type BlockVerdict string
@@ -64,7 +64,7 @@ func ClassifyBlockHeuristic(outcome, question, preLLMSummary string) (layer stri
 	case "DENIED", "FORBIDDEN":
 		return "PRE_LLM_GATE", HeuristicLikelyTrue, "Chặn đúng quy tắc phân quyền RBAC/ACL tại cổng S1."
 	case "OUT_OF_SCOPE":
-		if guard.IsPromptInjection(q) {
+		if guardrails.IsPromptInjection(q) {
 			return "PRE_LLM_GATE", HeuristicLikelyTrue, "Phát hiện mẫu Prompt-Injection / đòi xem cấu hình nội bộ — chặn 0% LLM."
 		}
 		return "PRE_LLM_GATE", HeuristicNeedsReview, "Ngoài phạm vi ý định (S4/S5). Nếu thuộc nghiệp vụ bot, hãy bổ sung từ khóa intents."

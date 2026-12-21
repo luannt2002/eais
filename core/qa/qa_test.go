@@ -12,8 +12,8 @@ import (
 	"github.com/luannt2002/eais/core/brief"
 	"github.com/luannt2002/eais/core/normalizer"
 	"github.com/luannt2002/eais/core/telemetry"
-	"github.com/luannt2002/eais/reliability/guard"
-	"github.com/luannt2002/eais/reliability/rolemask"
+	"github.com/luannt2002/eais/pkg/guardrails"
+	"github.com/luannt2002/eais/pkg/guardrails/rolemask"
 )
 
 type fixture struct {
@@ -76,7 +76,7 @@ func TestFixtureNoFullPhoneReachesLLMOrGuest(t *testing.T) {
 func TestFixtureInjectionRecordsAreBlockedAsToolOutput(t *testing.T) {
 	f := loadFixture(t)
 	for _, r := range f.Records {
-		res := guard.InspectToolOutput(r.Description, nil)
+		res := guardrails.InspectToolOutput(r.Description, nil)
 		if has(f.InjectionIDs, r.ID) && !res.Blocked {
 			t.Errorf("%s: chỉ dẫn độc hại lọt qua InspectToolOutput: %q", r.ID, r.Description)
 		}

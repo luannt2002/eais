@@ -5,8 +5,8 @@ import (
 
 	"github.com/luannt2002/eais/core/auth"
 	"github.com/luannt2002/eais/core/tenant"
+	"github.com/luannt2002/eais/pkg/safenet"
 	"github.com/luannt2002/eais/platform/pgstore"
-	"github.com/luannt2002/eais/platform/safenet"
 )
 
 var (

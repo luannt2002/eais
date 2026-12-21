@@ -9,8 +9,8 @@ import (
 	"time"
 
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/execution/sqlguard"
-	"github.com/luannt2002/eais/platform/keyvault"
+	"github.com/luannt2002/eais/execution/nl2sql"
+	"github.com/luannt2002/eais/pkg/keyvault"
 	"github.com/luannt2002/eais/platform/pgstore"
 )
 
@@ -71,7 +71,7 @@ func sqlConnectionAAD(pr contracts.Principal) string {
 	return keyvault.BuildAAD(string(pr.TenantID), ws, "sql_dsn")
 }
 
-func decryptSQLPackDSN(pr contracts.Principal, pack sqlguard.SQLPack) (string, bool, error) {
+func decryptSQLPackDSN(pr contracts.Principal, pack nl2sql.SQLPack) (string, bool, error) {
 	ct := strings.TrimSpace(pack.EncryptedDSN)
 	if ct == "" {
 		return "", false, nil
@@ -168,7 +168,7 @@ func (s *server) toolSQLConnectionSave(w http.ResponseWriter, r *http.Request, p
 		return
 	}
 	s.recordAudit(r.Context(), pr.TenantID, "sql.connection.save", pr.ID, map[string]any{
-		"scope":     sqlguard.ScopeKey(string(pr.TenantID), string(pr.WorkspaceID)),
+		"scope":     nl2sql.ScopeKey(string(pr.TenantID), string(pr.WorkspaceID)),
 		"db_target": target,
 		"db_user":   dbUser,
 	}, time.Now())
@@ -194,7 +194,7 @@ func (s *server) toolSQLConnectionDelete(w http.ResponseWriter, r *http.Request,
 		}
 	}
 	s.recordAudit(r.Context(), pr.TenantID, "sql.connection.delete", pr.ID, map[string]any{
-		"scope": sqlguard.ScopeKey(string(pr.TenantID), string(pr.WorkspaceID)),
+		"scope": nl2sql.ScopeKey(string(pr.TenantID), string(pr.WorkspaceID)),
 	}, time.Now())
 	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "configured": false, "mode": "none"})
 }
@@ -204,7 +204,7 @@ func (s *server) toolSQLPackSave(w http.ResponseWriter, r *http.Request, pr cont
 		writeJSON(w, http.StatusForbidden, errBody{Error: "tenant chưa được nạp trên máy chủ", Fault: contracts.FaultPolicy})
 		return
 	}
-	var pack sqlguard.SQLPack
+	var pack nl2sql.SQLPack
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 256<<10)).Decode(&pack); err != nil {
 		writeJSON(w, http.StatusBadRequest, errBody{Error: "JSON gói cấu hình SQL không hợp lệ", Fault: contracts.FaultInput})
 		return
@@ -222,7 +222,7 @@ func (s *server) toolSQLPackSave(w http.ResponseWriter, r *http.Request, pr cont
 		pack.EncryptedDSN = prev.EncryptedDSN
 		pack.DBTarget = prev.DBTarget
 	}
-	scope := sqlguard.ScopeKey(string(pr.TenantID), string(pr.WorkspaceID))
+	scope := nl2sql.ScopeKey(string(pr.TenantID), string(pr.WorkspaceID))
 	if err := s.saveSQLPackWithTemplates(r.Context(), pr, pack); err != nil {
 		writeJSON(w, http.StatusInternalServerError, errBody{Error: err.Error(), Fault: contracts.FaultCode})
 		return

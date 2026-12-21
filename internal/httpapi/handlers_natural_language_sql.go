@@ -11,18 +11,19 @@ import (
 	"time"
 
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/execution/sqlguard"
+	"github.com/luannt2002/eais/execution/nl2sql"
 	"github.com/luannt2002/eais/intelligence/models"
+	"github.com/luannt2002/eais/pkg/sqlguard"
 	"github.com/luannt2002/eais/platform/pgstore"
 )
 
 type nl2sqlHTTPRequest struct {
-	Question      string                  `json:"question"`
-	DSNEnv        string                  `json:"dsn_env,omitempty"`
-	Schema        sqlguard.SchemaSnapshot `json:"schema"`
-	AllowedTables []string                `json:"allowed_tables"`
-	MaxLimit      int                     `json:"max_limit,omitempty"`
-	DryRun        *bool                   `json:"dry_run,omitempty"`
+	Question      string                `json:"question"`
+	DSNEnv        string                `json:"dsn_env,omitempty"`
+	Schema        nl2sql.SchemaSnapshot `json:"schema"`
+	AllowedTables []string              `json:"allowed_tables"`
+	MaxLimit      int                   `json:"max_limit,omitempty"`
+	DryRun        *bool                 `json:"dry_run,omitempty"`
 }
 
 type sqlIntrospectHTTPRequest struct {
@@ -66,7 +67,7 @@ func (s *server) toolSQLIntrospect(w http.ResponseWriter, r *http.Request, pr co
 		writeJSON(w, http.StatusBadRequest, errBody{Error: "JSON introspect schema không hợp lệ", Fault: contracts.FaultInput})
 		return
 	}
-	var snap sqlguard.SchemaSnapshot
+	var snap nl2sql.SchemaSnapshot
 	var err error
 	pack, ok, pErr := s.loadSQLPack(r.Context(), pr)
 	if pErr != nil {
@@ -127,14 +128,14 @@ func (s *server) toolSQLGenerate(w http.ResponseWriter, r *http.Request, pr cont
 			})
 			return
 		}
-		snap = sqlguard.MergeSchemaSemantic(liveSnap, body.Schema)
+		snap = nl2sql.MergeSchemaSemantic(liveSnap, body.Schema)
 		runner = pgstore.ReadOnlySQLRunner{DSNEnv: dsnEnv}
 	}
 	dryRun := true
 	if body.DryRun != nil {
 		dryRun = *body.DryRun
 	}
-	res, err := sqlguard.GenerateAndValidateSQL(r.Context(), sqlguard.NL2SQLRequest{
+	res, err := nl2sql.GenerateAndValidateSQL(r.Context(), nl2sql.NL2SQLRequest{
 		Question:      body.Question,
 		AllowedTables: body.AllowedTables,
 		MaxLimit:      body.MaxLimit,
@@ -160,22 +161,22 @@ func (s *server) toolSQLGenerate(w http.ResponseWriter, r *http.Request, pr cont
 }
 
 type sqlPlanHTTPRequest struct {
-	SessionID           string                     `json:"session_id,omitempty"`
-	Question            string                     `json:"question"`
-	DSNEnv              string                     `json:"dsn_env,omitempty"`
-	Schema              sqlguard.SchemaSnapshot    `json:"schema"`
-	AllowedTables       []string                   `json:"allowed_tables"`
-	RequiredSlots       []string                   `json:"required_slots,omitempty"`
-	EntityQuery         string                     `json:"entity_query,omitempty"`
-	EntityID            string                     `json:"entity_id,omitempty"`
-	EntityLookup        *sqlguard.EntityLookupSpec `json:"entity_lookup,omitempty"`
-	TimeText            string                     `json:"time_text,omitempty"`
-	Filters             map[string]string          `json:"filters,omitempty"`
-	Breakdown           *sqlguard.BreakdownSpec    `json:"breakdown,omitempty"`
-	RequireConfirmation bool                       `json:"require_confirmation,omitempty"`
-	Confirm             bool                       `json:"confirm,omitempty"`
-	MaxLimit            int                        `json:"max_limit,omitempty"`
-	DryRun              *bool                      `json:"dry_run,omitempty"`
+	SessionID           string                   `json:"session_id,omitempty"`
+	Question            string                   `json:"question"`
+	DSNEnv              string                   `json:"dsn_env,omitempty"`
+	Schema              nl2sql.SchemaSnapshot    `json:"schema"`
+	AllowedTables       []string                 `json:"allowed_tables"`
+	RequiredSlots       []string                 `json:"required_slots,omitempty"`
+	EntityQuery         string                   `json:"entity_query,omitempty"`
+	EntityID            string                   `json:"entity_id,omitempty"`
+	EntityLookup        *nl2sql.EntityLookupSpec `json:"entity_lookup,omitempty"`
+	TimeText            string                   `json:"time_text,omitempty"`
+	Filters             map[string]string        `json:"filters,omitempty"`
+	Breakdown           *nl2sql.BreakdownSpec    `json:"breakdown,omitempty"`
+	RequireConfirmation bool                     `json:"require_confirmation,omitempty"`
+	Confirm             bool                     `json:"confirm,omitempty"`
+	MaxLimit            int                      `json:"max_limit,omitempty"`
+	DryRun              *bool                    `json:"dry_run,omitempty"`
 }
 
 type sqlTemplateRunBody struct {
@@ -214,7 +215,7 @@ func loadSQLPricingFromEnv(getenv func(string) string) sqlCostPricing {
 	}
 }
 
-func enrichSQLDiagnostic(diag *sqlguard.SQLDiagnostic, usage contracts.Usage, pricing sqlCostPricing) {
+func enrichSQLDiagnostic(diag *nl2sql.SQLDiagnostic, usage contracts.Usage, pricing sqlCostPricing) {
 	total := usage.InputTokens + usage.OutputTokens
 	if diag == nil || total <= 0 {
 		return
@@ -228,7 +229,7 @@ func enrichSQLDiagnostic(diag *sqlguard.SQLDiagnostic, usage contracts.Usage, pr
 		cRate = defaultSQLCompletionCostPer1M
 	}
 	diag.Tokens = total
-	if cost, ok := sqlguard.EstimateSQLRequestCostUSD(usage.InputTokens, usage.OutputTokens, pRate, cRate); ok {
+	if cost, ok := nl2sql.EstimateSQLRequestCostUSD(usage.InputTokens, usage.OutputTokens, pRate, cRate); ok {
 		diag.CostUSD = cost
 	}
 }

@@ -9,7 +9,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/luannt2002/eais/execution/sqlguard"
+	"github.com/luannt2002/eais/execution/nl2sql"
 )
 
 func TestIntrospectSchemaRejectsInvalidEnvNameAndSuperuser(t *testing.T) {
@@ -39,7 +39,7 @@ func TestIntrospectSchemaAndReadOnlyRunnerLivePG(t *testing.T) {
 		t.Fatalf("expected introspected tables from live PG, got 0")
 	}
 
-	merged := sqlguard.MergeSchemaSemantic(snap, sqlguard.SchemaSnapshot{
+	merged := nl2sql.MergeSchemaSemantic(snap, nl2sql.SchemaSnapshot{
 		CatalogName:   "EAIS Core",
 		BusinessRules: []string{"Count active documents only"},
 	})
@@ -74,10 +74,10 @@ func TestIntrospectSchemaCacheCoalescesConcurrentCalls(t *testing.T) {
 	for range workers {
 		go func() {
 			defer wg.Done()
-			snap, err := cache.getOrLoad("EAIS_WORKGPT_RO_DSN|bot,user", time.Now(), func() (sqlguard.SchemaSnapshot, error) {
+			snap, err := cache.getOrLoad("EAIS_WORKGPT_RO_DSN|bot,user", time.Now(), func() (nl2sql.SchemaSnapshot, error) {
 				calls.Add(1)
 				<-gate
-				return sqlguard.SchemaSnapshot{CatalogName: "workgpt"}, nil
+				return nl2sql.SchemaSnapshot{CatalogName: "workgpt"}, nil
 			})
 			if err != nil || snap.CatalogName != "workgpt" {
 				t.Errorf("unexpected result: snap=%+v err=%v", snap, err)
@@ -91,9 +91,9 @@ func TestIntrospectSchemaCacheCoalescesConcurrentCalls(t *testing.T) {
 	if got := calls.Load(); got != 1 {
 		t.Fatalf("expected singleflight to coalesce 12 concurrent calls into 1, got %d", got)
 	}
-	snap, err := cache.getOrLoad("EAIS_WORKGPT_RO_DSN|bot,user", time.Now(), func() (sqlguard.SchemaSnapshot, error) {
+	snap, err := cache.getOrLoad("EAIS_WORKGPT_RO_DSN|bot,user", time.Now(), func() (nl2sql.SchemaSnapshot, error) {
 		calls.Add(1)
-		return sqlguard.SchemaSnapshot{}, nil
+		return nl2sql.SchemaSnapshot{}, nil
 	})
 	if err != nil || snap.CatalogName != "workgpt" || calls.Load() != 1 {
 		t.Fatalf("expected TTL cache hit without reload, got calls=%d snap=%+v err=%v", calls.Load(), snap, err)

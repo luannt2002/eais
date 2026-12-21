@@ -7,8 +7,9 @@ import (
 	"time"
 
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/execution/sqlguard"
+	"github.com/luannt2002/eais/execution/nl2sql"
 	"github.com/luannt2002/eais/internal/runtime"
+	"github.com/luannt2002/eais/pkg/sqlguard"
 	"github.com/luannt2002/eais/platform/pgstore"
 )
 
@@ -30,9 +31,9 @@ func (s *server) toolSQLPlan(w http.ResponseWriter, r *http.Request, pr contract
 		writeJSON(w, http.StatusServiceUnavailable, errBody{Error: "chưa cấu hình model LLM (EAIS_ANSWER_*) để lập kế hoạch SQL", Fault: contracts.FaultCode})
 		return
 	}
-	scope := sqlguard.ScopeKey(string(pr.TenantID), string(pr.WorkspaceID))
-	var slotSpecs []sqlguard.SlotSpec
-	var entityLookups []sqlguard.EntityLookupSpec
+	scope := nl2sql.ScopeKey(string(pr.TenantID), string(pr.WorkspaceID))
+	var slotSpecs []nl2sql.SlotSpec
+	var entityLookups []nl2sql.EntityLookupSpec
 	var sensitiveCols []string
 	var rowScopeFilters map[string]string
 	var vaultDSN string
@@ -64,7 +65,7 @@ func (s *server) toolSQLPlan(w http.ResponseWriter, r *http.Request, pr contract
 		slotSpecs = pack.SlotSpecs
 		entityLookups = pack.EntityLookups
 		sensitiveCols = pack.SensitiveColumns
-		rowScopeFilters = sqlguard.ExtractRowScopeFilters(pack.RowScopeRules, pr.Attributes)
+		rowScopeFilters = nl2sql.ExtractRowScopeFilters(pack.RowScopeRules, pr.Attributes)
 	}
 	dryRun := true
 	if body.DryRun != nil {
@@ -78,7 +79,7 @@ func (s *server) toolSQLPlan(w http.ResponseWriter, r *http.Request, pr contract
 			writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"ok": false, "error": err.Error(), "fault": contracts.FaultPolicy})
 			return
 		}
-		snap = sqlguard.MergeSchemaSemantic(liveSnap, body.Schema)
+		snap = nl2sql.MergeSchemaSemantic(liveSnap, body.Schema)
 		runner = pgstore.ReadOnlySQLRunner{DirectDSN: vaultDSN}
 	} else if dsnEnv := strings.TrimSpace(body.DSNEnv); dsnEnv != "" && (!dryRun || len(body.Schema.Tables) == 0) {
 		liveSnap, err := pgstore.IntrospectSchemaFromEnv(r.Context(), dsnEnv, body.AllowedTables)
@@ -86,11 +87,11 @@ func (s *server) toolSQLPlan(w http.ResponseWriter, r *http.Request, pr contract
 			writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"ok": false, "error": err.Error(), "fault": contracts.FaultPolicy})
 			return
 		}
-		snap = sqlguard.MergeSchemaSemantic(liveSnap, body.Schema)
+		snap = nl2sql.MergeSchemaSemantic(liveSnap, body.Schema)
 		runner = pgstore.ReadOnlySQLRunner{DSNEnv: dsnEnv}
 	}
 	sid := strings.TrimSpace(body.SessionID)
-	var prevState sqlguard.SQLSessionState
+	var prevState nl2sql.SQLSessionState
 	hasPrevHistory := false
 	if sid != "" {
 		prev, ok, sErr := s.loadSQLSession(r.Context(), pr, sid)
@@ -108,14 +109,14 @@ func (s *server) toolSQLPlan(w http.ResponseWriter, r *http.Request, pr contract
 		if cached, ok := s.sqlPlanCache.Get(scope, body.Question, time.Now()); ok {
 			cached.SessionID = sid
 			if sid != "" {
-				_ = s.saveSQLSession(r.Context(), pr, sqlguard.NextSessionState(prevState, scope, sid, body.Question, sqlguard.SQLWorkflowRequest{Breakdown: body.Breakdown}, cached, time.Now()))
+				_ = s.saveSQLSession(r.Context(), pr, nl2sql.NextSessionState(prevState, scope, sid, body.Question, nl2sql.SQLWorkflowRequest{Breakdown: body.Breakdown}, cached, time.Now()))
 			}
 			s.recordAudit(r.Context(), pr.TenantID, "sql.plan.cached", pr.ID, map[string]any{"scope": scope, "tables": cached.Tables}, time.Now())
 			writeJSON(w, http.StatusOK, map[string]any{"ok": true, "plan": cached, "cached": true})
 			return
 		}
 	}
-	wfReq := sqlguard.SQLWorkflowRequest{
+	wfReq := nl2sql.SQLWorkflowRequest{
 		SessionID:           sid,
 		Question:            body.Question,
 		AllowedTables:       body.AllowedTables,
@@ -136,11 +137,11 @@ func (s *server) toolSQLPlan(w http.ResponseWriter, r *http.Request, pr contract
 		DryRun:              dryRun,
 	}
 	if hasPrevHistory || prevState.SessionID != "" {
-		sqlguard.ApplySessionToRequest(prevState, &wfReq)
+		nl2sql.ApplySessionToRequest(prevState, &wfReq)
 	}
 	usageCtx, usageAcc := runtime.WithUsage(r.Context())
 	now := time.Now()
-	plan, err := sqlguard.PlanSQLWorkflow(usageCtx, wfReq, snap, modelSQLGenerator{gw: app.Model}, runner, now)
+	plan, err := nl2sql.PlanSQLWorkflow(usageCtx, wfReq, snap, modelSQLGenerator{gw: app.Model}, runner, now)
 	if err != nil {
 		s.recordAudit(r.Context(), pr.TenantID, "sql.plan.blocked", pr.ID, map[string]any{
 			"scope": scope,
@@ -152,14 +153,14 @@ func (s *server) toolSQLPlan(w http.ResponseWriter, r *http.Request, pr contract
 	usageRec := usageAcc.Record("", "")
 	if plan.Diagnostic != nil {
 		if tpls, tErr := s.listSQLTemplates(r.Context(), pr); tErr == nil {
-			if tpl, matched := sqlguard.MatchTemplateForQuestion(tpls, body.Question); matched {
+			if tpl, matched := nl2sql.MatchTemplateForQuestion(tpls, body.Question); matched {
 				plan.Diagnostic.MatchedTemplateID = tpl.ID
 			}
 		}
 		enrichSQLDiagnostic(plan.Diagnostic, usageRec.Tokens, s.sqlPricing)
 	}
 	if sid != "" {
-		_ = s.saveSQLSession(r.Context(), pr, sqlguard.NextSessionState(prevState, scope, sid, body.Question, wfReq, plan, now))
+		_ = s.saveSQLSession(r.Context(), pr, nl2sql.NextSessionState(prevState, scope, sid, body.Question, wfReq, plan, now))
 	}
 	if cacheable {
 		s.sqlPlanCache.Set(scope, body.Question, plan, now)
@@ -193,12 +194,12 @@ func (s *server) toolSQLTemplatesSave(w http.ResponseWriter, r *http.Request, pr
 		writeJSON(w, http.StatusForbidden, errBody{Error: "tenant chưa được nạp trên máy chủ", Fault: contracts.FaultPolicy})
 		return
 	}
-	var tpl sqlguard.SQLReportTemplate
+	var tpl nl2sql.SQLReportTemplate
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&tpl); err != nil {
 		writeJSON(w, http.StatusBadRequest, errBody{Error: "JSON template SQL không hợp lệ", Fault: contracts.FaultInput})
 		return
 	}
-	scope := sqlguard.ScopeKey(string(pr.TenantID), string(pr.WorkspaceID))
+	scope := nl2sql.ScopeKey(string(pr.TenantID), string(pr.WorkspaceID))
 	if err := s.saveSQLTemplate(r.Context(), pr, tpl); err != nil {
 		writeJSON(w, http.StatusUnprocessableEntity, errBody{Error: err.Error(), Fault: contracts.FaultInput})
 		return
@@ -230,7 +231,7 @@ func (s *server) toolSQLTemplatesRun(w http.ResponseWriter, r *http.Request, pr 
 		writeJSON(w, http.StatusBadRequest, errBody{Error: "JSON tham số chạy template không hợp lệ", Fault: contracts.FaultInput})
 		return
 	}
-	sqlStr, logicStr, err := sqlguard.RenderTemplateSQL(tpl, body.Params, time.Now())
+	sqlStr, logicStr, err := nl2sql.RenderTemplateSQL(tpl, body.Params, time.Now())
 	if err != nil {
 		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"ok": false, "error": err.Error(), "fault": contracts.FaultPolicy})
 		return
@@ -312,7 +313,7 @@ func (s *server) toolSQLWritePreview(w http.ResponseWriter, r *http.Request, pr 
 		if strings.TrimSpace(body.DSNEnv) == "" {
 			body.DSNEnv = pack.DSNEnv
 		}
-		rowScope = sqlguard.ExtractRowScopeFilters(pack.RowScopeRules, pr.Attributes)
+		rowScope = nl2sql.ExtractRowScopeFilters(pack.RowScopeRules, pr.Attributes)
 	}
 	var runner sqlguard.ReadOnlyRunner
 	if dsn := strings.TrimSpace(body.DSNEnv); dsn != "" {

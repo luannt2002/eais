@@ -10,9 +10,9 @@ import (
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/core/policy"
 	"github.com/luannt2002/eais/observability/traces"
-	"github.com/luannt2002/eais/platform/keyvault"
+	"github.com/luannt2002/eais/pkg/keyvault"
+	"github.com/luannt2002/eais/pkg/safenet"
 	"github.com/luannt2002/eais/platform/pgstore"
-	"github.com/luannt2002/eais/platform/safenet"
 )
 
 type agentDataSourceStore interface {

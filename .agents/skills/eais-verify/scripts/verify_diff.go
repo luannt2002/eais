@@ -25,8 +25,11 @@ var coreCodeownerPrefixes = []string{
 	"core/policy/",
 	"core/contracts/",
 	"core/auth/",
-	"platform/httpsec/",
-	"platform/keyvault/",
+	"pkg/httpsec/",
+	"pkg/keyvault/",
+	"pkg/safenet/",
+	"pkg/sqlguard/",
+	"pkg/guardrails/",
 	"platform/pgstore/",
 	"db/migrations/",
 }

@@ -10,7 +10,7 @@ import (
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/core/tenant/overlay"
 	"github.com/luannt2002/eais/execution/toolcalling/catalog"
-	"github.com/luannt2002/eais/platform/safenet"
+	"github.com/luannt2002/eais/pkg/safenet"
 )
 
 func TestExtractConnectorURLAndSSRFGuard(t *testing.T) {

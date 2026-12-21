@@ -17,7 +17,7 @@ import (
 	"github.com/luannt2002/eais/data/ingestion"
 	"github.com/luannt2002/eais/intelligence/rag"
 	"github.com/luannt2002/eais/observability/traces"
-	"github.com/luannt2002/eais/platform/httpsec"
+	"github.com/luannt2002/eais/pkg/httpsec"
 	"github.com/luannt2002/eais/reliability/grader"
 	inspectorui "github.com/luannt2002/eais/ui/inspector"
 )

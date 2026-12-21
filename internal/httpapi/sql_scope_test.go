@@ -10,7 +10,7 @@ import (
 	"github.com/luannt2002/eais/core/policy"
 	"github.com/luannt2002/eais/core/tenant"
 	"github.com/luannt2002/eais/core/tenant/meta"
-	"github.com/luannt2002/eais/execution/sqlguard"
+	"github.com/luannt2002/eais/execution/nl2sql"
 	"github.com/luannt2002/eais/internal/runtime"
 )
 
@@ -19,7 +19,7 @@ func TestDelegatedSQLScopeEnforcement(t *testing.T) {
 	pol.SetRole("admin", policy.RoleDef{Capabilities: []string{"knowledge.read"}, Scope: "all"})
 	s := &server{
 		app:          &runtime.App{RT: &tenant.Runtime{Policy: pol, Meta: meta.Meta{Tenant: "t1"}}},
-		sqlTemplates: sqlguard.NewSQLTemplateRegistry(),
+		sqlTemplates: nl2sql.NewSQLTemplateRegistry(),
 	}
 
 	knowledgeOnly := contracts.Principal{

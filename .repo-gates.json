@@ -1,5 +1,6 @@
 {
   "roots": [
+    "pkg",
     "core",
     "data",
     "intelligence",
@@ -60,6 +61,7 @@
     "archive/zip"
   ],
   "no_env_prefixes": [
+    "pkg/",
     "core/",
     "data/",
     "intelligence/intent/",
@@ -69,6 +71,7 @@
     "execution/"
   ],
   "no_mode_branch_prefixes": [
+    "pkg/",
     "core/",
     "data/",
     "intelligence/intent/",

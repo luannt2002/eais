@@ -6,7 +6,7 @@ import (
 
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/observability/traces"
-	"github.com/luannt2002/eais/reliability/guard"
+	"github.com/luannt2002/eais/pkg/guardrails"
 )
 
 type ToolExecutor interface {
@@ -60,7 +60,7 @@ func (a *Ask) execTool(ctx context.Context, rc *routeExecContext) error {
 			return nil
 		}
 	}
-	checked := guard.InspectToolOutput(strings.TrimSpace(res.draft.Text), a.Deps.DLP)
+	checked := guardrails.InspectToolOutput(strings.TrimSpace(res.draft.Text), a.Deps.DLP)
 	if checked.Blocked {
 		rc.resp.Outcome = contracts.OutcomeOutOfScope
 		rc.resp.Answer = a.render("out_of_scope", nil)

@@ -13,7 +13,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/platform/safenet"
+	"github.com/luannt2002/eais/pkg/safenet"
 )
 
 const (

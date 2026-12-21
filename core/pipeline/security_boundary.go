@@ -2,8 +2,8 @@ package pipeline
 
 import (
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/reliability/guard"
-	"github.com/luannt2002/eais/reliability/rolemask"
+	"github.com/luannt2002/eais/pkg/guardrails"
+	"github.com/luannt2002/eais/pkg/guardrails/rolemask"
 )
 
 func (a *Ask) knowledgeEpoch() string {
@@ -34,7 +34,7 @@ func (a *Ask) scrubText(text string) string {
 }
 
 func (a *Ask) checkPromptExtraction(text string) (contracts.Violation, bool) {
-	if guard.DetectExtractionAttempt(text) {
+	if guardrails.DetectExtractionAttempt(text) {
 		return contracts.Violation{
 			Validator: "prompt_extraction",
 			Code:      "PROMPT_EXTRACTION_ATTEMPT",
@@ -49,7 +49,7 @@ func (a *Ask) checkOutputPromptLeak(reply string, extractionFlagged bool) []cont
 	if reply == "" {
 		return nil
 	}
-	if m, ok := guard.ContainsCanary(reply, nil); ok {
+	if m, ok := guardrails.ContainsCanary(reply, nil); ok {
 		return []contracts.Violation{{
 			Validator: "prompt_leak",
 			Code:      "PROMPT_LEAK_CANARY",

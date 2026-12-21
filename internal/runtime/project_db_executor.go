@@ -9,17 +9,18 @@ import (
 
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/execution/dataguard"
-	"github.com/luannt2002/eais/execution/sqlguard"
+	"github.com/luannt2002/eais/execution/nl2sql"
 	"github.com/luannt2002/eais/intelligence/models"
-	"github.com/luannt2002/eais/platform/keyvault"
+	"github.com/luannt2002/eais/pkg/keyvault"
+	"github.com/luannt2002/eais/pkg/sqlguard"
 	"github.com/luannt2002/eais/platform/pgstore"
 )
 
 type sqlPackReader interface {
-	GetSQLPack(ctx context.Context, tenantID contracts.TenantID, ws contracts.WorkspaceID) (sqlguard.SQLPack, bool, error)
-	ListSQLTemplates(ctx context.Context, tenantID contracts.TenantID, ws contracts.WorkspaceID) ([]sqlguard.SQLReportTemplate, error)
-	GetSQLSession(ctx context.Context, tenantID contracts.TenantID, ws contracts.WorkspaceID, sessionID string) (sqlguard.SQLSessionState, bool, error)
-	SaveSQLSession(ctx context.Context, tenantID contracts.TenantID, ws contracts.WorkspaceID, st sqlguard.SQLSessionState) error
+	GetSQLPack(ctx context.Context, tenantID contracts.TenantID, ws contracts.WorkspaceID) (nl2sql.SQLPack, bool, error)
+	ListSQLTemplates(ctx context.Context, tenantID contracts.TenantID, ws contracts.WorkspaceID) ([]nl2sql.SQLReportTemplate, error)
+	GetSQLSession(ctx context.Context, tenantID contracts.TenantID, ws contracts.WorkspaceID, sessionID string) (nl2sql.SQLSessionState, bool, error)
+	SaveSQLSession(ctx context.Context, tenantID contracts.TenantID, ws contracts.WorkspaceID, st nl2sql.SQLSessionState) error
 }
 
 type sqlAuditRecorder interface {
@@ -61,7 +62,7 @@ type rawModelSQLGen struct {
 
 func (g rawModelSQLGen) GenerateSQL(ctx context.Context, systemPrompt, userPrompt string) (string, error) {
 	if g.gw == nil {
-		return "", sqlguard.ErrNoGenerator
+		return "", nl2sql.ErrNoGenerator
 	}
 	temp := 0.0
 	d, err := g.gw.Generate(ctx, models.Request{
@@ -100,7 +101,7 @@ func (e *ProjectDBExecutor) TryStructuredQuery(ctx context.Context, pr contracts
 	if err != nil || !ok || len(pack.AllowedTables) == 0 {
 		return false, "", nil
 	}
-	rowScope := sqlguard.ExtractRowScopeFilters(pack.RowScopeRules, pr.Attributes)
+	rowScope := nl2sql.ExtractRowScopeFilters(pack.RowScopeRules, pr.Attributes)
 	runner := e.runner
 	if runner == nil {
 		if dsn := decryptPackVaultDSN(pr, pack.EncryptedDSN); dsn != "" {
@@ -110,8 +111,8 @@ func (e *ProjectDBExecutor) TryStructuredQuery(ctx context.Context, pr contracts
 		}
 	}
 	tpls, _ := e.st.ListSQLTemplates(ctx, pr.TenantID, pr.WorkspaceID)
-	if tpl, matched := sqlguard.MatchTemplateForQuestion(tpls, question); matched {
-		if sqlStr, logicStr, rerr := sqlguard.RenderTemplateSQL(tpl, map[string]string{"time_text": question}, time.Now()); rerr == nil {
+	if tpl, matched := nl2sql.MatchTemplateForQuestion(tpls, question); matched {
+		if sqlStr, logicStr, rerr := nl2sql.RenderTemplateSQL(tpl, map[string]string{"time_text": question}, time.Now()); rerr == nil {
 			if err := sqlguard.VerifyRowScope(sqlStr, rowScope); err != nil {
 				e.logBlocked(ctx, pr, question, err)
 				return true, fmt.Sprintf("Truy vấn bị từ chối bởi chính sách bảo mật: %v", err), nil
@@ -124,7 +125,7 @@ func (e *ProjectDBExecutor) TryStructuredQuery(ctx context.Context, pr contracts
 				for i, r := range rows {
 					rows[i] = sqlguard.StripSensitiveRowWithExtra(r, pack.SensitiveColumns)
 				}
-				if sum := sqlguard.FormatBreakdownSummary(rows, pack.Breakdown); sum != "" {
+				if sum := nl2sql.FormatBreakdownSummary(rows, pack.Breakdown); sum != "" {
 					return true, sum, nil
 				}
 				return true, fmt.Sprintf("%s (%d dòng dữ liệu)", logicStr, len(rows)), nil
@@ -132,7 +133,7 @@ func (e *ProjectDBExecutor) TryStructuredQuery(ctx context.Context, pr contracts
 			return true, logicStr, nil
 		}
 	}
-	wfReq := sqlguard.SQLWorkflowRequest{
+	wfReq := nl2sql.SQLWorkflowRequest{
 		SessionID:        sessionID,
 		Question:         question,
 		AllowedTables:    pack.AllowedTables,
@@ -144,22 +145,22 @@ func (e *ProjectDBExecutor) TryStructuredQuery(ctx context.Context, pr contracts
 		Breakdown:        pack.Breakdown,
 		DryRun:           runner == nil,
 	}
-	var prevState sqlguard.SQLSessionState
+	var prevState nl2sql.SQLSessionState
 	if sid := strings.TrimSpace(sessionID); sid != "" {
 		if prev, found, serr := e.st.GetSQLSession(ctx, pr.TenantID, pr.WorkspaceID, sid); serr == nil && found {
 			prevState = prev
-			sqlguard.ApplySessionToRequest(prev, &wfReq)
+			nl2sql.ApplySessionToRequest(prev, &wfReq)
 		}
 	}
 	now := time.Now()
-	plan, err := sqlguard.PlanSQLWorkflow(ctx, wfReq, pack.SchemaSnapshot(), rawModelSQLGen{gw: e.model}, runner, now)
+	plan, err := nl2sql.PlanSQLWorkflow(ctx, wfReq, pack.SchemaSnapshot(), rawModelSQLGen{gw: e.model}, runner, now)
 	if err != nil {
 		e.logBlocked(ctx, pr, question, err)
 		return true, fmt.Sprintf("Truy vấn bị từ chối bởi chính sách bảo mật: %v", err), nil
 	}
 	if sid := strings.TrimSpace(sessionID); sid != "" {
-		scope := sqlguard.ScopeKey(string(pr.TenantID), string(pr.WorkspaceID))
-		_ = e.st.SaveSQLSession(ctx, pr.TenantID, pr.WorkspaceID, sqlguard.NextSessionState(prevState, scope, sid, question, wfReq, plan, now))
+		scope := nl2sql.ScopeKey(string(pr.TenantID), string(pr.WorkspaceID))
+		_ = e.st.SaveSQLSession(ctx, pr.TenantID, pr.WorkspaceID, nl2sql.NextSessionState(prevState, scope, sid, question, wfReq, plan, now))
 	}
 	switch plan.Status {
 	case "needs_clarification":
@@ -207,7 +208,7 @@ func (e *ProjectDBExecutor) logBlocked(ctx context.Context, pr contracts.Princip
 		return
 	}
 	e.audit.RecordSQLAudit(ctx, pr.TenantID, "sql.plan.blocked", pr.ID, map[string]any{
-		"scope":    sqlguard.ScopeKey(string(pr.TenantID), string(pr.WorkspaceID)),
+		"scope":    nl2sql.ScopeKey(string(pr.TenantID), string(pr.WorkspaceID)),
 		"question": question,
 		"error":    err.Error(),
 	}, time.Now().UTC())

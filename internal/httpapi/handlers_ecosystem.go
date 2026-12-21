@@ -17,8 +17,8 @@ import (
 	"github.com/luannt2002/eais/intelligence/rag"
 	"github.com/luannt2002/eais/internal/runtime"
 	"github.com/luannt2002/eais/observability/traces"
+	"github.com/luannt2002/eais/pkg/safenet"
 	"github.com/luannt2002/eais/platform/pgstore"
-	"github.com/luannt2002/eais/platform/safenet"
 )
 
 type consentStore interface {

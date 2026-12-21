@@ -12,12 +12,12 @@ import (
 	"time"
 
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/execution/sqlguard"
 	"github.com/luannt2002/eais/execution/toolcalling"
 	"github.com/luannt2002/eais/execution/toolcalling/catalog"
 	"github.com/luannt2002/eais/observability/traces"
-	"github.com/luannt2002/eais/platform/safenet"
-	"github.com/luannt2002/eais/reliability/guard"
+	"github.com/luannt2002/eais/pkg/guardrails"
+	"github.com/luannt2002/eais/pkg/safenet"
+	"github.com/luannt2002/eais/pkg/sqlguard"
 )
 
 type toolExecuteBody struct {
@@ -214,7 +214,7 @@ func (s *server) dispatchBoundTool(ctx context.Context, toolName string, kind ca
 			if s.toolDLP == nil {
 				return nil, fmt.Errorf("policy: bộ lọc DLP công cụ chưa được khởi tạo")
 			}
-			checked := guard.InspectToolOutput(string(respBytes), s.toolDLP)
+			checked := guardrails.InspectToolOutput(string(respBytes), s.toolDLP)
 			if checked.Blocked {
 				return nil, fmt.Errorf("policy: phản hồi công cụ chứa prompt injection ẩn (%s)", checked.Reason)
 			}

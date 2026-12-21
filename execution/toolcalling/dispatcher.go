@@ -6,6 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+
+	"github.com/luannt2002/eais/pkg/jsonrepair"
 )
 
 type ToolCallRequest struct {
@@ -141,7 +143,7 @@ func (d *ParallelToolDispatcher) executeOne(ctx context.Context, req ToolCallReq
 func parseToolArguments(raw string) (map[string]any, error) {
 	var args map[string]any
 	if err := json.Unmarshal([]byte(raw), &args); err != nil {
-		if rErr := RepairAndUnmarshal(raw, &args); rErr != nil {
+		if rErr := jsonrepair.RepairAndUnmarshal(raw, &args); rErr != nil {
 			return nil, err
 		}
 	}

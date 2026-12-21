@@ -16,7 +16,7 @@ var vietnameseFilenameRe = regexp.MustCompile(`(^|_)(kieu|hai_vai|bochay|phien_b
 var vietnameseTestNameRe = regexp.MustCompile(`(DanhTinh|KhongTenHang|TenHang|BoChay|KieuCha|HaiVai|PhepTinh|HopLe|ChanPack|TriThuc|MacDinh|LuatDau|CungChieu|BanGhi|CungNguon|ThamQuyen|ChuaHoTro|BangChung|CauHoi|ThucThe|QuyetDinh|DoiTuong|KienThuc|CheDo|MoiY|NhieuY|LoaiSo|CaBang|XacNhan|GhiChu|LuocDo|ChongTrung|SoSanh|VietLai|VietTat|HoiQuy|BatBien|NghinCach|GiaoNhau|SinhCau|LoHong|TrangTri|DangViet|GiaoThuc|ChotS8|TraLoi|ThuTu|TruyXuat|TruyHoi|PhanCach|MatCot|ThuaO|SaiMau|ChenLoi|ChenLenh|AuditHan|XoaTheo|RanhGioi|GiuLai|HaTang|DongCo|QuyMo|HoiLai|BanNhap|MauCau|SoLieu|QuyTrinh|PhamVi|XungDot|TrichDan|PhatLai)`)
 
 var allRepoRoots = []string{
-	"core", "data", "intelligence", "reliability", "observability",
+	"pkg", "core", "data", "intelligence", "reliability", "observability",
 	"execution", "platform", "cmd", "evals",
 }
 

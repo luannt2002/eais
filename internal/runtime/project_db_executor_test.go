@@ -7,23 +7,23 @@ import (
 	"time"
 
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/execution/sqlguard"
+	"github.com/luannt2002/eais/execution/nl2sql"
 	"github.com/luannt2002/eais/intelligence/models"
 )
 
 type fakeSQLPackReader struct {
-	pack       sqlguard.SQLPack
-	templates  []sqlguard.SQLReportTemplate
-	sessions   map[string]sqlguard.SQLSessionState
+	pack       nl2sql.SQLPack
+	templates  []nl2sql.SQLReportTemplate
+	sessions   map[string]nl2sql.SQLSessionState
 	saveCalls  int
 	auditCalls []string
 }
 
-func (f *fakeSQLPackReader) GetSQLPack(_ context.Context, _ contracts.TenantID, _ contracts.WorkspaceID) (sqlguard.SQLPack, bool, error) {
+func (f *fakeSQLPackReader) GetSQLPack(_ context.Context, _ contracts.TenantID, _ contracts.WorkspaceID) (nl2sql.SQLPack, bool, error) {
 	return f.pack, true, nil
 }
 
-func (f *fakeSQLPackReader) ListSQLTemplates(_ context.Context, _ contracts.TenantID, _ contracts.WorkspaceID) ([]sqlguard.SQLReportTemplate, error) {
+func (f *fakeSQLPackReader) ListSQLTemplates(_ context.Context, _ contracts.TenantID, _ contracts.WorkspaceID) ([]nl2sql.SQLReportTemplate, error) {
 	return f.templates, nil
 }
 
@@ -41,14 +41,14 @@ func (r *stubExecRunner) QueryReadOnly(_ context.Context, _ string) ([]string, [
 	return []string{"total"}, r.rows, nil
 }
 
-func (f *fakeSQLPackReader) GetSQLSession(_ context.Context, _ contracts.TenantID, _ contracts.WorkspaceID, sessionID string) (sqlguard.SQLSessionState, bool, error) {
+func (f *fakeSQLPackReader) GetSQLSession(_ context.Context, _ contracts.TenantID, _ contracts.WorkspaceID, sessionID string) (nl2sql.SQLSessionState, bool, error) {
 	st, ok := f.sessions[sessionID]
 	return st, ok, nil
 }
 
-func (f *fakeSQLPackReader) SaveSQLSession(_ context.Context, _ contracts.TenantID, _ contracts.WorkspaceID, st sqlguard.SQLSessionState) error {
+func (f *fakeSQLPackReader) SaveSQLSession(_ context.Context, _ contracts.TenantID, _ contracts.WorkspaceID, st nl2sql.SQLSessionState) error {
 	if f.sessions == nil {
-		f.sessions = map[string]sqlguard.SQLSessionState{}
+		f.sessions = map[string]nl2sql.SQLSessionState{}
 	}
 	f.sessions[st.SessionID] = st
 	f.saveCalls++
@@ -65,30 +65,30 @@ func (g fakeSQLGateway) Generate(_ context.Context, _ models.Request) (contracts
 
 func TestProjectDBExecutorPersistsSQLSession(t *testing.T) {
 	reader := &fakeSQLPackReader{
-		pack: sqlguard.SQLPack{
+		pack: nl2sql.SQLPack{
 			Tenant:        "tenant-1",
 			AllowedTables: []string{"bot"},
-			TablesSemantic: []sqlguard.TableSchema{
+			TablesSemantic: []nl2sql.TableSchema{
 				{
 					Name:        "bot",
 					Description: "Bot instances",
-					Columns: []sqlguard.ColumnSchema{
+					Columns: []nl2sql.ColumnSchema{
 						{Name: "id", DataType: "bigint"},
 						{Name: "status", DataType: "text"},
 						{Name: "channel_type", DataType: "text"},
 					},
 				},
 			},
-			Breakdown: &sqlguard.BreakdownSpec{
+			Breakdown: &nl2sql.BreakdownSpec{
 				Table: "bot",
 				Label: "Bot",
-				Dimensions: []sqlguard.DimensionSpec{
+				Dimensions: []nl2sql.DimensionSpec{
 					{Column: "status", Label: "Theo trạng thái (status)"},
 					{Column: "channel_type", Label: "Theo kênh (channel_type)"},
 				},
 			},
 		},
-		sessions: map[string]sqlguard.SQLSessionState{},
+		sessions: map[string]nl2sql.SQLSessionState{},
 	}
 	exec := &ProjectDBExecutor{
 		st:    reader,
@@ -130,15 +130,15 @@ func TestProjectDBExecutorPersistsSQLSession(t *testing.T) {
 
 func TestProjectDBExecutorRowScopeAndTemplateExecutionParity(t *testing.T) {
 	reader := &fakeSQLPackReader{
-		pack: sqlguard.SQLPack{
+		pack: nl2sql.SQLPack{
 			Tenant:        "tenant-1",
 			AllowedTables: []string{"bot"},
-			RowScopeRules: []sqlguard.RowScopeRule{{Claim: "branch_id", Column: "bot.branch_id"}},
-			TablesSemantic: []sqlguard.TableSchema{
-				{Name: "bot", Columns: []sqlguard.ColumnSchema{{Name: "id", DataType: "bigint"}, {Name: "branch_id", DataType: "text"}}},
+			RowScopeRules: []nl2sql.RowScopeRule{{Claim: "branch_id", Column: "bot.branch_id"}},
+			TablesSemantic: []nl2sql.TableSchema{
+				{Name: "bot", Columns: []nl2sql.ColumnSchema{{Name: "id", DataType: "bigint"}, {Name: "branch_id", DataType: "text"}}},
 			},
 		},
-		templates: []sqlguard.SQLReportTemplate{
+		templates: []nl2sql.SQLReportTemplate{
 			{
 				ID:            "cnt_bots",
 				Name:          "dem bot",
@@ -146,7 +146,7 @@ func TestProjectDBExecutorRowScopeAndTemplateExecutionParity(t *testing.T) {
 				SQLTemplate:   "SELECT COUNT(*) AS total FROM bot WHERE branch_id = 'HN'",
 			},
 		},
-		sessions: map[string]sqlguard.SQLSessionState{},
+		sessions: map[string]nl2sql.SQLSessionState{},
 	}
 	runner := &stubExecRunner{rows: []map[string]any{{"total": 12}}}
 	exec := &ProjectDBExecutor{

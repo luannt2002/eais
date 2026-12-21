@@ -5,7 +5,7 @@ import (
 	"image"
 	"math"
 
-	"github.com/luannt2002/eais/execution/toolcalling"
+	"github.com/luannt2002/eais/pkg/jsonrepair"
 )
 
 type ImageQualityReport struct {
@@ -108,7 +108,7 @@ func AssessImageQuality(img image.Image) ImageQualityReport {
 
 func RecoverModelJSON(raw string) (string, bool) {
 	var parsed json.RawMessage
-	if err := toolcalling.RepairAndUnmarshal(raw, &parsed); err != nil || len(parsed) == 0 {
+	if err := jsonrepair.RepairAndUnmarshal(raw, &parsed); err != nil || len(parsed) == 0 {
 		return "", false
 	}
 	return string(parsed), true

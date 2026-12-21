@@ -12,7 +12,7 @@ import (
 
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/internal/runtime"
-	"github.com/luannt2002/eais/platform/httpsec"
+	"github.com/luannt2002/eais/pkg/httpsec"
 )
 
 func TestEAISHardeningStatusWriterFlushRecoverPanicRateLimitAndMCPGuard(t *testing.T) {

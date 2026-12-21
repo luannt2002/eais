@@ -17,8 +17,8 @@ import (
 	"github.com/luannt2002/eais/core/auth"
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/observability/traces"
-	"github.com/luannt2002/eais/platform/keyvault"
-	"github.com/luannt2002/eais/platform/safenet"
+	"github.com/luannt2002/eais/pkg/keyvault"
+	"github.com/luannt2002/eais/pkg/safenet"
 )
 
 const maxAuthBody = 8 << 10

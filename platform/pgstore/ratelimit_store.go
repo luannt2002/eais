@@ -6,7 +6,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/luannt2002/eais/platform/safenet"
+	"github.com/luannt2002/eais/pkg/safenet"
 )
 
 var _ safenet.WindowCounterStore = (*Store)(nil)

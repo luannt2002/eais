@@ -9,7 +9,7 @@ import (
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/core/normalizer"
 	"github.com/luannt2002/eais/core/proactive"
-	"github.com/luannt2002/eais/reliability/rolemask"
+	"github.com/luannt2002/eais/pkg/guardrails/rolemask"
 )
 
 const (

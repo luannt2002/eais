@@ -16,7 +16,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/platform/safenet"
+	"github.com/luannt2002/eais/pkg/safenet"
 )
 
 const (

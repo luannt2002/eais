@@ -9,7 +9,8 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/execution/sqlguard"
+	"github.com/luannt2002/eais/execution/nl2sql"
+	"github.com/luannt2002/eais/pkg/sqlguard"
 )
 
 func normWorkspace(ws contracts.WorkspaceID) string {
@@ -20,7 +21,7 @@ func normWorkspace(ws contracts.WorkspaceID) string {
 	return w
 }
 
-func (s *Store) SaveSQLPack(ctx context.Context, tenantID contracts.TenantID, ws contracts.WorkspaceID, pack sqlguard.SQLPack) error {
+func (s *Store) SaveSQLPack(ctx context.Context, tenantID contracts.TenantID, ws contracts.WorkspaceID, pack nl2sql.SQLPack) error {
 	if s == nil || s.pool == nil {
 		return fmt.Errorf("pgstore: store is not initialized")
 	}
@@ -40,7 +41,7 @@ func (s *Store) SaveSQLPack(ctx context.Context, tenantID contracts.TenantID, ws
 	})
 }
 
-func (s *Store) SaveSQLPackWithTemplates(ctx context.Context, tenantID contracts.TenantID, ws contracts.WorkspaceID, pack sqlguard.SQLPack) error {
+func (s *Store) SaveSQLPackWithTemplates(ctx context.Context, tenantID contracts.TenantID, ws contracts.WorkspaceID, pack nl2sql.SQLPack) error {
 	if s == nil || s.pool == nil {
 		return fmt.Errorf("pgstore: store is not initialized")
 	}
@@ -81,11 +82,11 @@ func (s *Store) SaveSQLPackWithTemplates(ctx context.Context, tenantID contracts
 	})
 }
 
-func (s *Store) GetSQLPack(ctx context.Context, tenantID contracts.TenantID, ws contracts.WorkspaceID) (sqlguard.SQLPack, bool, error) {
+func (s *Store) GetSQLPack(ctx context.Context, tenantID contracts.TenantID, ws contracts.WorkspaceID) (nl2sql.SQLPack, bool, error) {
 	if s == nil || s.pool == nil {
-		return sqlguard.SQLPack{}, false, fmt.Errorf("pgstore: store is not initialized")
+		return nl2sql.SQLPack{}, false, fmt.Errorf("pgstore: store is not initialized")
 	}
-	var pack sqlguard.SQLPack
+	var pack nl2sql.SQLPack
 	var found bool
 	err := runTenantTx(ctx, s, tenantID, func(tx pgx.Tx) error {
 		var raw []byte
@@ -105,7 +106,7 @@ func (s *Store) GetSQLPack(ctx context.Context, tenantID contracts.TenantID, ws 
 	return pack, found, err
 }
 
-func (s *Store) SaveSQLTemplate(ctx context.Context, tenantID contracts.TenantID, ws contracts.WorkspaceID, tpl sqlguard.SQLReportTemplate) error {
+func (s *Store) SaveSQLTemplate(ctx context.Context, tenantID contracts.TenantID, ws contracts.WorkspaceID, tpl nl2sql.SQLReportTemplate) error {
 	if s == nil || s.pool == nil {
 		return fmt.Errorf("pgstore: store is not initialized")
 	}
@@ -128,11 +129,11 @@ func (s *Store) SaveSQLTemplate(ctx context.Context, tenantID contracts.TenantID
 	})
 }
 
-func (s *Store) ListSQLTemplates(ctx context.Context, tenantID contracts.TenantID, ws contracts.WorkspaceID) ([]sqlguard.SQLReportTemplate, error) {
+func (s *Store) ListSQLTemplates(ctx context.Context, tenantID contracts.TenantID, ws contracts.WorkspaceID) ([]nl2sql.SQLReportTemplate, error) {
 	if s == nil || s.pool == nil {
 		return nil, fmt.Errorf("pgstore: store is not initialized")
 	}
-	var out []sqlguard.SQLReportTemplate
+	var out []nl2sql.SQLReportTemplate
 	err := runTenantTx(ctx, s, tenantID, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `
 			SELECT template FROM eais_sql_templates WHERE tenant_id = $1 AND workspace_id = $2 ORDER BY template_id`,
@@ -147,7 +148,7 @@ func (s *Store) ListSQLTemplates(ctx context.Context, tenantID contracts.TenantI
 			if err := rows.Scan(&raw); err != nil {
 				return err
 			}
-			var tpl sqlguard.SQLReportTemplate
+			var tpl nl2sql.SQLReportTemplate
 			if err := json.Unmarshal(raw, &tpl); err != nil {
 				return err
 			}
@@ -158,11 +159,11 @@ func (s *Store) ListSQLTemplates(ctx context.Context, tenantID contracts.TenantI
 	return out, err
 }
 
-func (s *Store) GetSQLTemplate(ctx context.Context, tenantID contracts.TenantID, ws contracts.WorkspaceID, id string) (sqlguard.SQLReportTemplate, bool, error) {
+func (s *Store) GetSQLTemplate(ctx context.Context, tenantID contracts.TenantID, ws contracts.WorkspaceID, id string) (nl2sql.SQLReportTemplate, bool, error) {
 	if s == nil || s.pool == nil {
-		return sqlguard.SQLReportTemplate{}, false, fmt.Errorf("pgstore: store is not initialized")
+		return nl2sql.SQLReportTemplate{}, false, fmt.Errorf("pgstore: store is not initialized")
 	}
-	var tpl sqlguard.SQLReportTemplate
+	var tpl nl2sql.SQLReportTemplate
 	var found bool
 	err := runTenantTx(ctx, s, tenantID, func(tx pgx.Tx) error {
 		var raw []byte
@@ -182,7 +183,7 @@ func (s *Store) GetSQLTemplate(ctx context.Context, tenantID contracts.TenantID,
 	return tpl, found, err
 }
 
-func (s *Store) SaveSQLSession(ctx context.Context, tenantID contracts.TenantID, ws contracts.WorkspaceID, st sqlguard.SQLSessionState) error {
+func (s *Store) SaveSQLSession(ctx context.Context, tenantID contracts.TenantID, ws contracts.WorkspaceID, st nl2sql.SQLSessionState) error {
 	if s == nil || s.pool == nil {
 		return fmt.Errorf("pgstore: store is not initialized")
 	}
@@ -205,11 +206,11 @@ func (s *Store) SaveSQLSession(ctx context.Context, tenantID contracts.TenantID,
 	})
 }
 
-func (s *Store) GetSQLSession(ctx context.Context, tenantID contracts.TenantID, ws contracts.WorkspaceID, sessionID string) (sqlguard.SQLSessionState, bool, error) {
+func (s *Store) GetSQLSession(ctx context.Context, tenantID contracts.TenantID, ws contracts.WorkspaceID, sessionID string) (nl2sql.SQLSessionState, bool, error) {
 	if s == nil || s.pool == nil {
-		return sqlguard.SQLSessionState{}, false, fmt.Errorf("pgstore: store is not initialized")
+		return nl2sql.SQLSessionState{}, false, fmt.Errorf("pgstore: store is not initialized")
 	}
-	var st sqlguard.SQLSessionState
+	var st nl2sql.SQLSessionState
 	var found bool
 	err := runTenantTx(ctx, s, tenantID, func(tx pgx.Tx) error {
 		var raw []byte

@@ -10,7 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/core/pipeline"
-	"github.com/luannt2002/eais/intelligence/rag/retrieve"
+	"github.com/luannt2002/eais/pkg/mdtable"
 )
 
 type ToolSchema struct {
@@ -196,9 +196,9 @@ func (a *Adapter) handleCalculateTable(ctx context.Context, pr contracts.Princip
 	if col == "" {
 		return nil, contracts.Errorf(contracts.FaultInput, "mcp: column is required")
 	}
-	op := retrieve.TableOp(strings.ToUpper(stringArg(args, "operation")))
+	op := mdtable.TableOp(strings.ToUpper(stringArg(args, "operation")))
 	if op == "" {
-		op = retrieve.TableOpSum
+		op = mdtable.TableOpSum
 	}
 	md := stringArg(args, "markdown")
 	if md == "" {
@@ -221,7 +221,7 @@ func (a *Adapter) handleCalculateTable(ctx context.Context, pr contracts.Princip
 		}
 		md = strings.Join(parts, "\n\n")
 	}
-	res, err := retrieve.CalculateMarkdownTable(md, col, op, stringArg(args, "filter_column"), stringArg(args, "filter_contains"))
+	res, err := mdtable.CalculateMarkdownTable(md, col, op, stringArg(args, "filter_column"), stringArg(args, "filter_contains"))
 	if err != nil {
 		return nil, err
 	}

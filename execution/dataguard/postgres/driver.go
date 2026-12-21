@@ -5,7 +5,7 @@ import (
 	"errors"
 
 	"github.com/luannt2002/eais/execution/dataguard"
-	"github.com/luannt2002/eais/execution/sqlguard"
+	"github.com/luannt2002/eais/pkg/sqlguard"
 )
 
 var (

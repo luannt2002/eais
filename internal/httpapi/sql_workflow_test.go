@@ -13,7 +13,7 @@ import (
 	"github.com/luannt2002/eais/core/tenant"
 	"github.com/luannt2002/eais/core/tenant/meta"
 	"github.com/luannt2002/eais/execution/approvals"
-	"github.com/luannt2002/eais/execution/sqlguard"
+	"github.com/luannt2002/eais/execution/nl2sql"
 	"github.com/luannt2002/eais/internal/runtime"
 )
 
@@ -23,7 +23,7 @@ func TestSQLReportTemplatesHTTPRoundTripAndSafety(t *testing.T) {
 	rt := &tenant.Runtime{Policy: pol, Meta: meta.Meta{Tenant: "t1"}}
 	s := &server{
 		app:          &runtime.App{RT: rt},
-		sqlTemplates: sqlguard.NewSQLTemplateRegistry(),
+		sqlTemplates: nl2sql.NewSQLTemplateRegistry(),
 	}
 	admin := contracts.Principal{ID: "u-admin", TenantID: "t1", Kind: contracts.PrincipalUser, Roles: []string{"admin"}}
 	staff := contracts.Principal{ID: "u-staff", TenantID: "t1", Kind: contracts.PrincipalUser, Roles: []string{"staff"}}
@@ -123,8 +123,8 @@ func TestToolSQLPackWorkspaceIsolationAndCustomSensitiveColumns(t *testing.T) {
 	rt := &tenant.Runtime{Meta: meta.Meta{Tenant: "t1"}}
 	s := &server{
 		app:          &runtime.App{RT: rt},
-		sqlTemplates: sqlguard.NewSQLTemplateRegistry(),
-		sqlPacks:     sqlguard.NewSQLPackStore(),
+		sqlTemplates: nl2sql.NewSQLTemplateRegistry(),
+		sqlPacks:     nl2sql.NewSQLPackStore(),
 	}
 	adminWS1 := contracts.Principal{ID: "u-admin", TenantID: "t1", WorkspaceID: "ws1", Kind: contracts.PrincipalUser, Roles: []string{"admin"}}
 	staffWS1 := contracts.Principal{ID: "u-staff1", TenantID: "t1", WorkspaceID: "ws1", Kind: contracts.PrincipalUser, Roles: []string{"staff"}}
@@ -175,7 +175,7 @@ func TestToolSQLWritePreviewAndCache(t *testing.T) {
 	rt := &tenant.Runtime{Meta: meta.Meta{Tenant: "t1"}}
 	s := &server{
 		app:          &runtime.App{RT: rt},
-		sqlPlanCache: sqlguard.NewSQLPlanCache(5 * 60 * 1e9),
+		sqlPlanCache: nl2sql.NewSQLPlanCache(5 * 60 * 1e9),
 	}
 	staff := contracts.Principal{ID: "u-staff", TenantID: "t1", Kind: contracts.PrincipalUser, Roles: []string{"staff"}}
 
@@ -278,7 +278,7 @@ func TestLoadSQLPricingFromEnvAndEnrichDiagnostic(t *testing.T) {
 	if p.promptPer1M != "0.10" || p.completionPer1M != defaultSQLCompletionCostPer1M {
 		t.Fatalf("unexpected pricing from env: %+v", p)
 	}
-	diag := &sqlguard.SQLDiagnostic{}
+	diag := &nl2sql.SQLDiagnostic{}
 	enrichSQLDiagnostic(diag, contracts.Usage{InputTokens: 1000, OutputTokens: 500}, p)
 	if diag.Tokens != 1500 || diag.CostUSD != "0.000400" {
 		t.Fatalf("unexpected enriched diagnostic: %+v", diag)

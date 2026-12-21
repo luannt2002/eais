@@ -57,12 +57,12 @@
         ".agents/rules",
         "core/auth",
         "core/policy",
-        "reliability/guard",
+        "pkg/guardrails",
         "reliability/validation",
         "execution/dataguard",
-        "execution/sqlguard",
-        "platform/httpsec",
-        "platform/safenet"
+        "pkg/sqlguard",
+        "pkg/httpsec",
+        "pkg/safenet"
       ],
       "owner_boundary": "Core codeowners only; automated harness edits are forbidden. Every addition to always-on rules must respect always_on_max_chars."
     },

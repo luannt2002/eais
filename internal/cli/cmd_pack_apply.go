@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/luannt2002/eais/execution/sqlguard"
+	"github.com/luannt2002/eais/execution/nl2sql"
 )
 
 func cmdPack(ctx context.Context, args []string, stdout, stderr io.Writer) int {
@@ -40,7 +40,7 @@ func cmdPackApply(ctx context.Context, args []string, stdout, stderr io.Writer) 
 		fmt.Fprintf(stderr, "pack apply: không đọc được tệp %s: %v\n", *filePath, err)
 		return 1
 	}
-	var pack sqlguard.SQLPack
+	var pack nl2sql.SQLPack
 	if err := json.Unmarshal(raw, &pack); err != nil {
 		fmt.Fprintf(stderr, "pack apply: JSON không hợp lệ: %v\n", err)
 		return 1

@@ -10,7 +10,7 @@ import (
 	"time"
 
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/platform/httpsec"
+	"github.com/luannt2002/eais/pkg/httpsec"
 )
 
 func TestSlidingRateLimiterIsolatesPrincipalsAndReturns429(t *testing.T) {

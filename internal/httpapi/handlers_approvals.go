@@ -9,7 +9,7 @@ import (
 
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/execution/approvals"
-	"github.com/luannt2002/eais/execution/sqlguard"
+	"github.com/luannt2002/eais/pkg/sqlguard"
 	"github.com/luannt2002/eais/platform/pgstore"
 )
 

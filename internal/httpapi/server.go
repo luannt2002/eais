@@ -14,14 +14,14 @@ import (
 	"github.com/luannt2002/eais/data/ingestion"
 	"github.com/luannt2002/eais/execution/approvals"
 	"github.com/luannt2002/eais/execution/confirmtoken"
+	"github.com/luannt2002/eais/execution/nl2sql"
 	"github.com/luannt2002/eais/execution/quota"
-	"github.com/luannt2002/eais/execution/sqlguard"
 	"github.com/luannt2002/eais/internal/config"
 	"github.com/luannt2002/eais/internal/runtime"
-	"github.com/luannt2002/eais/observability/metrics"
 	"github.com/luannt2002/eais/observability/traces"
-	"github.com/luannt2002/eais/platform/httpsec"
-	"github.com/luannt2002/eais/reliability/guard"
+	"github.com/luannt2002/eais/pkg/guardrails"
+	"github.com/luannt2002/eais/pkg/httpsec"
+	"github.com/luannt2002/eais/pkg/metrics"
 )
 
 const (
@@ -75,13 +75,13 @@ type server struct {
 	revokedBefore        sync.Map
 	tenantLockMu         sync.Mutex
 	tenantIngestMu       map[contracts.TenantID]*sync.Mutex
-	sqlTemplates         *sqlguard.SQLTemplateRegistry
-	sqlSessions          *sqlguard.SQLSessionStore
-	sqlPacks             *sqlguard.SQLPackStore
-	sqlPlanCache         *sqlguard.SQLPlanCache
+	sqlTemplates         *nl2sql.SQLTemplateRegistry
+	sqlSessions          *nl2sql.SQLSessionStore
+	sqlPacks             *nl2sql.SQLPackStore
+	sqlPlanCache         *nl2sql.SQLPlanCache
 	sqlPricing           sqlCostPricing
 	confirm              *confirmtoken.Service
-	toolDLP              *guard.DLPGuard
+	toolDLP              *guardrails.DLPGuard
 }
 
 func newServer(a *runtime.App, principals map[string]contracts.Principal, log *slog.Logger) *server {
@@ -112,7 +112,7 @@ func newServerWithConfig(a *runtime.App, principals map[string]contracts.Princip
 	if err != nil {
 		return nil, err
 	}
-	toolDLP, err := guard.NewDLPGuard("vn_standard", nil)
+	toolDLP, err := guardrails.NewDLPGuard("vn_standard", nil)
 	if err != nil {
 		return nil, fmt.Errorf("init tool DLP guard: %w", err)
 	}
@@ -138,10 +138,10 @@ func newServerWithConfig(a *runtime.App, principals map[string]contracts.Princip
 		loginLimiter:         httpsec.NewSlidingRateLimiter(cfg.RateLimit.LoginRPM, time.Minute, 4096),
 		trustedProxies:       httpsec.ParseTrustedProxies(cfg.HTTP.TrustedProxies),
 		enterpriseCfg:        ecfg,
-		sqlTemplates:         sqlguard.NewSQLTemplateRegistry(),
-		sqlSessions:          sqlguard.NewSQLSessionStore(),
-		sqlPacks:             sqlguard.NewSQLPackStore(),
-		sqlPlanCache:         sqlguard.NewSQLPlanCache(5 * time.Minute),
+		sqlTemplates:         nl2sql.NewSQLTemplateRegistry(),
+		sqlSessions:          nl2sql.NewSQLSessionStore(),
+		sqlPacks:             nl2sql.NewSQLPackStore(),
+		sqlPlanCache:         nl2sql.NewSQLPlanCache(5 * time.Minute),
 		sqlPricing:           loadSQLPricingFromEnv(os.Getenv),
 		failures:             stores.failures,
 		blockMonitor:         traces.NewPersistentBlockMonitor(cfg.Paths.BlockMonitorPath, 500),

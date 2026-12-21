@@ -130,12 +130,12 @@
 ## Step 3.3: Xem Trước Lệnh Ghi & Thực Thi Sau Duyệt 4 Mắt (`sql.write:` + Approvals)
 
 ### 1. Đã tốt (Keep)
-- **Chặn hủy diệt dữ liệu & Khép kín 4 mắt:** `BuildWritePreview` ([write_preview.go:29-81](../execution/sqlguard/write_preview.go#L29-L81)) ép `WritePolicyTemplatedWithApproval`, chặn `DELETE`/`DROP`/`TRUNCATE`/`ALTER`, chạy trước `PreviewSQL` qua `ReadOnlyRunner` + `StripSensitiveRowWithExtra`, và `approvalsDecide` ([handlers_approvals.go:114-126](../internal/httpapi/handlers_approvals.go#L114-L126)) thực thi `ExecApprovedWriteSQL` sau khi người thứ 2 phê duyệt.
+- **Chặn hủy diệt dữ liệu & Khép kín 4 mắt:** `BuildWritePreview` ([write_preview.go:29-81](../pkg/sqlguard/write_preview.go#L29-L81)) ép `WritePolicyTemplatedWithApproval`, chặn `DELETE`/`DROP`/`TRUNCATE`/`ALTER`, chạy trước `PreviewSQL` qua `ReadOnlyRunner` + `StripSensitiveRowWithExtra`, và `approvalsDecide` ([handlers_approvals.go:114-126](../internal/httpapi/handlers_approvals.go#L114-L126)) thực thi `ExecApprovedWriteSQL` sau khi người thứ 2 phê duyệt.
 
 ### 2. Logic / Architecture Issues
-- **Check dấu `;` bằng chuỗi thô trong `ValidateApprovedWriteSQL`:** Tại [write_preview.go:89-90](../execution/sqlguard/write_preview.go#L89-L90), `strings.Contains(low, ";")` sẽ chặn nhầm cả giá trị chuỗi hợp lệ có chứa dấu `;` (vd `UPDATE ... SET note = 'a;b' WHERE id = 1`), thay vì dùng `tokenize` bỏ qua `tokString`.
+- **Check dấu `;` bằng chuỗi thô trong `ValidateApprovedWriteSQL`:** Tại [write_preview.go:89-90](../pkg/sqlguard/write_preview.go#L89-L90), `strings.Contains(low, ";")` sẽ chặn nhầm cả giá trị chuỗi hợp lệ có chứa dấu `;` (vd `UPDATE ... SET note = 'a;b' WHERE id = 1`), thay vì dùng `tokenize` bỏ qua `tokString`.
 - **Chưa kiểm tra `allowed_tables` & `WHERE` trên `WriteSQL`:** `ValidateApprovedWriteSQL` chưa đối chiếu bảng bị `UPDATE`/`INSERT` với `spec.AllowedTables` và chưa bắt buộc `UPDATE` phải có mệnh đề `WHERE` (tránh cập nhật nhầm toàn bảng).
-- **Nội suy chuỗi thay vì bind `$1, $2`:** `BuildWritePreview` ([write_preview.go:54-56](../execution/sqlguard/write_preview.go#L54-L56)) thế tham số trực tiếp bằng `strings.ReplaceAll` sau khi kiểm tra `validateParamValue`.
+- **Nội suy chuỗi thay vì bind `$1, $2`:** `BuildWritePreview` ([write_preview.go:54-56](../pkg/sqlguard/write_preview.go#L54-L56)) thế tham số trực tiếp bằng `strings.ReplaceAll` sau khi kiểm tra `validateParamValue`.
 - **`ExecApprovedWriteSQL` chưa kiểm tra `rolsuper=false`:** Tại [sql_store.go:192-213](../platform/pgstore/sql_store.go#L192-L213), kết nối ghi chưa kiểm tra `rolsuper=false` như `connectSafeReadOnly`.
 
 ### 3. Slop, Quality, SOLID & Performance Radar
@@ -144,7 +144,7 @@
 ### 4. Inverse Pyramid Gates (Prose → Deterministic Gate)
 - **3 chốt chặn bắt buộc cho `WritePreview` & `ExecApprovedWriteSQL`:**
   1. **Ép `UPDATE` có `WHERE` + đối chiếu `allowed_tables` + `RowScopeFilters`:** Không cho phép `UPDATE` không có `WHERE` top-level hoặc ghi ngoài danh sách bảng cho phép của Pack, và phải áp dụng `VerifyRowScope` giống luồng đọc.
-  2. **Parameterized Query (`$1, $2...`) trong `pgx`:** Thay thế `strings.ReplaceAll` trong `BuildWritePreview` ([write_preview.go:54-56](../execution/sqlguard/write_preview.go#L54-L56)) bằng truyền tham số `$1, $2` chuẩn `pgx` cho cả `PreviewSQL` và `RenderedWrite`.
+  2. **Parameterized Query (`$1, $2...`) trong `pgx`:** Thay thế `strings.ReplaceAll` trong `BuildWritePreview` ([write_preview.go:54-56](../pkg/sqlguard/write_preview.go#L54-L56)) bằng truyền tham số `$1, $2` chuẩn `pgx` cho cả `PreviewSQL` và `RenderedWrite`.
   3. **Khóa Maker-Checker (`Creator != Approver`) & DRY kiểm tra Role DB:** Chặn người gửi `write-preview` tự duyệt phiếu của chính mình trong `approvalsDecide`, và tách helper `connectSafeFromEnv(ctx, envName, readOnly)` kiểm tra `validDSNEnvName` + `rolsuper=false` dùng chung cho cả Read-Only và Write.
 
 ---
@@ -211,7 +211,7 @@
 ## CẬP NHẬT NGHIỆM THU FULL-FLOW REWRITE & NỢ KỸ THUẬT CÒN LẠI (2026-12-16)
 
 ### 1. Đã hoàn tất & kiểm chứng xanh 100%
-- **Unified SQL Session & Intent Policy (`execution/sqlguard/intent_policy.go`, `workflow.go`, `workflow_helpers.go`, `session.go`):**
+- **Unified SQL Session & Intent Policy (`execution/nl2sql/intent_policy.go`, `workflow.go`, `workflow_helpers.go`, `session.go`):**
   - Chặn DML/DDL/hệ thống/`SensitiveColumns` từ Pack **trước** bước hỏi làm rõ; khóa cứng tối đa 1 lần hỏi clarification (`ClarificationAsked`).
   - Đọc động `BreakdownSpec.Dimensions` (0 hardcode tên cột domain), gom vòng đời session vào Single Source of Truth (`ApplySessionToRequest` / `NextSessionState`) dùng chung cho cả `/v1/tools/sql/plan` và `/v1/ask` (`ProjectDBExecutor`).
   - Bỏ hardcode `MaxTokens: 512` ở `ProjectDBExecutor`, tự fallback `DryRun` an toàn khi `DSNEnv` trống.
@@ -258,7 +258,7 @@
 |---|---|---|
 | **P0-1: Khóa `Scopes` Agent Key trên SQL routes** | `internal/httpapi/handlers_sql_workflow.go`, `handlers_tool_exec.go`, `ui/web/src/components/AgentKeysPanel.tsx` | Agent Key chỉ có `knowledge.read` gọi `/v1/tools/sql/plan` hoặc `/write-preview` bị chặn `403`; UI chỉ hiển thị quyền Agent thực dùng (bỏ `delete`). |
 | **P0-2: Hybrid Context Fusion (`DB + Docs`), `ask.go` & `ProjectDBExecutor`** | `core/pipeline/ask.go`, `internal/runtime/project_db_executor.go` | Đưa `TryStructuredQuery` qua `finalizeOutcome` & check `pr.Scopes`; không nuốt `qerr` hay lộ raw `SQL:` ra chat (`project_db_executor.go:93-103`); bổ sung Hybrid DB+Docs qua S9. |
-| **P0-3: Siết Controlled Write 4-Eyes** | `execution/sqlguard/write_preview.go`, `internal/httpapi/handlers_approvals.go` | Giải mã Vault DB Connection khi `dsnEnv == ""` trong `approvalsDecide` (`handlers_approvals.go:135`), giữ Maker-Checker (`Creator != Approver`) & `$1, $2` args, và hiển thị Preview giá trị cũ → mới trên UI. |
+| **P0-3: Siết Controlled Write 4-Eyes** | `pkg/sqlguard/write_preview.go`, `internal/httpapi/handlers_approvals.go` | Giải mã Vault DB Connection khi `dsnEnv == ""` trong `approvalsDecide` (`handlers_approvals.go:135`), giữ Maker-Checker (`Creator != Approver`) & `$1, $2` args, và hiển thị Preview giá trị cũ → mới trên UI. |
 | **P1-1: Upload `schema.sql` → Draft Pack & Schema Drift** | `execution/sqlguard/`, `internal/httpapi/`, `ui/web/` | Upload DDL `schema.sql` + Docs dự án sinh `Draft Pack`, auto-flag `sensitive_columns`, lint `0% LLM`, diff cảnh báo khi schema thay đổi. |
 | **P1-2: Unified Project Agent Onboarding Wizard** | `ui/web/src/components/operations/ProjectAgentStudioCard.tsx` | 1 luồng liên thông 4 bước: Nối DB/Schema → Nạp Docs dự án → Lint/Test/Publish Pack → Cấp `eais_ak_...`. |
 | **P2-1: Dọn tên hàm `Test*` pha tiếng Việt** | `core/pipeline/*_test.go`, `reliability/validation/*_test.go`, `observability/traces/*_test.go` | Đổi ~30+ hàm `Test*` còn pha tiếng Việt không dấu (vd: `TestBindClaimsNoBlocksOan`, `TestMeasureWriteChangAndNoNuotError`, `TestFormatTableLuotLoi`) sang 100% tiếng Anh; khóa thêm vào `.repo-gates.json`. |

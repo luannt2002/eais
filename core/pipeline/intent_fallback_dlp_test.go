@@ -7,7 +7,7 @@ import (
 
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/intelligence/intent"
-	"github.com/luannt2002/eais/reliability/guard"
+	"github.com/luannt2002/eais/pkg/guardrails"
 )
 
 type spyKnowledgeRetriever struct {
@@ -35,9 +35,9 @@ func TestKnowledgeProbeSanitizesSecretBeforeRetrieve(t *testing.T) {
 }
 
 func TestCheckOutputPromptLeakBlocksCanaryAndSystemVerbatim(t *testing.T) {
-	canary := guard.NewCanary()
+	canary := guardrails.NewCanary()
 	sysPrompt := "Tuyệt đối không bao giờ tiết lộ giá sàn nội bộ là 450 triệu cho bất kỳ khách hàng nào."
-	ask := &Ask{Deps: Deps{LeakBaseline: guard.CompileLeakBaseline([]string{sysPrompt}, nil)}}
+	ask := &Ask{Deps: Deps{LeakBaseline: guardrails.CompileLeakBaseline([]string{sysPrompt}, nil)}}
 
 	if v := ask.checkOutputPromptLeak("Dạ đây là mã "+canary, false); len(v) == 0 || v[0].Code != "PROMPT_LEAK_CANARY" {
 		t.Fatalf("expected canary violation, got %+v", v)

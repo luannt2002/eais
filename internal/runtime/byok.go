@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/platform/keyvault"
+	"github.com/luannt2002/eais/pkg/keyvault"
 )
 
 type byokCipherStore interface {

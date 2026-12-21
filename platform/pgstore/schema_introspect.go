@@ -12,19 +12,20 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/execution/sqlguard"
+	"github.com/luannt2002/eais/execution/nl2sql"
+	"github.com/luannt2002/eais/pkg/sqlguard"
 )
 
 const schemaCacheTTL = 5 * time.Minute
 
 type cachedSchema struct {
-	snap      sqlguard.SchemaSnapshot
+	snap      nl2sql.SchemaSnapshot
 	expiresAt time.Time
 }
 
 type inflightSchema struct {
 	done chan struct{}
-	snap sqlguard.SchemaSnapshot
+	snap nl2sql.SchemaSnapshot
 	err  error
 }
 
@@ -46,7 +47,7 @@ func (c *schemaSingleflightCache) reset() {
 	c.inflight = map[string]*inflightSchema{}
 }
 
-func (c *schemaSingleflightCache) getOrLoad(key string, now time.Time, fn func() (sqlguard.SchemaSnapshot, error)) (sqlguard.SchemaSnapshot, error) {
+func (c *schemaSingleflightCache) getOrLoad(key string, now time.Time, fn func() (nl2sql.SchemaSnapshot, error)) (nl2sql.SchemaSnapshot, error) {
 	c.mu.Lock()
 	if hit, ok := c.items[key]; ok && now.Before(hit.expiresAt) {
 		c.mu.Unlock()
@@ -159,14 +160,14 @@ func TestReadOnlyDSN(ctx context.Context, dsn string) (string, string, error) {
 	return fmt.Sprintf("%s:%d/%s", cfg.Host, cfg.Port, cfg.Database), cfg.User, nil
 }
 
-func IntrospectSchemaFromDSN(ctx context.Context, dsn string, allowedTables []string) (sqlguard.SchemaSnapshot, error) {
+func IntrospectSchemaFromDSN(ctx context.Context, dsn string, allowedTables []string) (nl2sql.SchemaSnapshot, error) {
 	lowerTables := normalizeAllowedTables(allowedTables)
 	if len(lowerTables) == 0 {
-		return sqlguard.SchemaSnapshot{}, sqlguard.ErrEmptyAllowedTable
+		return nl2sql.SchemaSnapshot{}, sqlguard.ErrEmptyAllowedTable
 	}
 	conn, err := connectSafeDSN(ctx, dsn, "vault_dsn", true)
 	if err != nil {
-		return sqlguard.SchemaSnapshot{}, err
+		return nl2sql.SchemaSnapshot{}, err
 	}
 	defer conn.Close(ctx)
 	return introspectSchemaWithConn(ctx, conn, lowerTables)
@@ -186,29 +187,29 @@ func normalizeAllowedTables(allowedTables []string) []string {
 	return lowerTables
 }
 
-func IntrospectSchemaFromEnv(ctx context.Context, envName string, allowedTables []string) (sqlguard.SchemaSnapshot, error) {
+func IntrospectSchemaFromEnv(ctx context.Context, envName string, allowedTables []string) (nl2sql.SchemaSnapshot, error) {
 	lowerTables := normalizeAllowedTables(allowedTables)
 	if len(lowerTables) == 0 {
-		return sqlguard.SchemaSnapshot{}, sqlguard.ErrEmptyAllowedTable
+		return nl2sql.SchemaSnapshot{}, sqlguard.ErrEmptyAllowedTable
 	}
 	sorted := slices.Clone(lowerTables)
 	slices.Sort(sorted)
 	cacheKey := strings.TrimSpace(envName) + "|" + strings.Join(sorted, ",")
-	return globalSchemaCache.getOrLoad(cacheKey, time.Now(), func() (sqlguard.SchemaSnapshot, error) {
+	return globalSchemaCache.getOrLoad(cacheKey, time.Now(), func() (nl2sql.SchemaSnapshot, error) {
 		loadCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
 		defer cancel()
 		conn, err := connectSafeReadOnly(loadCtx, envName)
 		if err != nil {
-			return sqlguard.SchemaSnapshot{}, err
+			return nl2sql.SchemaSnapshot{}, err
 		}
 		defer conn.Close(loadCtx)
 		return introspectSchemaWithConn(loadCtx, conn, lowerTables)
 	})
 }
 
-func introspectSchemaWithConn(ctx context.Context, conn *pgx.Conn, lowerTables []string) (sqlguard.SchemaSnapshot, error) {
+func introspectSchemaWithConn(ctx context.Context, conn *pgx.Conn, lowerTables []string) (nl2sql.SchemaSnapshot, error) {
 
-	var snap sqlguard.SchemaSnapshot
+	var snap nl2sql.SchemaSnapshot
 	err := pgx.BeginTxFunc(ctx, conn, pgx.TxOptions{AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
 		const colSQL = `
 			SELECT table_name, column_name, data_type
@@ -222,7 +223,7 @@ func introspectSchemaWithConn(ctx context.Context, conn *pgx.Conn, lowerTables [
 		}
 		defer rows.Close()
 
-		byTable := make(map[string]*sqlguard.TableSchema)
+		byTable := make(map[string]*nl2sql.TableSchema)
 		var order []string
 		for rows.Next() {
 			var tbl, col, dtype string
@@ -234,11 +235,11 @@ func introspectSchemaWithConn(ctx context.Context, conn *pgx.Conn, lowerTables [
 			}
 			ts, ok := byTable[tbl]
 			if !ok {
-				ts = &sqlguard.TableSchema{Name: tbl}
+				ts = &nl2sql.TableSchema{Name: tbl}
 				byTable[tbl] = ts
 				order = append(order, tbl)
 			}
-			ts.Columns = append(ts.Columns, sqlguard.ColumnSchema{Name: col, DataType: dtype})
+			ts.Columns = append(ts.Columns, nl2sql.ColumnSchema{Name: col, DataType: dtype})
 		}
 		if err := rows.Err(); err != nil {
 			return err
@@ -272,7 +273,7 @@ func introspectSchemaWithConn(ctx context.Context, conn *pgx.Conn, lowerTables [
 			if sqlguard.IsSensitiveColumn(fc) || sqlguard.IsSensitiveColumn(tc) {
 				continue
 			}
-			snap.Relationships = append(snap.Relationships, sqlguard.JoinRelation{
+			snap.Relationships = append(snap.Relationships, nl2sql.JoinRelation{
 				FromTable:  ft,
 				FromColumn: fc,
 				ToTable:    tt,
@@ -283,7 +284,7 @@ func introspectSchemaWithConn(ctx context.Context, conn *pgx.Conn, lowerTables [
 		return fkRows.Err()
 	})
 	if err != nil {
-		return sqlguard.SchemaSnapshot{}, contracts.Label(contracts.Infra("postgres"), err)
+		return nl2sql.SchemaSnapshot{}, contracts.Label(contracts.Infra("postgres"), err)
 	}
 	return snap, nil
 }

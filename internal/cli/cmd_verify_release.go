@@ -18,7 +18,7 @@ import (
 	"github.com/luannt2002/eais/intelligence/models"
 	irag "github.com/luannt2002/eais/intelligence/rag"
 	"github.com/luannt2002/eais/internal/runtime"
-	"github.com/luannt2002/eais/reliability/guard"
+	"github.com/luannt2002/eais/pkg/guardrails"
 )
 
 type releaseReportPayload struct {
@@ -248,7 +248,7 @@ func buildReleaseGateDeps(live bool, packDir string) (evalrag.SemanticGateDeps, 
 		Calibrator: retrieve.RelativePeakCalibrator{MinRawPeak: 0.005},
 	}
 	if rt != nil {
-		dlp, err := guard.NewDLPGuard(rt.Meta.DLPProfile, nil)
+		dlp, err := guardrails.NewDLPGuard(rt.Meta.DLPProfile, nil)
 		if err != nil {
 			return evalrag.SemanticGateDeps{}, "", err
 		}

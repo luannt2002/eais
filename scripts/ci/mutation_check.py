@@ -81,7 +81,7 @@ def run_with_overlay(pkg, abs_src, mutated_content, timeout_s=30):
 
 def main():
     ap = argparse.ArgumentParser(description="EAIS Isolated Go Mutation Testing Runner")
-    ap.add_argument("--pkg", required=True, help="Go package path (e.g. ./execution/sqlguard)")
+    ap.add_argument("--pkg", required=True, help="Go package path (e.g. ./pkg/sqlguard)")
     ap.add_argument("--file", required=True, help="Target Go production file inside package")
     ap.add_argument("--max-mutants", type=int, default=20, help="Maximum mutants to sample")
     ap.add_argument("--min-kill-rate", type=float, default=0.80, help="Minimum required kill rate (0.0..1.0)")

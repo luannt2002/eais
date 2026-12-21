@@ -19,7 +19,7 @@
 | 4 | DAG Planner có `agent: "code"` + `done_when` kiểm bằng code + `budget` theo subtask + `replan` + Single-Agent First | **PORT & ADAPT** | `core/planner/` *(mới)* | Chạy song song trước; **chưa xóa** `execution/workflow/` cũ cho tới khi `core/planner/` qua đủ cổng audit & benchmark. |
 | 5 | Token Economics & Execution Telemetry JSON chuẩn (`cached_input_tokens`, `usage_source`, `retry_of`, `tokens_used` vs `budget`) | **PORT** | `core/telemetry/` *(mới)* + hook ở `intelligence/models/` | Mọi lời gọi LLM (kể cả retry/replan/sub-agent) đều ghi vào telemetry; quét DLP để cấm lộ API key/SĐT. |
 | 6 | Parameter-Bound One-Time Confirmation Token (sửa tham số = hủy token, audit log) | **PORT** | `execution/confirmtoken/confirmtoken.go` *(mới)* | Chạy song song với `PGApprovalStore` (4-eyes enterprise): 4-eyes dùng cho lệnh nhạy cảm cần 2 người; ConfirmToken dùng cho user tự duyệt thao tác cam kết. |
-| 7 | Role-based PII Masking theo ownership ngay trong free-text ở tầng Data Service | **ADAPT** | `reliability/rolemask/rolemask.go` *(mới)* | Kết hợp Two-Stage DLP sẵn có (`dlp.go`) + quyền sở hữu bản ghi (`owner_id` / `role`) trước khi trả FE và trước khi đưa vào LLM. |
+| 7 | Role-based PII Masking theo ownership ngay trong free-text ở tầng Data Service | **ADAPT** | `pkg/guardrails/rolemask/rolemask.go` *(mới)* | Kết hợp Two-Stage DLP sẵn có (`dlp.go`) + quyền sở hữu bản ghi (`owner_id` / `role`) trước khi trả FE và trước khi đưa vào LLM. |
 | 8 | Built-in QA Harness (mock clock `+07:00`, `Phiên mới` giữ Brief vs `Reset`, đổi role, mã `task_id`, dataset Prompt Injection) | **PORT** | `core/qa/` *(mới, chỉ bật ở `dev/uat`)* | Tắt cứng khi `EAIS_ENV=prod`. Phục vụ UAT lặp lại được 100% và benchmark token trước/sau. |
 | 9 | BYOK chỉ giữ trong RAM | **ADAPT (Sandbox only)** | `internal/httpapi/` (chỉ chế độ playground/demo) | Production B2B của `eais` giữ nguyên AES-256-GCM key vault theo tenant. |
 | 10 | Khoảng cách Haversine `places`, mock 20 tin nhà thuê | **SKIP** | — | Đặc thù domain bất động sản; chỉ giữ nguyên tắc *"thiếu dữ liệu thì báo chưa có, cấm đoán mò"*. |
@@ -43,13 +43,13 @@
   - `missing` → `inferred` (khi suy ra gián tiếp) hoặc `confirmed` (khi user nêu rõ).
   - `inferred` → `confirmed` (khi user xác nhận hoặc nhắc lại cùng giá trị ở lượt sau).
   - **Luật mâu thuẫn:** Giá trị mới khác với giá trị đang ở trạng thái `confirmed` → **KHÔNG âm thầm ghi đè**; phát ra `Conflict{Key, OldValue, NewValue}` để lớp `core/policy` hỏi lại bằng 1 câu duy nhất.
-- **PII Exclusion:** Mọi giá trị trước khi lưu vào `WorkingBrief` phải qua `reliability/guard/dlp.go`; từ chối lưu SĐT, CCCD, email, STK, thẻ, secret.
+- **PII Exclusion:** Mọi giá trị trước khi lưu vào `WorkingBrief` phải qua `pkg/guardrails/dlp.go`; từ chối lưu SĐT, CCCD, email, STK, thẻ, secret.
 - **Working Turn Refs:** Lưu danh sách ID kết quả của lượt gần nhất (`last_result_refs`) ở session memory (xóa khi bấm `Phiên mới`, khác với `WorkingBrief` được giữ lại).
 
 **Checklist Phase 1:**
 - [ ] Tạo `core/brief/brief.go` định nghĩa `WorkingBrief`, `Slot`, `SlotStatus`, `Conflict`, state machine, TTL (`stale`), phát hiện mâu thuẫn, và giải nghĩa tham chiếu ngắn (`"thứ 2"`, `"cái vừa rồi"`).
 - [ ] Tạo `core/brief/service.go` (+ migration SQL `db/migrations/0005_working_briefs_and_confirm_tokens.sql` có `FORCE RLS`) và memory store cho unit test.
-- [ ] Gắn filter `reliability/guard/dlp.go` chặn PII trước khi ghi Brief và trước khi serialize đưa vào LLM prompt.
+- [ ] Gắn filter `pkg/guardrails/dlp.go` chặn PII trước khi ghi Brief và trước khi serialize đưa vào LLM prompt.
 - [ ] Mở REST API `GET / PATCH / DELETE /api/v1/brief` cho phép user xem, sửa, xóa từng tiêu chí.
 - [ ] Gắn feature flag `EAIS_ENABLE_WORKING_BRIEF=true` (mặc định `false` cho tới khi qua audit Phase 1).
 
@@ -135,14 +135,14 @@
     2. Tiêu thụ token nguyên tử (`UPDATE ... SET used_at = NOW() WHERE nonce = $1 AND used_at IS NULL` — chống replay/double-submit).
     3. Ghi `audit log` đầy đủ cho mọi hành động cam kết.
   - Song song: `TierFinancialLegal` vẫn đi qua `PGApprovalStore` (4-eyes) đã có sẵn của `eais`.
-- **Role-Based Free-Text Masking (`reliability/rolemask/rolemask.go`):**
+- **Role-Based Free-Text Masking (`pkg/guardrails/rolemask/rolemask.go`):**
   - Áp dụng ở tầng Data Service **trước khi trả về FE và trước khi gửi LLM**.
   - Với vai không phải `owner` của bản ghi (`row.owner_id != caller.user_id`): che mọi SĐT kể cả viết kèm dấu cách (`090 123 4567`), dấu chấm (`090.123.4567`), dấu gạch (`090-123-4567`), hoặc đầu `+84` → giữ 3 số đầu + 3 số cuối (`090****567`), **không phá nhầm giá tiền/mã đơn hàng** (dùng parser kiểm tra đầu số VN + độ dài chữ số thực).
   - **Luật bất biến:** LLM **không bao giờ** nhận SĐT đầy đủ, kể cả khi caller là `owner`.
 
 **Checklist Phase 4:**
 - [ ] Tạo `execution/confirmtoken/confirmtoken.go` (+ migration `db/migrations/0005_working_briefs_and_confirm_tokens.sql` có `FORCE RLS`) và nối API xác nhận/thực thi.
-- [ ] Tạo `reliability/rolemask/rolemask.go` xử lý chuẩn hóa & mask SĐT VN trong free-text theo `role` + `owner_id`.
+- [ ] Tạo `pkg/guardrails/rolemask/rolemask.go` xử lý chuẩn hóa & mask SĐT VN trong free-text theo `role` + `owner_id`.
 - [ ] Đảm bảo lớp serialize đưa vào LLM luôn gọi mask bất kể vai caller.
 
 ---
@@ -243,7 +243,7 @@ Quét AST/token tìm được 165 symbol exported có <= 1 lần xuất hiện t
 | Symbol | Nơi nối | Giá trị thực tế |
 |---|---|---|
 | `rolemask.Mask` | `core/pipeline/security_boundary.go` (`maskEvidenceForLLM`) + `core/pipeline/execute_knowledge.go` | Đảm bảo SĐT VN (kể cả cách, chấm, gạch, `+84`) trong câu hỏi **và** bằng chứng RAG không bao giờ đi vào `Model.Generate`, không mutate slice gốc. |
-| `rolemask.Mask` | `reliability/guard/tool_output.go` (`InspectToolOutput`) | Che SĐT VN lắt léo trong phản hồi tool/SQL/MCP ngay cả khi `dlp == nil`. |
+| `rolemask.Mask` | `pkg/guardrails/tool_output.go` (`InspectToolOutput`) | Che SĐT VN lắt léo trong phản hồi tool/SQL/MCP ngay cả khi `dlp == nil`. |
 | `pgstore.Store.FailStaleIngestJobs` | `internal/httpapi/serve.go` (boot loop theo tenant) | Đánh dấu `failed` các job ingest bị kẹt `running` > 15 phút sau khi worker crash/restart. |
 | `traces.ComputeHints` | `internal/httpapi/handlers_ops.go` (`traceGet`) | Trả kèm trường `hints` (omitempty) giúp chẩn đoán nhanh lượt chậm, trả lời dài, hoặc thiếu bằng chứng KB. |
 
@@ -255,4 +255,4 @@ Quét AST/token tìm được 165 symbol exported có <= 1 lần xuất hiện t
 
 ### 5.3 Đã dọn dẹp mã chưa nối production
 - Các khối độc lập chưa nối production (`core/planner`, `execution/workflow`, `chat_stream`, `write_guard`, các hàm fusion/cliff chưa dùng) đã được gỡ để giữ codebase gọn và dễ kiểm soát.
-- `execution/sqlguard/unit_cost.go` (`WithinUnitCostCeiling`) — giữ cho kiểm soát chi phí SQL.
+- `execution/nl2sql/unit_cost.go` (`WithinUnitCostCeiling`) — giữ cho kiểm soát chi phí SQL.

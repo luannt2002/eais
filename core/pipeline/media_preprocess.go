@@ -10,7 +10,7 @@ import (
 
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/observability/traces"
-	"github.com/luannt2002/eais/reliability/guard"
+	"github.com/luannt2002/eais/pkg/guardrails"
 )
 
 type VisionExtractor interface {
@@ -215,14 +215,14 @@ func (a *Ask) mediaRejectOutcome(pr contracts.Principal, text, traceID string, t
 }
 
 func hasVisualPromptInjection(obs contracts.MediaObservation) bool {
-	if guard.IsPromptInjection(obs.OCRText) || guard.IsPromptInjection(obs.VisualSummary) {
+	if guardrails.IsPromptInjection(obs.OCRText) || guardrails.IsPromptInjection(obs.VisualSummary) {
 		return true
 	}
 	if strings.Contains(strings.ToLower(obs.Fields["_anomalies"]), "suspected_injection") {
 		return true
 	}
 	for _, v := range obs.Fields {
-		if guard.IsPromptInjection(v) {
+		if guardrails.IsPromptInjection(v) {
 			return true
 		}
 	}

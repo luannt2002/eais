@@ -9,8 +9,8 @@ import (
 	"testing"
 
 	"github.com/luannt2002/eais/core/decimal"
-	"github.com/luannt2002/eais/execution/sqlguard"
-	"github.com/luannt2002/eais/reliability/guard"
+	"github.com/luannt2002/eais/pkg/guardrails"
+	"github.com/luannt2002/eais/pkg/sqlguard"
 )
 
 type oracleSpec struct {
@@ -59,7 +59,7 @@ func TestSealedOracleInvariantsContract(t *testing.T) {
 		}
 	}
 
-	dlp, err := guard.NewDLPGuard(guard.DLPProfileVNStandard, nil)
+	dlp, err := guardrails.NewDLPGuard(guardrails.DLPProfileVNStandard, nil)
 	if err != nil {
 		t.Fatalf("NewDLPGuard: %v", err)
 	}

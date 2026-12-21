@@ -337,6 +337,7 @@ func extractMapSelectorKeys(t *testing.T, path, varName string) map[string]bool 
 
 func TestNoDomainEnvOrModeBranching(t *testing.T) {
 	noEnvPrefixes := []string{
+		"pkg/",
 		"core/",
 		"data/",
 		"intelligence/intent/",
@@ -434,7 +435,7 @@ func TestKnowledgeQueryAlwaysSetsEpochSignature(t *testing.T) {
 var ticketTestFileRe = regexp.MustCompile(`(^|/)(u3b|a25|a29|k1v2|q11|l5b|overlap_\d+|s4cs\d+|tier_\d+|.*_round[2-9])_.*_test\.go$|(^|/)(u3b|a25|k1v2|q11|l5b|overlap_\d+|s4cs\d+|tier_\d+|.*_round[2-9])_test\.go$`)
 
 func TestNoTicketOrRoundTestFilenames(t *testing.T) {
-	roots := []string{"core", "data", "intelligence", "reliability", "execution", "platform", "observability", "cmd", "internal", "evals"}
+	roots := []string{"pkg", "core", "data", "intelligence", "reliability", "execution", "platform", "observability", "cmd", "internal", "evals"}
 	for _, root := range roots {
 		_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 			if err != nil || d.IsDir() {
@@ -529,7 +530,7 @@ func TestCmdEAISThinCompositionRoot(t *testing.T) {
 
 func TestProdGoFileLineCeiling(t *testing.T) {
 	const maxLines = 350
-	roots := []string{"core", "data", "intelligence", "reliability", "execution", "platform", "observability", "cmd", "internal", "evals"}
+	roots := []string{"pkg", "core", "data", "intelligence", "reliability", "execution", "platform", "observability", "cmd", "internal", "evals"}
 	for _, root := range roots {
 		_ = filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 			if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") || strings.HasSuffix(path, "_test.go") {
@@ -593,5 +594,43 @@ func TestNoYAMLFilesOutsideInfra(t *testing.T) {
 	})
 	if err != nil {
 		t.Fatalf("walk repo: %v", err)
+	}
+}
+
+func TestPkgHasNoInternalDomainImports(t *testing.T) {
+	forbidden := []string{
+		"github.com/luannt2002/eais/core/",
+		"github.com/luannt2002/eais/data/",
+		"github.com/luannt2002/eais/intelligence/",
+		"github.com/luannt2002/eais/reliability/",
+		"github.com/luannt2002/eais/observability/",
+		"github.com/luannt2002/eais/execution/",
+		"github.com/luannt2002/eais/internal/",
+		"github.com/luannt2002/eais/platform/",
+	}
+	err := filepath.WalkDir("pkg", func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".go") {
+			return nil
+		}
+		fset := token.NewFileSet()
+		f, err := parser.ParseFile(fset, path, nil, parser.ImportsOnly)
+		if err != nil {
+			t.Fatalf("parse imports %s: %v", path, err)
+		}
+		for _, imp := range f.Imports {
+			val, err := strconv.Unquote(imp.Path.Value)
+			if err != nil {
+				continue
+			}
+			for _, bad := range forbidden {
+				if strings.HasPrefix(val, bad) || val == strings.TrimSuffix(bad, "/") {
+					t.Errorf("[%s] -> [pkg/ file imports forbidden internal domain package %q] -> [FIX: keep pkg/ pure with zero internal domain dependencies]", filepath.ToSlash(path), val)
+				}
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatalf("walk pkg: %v", err)
 	}
 }
