@@ -15,9 +15,29 @@ import (
 )
 
 const (
-	DefaultPDFTimeout = 30 * time.Second
-	maxPDFOutputBytes = 32 << 20
+	DefaultPDFTimeout  = 30 * time.Second
+	maxPDFOutputBytes  = 32 << 20
+	maxPDFStderrBytes  = 64 << 10
 )
+
+type limitedBuffer struct {
+	buf   bytes.Buffer
+	limit int
+}
+
+func (l *limitedBuffer) Write(p []byte) (int, error) {
+	rem := l.limit - l.buf.Len()
+	if rem > 0 {
+		if len(p) > rem {
+			_, _ = l.buf.Write(p[:rem])
+		} else {
+			_, _ = l.buf.Write(p)
+		}
+	}
+	return len(p), nil
+}
+
+func (l *limitedBuffer) String() string { return l.buf.String() }
 
 type TextExtractor interface {
 	PDFText(path string) (string, error)
@@ -46,8 +66,8 @@ func (p PdfToText) PDFTextContext(ctx context.Context, path string) (string, err
 	if err != nil {
 		return "", contracts.Label(contracts.Infra("pdftotext"), fmt.Errorf("pdftotext %s: %w", path, err))
 	}
-	var stderr bytes.Buffer
-	cmd.Stderr = &stderr
+	stderr := &limitedBuffer{limit: maxPDFStderrBytes}
+	cmd.Stderr = stderr
 	if err := cmd.Start(); err != nil {
 		return "", contracts.Label(contracts.Infra("pdftotext"), fmt.Errorf("pdftotext %s: %w", path, err))
 	}

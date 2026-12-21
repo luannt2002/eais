@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"github.com/luannt2002/eais/internal/runtime"
-	"io"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -100,8 +99,14 @@ func (s *server) uploadDocument(w http.ResponseWriter, r *http.Request, pr contr
 		writeJSON(w, http.StatusForbidden, errBody{Error: "vai của bạn không được phép tải lên tài liệu", Fault: contracts.FaultPolicy})
 		return
 	}
+	releaseGlobal, okSlot := tryAcquireUploadSlot()
+	if !okSlot {
+		writeJSON(w, http.StatusTooManyRequests, errBody{Error: "máy chủ đang bận xử lý tải lên; thử lại sau", Fault: contracts.FaultData})
+		return
+	}
 	tmu := s.tenantIngestMutex(pr.TenantID)
 	if !tmu.TryLock() {
+		releaseGlobal()
 		writeJSON(w, http.StatusConflict, errBody{Error: "đang có một lần nạp hoặc tải lên khác; thử lại sau", Fault: contracts.FaultData})
 		return
 	}
@@ -109,38 +114,32 @@ func (s *server) uploadDocument(w http.ResponseWriter, r *http.Request, pr contr
 	defer func() {
 		if unlockSync {
 			tmu.Unlock()
+			releaseGlobal()
 		}
 	}()
 
-	r.Body = http.MaxBytesReader(w, r.Body, maxUploadBytes+64*1024)
-	if err := r.ParseMultipartForm(maxUploadBytes); err != nil {
-		var maxErr *http.MaxBytesError
-		if errors.As(err, &maxErr) {
-			writeJSON(w, http.StatusRequestEntityTooLarge, errBody{Error: "tệp tải lên vượt quá giới hạn 20MB", Fault: contracts.FaultInput})
-			return
+	streamed, streamErr := streamMultipartUpload(w, r, maxUploadBytes)
+	if streamErr != nil {
+		switch {
+		case errors.Is(streamErr, errUploadTooLarge):
+			writeJSON(w, http.StatusRequestEntityTooLarge, errBody{Error: streamErr.Error(), Fault: contracts.FaultInput})
+		case errors.Is(streamErr, errUploadMissingFile), errors.Is(streamErr, errUploadNotMultipart):
+			writeJSON(w, http.StatusBadRequest, errBody{Error: streamErr.Error(), Fault: contracts.FaultInput})
+		default:
+			writeJSON(w, http.StatusInternalServerError, errBody{Error: "lỗi lưu tạm tệp tải lên", Fault: contracts.FaultCode})
 		}
-		writeJSON(w, http.StatusBadRequest, errBody{Error: "yêu cầu phải là multipart/form-data chứa trường file (tối đa 20MB)", Fault: contracts.FaultInput})
 		return
 	}
-	defer func() {
-		if r.MultipartForm != nil {
-			_ = r.MultipartForm.RemoveAll()
-		}
-	}()
-	f, hdr, err := r.FormFile("file")
+	defer streamed.Cleanup()
+
+	data, err := os.ReadFile(streamed.TempPath)
 	if err != nil {
-		writeJSON(w, http.StatusBadRequest, errBody{Error: "thiếu trường file trong yêu cầu tải lên", Fault: contracts.FaultInput})
+		writeJSON(w, http.StatusInternalServerError, errBody{Error: "không đọc được tệp tạm tải lên", Fault: contracts.FaultCode})
 		return
 	}
-	defer f.Close()
+	filename := streamed.Filename
 
-	data, err := io.ReadAll(io.LimitReader(f, maxUploadBytes+1))
-	if err != nil || len(data) > maxUploadBytes {
-		writeJSON(w, http.StatusRequestEntityTooLarge, errBody{Error: "tệp tải lên vượt quá giới hạn 20MB", Fault: contracts.FaultInput})
-		return
-	}
-
-	job, err := s.jobs.Create(pr.TenantID, hdr.Filename)
+	job, err := s.jobs.Create(pr.TenantID, filename)
 	if err != nil {
 		fault, msg := traces.SanitizeError(err)
 		writeJSON(w, contracts.HTTPStatus(err), errBody{Error: msg, Fault: publicFault(fault)})
@@ -152,7 +151,7 @@ func (s *server) uploadDocument(w http.ResponseWriter, r *http.Request, pr contr
 	parser := runtime.BuildTieredParser(s.enterpriseCfg, func(p string) (string, error) {
 		return pdfReader.PDFTextContext(r.Context(), p)
 	})
-	md, dryRunRep, err := parser.Parse(r.Context(), hdr.Filename, data)
+	md, dryRunRep, err := parser.Parse(r.Context(), filename, data)
 	if err != nil {
 		s.jobs.MarkFailed(pr.TenantID, job.ID, err.Error())
 		writeJSON(w, http.StatusBadRequest, errBody{Error: err.Error(), Fault: contracts.FaultInput})
@@ -179,8 +178,8 @@ func (s *server) uploadDocument(w http.ResponseWriter, r *http.Request, pr contr
 		return
 	}
 
-	validFrom := strings.TrimSpace(r.FormValue("valid_from"))
-	validTo := strings.TrimSpace(r.FormValue("valid_to"))
+	validFrom := streamed.ValidFrom
+	validTo := streamed.ValidTo
 	if validFrom != "" || validTo != "" {
 		withFM, fmErr := rag.WithBiTemporalFrontmatter(md, validFrom, validTo)
 		if fmErr != nil {
@@ -190,7 +189,7 @@ func (s *server) uploadDocument(w http.ResponseWriter, r *http.Request, pr contr
 		}
 		md = withFM
 	}
-	docStem := sanitizeDocStem(hdr.Filename)
+	docStem := sanitizeDocStem(filename)
 	if strings.EqualFold(strings.TrimSpace(r.URL.Query().Get("async")), "true") {
 		unlockSync = false
 		go func() {
@@ -199,6 +198,7 @@ func (s *server) uploadDocument(w http.ResponseWriter, r *http.Request, pr contr
 					s.jobs.MarkFailed(pr.TenantID, job.ID, "async ingest panicked")
 				}
 				tmu.Unlock()
+				releaseGlobal()
 			}()
 			bgCtx, bgCancel := context.WithTimeout(context.Background(), ingestTimeout)
 			defer bgCancel()
