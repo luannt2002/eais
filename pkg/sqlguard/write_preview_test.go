@@ -23,6 +23,47 @@ func TestValidateApprovedWriteSQLInvariants(t *testing.T) {
 	if err := ValidateApprovedWriteSQL("UPDATE orders SET status = 'active' WHERE id = 1; DROP TABLE orders", "orders"); !errors.Is(err, ErrMultipleStmt) {
 		t.Fatalf("expected multi-statement to fail, got %v", err)
 	}
+	if err := ValidateApprovedWriteSQL("UPDATE orders SET status = 'active' WHERE id = $1"); !errors.Is(err, ErrEmptyAllowedTable) {
+		t.Fatalf("expected empty allowed_tables to fail, got %v", err)
+	}
+}
+
+func TestBuildScopedWritePreviewRejectsUnknownPlaceholderAndNoRecursiveReplace(t *testing.T) {
+	spec := WriteTemplateSpec{
+		ID:            "upd_note",
+		Name:          "Update note",
+		WriteSQL:      "UPDATE orders SET note = {{note}}, status = {{status}} WHERE id = {{id}}",
+		AllowedTables: []string{"orders"},
+		Parameters: []SQLTemplateParam{
+			{Name: "id", Type: "int", Required: true},
+			{Name: "note", Type: "string", Required: true},
+			{Name: "status", Type: "string", Required: true},
+		},
+	}
+	prev, err := BuildScopedWritePreview(
+		context.Background(),
+		WritePolicyTemplatedWithApproval,
+		spec,
+		map[string]string{"id": "7", "note": "literal-{{status}}", "status": "done"},
+		nil,
+		nil,
+	)
+	if err != nil {
+		t.Fatalf("BuildScopedWritePreview: %v", err)
+	}
+	if len(prev.WriteArgs) != 3 || prev.WriteArgs[1] != "literal-{{status}}" {
+		t.Fatalf("expected value containing placeholder syntax preserved literally, got %#v", prev.WriteArgs)
+	}
+	badSpec := WriteTemplateSpec{
+		ID:            "bad_ph",
+		Name:          "Unknown placeholder",
+		WriteSQL:      "UPDATE orders SET status = {{ghost}} WHERE id = {{id}}",
+		AllowedTables: []string{"orders"},
+		Parameters:    []SQLTemplateParam{{Name: "id", Type: "int", Required: true}},
+	}
+	if _, err := BuildScopedWritePreview(context.Background(), WritePolicyTemplatedWithApproval, badSpec, map[string]string{"id": "1"}, nil, nil); err == nil {
+		t.Fatalf("expected unknown placeholder to fail")
+	}
 }
 
 func TestBuildScopedWritePreviewParameterizedAndRowScoped(t *testing.T) {

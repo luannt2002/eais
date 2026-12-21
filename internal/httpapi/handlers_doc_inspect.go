@@ -18,10 +18,42 @@ type documentInspectorStore interface {
 	ListVectorStats(ctx context.Context) ([]pgstore.VectorSpaceStats, error)
 }
 
+func (s *server) documentsList(w http.ResponseWriter, r *http.Request, pr contracts.Principal) {
+	if _, ok := s.appFor(pr); !ok {
+		writeJSON(w, http.StatusForbidden, errBody{Error: "tenant chưa được nạp trên máy chủ", Fault: contracts.FaultPolicy})
+		return
+	}
+	if !requireDelegatedScope(w, pr, "documents.read", "knowledge.read") {
+		return
+	}
+	dl, ok := any(s.st).(documentLister)
+	if !ok {
+		writeJSON(w, http.StatusOK, map[string]any{"documents": []pgstore.DocumentSummary{}})
+		return
+	}
+	docs, err := dl.ListDocuments(contracts.WithTenant(r.Context(), pr.TenantID))
+	if err != nil {
+		fault, msg := traces.SanitizeError(err)
+		writeJSON(w, contracts.HTTPStatus(err), errBody{Error: msg, Fault: publicFault(fault)})
+		return
+	}
+	full := s.fullAccess(pr)
+	filtered := make([]pgstore.DocumentSummary, 0, len(docs))
+	for _, d := range docs {
+		if canReadDocumentACL(pr, d.ACL, full) {
+			filtered = append(filtered, d)
+		}
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"documents": filtered})
+}
+
 func (s *server) documentInspect(w http.ResponseWriter, r *http.Request, pr contracts.Principal) {
 	a, ok := s.appFor(pr)
 	if !ok {
 		writeJSON(w, http.StatusForbidden, errBody{Error: "tenant chưa được nạp trên máy chủ", Fault: contracts.FaultPolicy})
+		return
+	}
+	if !requireDelegatedScope(w, pr, "documents.read", "knowledge.read") {
 		return
 	}
 	st, ok := any(s.st).(documentInspectorStore)

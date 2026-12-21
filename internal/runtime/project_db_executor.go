@@ -86,7 +86,7 @@ func hasSQLReadScope(pr contracts.Principal) bool {
 	}
 	for _, sc := range pr.ActedBy.Scopes {
 		switch strings.ToLower(strings.TrimSpace(sc)) {
-		case "sql.read", "metrics.read":
+		case contracts.ScopeInheritAll, "sql.read", "metrics.read":
 			return true
 		}
 	}
@@ -175,9 +175,15 @@ func (e *ProjectDBExecutor) TryStructuredQuery(ctx context.Context, pr contracts
 		if plan.SummaryText != "" {
 			return true, plan.SummaryText, nil
 		}
-		return true, fmt.Sprintf("%s (rows=%d)\nSQL: %s", plan.HumanLogic, plan.RowCount, plan.SQL), nil
+		if strings.TrimSpace(plan.HumanLogic) != "" {
+			return true, fmt.Sprintf("%s (%d dòng dữ liệu)", plan.HumanLogic, plan.RowCount), nil
+		}
+		return true, fmt.Sprintf("Đã truy vấn dữ liệu thành công (%d dòng dữ liệu)", plan.RowCount), nil
 	case "ready":
-		return true, fmt.Sprintf("%s\nSQL: %s", plan.HumanLogic, plan.SQL), nil
+		if strings.TrimSpace(plan.HumanLogic) != "" {
+			return true, plan.HumanLogic, nil
+		}
+		return true, "Đã lập kế hoạch truy vấn dữ liệu cấu trúc.", nil
 	}
 	return false, "", nil
 }

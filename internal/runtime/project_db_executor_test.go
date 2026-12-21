@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -34,10 +35,14 @@ func (f *fakeSQLPackReader) RecordSQLAudit(_ context.Context, _ contracts.Tenant
 type stubExecRunner struct {
 	called int
 	rows   []map[string]any
+	err    error
 }
 
 func (r *stubExecRunner) QueryReadOnly(_ context.Context, _ string) ([]string, []map[string]any, error) {
 	r.called++
+	if r.err != nil {
+		return nil, nil, r.err
+	}
 	return []string{"total"}, r.rows, nil
 }
 
@@ -173,5 +178,67 @@ func TestProjectDBExecutorRowScopeAndTemplateExecutionParity(t *testing.T) {
 	handledTpl, ansTpl, err := exec.TryStructuredQuery(context.Background(), pr, "s-tpl", "dem bot")
 	if err != nil || !handledTpl || runner.called != 1 || !strings.Contains(ansTpl, "12") {
 		t.Fatalf("expected template-first execution via runner, got handled=%v ans=%q called=%d err=%v", handledTpl, ansTpl, runner.called, err)
+	}
+}
+
+func TestProjectDBExecutorScopeErrorsAndNoRawSQLLeak(t *testing.T) {
+	reader := &fakeSQLPackReader{
+		pack: nl2sql.SQLPack{
+			Tenant:        "tenant-1",
+			AllowedTables: []string{"bot"},
+			TablesSemantic: []nl2sql.TableSchema{
+				{Name: "bot", Columns: []nl2sql.ColumnSchema{{Name: "id", DataType: "bigint"}}},
+			},
+		},
+		templates: []nl2sql.SQLReportTemplate{
+			{
+				ID:            "cnt_bots",
+				Name:          "dem bot",
+				AllowedTables: []string{"bot"},
+				SQLTemplate:   "SELECT COUNT(*) AS total FROM bot",
+			},
+		},
+		sessions: map[string]nl2sql.SQLSessionState{},
+	}
+
+	failRunner := &stubExecRunner{err: errors.New("connection refused")}
+	exec := &ProjectDBExecutor{
+		st:     reader,
+		model:  fakeSQLGateway{sql: "SELECT COUNT(*) AS total FROM bot"},
+		runner: failRunner,
+	}
+
+	deniedDelegated := contracts.Principal{
+		ID:       "user-1",
+		TenantID: "tenant-1",
+		Kind:     contracts.PrincipalUser,
+		ActedBy:  &contracts.Actor{ID: "ak-docs", Kind: contracts.PrincipalAgent, Scopes: []string{"documents.read"}},
+	}
+	handled, _, err := exec.TryStructuredQuery(context.Background(), deniedDelegated, "s-scope", "dem bot")
+	if err != nil || handled || failRunner.called != 0 {
+		t.Fatalf("expected delegated key without sql.read blocked, got handled=%v called=%d err=%v", handled, failRunner.called, err)
+	}
+
+	allowedDelegated := contracts.Principal{
+		ID:       "user-1",
+		TenantID: "tenant-1",
+		Kind:     contracts.PrincipalUser,
+		ActedBy:  &contracts.Actor{ID: "ak-sql", Kind: contracts.PrincipalAgent, Scopes: []string{"sql.read"}},
+	}
+	handledErr, _, qerr := exec.TryStructuredQuery(context.Background(), allowedDelegated, "s-err", "dem bot")
+	if !handledErr || qerr == nil || !strings.Contains(qerr.Error(), "connection refused") {
+		t.Fatalf("expected runner error propagated (not swallowed), got handled=%v err=%v", handledErr, qerr)
+	}
+
+	dryExec := &ProjectDBExecutor{
+		st:    reader,
+		model: fakeSQLGateway{sql: "SELECT COUNT(*) AS total FROM bot"},
+	}
+	handledReady, readyAns, err := dryExec.TryStructuredQuery(context.Background(), allowedDelegated, "s-ready", "bao nhieu bot")
+	if err != nil || !handledReady {
+		t.Fatalf("expected ready plan handled, got handled=%v err=%v", handledReady, err)
+	}
+	if strings.Contains(readyAns, "SQL:") || strings.Contains(readyAns, "SELECT COUNT") {
+		t.Fatalf("must not leak raw SQL into chat answer, got %q", readyAns)
 	}
 }

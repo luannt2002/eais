@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -77,32 +78,65 @@ func (s *server) confirmIssue(w http.ResponseWriter, r *http.Request, pr contrac
 	writeJSON(w, http.StatusOK, map[string]any{"token": tok, "expires_at": exp.UTC()})
 }
 
+func mapConfirmErr(err error) (int, string, bool) {
+	switch {
+	case errors.Is(err, approvals.ErrParamsChanged):
+		return http.StatusConflict, "tham số đã đổi — cần xác nhận lại", true
+	case errors.Is(err, approvals.ErrExpired):
+		return http.StatusGone, "token hết hạn", true
+	case errors.Is(err, approvals.ErrContext):
+		return http.StatusForbidden, "token không thuộc người dùng/hành động này", true
+	case errors.Is(err, approvals.ErrMalformed):
+		return http.StatusBadRequest, "token sai định dạng", true
+	case errors.Is(err, approvals.ErrUnknown):
+		return http.StatusNotFound, "token không tồn tại hoặc đã dùng", true
+	default:
+		return 0, "", false
+	}
+}
+
 func (s *server) confirmRedeem(w http.ResponseWriter, r *http.Request, pr contracts.Principal) {
 	svc, in, bind, ok := s.confirmPrepare(w, r, pr)
 	if !ok {
 		return
 	}
-	err := svc.Redeem(r.Context(), in.Token, bind)
-	status, msg := http.StatusOK, ""
-	switch {
-	case err == nil:
-	case errors.Is(err, approvals.ErrParamsChanged):
-		status, msg = http.StatusConflict, "tham số đã đổi — cần xác nhận lại"
-	case errors.Is(err, approvals.ErrExpired):
-		status, msg = http.StatusGone, "token hết hạn"
-	case errors.Is(err, approvals.ErrContext):
-		status, msg = http.StatusForbidden, "token không thuộc người dùng/hành động này"
-	case errors.Is(err, approvals.ErrMalformed):
-		status, msg = http.StatusBadRequest, "token sai định dạng"
-	case errors.Is(err, approvals.ErrUnknown):
-		status, msg = http.StatusNotFound, "token không tồn tại hoặc đã dùng"
-	default:
+	var execOut any
+	var execFailed bool
+	err := svc.ConfirmAndExecute(r.Context(), in.Token, bind, func(ctx context.Context) error {
+		if toolName, isTool := strings.CutPrefix(in.Action, "tool.execute:"); isTool && strings.TrimSpace(toolName) != "" {
+			if !s.fullAccess(pr) {
+				execFailed = true
+				return contracts.Errorf(contracts.FaultPolicy, "cần quyền quản trị toàn phạm vi để thực thi công cụ")
+			}
+			argsRaw, _ := in.Params["arguments"].(string)
+			out, terr := s.executeApprovedTool(ctx, pr.TenantID, strings.TrimSpace(toolName), argsRaw)
+			if terr != nil {
+				execFailed = true
+				return terr
+			}
+			execOut = out
+		}
+		s.recordAudit(ctx, pr.TenantID, uuid.NewString(), "confirm.executed", map[string]any{
+			"actor":  pr.ID,
+			"action": in.Action,
+		}, time.Now().UTC())
+		return nil
+	})
+	if err != nil {
+		if status, msg, known := mapConfirmErr(err); known {
+			writeJSON(w, status, errBody{Error: msg, Fault: contracts.FaultPolicy})
+			return
+		}
+		if execFailed {
+			writeJSON(w, contracts.HTTPStatus(err), errBody{Error: err.Error(), Fault: contracts.FaultPolicy})
+			return
+		}
 		s.briefFail(w, err)
 		return
 	}
-	if err != nil {
-		writeJSON(w, status, errBody{Error: msg, Fault: contracts.FaultPolicy})
-		return
+	resp := map[string]any{"confirmed": true}
+	if execOut != nil {
+		resp["execution"] = execOut
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"confirmed": true})
+	writeJSON(w, http.StatusOK, resp)
 }

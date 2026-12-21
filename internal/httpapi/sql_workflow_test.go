@@ -275,12 +275,28 @@ func TestLoadSQLPricingFromEnvAndEnrichDiagnostic(t *testing.T) {
 			return ""
 		}
 	})
-	if p.promptPer1M != "0.10" || p.completionPer1M != defaultSQLCompletionCostPer1M {
+	if p.promptPer1M != "0.10" || p.completionPer1M != "" {
 		t.Fatalf("unexpected pricing from env: %+v", p)
 	}
+	diagMissing := &nl2sql.SQLDiagnostic{}
+	enrichSQLDiagnostic(diagMissing, contracts.Usage{InputTokens: 1000, OutputTokens: 500}, p)
+	if diagMissing.Tokens != 1500 || diagMissing.CostUSD != "" {
+		t.Fatalf("expected no hardcoded cost when completion rate missing, got %+v", diagMissing)
+	}
+
+	pFull := loadSQLPricingFromEnv(func(k string) string {
+		switch k {
+		case "EAIS_SQL_PROMPT_COST_PER_1M":
+			return "0.20"
+		case "EAIS_SQL_COMPLETION_COST_PER_1M":
+			return "0.80"
+		default:
+			return ""
+		}
+	})
 	diag := &nl2sql.SQLDiagnostic{}
-	enrichSQLDiagnostic(diag, contracts.Usage{InputTokens: 1000, OutputTokens: 500}, p)
-	if diag.Tokens != 1500 || diag.CostUSD != "0.000400" {
+	enrichSQLDiagnostic(diag, contracts.Usage{InputTokens: 1000, OutputTokens: 500}, pFull)
+	if diag.Tokens != 1500 || diag.CostUSD != "0.000600" {
 		t.Fatalf("unexpected enriched diagnostic: %+v", diag)
 	}
 }

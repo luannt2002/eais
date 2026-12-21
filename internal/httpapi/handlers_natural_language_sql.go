@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"math/big"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -190,29 +191,49 @@ type sqlCostPricing struct {
 	completionPer1M string
 }
 
-const (
-	defaultSQLPromptCostPer1M     = "0.15"
-	defaultSQLCompletionCostPer1M = "0.60"
-)
+type modelPricingLookupStore interface {
+	GetModelPricing(ctx context.Context, modelID string) (pgstore.ModelPricing, bool, error)
+}
 
 func loadSQLPricingFromEnv(getenv func(string) string) sqlCostPricing {
-	pick := func(key, def string) string {
+	pick := func(key string) string {
 		if getenv == nil {
-			return def
+			return ""
 		}
 		raw := strings.TrimSpace(getenv(key))
 		if raw == "" {
-			return def
+			return ""
 		}
 		if r, ok := new(big.Rat).SetString(raw); ok && r.Sign() >= 0 {
 			return raw
 		}
-		return def
+		return ""
 	}
 	return sqlCostPricing{
-		promptPer1M:     pick("EAIS_SQL_PROMPT_COST_PER_1M", defaultSQLPromptCostPer1M),
-		completionPer1M: pick("EAIS_SQL_COMPLETION_COST_PER_1M", defaultSQLCompletionCostPer1M),
+		promptPer1M:     pick("EAIS_SQL_PROMPT_COST_PER_1M"),
+		completionPer1M: pick("EAIS_SQL_COMPLETION_COST_PER_1M"),
 	}
+}
+
+func (s *server) resolveSQLPricing(ctx context.Context, modelID string) sqlCostPricing {
+	if s == nil {
+		return sqlCostPricing{}
+	}
+	if ps, ok := any(s.st).(modelPricingLookupStore); ok && ps != nil {
+		candidates := []string{strings.TrimSpace(modelID), "sql", "default"}
+		for _, id := range candidates {
+			if id == "" {
+				continue
+			}
+			if row, found, err := ps.GetModelPricing(ctx, id); err == nil && found {
+				return sqlCostPricing{
+					promptPer1M:     strconv.FormatFloat(row.InputPer1MUSD, 'f', -1, 64),
+					completionPer1M: strconv.FormatFloat(row.OutputPer1MUSD, 'f', -1, 64),
+				}
+			}
+		}
+	}
+	return s.sqlPricing
 }
 
 func enrichSQLDiagnostic(diag *nl2sql.SQLDiagnostic, usage contracts.Usage, pricing sqlCostPricing) {
@@ -220,16 +241,11 @@ func enrichSQLDiagnostic(diag *nl2sql.SQLDiagnostic, usage contracts.Usage, pric
 	if diag == nil || total <= 0 {
 		return
 	}
-	pRate := pricing.promptPer1M
-	if pRate == "" {
-		pRate = defaultSQLPromptCostPer1M
-	}
-	cRate := pricing.completionPer1M
-	if cRate == "" {
-		cRate = defaultSQLCompletionCostPer1M
-	}
 	diag.Tokens = total
-	if cost, ok := nl2sql.EstimateSQLRequestCostUSD(usage.InputTokens, usage.OutputTokens, pRate, cRate); ok {
+	if pricing.promptPer1M == "" || pricing.completionPer1M == "" {
+		return
+	}
+	if cost, ok := nl2sql.EstimateSQLRequestCostUSD(usage.InputTokens, usage.OutputTokens, pricing.promptPer1M, pricing.completionPer1M); ok {
 		diag.CostUSD = cost
 	}
 }

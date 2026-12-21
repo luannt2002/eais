@@ -87,7 +87,11 @@ func (a *Ask) execStaticTemplate(ctx context.Context, rc *routeExecContext) erro
 }
 
 func (a *Ask) execMetricOrHybrid(ctx context.Context, rc *routeExecContext) error {
-	if err := a.answerMetric(ctx, rc.tr, rc.now, rc.plan, rc.in, rc.names, rc.plan.Intent, rc.resp, rc.vars, rc.why); err != nil {
+	if isStructuredQueryPlan(rc.plan) {
+		if err := a.execStructuredQuery(ctx, rc); err != nil {
+			return err
+		}
+	} else if err := a.answerMetric(ctx, rc.tr, rc.now, rc.plan, rc.in, rc.names, rc.plan.Intent, rc.resp, rc.vars, rc.why); err != nil {
 		return err
 	}
 	if rc.plan.Route != contracts.RouteHybrid {

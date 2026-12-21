@@ -162,45 +162,17 @@ func (a *Ask) Handle(ctx context.Context, pr contracts.Principal, req contracts.
 		return Outcome{}, err
 	}
 
-	plan, err := a.routeWithLineage(ctx, tr, pr, cls, in, res, fl, traceID)
+	plan, err := a.routeWithLineage(ctx, tr, pr, cls, in, res, fl, traceID, len(mediaPrep.observations))
 	if err != nil {
 		return Outcome{}, err
 	}
 	routed := plan
 
 	cc := a.applyClaimChecks(&plan, in, res, cls, now)
-	a.applyDocsOnlyFallback(&plan)
-	if len(mediaPrep.observations) > 0 && a.Deps.Knowledge != nil && plan.Route == contracts.RouteReject && plan.Outcome == contracts.OutcomeOutOfScope {
-		plan.Route = contracts.RouteRAG
-		plan.Outcome = contracts.OutcomeResolved
-		plan.Template = "knowledge_answer"
-	}
 
 	reader := a.RT.Policy.Holding(pr, policy.CapMetricsRead)
 	var ci clarifyInfo
 	vars := map[string]string{"reason": plan.Reason}
-
-	if a.Deps.StructuredQuery != nil && plan.Route == contracts.RouteReject && plan.Outcome == contracts.OutcomeOutOfScope {
-		if handled, ans, serr := a.Deps.StructuredQuery.TryStructuredQuery(ctx, pr, req.ConversationID, effectiveText); serr != nil {
-			return Outcome{}, serr
-		} else if handled {
-			checked := guardrails.InspectToolOutput(ans, a.Deps.DLP)
-			if checked.Blocked {
-				plan.Route = contracts.RouteReject
-				plan.Outcome = contracts.OutcomeOutOfScope
-			} else {
-				plan.Route = contracts.RouteTool
-				plan.Outcome = contracts.OutcomeResolved
-				resp := contracts.AskResponse{
-					Answer: checked.Clean, Outcome: contracts.OutcomeResolved, Route: contracts.RouteTool,
-					Intent: plan.Intent.Name, Observations: mediaPrep.observations,
-					Verdict:     contracts.Verdict{Pass: true, Action: contracts.ActionAccept},
-					PackVersion: a.RT.PackVersion, TraceID: traceID,
-				}
-				return a.finalizeOutcome(ctx, tr, now, pr, reader, req, in, res, cls, routed, plan, resp, mediaPrep, ci, why, led, fl, traceID), nil
-			}
-		}
-	}
 
 	resp := contracts.AskResponse{
 		Route: plan.Route, Outcome: plan.Outcome, Intent: plan.Intent.Name, Observations: mediaPrep.observations, PackVersion: a.RT.PackVersion, TraceID: traceID,

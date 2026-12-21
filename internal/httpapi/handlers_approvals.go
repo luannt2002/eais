@@ -158,9 +158,11 @@ func (s *server) execApprovedSQLWriteAction(ctx context.Context, pr contracts.Pr
 	}
 	renderedWrite, _ := rec.Payload["rendered_write"].(string)
 	dsnEnv, _ := rec.Payload["dsn_env"].(string)
+	connMode, _ := rec.Payload["connection_mode"].(string)
 	allowedTables := extractStringSlice(rec.Payload["allowed_tables"])
 	writeArgs, _ := rec.Payload["write_args"].([]any)
 
+	var vaultDSN string
 	pack, ok, pErr := s.loadSQLPack(ctx, pr)
 	if pErr != nil {
 		return res, pErr
@@ -169,21 +171,43 @@ func (s *server) execApprovedSQLWriteAction(ctx context.Context, pr contracts.Pr
 		if strings.TrimSpace(dsnEnv) != "" && strings.TrimSpace(pack.DSNEnv) != "" && strings.TrimSpace(dsnEnv) != strings.TrimSpace(pack.DSNEnv) {
 			return res, contracts.Errorf(contracts.FaultPolicy, "dsn_env trong approval payload không khớp với SQL pack của tenant")
 		}
-		allowedTables = pack.AllowedTables
+		if len(pack.AllowedTables) > 0 {
+			allowedTables = pack.AllowedTables
+		}
+		if strings.TrimSpace(pack.EncryptedDSN) != "" {
+			d, hasVault, derr := decryptSQLPackDSN(pr, pack)
+			if hasVault {
+				if derr != nil {
+					return res, contracts.Errorf(contracts.FaultCode, "không giải mã được kết nối DB Vault khi thực thi lệnh ghi SQL")
+				}
+				vaultDSN = d
+			}
+		}
 	}
 
 	if err := sqlguard.ValidateApprovedWriteSQL(renderedWrite, allowedTables...); err != nil {
 		return res, err
 	}
+	if vaultDSN != "" && (strings.TrimSpace(dsnEnv) == "" || strings.EqualFold(strings.TrimSpace(connMode), "vault")) {
+		res.AuditMeta["connection_mode"] = "vault"
+		affected, err := pgstore.ExecApprovedWriteSQLFromDSN(ctx, vaultDSN, renderedWrite, allowedTables, writeArgs...)
+		if err != nil {
+			return res, err
+		}
+		res.Output = map[string]any{"status": "executed", "connection_mode": "vault", "rows_affected": affected}
+		return res, nil
+	}
 	if strings.TrimSpace(dsnEnv) == "" {
+		res.AuditMeta["connection_mode"] = "dry_run"
 		res.Output = map[string]any{"status": "approved_dry_run", "sql": renderedWrite, "args": len(writeArgs)}
 		return res, nil
 	}
+	res.AuditMeta["connection_mode"] = "env"
 	affected, err := pgstore.ExecApprovedWriteSQL(ctx, dsnEnv, renderedWrite, allowedTables, writeArgs...)
 	if err != nil {
 		return res, err
 	}
-	res.Output = map[string]any{"status": "executed", "rows_affected": affected}
+	res.Output = map[string]any{"status": "executed", "connection_mode": "env", "rows_affected": affected}
 	return res, nil
 }
 

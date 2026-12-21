@@ -157,7 +157,7 @@ func (s *server) toolSQLPlan(w http.ResponseWriter, r *http.Request, pr contract
 				plan.Diagnostic.MatchedTemplateID = tpl.ID
 			}
 		}
-		enrichSQLDiagnostic(plan.Diagnostic, usageRec.Tokens, s.sqlPricing)
+		enrichSQLDiagnostic(plan.Diagnostic, usageRec.Tokens, s.resolveSQLPricing(r.Context(), usageRec.Model))
 	}
 	if sid != "" {
 		_ = s.saveSQLSession(r.Context(), pr, nl2sql.NextSessionState(prevState, scope, sid, body.Question, wfReq, plan, now))
@@ -179,6 +179,9 @@ func (s *server) toolSQLPlan(w http.ResponseWriter, r *http.Request, pr contract
 func (s *server) toolSQLTemplatesList(w http.ResponseWriter, r *http.Request, pr contracts.Principal) {
 	if _, ok := s.appFor(pr); !ok {
 		writeJSON(w, http.StatusForbidden, errBody{Error: "tenant chưa được nạp trên máy chủ", Fault: contracts.FaultPolicy})
+		return
+	}
+	if !requireDelegatedScope(w, pr, "sql.read", "metrics.read") {
 		return
 	}
 	items, err := s.listSQLTemplates(r.Context(), pr)
@@ -275,71 +278,4 @@ func (s *server) toolSQLTemplatesRun(w http.ResponseWriter, r *http.Request, pr 
 		"rows":        rows,
 		"row_count":   len(rows),
 	})
-}
-
-type sqlWritePreviewBody struct {
-	WritePolicy string                     `json:"write_policy"`
-	Template    sqlguard.WriteTemplateSpec `json:"template"`
-	Params      map[string]string          `json:"params"`
-	DSNEnv      string                     `json:"dsn_env,omitempty"`
-	Submit      bool                       `json:"submit,omitempty"`
-}
-
-func (s *server) toolSQLWritePreview(w http.ResponseWriter, r *http.Request, pr contracts.Principal) {
-	if _, ok := s.appFor(pr); !ok {
-		writeJSON(w, http.StatusForbidden, errBody{Error: "tenant chưa được nạp trên máy chủ", Fault: contracts.FaultPolicy})
-		return
-	}
-	if !requireDelegatedScope(w, pr, "sql.write", "sql.update") {
-		return
-	}
-	var body sqlWritePreviewBody
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&body); err != nil {
-		writeJSON(w, http.StatusBadRequest, errBody{Error: "JSON xem trước lệnh ghi SQL không hợp lệ", Fault: contracts.FaultInput})
-		return
-	}
-	var extraSens []string
-	var rowScope map[string]string
-	pack, hasPack, pErr := s.loadSQLPack(r.Context(), pr)
-	if pErr != nil {
-		s.writeSQLStoreError(w, pErr)
-		return
-	}
-	if hasPack {
-		extraSens = pack.SensitiveColumns
-		if strings.TrimSpace(body.WritePolicy) == "" {
-			body.WritePolicy = string(pack.WritePolicy)
-		}
-		if strings.TrimSpace(body.DSNEnv) == "" {
-			body.DSNEnv = pack.DSNEnv
-		}
-		rowScope = nl2sql.ExtractRowScopeFilters(pack.RowScopeRules, pr.Attributes)
-	}
-	var runner sqlguard.ReadOnlyRunner
-	if dsn := strings.TrimSpace(body.DSNEnv); dsn != "" {
-		runner = pgstore.ReadOnlySQLRunner{DSNEnv: dsn}
-	}
-	preview, err := sqlguard.BuildScopedWritePreview(r.Context(), sqlguard.WritePolicy(body.WritePolicy), body.Template, body.Params, rowScope, runner, extraSens...)
-	if err != nil {
-		s.recordAudit(r.Context(), pr.TenantID, "sql.write.blocked", pr.ID, map[string]any{"reason": err.Error()}, time.Now())
-		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"ok": false, "error": err.Error(), "fault": contracts.FaultPolicy})
-		return
-	}
-	var approvalID string
-	if body.Submit && s.approvals != nil {
-		rec, err := s.approvals.Submit(r.Context(), pr.TenantID, pr.ID, preview.ApprovalAction, body.Template.Name, map[string]any{
-			"rendered_write": preview.RenderedWrite,
-			"write_args":     preview.WriteArgs,
-			"allowed_tables": body.Template.AllowedTables,
-			"before_rows":    preview.BeforeRows,
-			"dsn_env":        strings.TrimSpace(body.DSNEnv),
-		})
-		if err != nil {
-			writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"ok": false, "error": err.Error(), "fault": contracts.FaultInput})
-			return
-		}
-		approvalID = rec.ID
-	}
-	s.recordAudit(r.Context(), pr.TenantID, "sql.write.preview", pr.ID, map[string]any{"template_id": body.Template.ID, "approval_id": approvalID}, time.Now())
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "preview": preview, "approval_id": approvalID})
 }

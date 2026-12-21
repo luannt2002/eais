@@ -4,12 +4,14 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/core/policy"
 	"github.com/luannt2002/eais/core/tenant/meta"
 	"github.com/luannt2002/eais/data/normalization"
 	"github.com/luannt2002/eais/data/sourceoftruth"
+	"github.com/luannt2002/eais/execution/brief"
 	"github.com/luannt2002/eais/intelligence/intent"
 	"github.com/luannt2002/eais/internal/packloader"
 	"github.com/luannt2002/eais/observability/traces"
@@ -26,7 +28,21 @@ func (s stubStructuredQuery) TryStructuredQuery(_ context.Context, _ contracts.P
 	return s.handled, s.answer, s.err
 }
 
-func TestStructuredQueryFlowsThroughFinalizeOutcome(t *testing.T) {
+type recordingBriefObserver struct {
+	refs []string
+}
+
+func (r *recordingBriefObserver) Observe(_ context.Context, _ contracts.Principal, _ string, _ time.Time) (brief.Observation, error) {
+	return brief.Observation{}, nil
+}
+
+func (r *recordingBriefObserver) RecordResultRefs(_ context.Context, _ contracts.Principal, ids []string) error {
+	r.refs = append(r.refs, ids...)
+	return nil
+}
+
+func newMinimalPipelineRuntime(t *testing.T) *packloader.Runtime {
+	t.Helper()
 	norm, err := normalization.Compile(normalization.Lexicon{})
 	if err != nil {
 		t.Fatal(err)
@@ -39,11 +55,7 @@ func TestStructuredQueryFlowsThroughFinalizeOutcome(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	dlp, err := guardrails.NewDLPGuard(guardrails.DLPProfileVNStandard, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	rt := &packloader.Runtime{
+	return &packloader.Runtime{
 		Meta:       meta.Meta{Tenant: "t1"},
 		Normalizer: norm,
 		Metrics:    cat,
@@ -51,13 +63,21 @@ func TestStructuredQueryFlowsThroughFinalizeOutcome(t *testing.T) {
 		Policy:     policy.Policy{},
 		Templates:  map[string]string{"out_of_scope": "out of scope"},
 	}
+}
 
+func TestStructuredQueryFlowsThroughUnifiedS4AndFinalizeOutcome(t *testing.T) {
+	dlp, err := guardrails.NewDLPGuard(guardrails.DLPProfileVNStandard, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	briefObs := &recordingBriefObserver{}
 	beforeCalled := false
 	afterCalled := false
 	ask := &Ask{
-		RT: rt,
+		RT: newMinimalPipelineRuntime(t),
 		Deps: Deps{
-			DLP: dlp,
+			DLP:   dlp,
+			Brief: briefObs,
 			StructuredQuery: stubStructuredQuery{
 				handled: true,
 				answer:  "total=42 contact=0912345678",
@@ -75,21 +95,66 @@ func TestStructuredQueryFlowsThroughFinalizeOutcome(t *testing.T) {
 	out, err := ask.Handle(context.Background(), pr, contracts.AskRequest{
 		ConversationID: "conv-1",
 		MessageID:      "msg-1",
-		Text:           "query something out of domain",
+		Text:           "count active records",
 	})
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
 	}
-	if out.Response.Route != contracts.RouteTool || out.Response.Outcome != contracts.OutcomeResolved {
-		t.Fatalf("expected RouteTool/OutcomeResolved, got %s/%s", out.Response.Route, out.Response.Outcome)
+	if out.Response.Route != contracts.RouteSQLQuery || out.Response.Outcome != contracts.OutcomeResolved {
+		t.Fatalf("expected RouteSQLQuery/OutcomeResolved, got %s/%s", out.Response.Route, out.Response.Outcome)
 	}
-	if out.Plan.Route != contracts.RouteTool || out.Plan.Outcome != contracts.OutcomeResolved {
-		t.Fatalf("expected plan updated to RouteTool/OutcomeResolved, got %s/%s", out.Plan.Route, out.Plan.Outcome)
+	if out.Plan.Route != contracts.RouteSQLQuery || out.Plan.Outcome != contracts.OutcomeResolved {
+		t.Fatalf("expected plan RouteSQLQuery/OutcomeResolved, got %s/%s", out.Plan.Route, out.Plan.Outcome)
 	}
 	if !beforeCalled || !afterCalled {
 		t.Fatalf("expected finalizeOutcome hooks to run: before=%v after=%v", beforeCalled, afterCalled)
 	}
 	if strings.Contains(out.Response.Answer, "0912345678") {
 		t.Fatalf("expected DLP scrubbing via finalizeOutcome, got %q", out.Response.Answer)
+	}
+	if len(briefObs.refs) != 1 || !strings.HasPrefix(briefObs.refs[0], "sql:") {
+		t.Fatalf("expected WorkingBrief last_result_refs updated with sql ref, got %v", briefObs.refs)
+	}
+}
+
+func TestStructuredQueryS9RejectsDegenerationAndUnhandledFallsToOutOfScope(t *testing.T) {
+	askDeg := &Ask{
+		RT: newMinimalPipelineRuntime(t),
+		Deps: Deps{
+			StructuredQuery: stubStructuredQuery{
+				handled: true,
+				answer:  strings.Repeat("spam token loop ", 40),
+			},
+		},
+	}
+	pr := contracts.Principal{ID: "u1", TenantID: "t1", Kind: contracts.PrincipalUser, Roles: []string{"emp"}}
+	outDeg, err := askDeg.Handle(context.Background(), pr, contracts.AskRequest{
+		ConversationID: "conv-deg",
+		MessageID:      "msg-deg",
+		Text:           "count records",
+	})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if outDeg.Response.Outcome != contracts.OutcomeSystemFailure || outDeg.Response.Verdict.Pass {
+		t.Fatalf("expected S9 to reject degenerated SQL output, got outcome=%s verdict=%+v", outDeg.Response.Outcome, outDeg.Response.Verdict)
+	}
+
+	askUnhandled := &Ask{
+		RT: newMinimalPipelineRuntime(t),
+		Deps: Deps{
+			StructuredQuery: stubStructuredQuery{handled: false},
+		},
+	}
+	outMiss, err := askUnhandled.Handle(context.Background(), pr, contracts.AskRequest{
+		ConversationID: "conv-miss",
+		MessageID:      "msg-miss",
+		Text:           "unrelated question",
+	})
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+	if outMiss.Response.Route != contracts.RouteReject || outMiss.Response.Outcome != contracts.OutcomeOutOfScope {
+		t.Fatalf("expected unhandled structured query to return RouteReject/OutcomeOutOfScope, got %s/%s", outMiss.Response.Route, outMiss.Response.Outcome)
 	}
 }

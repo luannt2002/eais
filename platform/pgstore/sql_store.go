@@ -239,8 +239,24 @@ func ExecApprovedWriteSQL(ctx context.Context, envName, rawSQL string, allowedTa
 		return 0, err
 	}
 	defer conn.Close(ctx)
+	return execApprovedWriteWithConn(ctx, conn, rawSQL, args...)
+}
+
+func ExecApprovedWriteSQLFromDSN(ctx context.Context, directDSN, rawSQL string, allowedTables []string, args ...any) (int64, error) {
+	if err := sqlguard.ValidateApprovedWriteSQL(rawSQL, allowedTables...); err != nil {
+		return 0, err
+	}
+	conn, err := connectSafeDSN(ctx, directDSN, "vault_dsn", false)
+	if err != nil {
+		return 0, err
+	}
+	defer conn.Close(ctx)
+	return execApprovedWriteWithConn(ctx, conn, rawSQL, args...)
+}
+
+func execApprovedWriteWithConn(ctx context.Context, conn *pgx.Conn, rawSQL string, args ...any) (int64, error) {
 	var affected int64
-	err = pgx.BeginTxFunc(ctx, conn, pgx.TxOptions{}, func(tx pgx.Tx) error {
+	err := pgx.BeginTxFunc(ctx, conn, pgx.TxOptions{}, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, rawSQL, args...)
 		if err != nil {
 			return err

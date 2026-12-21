@@ -87,19 +87,3 @@ func (a *Ask) tryExtractiveFallback(
 	why.Generate.Reason("%sbản trích xuất nguyên văn thay thế (%d ký tự) từ bằng chứng gốc", prefix, utf8.RuneCountInString(ext.Text))
 	return ext, true
 }
-
-func (a *Ask) applyDocsOnlyFallback(plan *contracts.RoutePlan) {
-	if !a.DocsOnly || plan == nil || a.Deps.Knowledge == nil {
-		return
-	}
-	if plan.Route == contracts.RouteClarification && plan.Template == "clarify_missing" {
-		plan.Route = contracts.RouteRAG
-		plan.Outcome = contracts.OutcomeResolved
-		plan.Template = "knowledge_answer"
-		plan.Steps = []contracts.Step{
-			{Kind: contracts.StepRetrieve, Name: "knowledge"},
-			{Kind: contracts.StepGenerate, Name: "answer"},
-		}
-		plan.Reason = "bot chỉ tài liệu (docs-only): bỏ qua làm rõ thực thể SQL, chuyển sang truy hồi tri thức RAG"
-	}
-}

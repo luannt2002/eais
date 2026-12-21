@@ -73,7 +73,7 @@ func (a *Ask) classifyAndRewrite(ctx context.Context, tr *traces.Trace, now time
 }
 
 func (a *Ask) routeWithLineage(ctx context.Context, tr *traces.Trace, pr contracts.Principal,
-	cls intent.Result, in contracts.NormalizedInput, res contracts.Resolution, fl traces.FlowLogger, traceID string) (contracts.RoutePlan, error) {
+	cls intent.Result, in contracts.NormalizedInput, res contracts.Resolution, fl traces.FlowLogger, traceID string, mediaCount int) (contracts.RoutePlan, error) {
 	var lineageErr error
 	lineageCache := map[string][]string{}
 	lineage := func(e contracts.EntityRef) []string {
@@ -89,7 +89,9 @@ func (a *Ask) routeWithLineage(ctx context.Context, tr *traces.Trace, pr contrac
 		return keys
 	}
 	plan, _ := traces.Measure(tr, "route", func() (contracts.RoutePlan, error) {
-		return router.Route(a.RT.Intents, cls, in, pr, a.RT.Policy, a.RT.Router, lineage), nil
+		p := router.Route(a.RT.Intents, cls, in, pr, a.RT.Policy, a.RT.Router, lineage)
+		a.applyUnifiedRoute(&p, mediaCount)
+		return p, nil
 	})
 	if fl.Enabled() {
 		fl.Decision(traceID, "S4_ROUTER", string(plan.Route), plan.Reason, map[string]any{

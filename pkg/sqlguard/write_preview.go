@@ -107,26 +107,82 @@ func BuildScopedWritePreview(ctx context.Context, policy WritePolicy, spec Write
 	}, nil
 }
 
-func renderSafeValidationPreview(tpl string, specs []SQLTemplateParam, params map[string]string) (string, error) {
-	out := tpl
+func expandTemplatePlaceholders(tpl string, resolve func(name string) (string, error)) (string, error) {
+	var b strings.Builder
+	b.Grow(len(tpl))
+	i := 0
+	for i < len(tpl) {
+		if i+1 < len(tpl) && tpl[i] == '{' && tpl[i+1] == '{' {
+			end := strings.Index(tpl[i+2:], "}}")
+			if end < 0 {
+				return "", fmt.Errorf("%w: unclosed template placeholder", ErrUnsafeTemplateValue)
+			}
+			name := strings.TrimSpace(tpl[i+2 : i+2+end])
+			rep, err := resolve(name)
+			if err != nil {
+				return "", err
+			}
+			b.WriteString(rep)
+			i = i + 2 + end + 2
+			continue
+		}
+		b.WriteByte(tpl[i])
+		i++
+	}
+	return b.String(), nil
+}
+
+func validateTemplateParams(specs []SQLTemplateParam, params map[string]string) (map[string]SQLTemplateParam, map[string]string, error) {
+	specByName := make(map[string]SQLTemplateParam, len(specs))
+	cleanVals := make(map[string]string, len(specs))
 	for _, p := range specs {
+		specByName[p.Name] = p
 		val := strings.TrimSpace(params[p.Name])
 		if val == "" {
 			if p.Required {
-				return "", fmt.Errorf("%w: %s", ErrMissingTemplateArg, p.Name)
+				return nil, nil, fmt.Errorf("%w: %s", ErrMissingTemplateArg, p.Name)
 			}
 			continue
 		}
 		if err := ValidateParamValue(p.Type, val); err != nil {
-			return "", fmt.Errorf("%w (%s): %v", ErrUnsafeTemplateValue, p.Name, err)
+			return nil, nil, fmt.Errorf("%w (%s): %v", ErrUnsafeTemplateValue, p.Name, err)
 		}
-		ph := "{{" + p.Name + "}}"
-		if !strings.Contains(out, ph) {
+		cleanVals[p.Name] = val
+	}
+	return specByName, cleanVals, nil
+}
+
+func renderSafeValidationPreview(tpl string, specs []SQLTemplateParam, params map[string]string) (string, error) {
+	specByName, cleanVals, err := validateTemplateParams(specs, params)
+	if err != nil {
+		return "", err
+	}
+	return expandTemplatePlaceholders(tpl, func(name string) (string, error) {
+		spec, ok := specByName[name]
+		if !ok {
+			return "", fmt.Errorf("%w: unknown parameter %s", ErrUnsafeTemplateValue, name)
+		}
+		val, ok := cleanVals[name]
+		if !ok {
+			return "", fmt.Errorf("%w: %s", ErrMissingTemplateArg, name)
+		}
+		return formatValidationLiteral(spec.Type, val), nil
+	})
+}
+
+func escapeSingleQuotes(val string) string {
+	var b strings.Builder
+	b.Grow(len(val) + 2)
+	b.WriteByte('\'')
+	for i := 0; i < len(val); i++ {
+		if val[i] == '\'' {
+			b.WriteString("''")
 			continue
 		}
-		out = strings.ReplaceAll(out, ph, formatValidationLiteral(p.Type, val))
+		b.WriteByte(val[i])
 	}
-	return out, nil
+	b.WriteByte('\'')
+	return b.String()
 }
 
 func formatValidationLiteral(paramType, val string) string {
@@ -134,30 +190,42 @@ func formatValidationLiteral(paramType, val string) string {
 	case "int", "integer", "bigint", "bool", "boolean", "float", "decimal":
 		return val
 	default:
-		return "'" + strings.ReplaceAll(val, "'", "''") + "'"
+		return escapeSingleQuotes(val)
 	}
 }
 
 func renderParameterizedSQL(tpl string, specs []SQLTemplateParam, params map[string]string) (string, []any, error) {
-	out := tpl
+	specByName, cleanVals, err := validateTemplateParams(specs, params)
+	if err != nil {
+		return "", nil, err
+	}
+	used := map[string]bool{}
+	if _, err := expandTemplatePlaceholders(tpl, func(name string) (string, error) {
+		if _, ok := specByName[name]; !ok {
+			return "", fmt.Errorf("%w: unknown parameter %s", ErrUnsafeTemplateValue, name)
+		}
+		if _, ok := cleanVals[name]; !ok {
+			return "", fmt.Errorf("%w: %s", ErrMissingTemplateArg, name)
+		}
+		used[name] = true
+		return "", nil
+	}); err != nil {
+		return "", nil, err
+	}
+	posByName := make(map[string]int, len(used))
 	var args []any
 	for _, p := range specs {
-		val := strings.TrimSpace(params[p.Name])
-		if val == "" {
-			if p.Required {
-				return "", nil, fmt.Errorf("%w: %s", ErrMissingTemplateArg, p.Name)
-			}
+		if !used[p.Name] {
 			continue
 		}
-		if err := ValidateParamValue(p.Type, val); err != nil {
-			return "", nil, fmt.Errorf("%w (%s): %v", ErrUnsafeTemplateValue, p.Name, err)
-		}
-		ph := "{{" + p.Name + "}}"
-		if !strings.Contains(out, ph) {
-			continue
-		}
-		args = append(args, typedTemplateArg(p.Type, val))
-		out = strings.ReplaceAll(out, ph, fmt.Sprintf("$%d", len(args)))
+		args = append(args, typedTemplateArg(p.Type, cleanVals[p.Name]))
+		posByName[p.Name] = len(args)
+	}
+	out, err := expandTemplatePlaceholders(tpl, func(name string) (string, error) {
+		return fmt.Sprintf("$%d", posByName[name]), nil
+	})
+	if err != nil {
+		return "", nil, err
 	}
 	return out, args, nil
 }
@@ -210,16 +278,17 @@ func ValidateApprovedWriteSQL(rawSQL string, allowedTables ...string) error {
 	if !ok {
 		return ErrDeleteAlwaysForbidden
 	}
-	if len(allowedTables) > 0 {
-		allowed := make(map[string]struct{}, len(allowedTables))
-		for _, t := range allowedTables {
-			if k := strings.ToLower(strings.TrimSpace(t)); k != "" {
-				allowed[k] = struct{}{}
-			}
+	allowed := make(map[string]struct{}, len(allowedTables))
+	for _, t := range allowedTables {
+		if k := strings.ToLower(strings.TrimSpace(t)); k != "" {
+			allowed[k] = struct{}{}
 		}
-		if _, ok := allowed[target]; !ok {
-			return fmt.Errorf("%w: %s", ErrTableNotAllowed, target)
-		}
+	}
+	if len(allowed) == 0 {
+		return ErrEmptyAllowedTable
+	}
+	if _, ok := allowed[target]; !ok {
+		return fmt.Errorf("%w: %s", ErrTableNotAllowed, target)
 	}
 	if isUpdate {
 		if hasTopLevelSetOp(flat) {

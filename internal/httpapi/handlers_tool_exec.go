@@ -12,19 +12,21 @@ import (
 	"time"
 
 	"github.com/luannt2002/eais/core/contracts"
+	"github.com/luannt2002/eais/execution/approvals"
 	"github.com/luannt2002/eais/execution/toolcalling"
 	"github.com/luannt2002/eais/execution/toolcalling/catalog"
 	"github.com/luannt2002/eais/observability/traces"
 	"github.com/luannt2002/eais/pkg/guardrails"
 	"github.com/luannt2002/eais/pkg/safenet"
-	"github.com/luannt2002/eais/pkg/sqlguard"
 )
 
 type toolExecuteBody struct {
-	Arguments        string `json:"arguments"`
-	DryRun           bool   `json:"dry_run"`
-	RequiresApproval bool   `json:"requires_approval"`
-	Summary          string `json:"summary"`
+	Arguments            string `json:"arguments"`
+	DryRun               bool   `json:"dry_run"`
+	RequiresApproval     bool   `json:"requires_approval"`
+	RequiresConfirmation bool   `json:"requires_confirmation"`
+	ConfirmToken         string `json:"confirm_token,omitempty"`
+	Summary              string `json:"summary"`
 }
 
 func (s *server) toolBindingExecute(w http.ResponseWriter, r *http.Request, pr contracts.Principal) {
@@ -119,19 +121,73 @@ func (s *server) toolBindingExecute(w http.ResponseWriter, r *http.Request, pr c
 	if argsRaw == "" {
 		argsRaw = "{}"
 	}
-	out, execErr, feedback, fault := s.dispatchBoundTool(r.Context(), toolName, tpl.Kind, targetURL, argsRaw, body.DryRun)
-	if execErr != nil {
-		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{
-			"error":               execErr.Error(),
-			"fault":               fault,
-			"correction_feedback": feedback,
+	needsConfirm := body.RequiresConfirmation || boolFlag(tpl.Config["requires_confirmation"]) || boolFlag(bound.OverrideConfig["requires_confirmation"]) || strings.TrimSpace(body.ConfirmToken) != ""
+	var out any
+	var execErr error
+	var feedback string
+	var fault string
+	if needsConfirm {
+		if s.confirm == nil {
+			writeJSON(w, http.StatusServiceUnavailable, errBody{Error: "token xác nhận 1 mắt chưa bật (EAIS_CONFIRM_TOKEN_SECRET)", Fault: contracts.FaultCode})
+			return
+		}
+		bind := approvals.ConfirmBinding{
+			Tenant: string(pr.TenantID),
+			User:   pr.ID,
+			Action: "tool.execute:" + toolName,
+			Params: map[string]any{"tool_name": toolName, "arguments": argsRaw, "dry_run": body.DryRun},
+		}
+		tok := strings.TrimSpace(body.ConfirmToken)
+		if tok == "" {
+			issued, exp, iErr := s.confirm.Issue(r.Context(), bind)
+			if iErr != nil {
+				s.briefFail(w, iErr)
+				return
+			}
+			writeJSON(w, http.StatusAccepted, map[string]any{
+				"status":        "CONFIRMATION_REQUIRED",
+				"tool_name":     toolName,
+				"confirm_token": issued,
+				"expires_at":    exp.UTC(),
+			})
+			return
+		}
+		cErr := s.confirm.ConfirmAndExecute(r.Context(), tok, bind, func(ctx context.Context) error {
+			out, execErr, feedback, fault = s.dispatchBoundTool(ctx, toolName, tpl.Kind, targetURL, argsRaw, body.DryRun)
+			return execErr
 		})
-		return
+		if cErr != nil {
+			if status, msg, known := mapConfirmErr(cErr); known {
+				writeJSON(w, status, errBody{Error: msg, Fault: contracts.FaultPolicy})
+				return
+			}
+			if execErr != nil {
+				writeJSON(w, http.StatusUnprocessableEntity, map[string]any{
+					"error":               execErr.Error(),
+					"fault":               fault,
+					"correction_feedback": feedback,
+				})
+				return
+			}
+			s.briefFail(w, cErr)
+			return
+		}
+	} else {
+		out, execErr, feedback, fault = s.dispatchBoundTool(r.Context(), toolName, tpl.Kind, targetURL, argsRaw, body.DryRun)
+		if execErr != nil {
+			writeJSON(w, http.StatusUnprocessableEntity, map[string]any{
+				"error":               execErr.Error(),
+				"fault":               fault,
+				"correction_feedback": feedback,
+			})
+			return
+		}
 	}
 	s.recordAudit(r.Context(), pr.TenantID, "tool-exec-"+toolName, "tool.execute", map[string]any{
 		"principal": pr.ID,
 		"tool_name": toolName,
 		"dry_run":   body.DryRun,
+		"confirmed": needsConfirm,
 	}, time.Now().UTC())
 	writeJSON(w, http.StatusOK, map[string]any{
 		"status": "EXECUTED",
@@ -252,92 +308,6 @@ func (s *server) dispatchBoundTool(ctx context.Context, toolName string, kind ca
 		return nil, fmt.Errorf("%s", errText), feedback, fault
 	}
 	return res[0].Output, nil, "", ""
-}
-
-type sqlValidateBody struct {
-	SQL              string   `json:"sql"`
-	AllowedTables    []string `json:"allowed_tables,omitempty"`
-	WritePolicy      string   `json:"write_policy,omitempty"`
-	SensitiveColumns []string `json:"sensitive_columns,omitempty"`
-}
-
-func requireDelegatedScope(w http.ResponseWriter, pr contracts.Principal, allowed ...string) bool {
-	if !pr.IsDelegated() || pr.ActedBy == nil {
-		return true
-	}
-	for _, want := range allowed {
-		for _, have := range pr.ActedBy.Scopes {
-			if strings.EqualFold(strings.TrimSpace(have), want) {
-				return true
-			}
-		}
-	}
-	writeJSON(w, http.StatusForbidden, errBody{Error: "khóa Agent thiếu quyền thực hiện thao tác SQL này", Fault: contracts.FaultPolicy})
-	return false
-}
-
-func (s *server) toolSQLValidate(w http.ResponseWriter, r *http.Request, pr contracts.Principal) {
-	if _, ok := s.appFor(pr); !ok {
-		writeJSON(w, http.StatusForbidden, errBody{Error: "tenant chưa được nạp trên máy chủ", Fault: contracts.FaultPolicy})
-		return
-	}
-	if !requireDelegatedScope(w, pr, "sql.read", "metrics.read") {
-		return
-	}
-	var body sqlValidateBody
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 64<<10)).Decode(&body); err != nil {
-		writeJSON(w, http.StatusBadRequest, errBody{Error: "JSON kiểm tra SQL không hợp lệ", Fault: contracts.FaultInput})
-		return
-	}
-	extraSens := body.SensitiveColumns
-	if len(extraSens) == 0 {
-		pack, ok, pErr := s.loadSQLPack(r.Context(), pr)
-		if pErr != nil {
-			fault, msg := traces.SanitizeError(pErr)
-			writeJSON(w, contracts.HTTPStatus(pErr), errBody{Error: msg, Fault: publicFault(fault)})
-			return
-		}
-		if ok {
-			extraSens = pack.SensitiveColumns
-			if len(body.AllowedTables) == 0 {
-				body.AllowedTables = pack.AllowedTables
-			}
-			if strings.TrimSpace(body.WritePolicy) == "" {
-				body.WritePolicy = string(pack.WritePolicy)
-			}
-		}
-	}
-	wp, err := sqlguard.ParseWritePolicy(body.WritePolicy)
-	if err != nil {
-		s.recordAudit(r.Context(), pr.TenantID, "sql.validate.blocked", pr.ID, map[string]any{"reason": err.Error()}, time.Now())
-		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{
-			"ok":    false,
-			"error": err.Error(),
-			"fault": contracts.FaultPolicy,
-		})
-		return
-	}
-	prep, err := sqlguard.ValidateSQLWithPolicy(body.SQL, wp, body.AllowedTables, sqlguard.DefaultLimit, extraSens...)
-	if err != nil {
-		s.recordAudit(r.Context(), pr.TenantID, "sql.validate.blocked", pr.ID, map[string]any{"write_policy": string(wp), "reason": err.Error()}, time.Now())
-		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{
-			"ok":    false,
-			"error": err.Error(),
-			"fault": contracts.FaultPolicy,
-		})
-		return
-	}
-	s.recordAudit(r.Context(), pr.TenantID, "sql.validate", pr.ID, map[string]any{
-		"write_policy": string(wp),
-		"tables":       prep.Tables,
-	}, time.Now())
-	writeJSON(w, http.StatusOK, map[string]any{
-		"ok":           true,
-		"write_policy": string(wp),
-		"prepared_sql": sqlguard.WrapReadOnlyLimit(prep.SQL, sqlguard.DefaultLimit, sqlguard.MaxLimit),
-		"tables":       prep.Tables,
-		"has_star":     prep.HasStar,
-	})
 }
 
 func boolFlag(v any) bool {

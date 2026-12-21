@@ -41,6 +41,13 @@ func TestDelegatedSQLScopeEnforcement(t *testing.T) {
 		ActedBy:  &contracts.Actor{ID: "ak-3", Kind: contracts.PrincipalAgent, Scopes: []string{"sql.write"}},
 	}
 
+	docsReader := contracts.Principal{
+		ID:       "ak-4",
+		TenantID: "t1",
+		Kind:     contracts.PrincipalUser,
+		ActedBy:  &contracts.Actor{ID: "ak-4", Kind: contracts.PrincipalAgent, Scopes: []string{"documents.read"}},
+	}
+
 	validatePayload := []byte(`{"sql":"SELECT id FROM eais_documents","allowed_tables":["eais_documents"]}`)
 
 	for _, tc := range []struct {
@@ -54,11 +61,17 @@ func TestDelegatedSQLScopeEnforcement(t *testing.T) {
 	}{
 		{"knowledge-only blocked on validate", knowledgeOnly, s.toolSQLValidate, http.MethodPost, "/v1/tools/sql/validate", validatePayload, http.StatusForbidden},
 		{"knowledge-only blocked on plan", knowledgeOnly, s.toolSQLPlan, http.MethodPost, "/v1/tools/sql/plan", []byte(`{"question":"count"}`), http.StatusForbidden},
+		{"knowledge-only blocked on template list", knowledgeOnly, s.toolSQLTemplatesList, http.MethodGet, "/v1/tools/sql/templates", nil, http.StatusForbidden},
 		{"knowledge-only blocked on template run", knowledgeOnly, s.toolSQLTemplatesRun, http.MethodPost, "/v1/tools/sql/templates/t1/run", []byte(`{}`), http.StatusForbidden},
 		{"knowledge-only blocked on write-preview", knowledgeOnly, s.toolSQLWritePreview, http.MethodPost, "/v1/tools/sql/write-preview", []byte(`{}`), http.StatusForbidden},
 		{"sql.read allowed on validate", sqlReader, s.toolSQLValidate, http.MethodPost, "/v1/tools/sql/validate", validatePayload, http.StatusOK},
 		{"sql.read blocked on write-preview", sqlReader, s.toolSQLWritePreview, http.MethodPost, "/v1/tools/sql/write-preview", []byte(`{}`), http.StatusForbidden},
 		{"sql.write passes scope gate on write-preview", sqlWriter, s.toolSQLWritePreview, http.MethodPost, "/v1/tools/sql/write-preview", []byte(`{}`), http.StatusUnprocessableEntity},
+		{"sql.read blocked on documents list", sqlReader, s.documentsList, http.MethodGet, "/v1/documents", nil, http.StatusForbidden},
+		{"sql.read blocked on document inspect", sqlReader, s.documentInspect, http.MethodGet, "/v1/documents/d1/inspect", nil, http.StatusForbidden},
+		{"documents.read allowed on documents list", docsReader, s.documentsList, http.MethodGet, "/v1/documents", nil, http.StatusOK},
+		{"knowledge.read allowed on documents list", knowledgeOnly, s.documentsList, http.MethodGet, "/v1/documents", nil, http.StatusOK},
+		{"documents.read passes scope gate on document inspect", docsReader, s.documentInspect, http.MethodGet, "/v1/documents/d1/inspect", nil, http.StatusNotImplemented},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			rec := httptest.NewRecorder()
