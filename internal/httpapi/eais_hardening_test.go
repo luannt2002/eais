@@ -26,7 +26,7 @@ func TestEAISHardeningStatusWriterFlushRecoverPanicRateLimitAndMCPGuard(t *testi
 		t.Fatal("statusWriter.Flush must propagate to underlying ResponseWriter")
 	}
 
-	s := &server{log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	s := &server{obsState: obsState{log: slog.New(slog.NewTextHandler(io.Discard, nil))}}
 	h := s.recoverPanic(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		panic("boom handler")
 	}))

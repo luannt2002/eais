@@ -1,4 +1,4 @@
-package httpapi
+package middleware
 
 import (
 	"net/http"
@@ -15,7 +15,7 @@ const (
 	maxQATaskIDLen = 32
 )
 
-func validQATaskID(s string) bool {
+func ValidQATaskID(s string) bool {
 	if s == "" || len(s) > maxQATaskIDLen {
 		return false
 	}
@@ -28,7 +28,7 @@ func validQATaskID(s string) bool {
 	return true
 }
 
-func qaMiddleware(enabled bool, next http.Handler) http.Handler {
+func QA(enabled bool, next http.Handler) http.Handler {
 	if !enabled {
 		return next
 	}
@@ -43,7 +43,7 @@ func qaMiddleware(enabled bool, next http.Handler) http.Handler {
 			ctx = brief.WithClock(ctx, normalization.FixedClock{T: t})
 		}
 		if id := r.Header.Get(QAHeaderTaskID); id != "" {
-			if !validQATaskID(id) {
+			if !ValidQATaskID(id) {
 				http.Error(w, "X-EAIS-Task-ID chỉ gồm chữ, số, '-' '_' (tối đa 32)", http.StatusBadRequest)
 				return
 			}

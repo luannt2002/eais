@@ -15,6 +15,7 @@ import (
 	"github.com/luannt2002/eais/core/auth"
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/core/policy"
+	"github.com/luannt2002/eais/internal/httpapi/middleware"
 	"github.com/luannt2002/eais/internal/packloader"
 )
 
@@ -40,8 +41,8 @@ func TestCheckListenAddr(t *testing.T) {
 		":8080": false, "0.0.0.0:8080": false, "[::]:8080": false, "192.168.1.5:8080": false, "10.0.0.1:80": false,
 		"example.com:80": false, "8080": false, "": false, "127.0.0.1": false,
 	} {
-		if err := checkListenAddr(addr); (err == nil) != ok {
-			t.Errorf("checkListenAddr(%q) = %v, muốn ok=%v", addr, err, ok)
+		if err := middleware.CheckListenAddr(addr); (err == nil) != ok {
+			t.Errorf("CheckListenAddr(%q) = %v, muốn ok=%v", addr, err, ok)
 		}
 	}
 }
@@ -51,8 +52,8 @@ func TestLoopbackHost(t *testing.T) {
 		"127.0.0.1:8080": true, "127.0.0.1": true, "localhost": true, "localhost:3000": true, "[::1]:8080": true, "[::1]": true, "::1": true,
 		"evil.example": false, "evil.example:8080": false, "127.0.0.1.evil.example": false, "10.0.0.1:80": false, "": false, "0.0.0.0": false,
 	} {
-		if got := loopbackHost(h); got != ok {
-			t.Errorf("loopbackHost(%q) = %v, muốn %v", h, got, ok)
+		if got := middleware.LoopbackHost(h); got != ok {
+			t.Errorf("LoopbackHost(%q) = %v, muốn %v", h, got, ok)
 		}
 	}
 }

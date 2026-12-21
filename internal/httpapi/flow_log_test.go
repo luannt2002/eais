@@ -73,9 +73,11 @@ func TestFlowLogSilenceParityAndFullTrace(t *testing.T) {
 	}
 
 	srv := &server{
-		log:           slog.New(slog.NewTextHandler(io.Discard, nil)),
-		authenticator: auth.NewStaticAuthenticator(map[string]contracts.Principal{"secret-bearer-token-999999": pr}),
-		flowLog:       traceLog,
+		authState: authState{authenticator: auth.NewStaticAuthenticator(map[string]contracts.Principal{"secret-bearer-token-999999": pr})},
+		obsState: obsState{
+			log:     slog.New(slog.NewTextHandler(io.Discard, nil)),
+			flowLog: traceLog,
+		},
 	}
 	h := srv.logged(srv.authed(func(w http.ResponseWriter, r *http.Request, p contracts.Principal) {
 		w.WriteHeader(http.StatusOK)

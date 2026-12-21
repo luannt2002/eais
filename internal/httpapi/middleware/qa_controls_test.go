@@ -1,4 +1,4 @@
-package httpapi
+package middleware
 
 import "testing"
 
@@ -17,7 +17,7 @@ func TestQAControlsEnabledOnlyOutsideProd(t *testing.T) {
 		{"cờ sai giá trị", map[string]string{"EAIS_QA_CONTROLS": "yes", "EAIS_ENV": "dev"}, false},
 	}
 	for _, c := range cases {
-		if got := qaControlsEnabled(env(c.vars)); got != c.want {
+		if got := QAControlsEnabled(env(c.vars)); got != c.want {
 			t.Errorf("%s: got %v want %v", c.name, got, c.want)
 		}
 	}

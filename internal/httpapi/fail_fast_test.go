@@ -119,7 +119,7 @@ func TestConfirmServiceFailFastOnWeakSecretAndMissingPGStore(t *testing.T) {
 
 	t.Run("pg store returning nil confirm store fails fast", func(t *testing.T) {
 		t.Setenv("EAIS_CONFIRM_TOKEN_SECRET", strings.Repeat("k", 40))
-		s := &server{st: &pgstore.Store{}}
+		s := &server{runtimeState: runtimeState{st: &pgstore.Store{}}}
 		if _, err := s.buildConfirmService(); err == nil {
 			t.Fatal("expected error when PostgreSQL store has nil ConfirmTokenStore")
 		}
@@ -148,10 +148,12 @@ func TestSQLPersistenceFailFastOnPGErrorNoRAMFallback(t *testing.T) {
 	_ = templates.Save(scope, nl2sql.SQLReportTemplate{ID: "tpl-1", Name: "report"})
 
 	srv := &server{
-		st:           failingSQLStore{err: pgErr},
-		sqlPacks:     packs,
-		sqlSessions:  sessions,
-		sqlTemplates: templates,
+		runtimeState: runtimeState{st: failingSQLStore{err: pgErr}},
+		sqlState: sqlState{
+			sqlPacks:     packs,
+			sqlSessions:  sessions,
+			sqlTemplates: templates,
+		},
 	}
 
 	if _, _, err := srv.loadSQLPack(context.Background(), pr); !errors.Is(err, pgErr) {
@@ -174,10 +176,12 @@ func TestSQLPersistenceFailFastOnPGErrorNoRAMFallback(t *testing.T) {
 func TestLimitPrincipalUsesConfiguredRPMAndFailsClosed(t *testing.T) {
 	ws := &stubWindowStore{allowed: true}
 	srv := &server{
-		st:                   ws,
-		askRPM:               42,
-		distributedRateLimit: true,
-		log:                  slog.New(slog.NewTextHandler(io.Discard, nil)),
+		runtimeState: runtimeState{st: ws},
+		authState: authState{
+			askRPM:               42,
+			distributedRateLimit: true,
+		},
+		obsState: obsState{log: slog.New(slog.NewTextHandler(io.Discard, nil))},
 	}
 	lim := httpsec.NewSlidingRateLimiter(42, time.Minute, 16)
 	pr := contracts.Principal{ID: "u-1", TenantID: "t-1"}
@@ -210,9 +214,11 @@ func TestLimitPrincipalUsesConfiguredRPMAndFailsClosed(t *testing.T) {
 
 func TestProbesLivezReadyzAndOpsHandler(t *testing.T) {
 	srv := &server{
-		st:      failingPingStore{pingErr: errors.New("pg down")},
-		log:     slog.New(slog.NewTextHandler(io.Discard, nil)),
-		metrics: nil,
+		runtimeState: runtimeState{st: failingPingStore{pingErr: errors.New("pg down")}},
+		obsState: obsState{
+			log:     slog.New(slog.NewTextHandler(io.Discard, nil)),
+			metrics: nil,
+		},
 	}
 	ops := srv.opsHandler()
 

@@ -4,11 +4,8 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/base64"
-	"encoding/json"
-	"errors"
 	"fmt"
 	"github.com/luannt2002/eais/internal/runtime"
-	"io"
 	"net/http"
 	"os"
 	"strings"
@@ -147,47 +144,6 @@ func (s *server) authRevokeDelegation(w http.ResponseWriter, r *http.Request, pr
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]bool{"revoked": true})
-}
-
-func decodeJSONBody(body io.Reader, limit int64, dst any) error {
-	dec := json.NewDecoder(io.LimitReader(body, limit+1))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(dst); err != nil {
-		return fmt.Errorf("JSON không hợp lệ: %w", err)
-	}
-	var trailing any
-	if err := dec.Decode(&trailing); !errors.Is(err, io.EOF) {
-		return fmt.Errorf("JSON không hợp lệ: dư dữ liệu sau đối tượng")
-	}
-	return nil
-}
-
-func writeJSON(w http.ResponseWriter, status int, v any) {
-	w.Header().Set("Content-Type", "application/json; charset=utf-8")
-	w.WriteHeader(status)
-	enc := json.NewEncoder(w)
-	enc.SetEscapeHTML(false)
-	_ = enc.Encode(v)
-}
-
-func deadline(w http.ResponseWriter, d time.Duration) {
-	_ = http.NewResponseController(w).SetWriteDeadline(time.Now().Add(d))
-}
-
-func isCallerFault(fault string) bool {
-	return fault == contracts.FaultInput || fault == contracts.FaultPolicy
-}
-
-func publicMessage(fault, msg string) string {
-	if isCallerFault(fault) {
-		return msg
-	}
-	return "lỗi hệ thống (chi tiết nội bộ không công bố qua API)"
-}
-
-func publicFault(fault string) string {
-	class, _, _ := strings.Cut(fault, ":")
-	return class
 }
 
 type sessionRevoker interface {

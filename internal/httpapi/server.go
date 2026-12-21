@@ -15,6 +15,7 @@ import (
 	"github.com/luannt2002/eais/execution/approvals"
 	"github.com/luannt2002/eais/execution/nl2sql"
 	"github.com/luannt2002/eais/internal/config"
+	"github.com/luannt2002/eais/internal/httpapi/middleware"
 	"github.com/luannt2002/eais/internal/runtime"
 	"github.com/luannt2002/eais/observability/traces"
 	"github.com/luannt2002/eais/pkg/guardrails"
@@ -40,46 +41,70 @@ type counters struct {
 	HostRejected    atomic.Int64
 }
 
-type server struct {
-	app                  *runtime.App
-	tenants              *tenantRouter
-	st                   runtime.Store
-	log                  *slog.Logger
+type authState struct {
 	principals           map[string]contracts.Principal
 	authenticator        auth.Authenticator
 	delegation           *auth.DelegationService
-	askTimeout           time.Duration
 	askRPM               int
 	distributedRateLimit bool
 	hostGuard            bool
-	inspectorEnabled     bool
-	cnt                  counters
-	metrics              *metrics.TenantRegistry
-	auditChain           traces.AuditChainStore
-	approvals            approvals.Store
-	jobs                 *ingestion.JobRegistry
 	askLimiter           *httpsec.SlidingRateLimiter
 	loginLimiter         *httpsec.SlidingRateLimiter
 	trustedProxies       []*net.IPNet
-	flowLog              traces.FlowLogger
-	enterpriseCfg        runtime.EnterpriseRAGConfig
-	failures             *traces.FailureRecorder
-	blockMonitor         *traces.BlockMonitor
-	answerCache          *verifiedAnswerCache
-	roomContext          *roomContextStore
-	configLocks          *runtime.KeyedMutex
-	draftCache           *draftAppCache
-	coalescer            *MessageCoalescer
 	revokedBefore        sync.Map
-	tenantLockMu         sync.Mutex
-	tenantIngestMu       map[contracts.TenantID]*sync.Mutex
-	sqlTemplates         *nl2sql.SQLTemplateRegistry
-	sqlSessions          *nl2sql.SQLSessionStore
-	sqlPacks             *nl2sql.SQLPackStore
-	sqlPlanCache         *nl2sql.SQLPlanCache
-	sqlPricing           sqlCostPricing
-	confirm              *approvals.ConfirmService
-	toolDLP              *guardrails.DLPGuard
+}
+
+type runtimeState struct {
+	app            *runtime.App
+	tenants        *tenantRouter
+	st             runtime.Store
+	askTimeout     time.Duration
+	enterpriseCfg  runtime.EnterpriseRAGConfig
+	jobs           *ingestion.JobRegistry
+	configLocks    *runtime.KeyedMutex
+	coalescer      *middleware.MessageCoalescer
+	tenantLockMu   sync.Mutex
+	tenantIngestMu map[contracts.TenantID]*sync.Mutex
+}
+
+type cacheState struct {
+	answerCache *verifiedAnswerCache
+	roomContext *roomContextStore
+	draftCache  *draftAppCache
+}
+
+type sqlState struct {
+	sqlTemplates *nl2sql.SQLTemplateRegistry
+	sqlSessions  *nl2sql.SQLSessionStore
+	sqlPacks     *nl2sql.SQLPackStore
+	sqlPlanCache *nl2sql.SQLPlanCache
+	sqlPricing   sqlCostPricing
+}
+
+type govState struct {
+	auditChain traces.AuditChainStore
+	approvals  approvals.Store
+	confirm    *approvals.ConfirmService
+	toolDLP    *guardrails.DLPGuard
+}
+
+type obsState struct {
+	log              *slog.Logger
+	cnt              counters
+	metrics          *metrics.TenantRegistry
+	flowLog          traces.FlowLogger
+	failures         *traces.FailureRecorder
+	blockMonitor     *traces.BlockMonitor
+	inspectorEnabled bool
+}
+
+type server struct {
+	authState
+	runtimeState
+	cacheState
+	sqlState
+	govState
+	obsState
 }
 
 func newServer(a *runtime.App, principals map[string]contracts.Principal, log *slog.Logger) *server {
@@ -114,42 +139,54 @@ func newServerWithConfig(a *runtime.App, principals map[string]contracts.Princip
 	if err != nil {
 		return nil, fmt.Errorf("init tool DLP guard: %w", err)
 	}
-	var coalescer *MessageCoalescer
+	var coalescer *middleware.MessageCoalescer
 	if cfg.RateLimit.CoalesceWindow > 0 {
-		coalescer = NewMessageCoalescer(cfg.RateLimit.CoalesceWindow)
+		coalescer = middleware.NewMessageCoalescer(cfg.RateLimit.CoalesceWindow)
 	}
 	srv := &server{
-		app:                  a,
-		tenants:              newTenantRouter(a),
-		st:                   a.Store,
-		log:                  log,
-		principals:           principals,
-		authenticator:        auth.NewStaticAuthenticator(principals),
-		askTimeout:           cfg.HTTP.AskTimeout,
-		askRPM:               cfg.RateLimit.AskRPM,
-		distributedRateLimit: cfg.RateLimit.Distributed,
-		metrics:              metrics.NewTenantRegistry(2048),
-		auditChain:           stores.audit,
-		approvals:            stores.approvals,
-		jobs:                 stores.jobs,
-		askLimiter:           httpsec.NewSlidingRateLimiter(cfg.RateLimit.AskRPM, time.Minute, 4096),
-		loginLimiter:         httpsec.NewSlidingRateLimiter(cfg.RateLimit.LoginRPM, time.Minute, 4096),
-		trustedProxies:       httpsec.ParseTrustedProxies(cfg.HTTP.TrustedProxies),
-		enterpriseCfg:        ecfg,
-		sqlTemplates:         nl2sql.NewSQLTemplateRegistry(),
-		sqlSessions:          nl2sql.NewSQLSessionStore(),
-		sqlPacks:             nl2sql.NewSQLPackStore(),
-		sqlPlanCache:         nl2sql.NewSQLPlanCache(5 * time.Minute),
-		sqlPricing:           loadSQLPricingFromEnv(os.Getenv),
-		failures:             stores.failures,
-		blockMonitor:         traces.NewPersistentBlockMonitor(cfg.Paths.BlockMonitorPath, 500),
-		answerCache:          newVerifiedAnswerCache(1024),
-		roomContext:          newRoomContextStore(2048, defaultRoomWindowMessages),
-		configLocks:          runtime.NewKeyedMutex(),
-		draftCache:           newDraftAppCache(),
-		coalescer:            coalescer,
-		flowLog:              traces.NoopFlowLogger{},
-		toolDLP:              toolDLP,
+		authState: authState{
+			principals:           principals,
+			authenticator:        auth.NewStaticAuthenticator(principals),
+			askRPM:               cfg.RateLimit.AskRPM,
+			distributedRateLimit: cfg.RateLimit.Distributed,
+			askLimiter:           httpsec.NewSlidingRateLimiter(cfg.RateLimit.AskRPM, time.Minute, 4096),
+			loginLimiter:         httpsec.NewSlidingRateLimiter(cfg.RateLimit.LoginRPM, time.Minute, 4096),
+			trustedProxies:       httpsec.ParseTrustedProxies(cfg.HTTP.TrustedProxies),
+		},
+		runtimeState: runtimeState{
+			app:           a,
+			tenants:       newTenantRouter(a),
+			st:            a.Store,
+			askTimeout:    cfg.HTTP.AskTimeout,
+			enterpriseCfg: ecfg,
+			jobs:          stores.jobs,
+			configLocks:   runtime.NewKeyedMutex(),
+			coalescer:     coalescer,
+		},
+		cacheState: cacheState{
+			answerCache: newVerifiedAnswerCache(1024),
+			roomContext: newRoomContextStore(2048, defaultRoomWindowMessages),
+			draftCache:  newDraftAppCache(),
+		},
+		sqlState: sqlState{
+			sqlTemplates: nl2sql.NewSQLTemplateRegistry(),
+			sqlSessions:  nl2sql.NewSQLSessionStore(),
+			sqlPacks:     nl2sql.NewSQLPackStore(),
+			sqlPlanCache: nl2sql.NewSQLPlanCache(5 * time.Minute),
+			sqlPricing:   loadSQLPricingFromEnv(os.Getenv),
+		},
+		govState: govState{
+			auditChain: stores.audit,
+			approvals:  stores.approvals,
+			toolDLP:    toolDLP,
+		},
+		obsState: obsState{
+			log:          log,
+			metrics:      metrics.NewTenantRegistry(2048),
+			flowLog:      traces.NoopFlowLogger{},
+			failures:     stores.failures,
+			blockMonitor: traces.NewPersistentBlockMonitor(cfg.Paths.BlockMonitorPath, 500),
+		},
 	}
 	confirmSvc, err := srv.buildConfirmService()
 	if err != nil {
@@ -181,12 +218,6 @@ func (s *server) appFor(pr contracts.Principal) (*runtime.App, bool) {
 		return s.app, true
 	}
 	return nil, false
-}
-
-type errBody struct {
-	Error   string `json:"error"`
-	Fault   string `json:"fault,omitempty"`
-	TraceID string `json:"trace_id,omitempty"`
 }
 
 const (

@@ -21,7 +21,7 @@ func TestBatchReconcileHTTPAdapter(t *testing.T) {
 	pol.SetRole("staff", policy.RoleDef{Capabilities: []string{"knowledge.read"}, Scope: "own"})
 
 	rt := &packloader.Runtime{Policy: pol, Meta: meta.Meta{Tenant: "t1"}}
-	s := &server{app: &runtime.App{RT: rt}}
+	s := &server{runtimeState: runtimeState{app: &runtime.App{RT: rt}}}
 
 	admin := contracts.Principal{ID: "u-admin", TenantID: "t1", Kind: contracts.PrincipalUser, Roles: []string{"admin"}}
 	staff := contracts.Principal{ID: "u-staff", TenantID: "t1", Kind: contracts.PrincipalUser, Roles: []string{"staff"}}

@@ -1,10 +1,6 @@
 package httpapi
 
 import (
-	"fmt"
-	"net"
-	"strings"
-
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/core/policy"
 )
@@ -34,31 +30,4 @@ func fullAccess(pol policy.Policy, pr contracts.Principal) bool {
 		}
 	}
 	return false
-}
-
-func checkListenAddr(addr string) error {
-	host, _, err := net.SplitHostPort(addr)
-	if err != nil {
-		return fmt.Errorf("địa chỉ nghe %q: %w", addr, err)
-	}
-	if host == "localhost" {
-		return nil
-	}
-	if ip := net.ParseIP(host); ip != nil && ip.IsLoopback() {
-		return nil
-	}
-	return fmt.Errorf("địa chỉ nghe %q không phải loopback: chế độ -dev chỉ được nghe 127.0.0.1 / ::1 / localhost", addr)
-}
-
-func loopbackHost(hostHeader string) bool {
-	host := hostHeader
-	if h, _, err := net.SplitHostPort(hostHeader); err == nil {
-		host = h
-	}
-	host = strings.Trim(host, "[]")
-	if host == "localhost" {
-		return true
-	}
-	ip := net.ParseIP(host)
-	return ip != nil && ip.IsLoopback()
 }

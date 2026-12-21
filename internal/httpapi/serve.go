@@ -17,6 +17,7 @@ import (
 	"github.com/luannt2002/eais/core/auth"
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/internal/config"
+	"github.com/luannt2002/eais/internal/httpapi/middleware"
 	"github.com/luannt2002/eais/internal/runtime"
 	"github.com/luannt2002/eais/observability/traces"
 )
@@ -48,7 +49,7 @@ func Serve(parent context.Context, cfg runtime.Config, opts ServeOptions, stdout
 	}
 	hostGuard := appCfg.HTTP.HostGuard
 	if hostGuard {
-		if err := checkListenAddr(addr); err != nil {
+		if err := middleware.CheckListenAddr(addr); err != nil {
 			fmt.Fprintln(stderr, "serve:", err)
 			return 2
 		}

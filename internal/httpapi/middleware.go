@@ -11,78 +11,22 @@ import (
 
 	"github.com/luannt2002/eais/core/auth"
 	"github.com/luannt2002/eais/core/contracts"
+	"github.com/luannt2002/eais/internal/httpapi/middleware"
 	"github.com/luannt2002/eais/observability/traces"
 	"github.com/luannt2002/eais/pkg/httpsec"
 	"github.com/luannt2002/eais/pkg/safenet"
 )
 
-type statusWriter struct {
-	http.ResponseWriter
-	status int
-}
-
-func (w *statusWriter) WriteHeader(code int) {
-	if w.status == 0 {
-		w.status = code
-	}
-	w.ResponseWriter.WriteHeader(code)
-}
-
-func (w *statusWriter) Write(b []byte) (int, error) {
-	if w.status == 0 {
-		w.status = http.StatusOK
-	}
-	return w.ResponseWriter.Write(b)
-}
-
-func (w *statusWriter) Flush() {
-	if f, ok := w.ResponseWriter.(http.Flusher); ok {
-		f.Flush()
-	}
-}
-
-func (w *statusWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
-
 func (s *server) recoverPanic(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		defer func() {
-			if p := recover(); p != nil {
-				s.log.Error("panic trong HTTP handler", "path", r.URL.Path, "panic", p)
-				writeJSON(w, http.StatusInternalServerError, errBody{Error: "lỗi hệ thống nội bộ", Fault: contracts.FaultCode})
-			}
-		}()
-		next.ServeHTTP(w, r)
-	})
+	return middleware.RecoverPanic(s.log)(next)
 }
 
 func (s *server) logged(next http.Handler) http.Handler {
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		start := time.Now()
-		if s.flowLog != nil && s.flowLog.Enabled() {
-			r = r.WithContext(traces.WithFlowLogger(r.Context(), s.flowLog))
-		}
-		sw := &statusWriter{ResponseWriter: w}
-		next.ServeHTTP(sw, r)
-		if (r.URL.Path == "/healthz" || r.URL.Path == "/livez" || r.URL.Path == "/readyz") && sw.status == http.StatusOK {
-			return
-		}
-		s.log.Info("yêu cầu", "method", r.Method, "path", r.URL.Path, "status", sw.status, "ms", time.Since(start).Milliseconds(), "trace_id", w.Header().Get("X-Trace-Id"))
-	})
+	return middleware.RequestLogger(s.log, s.flowLog)(next)
 }
 
 func (s *server) guardHost(next http.Handler) http.Handler {
-	if !s.hostGuard {
-		return next
-	}
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if !loopbackHost(r.Host) {
-			s.cnt.HostRejected.Add(1)
-			s.log.Warn("từ chối Host không phải loopback (chế độ dev)", "host", traces.Sanitize(r.Host), "remote", r.RemoteAddr)
-			writeJSON(w, http.StatusForbidden, errBody{Error: "Host không phải loopback (chế độ dev)", Fault: contracts.FaultPolicy})
-			return
-		}
-		next.ServeHTTP(w, r)
-	})
+	return middleware.HostGuard(s.hostGuard, s.log, func() { s.cnt.HostRejected.Add(1) })(next)
 }
 
 const sessionCookieName = "eais_session"

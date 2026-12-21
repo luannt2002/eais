@@ -91,10 +91,14 @@ func TestToolBindingExecuteOneEyeConfirmAndExecuteAtomic(t *testing.T) {
 	}
 	chain := traces.NewMemoryAuditChainStore(64)
 	s := &server{
-		app:        &runtime.App{RT: &packloader.Runtime{Policy: pol, Meta: meta.Meta{Tenant: "t1"}}},
-		st:         st,
-		confirm:    confirmSvc,
-		auditChain: chain,
+		runtimeState: runtimeState{
+			app: &runtime.App{RT: &packloader.Runtime{Policy: pol, Meta: meta.Meta{Tenant: "t1"}}},
+			st:  st,
+		},
+		govState: govState{
+			confirm:    confirmSvc,
+			auditChain: chain,
+		},
 	}
 	admin := contracts.Principal{ID: "u-admin", TenantID: "t1", Kind: contracts.PrincipalUser, Roles: []string{"admin"}}
 
@@ -164,10 +168,12 @@ func TestApprovalsDecideVaultSQLWriteFailFastAndAuditChain(t *testing.T) {
 	})
 	chain := traces.NewMemoryAuditChainStore(64)
 	s := &server{
-		app:        &runtime.App{RT: &packloader.Runtime{Policy: pol, Meta: meta.Meta{Tenant: "t1"}}},
-		approvals:  approvals.NewMemoryStore(16),
-		sqlPacks:   packs,
-		auditChain: chain,
+		runtimeState: runtimeState{app: &runtime.App{RT: &packloader.Runtime{Policy: pol, Meta: meta.Meta{Tenant: "t1"}}}},
+		govState: govState{
+			approvals:  approvals.NewMemoryStore(16),
+			auditChain: chain,
+		},
+		sqlState: sqlState{sqlPacks: packs},
 	}
 	t.Setenv("EAIS_BYOK_KEK", "")
 

@@ -18,8 +18,8 @@ func TestDelegatedSQLScopeEnforcement(t *testing.T) {
 	var pol policy.Policy
 	pol.SetRole("admin", policy.RoleDef{Capabilities: []string{"knowledge.read"}, Scope: "all"})
 	s := &server{
-		app:          &runtime.App{RT: &packloader.Runtime{Policy: pol, Meta: meta.Meta{Tenant: "t1"}}},
-		sqlTemplates: nl2sql.NewSQLTemplateRegistry(),
+		runtimeState: runtimeState{app: &runtime.App{RT: &packloader.Runtime{Policy: pol, Meta: meta.Meta{Tenant: "t1"}}}},
+		sqlState:     sqlState{sqlTemplates: nl2sql.NewSQLTemplateRegistry()},
 	}
 
 	knowledgeOnly := contracts.Principal{

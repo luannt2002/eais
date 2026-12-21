@@ -10,6 +10,7 @@ import (
 
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/execution/quota"
+	"github.com/luannt2002/eais/internal/httpapi/middleware"
 	"github.com/luannt2002/eais/internal/packloader"
 	"github.com/luannt2002/eais/observability/traces"
 )
@@ -82,9 +83,9 @@ func (s *server) checkTenantQuota(ctx context.Context, w http.ResponseWriter, pr
 	return true
 }
 
-func coalesceBurstMessage(ctx context.Context, c *MessageCoalescer, tid contracts.TenantID, roomID, text string) (CoalesceResult, error) {
+func coalesceBurstMessage(ctx context.Context, c *middleware.MessageCoalescer, tid contracts.TenantID, roomID, text string) (middleware.CoalesceResult, error) {
 	if c == nil || strings.TrimSpace(roomID) == "" {
-		return CoalesceResult{Coalesced: false, Merged: text}, nil
+		return middleware.CoalesceResult{Coalesced: false, Merged: text}, nil
 	}
 	return c.Submit(ctx, string(tid)+":"+strings.TrimSpace(roomID), text)
 }

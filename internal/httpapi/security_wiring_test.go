@@ -14,7 +14,7 @@ import (
 
 func TestSessionRevocationMiddlewareBlocksRevokedSubjectAndKeyVaultRotate(t *testing.T) {
 	srv := &server{
-		principals: map[string]contracts.Principal{},
+		authState: authState{principals: map[string]contracts.Principal{}},
 	}
 	pr := contracts.Principal{ID: "u-rev-1", TenantID: "t1", Roles: []string{"admin"}}
 	srv.revokedBefore.Store("t1\x00u-rev-1", time.Now().UTC().Add(time.Minute))

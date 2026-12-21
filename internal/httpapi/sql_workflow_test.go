@@ -22,8 +22,8 @@ func TestSQLReportTemplatesHTTPRoundTripAndSafety(t *testing.T) {
 	pol.SetRole("admin", policy.RoleDef{Capabilities: []string{"knowledge.read"}, Scope: "all"})
 	rt := &packloader.Runtime{Policy: pol, Meta: meta.Meta{Tenant: "t1"}}
 	s := &server{
-		app:          &runtime.App{RT: rt},
-		sqlTemplates: nl2sql.NewSQLTemplateRegistry(),
+		runtimeState: runtimeState{app: &runtime.App{RT: rt}},
+		sqlState:     sqlState{sqlTemplates: nl2sql.NewSQLTemplateRegistry()},
 	}
 	admin := contracts.Principal{ID: "u-admin", TenantID: "t1", Kind: contracts.PrincipalUser, Roles: []string{"admin"}}
 	staff := contracts.Principal{ID: "u-staff", TenantID: "t1", Kind: contracts.PrincipalUser, Roles: []string{"staff"}}
@@ -91,7 +91,7 @@ func TestSQLReportTemplatesHTTPRoundTripAndSafety(t *testing.T) {
 
 func TestToolSQLValidateEnforcesWritePolicyAndAllowedTables(t *testing.T) {
 	rt := &packloader.Runtime{Meta: meta.Meta{Tenant: "t1"}}
-	s := &server{app: &runtime.App{RT: rt}}
+	s := &server{runtimeState: runtimeState{app: &runtime.App{RT: rt}}}
 	staff := contracts.Principal{ID: "u-staff", TenantID: "t1", Kind: contracts.PrincipalUser, Roles: []string{"staff"}}
 
 	cases := []struct {
@@ -122,9 +122,11 @@ func TestToolSQLValidateEnforcesWritePolicyAndAllowedTables(t *testing.T) {
 func TestToolSQLPackWorkspaceIsolationAndCustomSensitiveColumns(t *testing.T) {
 	rt := &packloader.Runtime{Meta: meta.Meta{Tenant: "t1"}}
 	s := &server{
-		app:          &runtime.App{RT: rt},
-		sqlTemplates: nl2sql.NewSQLTemplateRegistry(),
-		sqlPacks:     nl2sql.NewSQLPackStore(),
+		runtimeState: runtimeState{app: &runtime.App{RT: rt}},
+		sqlState: sqlState{
+			sqlTemplates: nl2sql.NewSQLTemplateRegistry(),
+			sqlPacks:     nl2sql.NewSQLPackStore(),
+		},
 	}
 	adminWS1 := contracts.Principal{ID: "u-admin", TenantID: "t1", WorkspaceID: "ws1", Kind: contracts.PrincipalUser, Roles: []string{"admin"}}
 	staffWS1 := contracts.Principal{ID: "u-staff1", TenantID: "t1", WorkspaceID: "ws1", Kind: contracts.PrincipalUser, Roles: []string{"staff"}}
@@ -174,8 +176,8 @@ func TestToolSQLPackWorkspaceIsolationAndCustomSensitiveColumns(t *testing.T) {
 func TestToolSQLWritePreviewAndCache(t *testing.T) {
 	rt := &packloader.Runtime{Meta: meta.Meta{Tenant: "t1"}}
 	s := &server{
-		app:          &runtime.App{RT: rt},
-		sqlPlanCache: nl2sql.NewSQLPlanCache(5 * 60 * 1e9),
+		runtimeState: runtimeState{app: &runtime.App{RT: rt}},
+		sqlState:     sqlState{sqlPlanCache: nl2sql.NewSQLPlanCache(5 * 60 * 1e9)},
 	}
 	staff := contracts.Principal{ID: "u-staff", TenantID: "t1", Kind: contracts.PrincipalUser, Roles: []string{"staff"}}
 
