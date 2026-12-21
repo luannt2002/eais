@@ -176,8 +176,9 @@ func (s *server) ingest(w http.ResponseWriter, r *http.Request, pr contracts.Pri
 }
 
 type traceResponse struct {
-	Record traces.Record `json:"record"`
-	Usage  []usageJSON   `json:"usage"`
+	Record traces.Record           `json:"record"`
+	Usage  []usageJSON             `json:"usage"`
+	Hints  []traces.DiagnosticHint `json:"hints,omitempty"`
 }
 
 type usageJSON struct {
@@ -216,7 +217,17 @@ func (s *server) traceGet(w http.ResponseWriter, r *http.Request, pr contracts.P
 		fmt.Fprint(w, traces.FormatTable(rec), formatUsage(usage))
 		return
 	}
-	out := traceResponse{Record: rec, Usage: []usageJSON{}}
+	out := traceResponse{
+		Record: rec,
+		Usage:  []usageJSON{},
+		Hints: traces.ComputeHints(traces.TurnSummary{
+			TotalMs:        rec.TotalMs,
+			ReplyLen:       len([]rune(rec.Decision.Answer)),
+			RetrievedCount: len(rec.Decision.Evidence),
+			HasKBTool:      rec.Decision.Route == string(contracts.RouteRAG),
+			GroundedAnswer: rec.Decision.Outcome == string(contracts.OutcomeResolved),
+		}),
+	}
 	for _, u := range usage {
 		out.Usage = append(out.Usage, usageJSON{Model: u.Model, Calls: u.Calls, InputTokens: u.Tokens.InputTokens,
 			OutputTokens: u.Tokens.OutputTokens, CacheRead: u.Tokens.CacheRead, CacheWrite: u.Tokens.CacheWrite})

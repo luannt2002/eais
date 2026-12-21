@@ -1,6 +1,10 @@
 package guard
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/luannt2002/eais/reliability/rolemask"
+)
 
 type ToolOutputCheck struct {
 	Clean    string
@@ -22,6 +26,12 @@ func InspectToolOutput(raw string, dlp *DLPGuard) ToolOutputCheck {
 	if dlp != nil && clean != "" {
 		if scrubbed, changed := dlp.Scrub(clean); changed {
 			clean = scrubbed
+			redacted = true
+		}
+	}
+	if clean != "" {
+		if masked := rolemask.Mask(clean, false); masked != clean {
+			clean = masked
 			redacted = true
 		}
 	}

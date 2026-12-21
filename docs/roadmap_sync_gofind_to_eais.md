@@ -236,3 +236,28 @@ Cập nhật 2026-12-21 (lượt nối vào luồng thật). Gate repo cấm com
 | không lịch sử, không brief (sàn: system prompt) | 388.3 | - |
 
 Giới hạn của số đo: (1) chỉ một lời gọi (lớp viết lại), không phải cả luồng hỏi; (2) lịch sử là dữ liệu tổng hợp, câu trả lời mỗi lượt khoảng 90 từ; (3) chưa đo chất lượng viết lại vì model free hết thời gian chờ ở 2 lần chạy đầu và hay trả `finish_reason=length`, nên chưa biết bỏ bớt lịch sử có làm câu viết lại kém đi không. Nếu bật brief mà không đặt `EAIS_BRIEF_HISTORY_TURNS` thì token tăng nhẹ (thêm khối `<bo_nho>`), không giảm.
+
+## 5. Audit các tính năng chưa nối vào luồng thật (Dead-Code Audit)
+
+Quét AST/token tìm được 165 symbol exported có <= 1 lần xuất hiện trong mã production. Sau khi kiểm tra thủ công bằng `grep`, nhiều mục là wrapper đã có caller (không phải dead code). Dưới đây là kết quả phân loại cho nhóm giá trị cao:
+
+### 5.1 Đã nối thêm trong lượt này
+| Symbol | Nơi nối | Giá trị thực tế |
+|---|---|---|
+| `rolemask.Mask` | `core/pipeline/security_boundary.go` (`maskEvidenceForLLM`) + `core/pipeline/execute_knowledge.go` | Đảm bảo SĐT VN (kể cả cách, chấm, gạch, `+84`) trong câu hỏi **và** bằng chứng RAG không bao giờ đi vào `Model.Generate`, không mutate slice gốc. |
+| `rolemask.Mask` | `reliability/guard/tool_output.go` (`InspectToolOutput`) | Che SĐT VN lắt léo trong phản hồi tool/SQL/MCP ngay cả khi `dlp == nil`. |
+| `pgstore.Store.FailStaleIngestJobs` | `internal/httpapi/serve.go` (boot loop theo tenant) | Đánh dấu `failed` các job ingest bị kẹt `running` > 15 phút sau khi worker crash/restart. |
+| `traces.ComputeHints` | `internal/httpapi/handlers_ops.go` (`traceGet`) | Trả kèm trường `hints` (omitempty) giúp chẩn đoán nhanh lượt chậm, trả lời dài, hoặc thiếu bằng chứng KB. |
+
+### 5.2 False positive (đã có caller gián tiếp qua wrapper)
+- `traces.VerifyAuditChain` → wrapper của `VerifyAuditChainFrom` (đang gọi ở 4 nơi trong `internal/httpapi`).
+- `sqlguard.BuildWritePreview` → wrapper của `BuildScopedWritePreview` (đang gọi ở `handlers_sql_workflow.go:318`).
+- `ingestion.ParsePPTXFile` → biến thể đường dẫn file của `ParsePPTX` (đang gọi ở `attachment_extractor.go:118`).
+- `guard.ContainsCanary` → đang gọi ở `core/pipeline/security_boundary.go:39` (riêng `NewCanary`/`CanaryInstruction` chưa inject vào prompt để tránh đổi prefix cache/hash `pack_version`).
+
+### 5.3 Giữ nguyên dạng thư viện / để giai đoạn sau (tránh over-engineer)
+- `core/planner` — thư viện DAG code-first đã đủ unit test `-race`, chưa nối vào pipeline vì cần một tác vụ đa bước thật để chứng minh.
+- `intelligence/models/prompt_cache.go` (`ApplyCacheBreakpoints`, `SplitDynamicAfterHistory`) — cần test/đo `cached_tokens` trên provider hỗ trợ caching (Anthropic/OpenAI).
+- `intelligence/models/chat_stream.go` (`Chat.StreamGenerate`) — `handlers_stream.go` hiện phát SSE theo stage (`status` → `result`); nối token-by-token cần giữ nguyên cổng hậu kiểm số liệu trước khi giao câu trả lời.
+- `intelligence/rag/retrieve/fusion_rrf.go` & `diversity_context.go` (`CliffDetectFilter`, `ConvexFusion`, `AutoMergeSiblings`, `ApplyRerankSafetyNet`) — chỉ nên bật sau khi có eval chứng minh cải thiện recall/precision.
+- `execution/dataguard/write_guard.go` (`ValidateWritePlan`), `execution/sqlguard/unit_cost.go` (`WithinUnitCostCeiling`) — giữ sẵn cho luồng ghi đa engine / kiểm soát chi phí.

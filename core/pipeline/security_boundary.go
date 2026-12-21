@@ -3,6 +3,7 @@ package pipeline
 import (
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/reliability/guard"
+	"github.com/luannt2002/eais/reliability/rolemask"
 )
 
 func (a *Ask) knowledgeEpoch() string {
@@ -10,6 +11,18 @@ func (a *Ask) knowledgeEpoch() string {
 		return a.RT.PackVersion
 	}
 	return a.RT.PackVersion + "|" + a.Deps.DataVersion
+}
+
+func maskEvidenceForLLM(ev []contracts.Evidence) []contracts.Evidence {
+	if len(ev) == 0 {
+		return ev
+	}
+	out := make([]contracts.Evidence, len(ev))
+	copy(out, ev)
+	for i := range out {
+		out[i].Text = rolemask.Mask(out[i].Text, false)
+	}
+	return out
 }
 
 func (a *Ask) scrubText(text string) string {

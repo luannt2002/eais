@@ -112,6 +112,11 @@ func Serve(parent context.Context, cfg runtime.Config, opts ServeOptions, stdout
 	}
 	ectx, ecancel := context.WithTimeout(ctx, ingestTimeout)
 	for _, tid := range router.TenantIDs() {
+		if n, ferr := st.FailStaleIngestJobs(ectx, tid, 15*time.Minute); ferr != nil {
+			log.Warn("fail stale ingest jobs failed", "tenant", tid, "err", traces.Sanitize(ferr.Error()))
+		} else if n > 0 {
+			log.Info("marked stale ingest jobs failed", "tenant", tid, "count", n)
+		}
 		ta, ok := router.ForTenant(tid)
 		if !ok {
 			continue

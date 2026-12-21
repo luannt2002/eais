@@ -30,3 +30,17 @@ func TestInspectToolOutputScrubsDLP(t *testing.T) {
 		t.Fatalf("expected email to be scrubbed without blocking, got %+v", res)
 	}
 }
+
+func TestInspectToolOutputMasksVietnamesePhoneFormatsWithoutDLP(t *testing.T) {
+	raw := `{"note":"gia 10.000.000 lh 090 123 4567 hoac +84 912345678","order":"012345678901"}`
+	res := InspectToolOutput(raw, nil)
+	if res.Blocked || !res.Redacted {
+		t.Fatalf("expected phone masking with redacted=true, got %+v", res)
+	}
+	if strings.Contains(res.Clean, "090 123 4567") || strings.Contains(res.Clean, "912345678") {
+		t.Fatalf("phone leaked in tool output: %q", res.Clean)
+	}
+	if !strings.Contains(res.Clean, "10.000.000") || !strings.Contains(res.Clean, "012345678901") {
+		t.Fatalf("non-phone numbers were corrupted: %q", res.Clean)
+	}
+}

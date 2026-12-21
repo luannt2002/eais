@@ -8,6 +8,7 @@ import (
 	"github.com/luannt2002/eais/core/pipeline/evidence"
 	"github.com/luannt2002/eais/intelligence/models"
 	"github.com/luannt2002/eais/observability/traces"
+	"github.com/luannt2002/eais/reliability/rolemask"
 	"github.com/luannt2002/eais/reliability/validation"
 )
 
@@ -86,11 +87,13 @@ func (a *Ask) answerKnowledge(ctx context.Context, tr *traces.Trace, now time.Ti
 			}
 		}
 	}
+	genQuestion = rolemask.Mask(genQuestion, false)
+	llmEv := maskEvidenceForLLM(ev)
 	if !a.noWhy {
-		notePreLLMPayload(why, prefix, genQuestion, ev, role, a.RT.Meta.Temperature, a.RT.Meta.MaxTokens)
+		notePreLLMPayload(why, prefix, genQuestion, llmEv, role, a.RT.Meta.Temperature, a.RT.Meta.MaxTokens)
 	}
 	genReq := models.Request{
-		Question: genQuestion, Evidence: ev, Hybrid: hybrid, Secret: secret, Expert: expert,
+		Question: genQuestion, Evidence: llmEv, Hybrid: hybrid, Secret: secret, Expert: expert,
 		Role: role, Temperature: a.RT.Meta.Temperature, MaxTokens: a.RT.Meta.MaxTokens,
 	}
 	draft, err := traces.Measure(tr, "generate", func() (contracts.Draft, error) {
