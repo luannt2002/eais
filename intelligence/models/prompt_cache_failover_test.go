@@ -9,54 +9,15 @@ import (
 	"github.com/luannt2002/eais/core/contracts"
 )
 
-func TestPromptCacheSplitBreakpointsAndToolSort(t *testing.T) {
+func TestPromptCacheComposeSplitAndStrip(t *testing.T) {
 	sys := ComposeSystemPrompt("Static rules.", "Current time: 12:30")
-	msgs := []PromptMessage{
-		{Role: "system", Content: sys},
-		{Role: "user", Content: "u1"},
-		{Role: "assistant", Content: "a1"},
-		{Role: "user", Content: "u2"},
-		{Role: "assistant", Content: "a2"},
-		{Role: "user", Content: "current question"},
+	staticPart, dynamicPart := SplitSystemPrompt(sys)
+	if staticPart != "Static rules." || dynamicPart != "Current time: 12:30" {
+		t.Fatalf("unexpected split: static=%q dynamic=%q", staticPart, dynamicPart)
 	}
-	reordered := SplitDynamicAfterHistory(msgs, 5)
-	if len(reordered) != 7 {
-		t.Fatalf("expected 7 messages, got %d", len(reordered))
-	}
-	if reordered[0].Content != "Static rules." {
-		t.Fatalf("expected static prefix at 0, got %q", reordered[0].Content)
-	}
-	if reordered[5].Role != "system" || reordered[5].Content != "Current time: 12:30" {
-		t.Fatalf("expected dynamic system right before current user, got %+v", reordered[5])
-	}
-	if reordered[6].Content != "current question" {
-		t.Fatalf("expected current user last, got %+v", reordered[6])
-	}
-
-	bp := ApplyCacheBreakpoints(reordered, 6)
-	if !bp[0].CacheBreakpoint || !bp[3].CacheBreakpoint || !bp[5].CacheBreakpoint {
-		t.Fatalf("expected breakpoints at 0, 3, 5; got %+v", bp)
-	}
-
-	tools := []string{"zeta", "alpha", "mid"}
-	sorted := CanonicalizeTools(tools, func(s string) string { return s })
-	if sorted[0] != "alpha" || sorted[1] != "mid" || sorted[2] != "zeta" {
-		t.Fatalf("unexpected tool order: %+v", sorted)
-	}
-	h1, h2 := CachePrefixHash(`["alpha"]`, "Static rules.")
-	if len(h1) != 8 || len(h2) != 8 {
-		t.Fatalf("expected 8-char hashes, got %q %q", h1, h2)
-	}
-
-	temp := 0.2
-	adapted := AdaptRequestParams(ModelParamProfile{
-		UseMaxCompletionTokens: true,
-		StripTemperature:       true,
-		DefaultReasoningEffort: "none",
-		MinReplyTokens:         4000,
-	}, 1000, &temp, "")
-	if adapted.MaxCompletionTokens != 4000 || adapted.MaxTokens != 0 || adapted.Temperature != nil || adapted.ReasoningEffort != "none" {
-		t.Fatalf("unexpected adapted params: %+v", adapted)
+	stripped := StripCacheMarker(sys)
+	if stripped != "Static rules.\n\nCurrent time: 12:30" {
+		t.Fatalf("unexpected stripped: %q", stripped)
 	}
 }
 

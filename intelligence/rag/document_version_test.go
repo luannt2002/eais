@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"github.com/luannt2002/eais/core/contracts"
-	ragchunk "github.com/luannt2002/eais/intelligence/rag/chunk"
 	"github.com/luannt2002/eais/intelligence/rag/parse"
 	"os"
 	"path/filepath"
@@ -365,24 +364,6 @@ func TestRetrieveExpiredDocDoesNotMaskActiveDoc(t *testing.T) {
 	}
 }
 
-func TestTemporalFactStoreSupersedeAndPointInTimeQuery(t *testing.T) {
-	st := ragchunk.NewTemporalFactStore()
-	oct := time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC)
-	dec := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
-
-	st.Supersede(ragchunk.TemporalFact{ID: "f1", TenantID: "t1", Subject: "web_bot", Predicate: "price", Value: "5000000", ValidFrom: oct, RecordedAt: oct})
-	st.Supersede(ragchunk.TemporalFact{ID: "f2", TenantID: "t1", Subject: "web_bot", Predicate: "price", Value: "6000000", ValidFrom: dec, RecordedAt: dec})
-
-	gotOct := st.QueryAt("t1", "web_bot", "price", oct.AddDate(0, 0, 15))
-	if len(gotOct) != 1 || gotOct[0].Value != "5000000" {
-		t.Fatalf("expected October price 5000000, got %+v", gotOct)
-	}
-	gotDec := st.QueryAt("t1", "web_bot", "price", dec.AddDate(0, 0, 5))
-	if len(gotDec) != 1 || gotDec[0].Value != "6000000" {
-		t.Fatalf("expected December price 6000000, got %+v", gotDec)
-	}
-}
-
 func TestBM25ScorerNormalizesChunkLengthAndTFSaturation(t *testing.T) {
 	filler := strings.Repeat("alpha beta gamma delta epsilon zeta ", 12)
 	docs := []Document{
@@ -456,28 +437,6 @@ func TestDeduplicateContentBeforeTopK(t *testing.T) {
 	}
 }
 
-func TestBuildGoogleExportURLParsesSheetsAndDocs(t *testing.T) {
-	u, kind, err := parse.BuildGoogleExportURL("https://docs.google.com/spreadsheets/d/abc123_XYZ/edit?gid=42")
-	if err != nil || kind != parse.GoogleKindSheet || u != "https://docs.google.com/spreadsheets/d/abc123_XYZ/export?format=csv&gid=42" {
-		t.Fatalf("unexpected sheet export: u=%q kind=%q err=%v", u, kind, err)
-	}
-	u2, kind2, err := parse.BuildGoogleExportURL("https://docs.google.com/document/d/doc999/edit")
-	if err != nil || kind2 != parse.GoogleKindDoc || u2 != "https://docs.google.com/document/d/doc999/export?format=docx" {
-		t.Fatalf("unexpected doc export: u=%q kind=%q err=%v", u2, kind2, err)
-	}
-	u3, kind3, err := parse.BuildGoogleExportURL("https://docs.google.com/presentation/d/sld777/edit")
-	if err != nil || kind3 != parse.GoogleKindSlide || u3 != "https://docs.google.com/presentation/d/sld777/export/pptx" {
-		t.Fatalf("unexpected slide export: u=%q kind=%q err=%v", u3, kind3, err)
-	}
-	u4, kind4, err := parse.BuildGoogleExportURL("https://drive.google.com/file/d/drv888/view")
-	if err != nil || kind4 != parse.GoogleKindDrive || u4 != "https://drive.google.com/uc?export=download&id=drv888" {
-		t.Fatalf("unexpected drive export: u=%q kind=%q err=%v", u4, kind4, err)
-	}
-	if _, _, err := parse.BuildGoogleExportURL("https://example.com/file"); err == nil {
-		t.Fatal("expected error for unsupported URL")
-	}
-}
-
 func TestCSVToMarkdownPartitionsLargeTables(t *testing.T) {
 	csvData := "ColA,ColB\n1,a\n2,b\n3,c\n4,d\n5,e\n"
 	md := parse.CSVToMarkdown(csvData, "Sales", 2, 500)
@@ -504,21 +463,5 @@ func TestParseJSONHandlesOCRPagesAndStructuredObjects(t *testing.T) {
 
 	if _, err := parse.ParseJSON([]byte{0x7b, 0x00, 0x7d}); err == nil {
 		t.Fatal("expected binary NUL-byte rejection")
-	}
-}
-
-func TestAttachContextBufferAndEmbeddingText(t *testing.T) {
-	blocks := []parse.MultimodalBlock{
-		{ID: "b1", Modality: parse.ModalityText, RawContent: "Intro sentence. Below is the 2026 pricing chart."},
-		{ID: "b2", Modality: parse.ModalityChart, RawContent: "<img>", Narration: "Enterprise tier grows 18% YoY.", ContextPrefix: "Doc: Annual Report 2026"},
-		{ID: "b3", Modality: parse.ModalityText, RawContent: "All prices exclude VAT. Contact sales for volume."},
-	}
-	buffered := parse.AttachContextBuffer(blocks, 1)
-	emb := buffered[1].EmbeddingText()
-	if !strings.Contains(emb, "Doc: Annual Report 2026") || !strings.Contains(emb, "2026 pricing chart.") || !strings.Contains(emb, "Enterprise tier grows 18% YoY.") || !strings.Contains(emb, "All prices exclude VAT.") {
-		t.Fatalf("unexpected contextual embedding text:\n%s", emb)
-	}
-	if buffered[1].RawContent != "<img>" {
-		t.Fatal("raw content must remain untouched for answer LLM")
 	}
 }

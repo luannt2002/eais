@@ -112,11 +112,6 @@ func TestModelsHardeningPromptCacheHedgedFailoverAndRefusal(t *testing.T) {
 	if stripped != "static\n\ndynamic" {
 		t.Fatalf("StripCacheMarker = %q", stripped)
 	}
-	singleMsg := []PromptMessage{{Role: "system", Content: "static" + CacheBreakMarker + "dynamic"}}
-	split := SplitDynamicAfterHistory(singleMsg, 0)
-	if len(split) != 2 || split[0].Content != "static" || split[1].Content != "dynamic" {
-		t.Fatalf("SplitDynamicAfterHistory single msg = %+v", split)
-	}
 
 	if isGatewayOutage(contracts.Errorf(contracts.ThirdParty("p", contracts.KindBadResponse), "bad json")) {
 		t.Fatal("KindBadResponse must NOT trip gateway outage circuit breaker")

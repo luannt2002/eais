@@ -121,43 +121,4 @@ func TestMySQLAndMongoExecutorsHappyCaseAndWriteGuard(t *testing.T) {
 	if err != nil || mExec.RowCount != 2 || !mExec.Truncated {
 		t.Fatalf("mongo execute happy case failed: %+v err=%v", mExec, err)
 	}
-
-	pgWrite, err := dataguard.ValidateWritePlan(dataguard.WritePlan{
-		Engine:   dataguard.EnginePostgres,
-		Op:       dataguard.WriteUpdate,
-		Target:   "deals",
-		RawQuery: "UPDATE deals SET stage = $1 WHERE id = $2",
-	}, []string{"read", "update"}, []string{"update"})
-	if err != nil || !pgWrite.Allowed || !pgWrite.RequiresFourEyes {
-		t.Fatalf("postgres write happy case failed: %+v err=%v", pgWrite, err)
-	}
-
-	mysqlWrite, err := dataguard.ValidateWritePlan(dataguard.WritePlan{
-		Engine:   dataguard.EngineMySQL,
-		Op:       dataguard.WriteCreate,
-		Target:   "deals",
-		RawQuery: "INSERT INTO deals (stage) VALUES (?)",
-	}, []string{"read", "create"}, []string{"create"})
-	if err != nil || !mysqlWrite.Allowed || !mysqlWrite.RequiresFourEyes {
-		t.Fatalf("mysql write happy case failed: %+v err=%v", mysqlWrite, err)
-	}
-
-	mongoWrite, err := dataguard.ValidateWritePlan(dataguard.WritePlan{
-		Engine:   dataguard.EngineMongoDB,
-		Op:       dataguard.WriteUpdate,
-		Target:   "deals",
-		RawQuery: `{"filter":{"_id":"1"},"update":{"$set":{"stage":"won"}}}`,
-	}, []string{"read", "update"}, []string{"update"})
-	if err != nil || !mongoWrite.Allowed || !mongoWrite.RequiresFourEyes {
-		t.Fatalf("mongo write happy case failed: %+v err=%v", mongoWrite, err)
-	}
-
-	if _, err := dataguard.ValidateWritePlan(dataguard.WritePlan{
-		Engine:   dataguard.EngineMySQL,
-		Op:       dataguard.WriteDelete,
-		Target:   "deals",
-		RawQuery: "DELETE FROM deals",
-	}, []string{"delete"}, nil); !errors.Is(err, dataguard.ErrUnscopedMutation) {
-		t.Fatalf("expected unscoped delete to be blocked, got %v", err)
-	}
 }

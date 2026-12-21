@@ -6,8 +6,14 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/luannt2002/eais/core/contracts"
+)
+
+const (
+	rewriteTimeout = 6 * time.Second
+	rewriteBudget  = 8 * time.Second
 )
 
 type Turn struct{ Question, Answer string }
@@ -58,7 +64,7 @@ func NewRewriter(c ServiceConfig) (*Rewriter, error) {
 	if err != nil {
 		return nil, err
 	}
-	client := defaultEgressClient(decideTimeout)
+	client := defaultEgressClient(rewriteTimeout)
 	return &Rewriter{chat: &Chat{caller: caller{Provider: c.Provider, MaxRetries: c.MaxRetries, Client: client}, BaseURL: base, APIKey: c.APIKey, Model: c.Model, MaxTokens: c.effectiveMaxTokens(1024), Temperature: c.Temperature, GatewayProvider: c.GatewayProvider}}, nil
 }
 
@@ -66,7 +72,7 @@ type Rewriter struct{ chat *Chat }
 
 func (r *Rewriter) Rewrite(ctx context.Context, req RewriteRequest) (RewriteResult, error) {
 	m := r.chat
-	ctx, cancel := context.WithTimeout(ctx, decideBudget)
+	ctx, cancel := context.WithTimeout(ctx, rewriteBudget)
 	defer cancel()
 	text, usage, err := m.complete(ctx, rewriteSystem, packRewrite(req))
 	if err != nil {

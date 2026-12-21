@@ -67,9 +67,8 @@ type Deps struct {
 type Ask struct {
 	RT                *tenant.Runtime
 	Deps              Deps
-	DocsOnly           bool
-	LeadHandoffEnabled bool
-	GroundedFallback   bool
+	DocsOnly          bool
+	GroundedFallback  bool
 	BriefHistoryTurns int
 	noWhy             bool
 	beforeDecision    func(resp *contracts.AskResponse)

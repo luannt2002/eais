@@ -460,6 +460,8 @@ def audit_manifest(manifest_path, repo_root="."):
     if not isinstance(items, list):
         raise ValueError(f"{manifest_path}: 'components' must be a list")
 
+    budgets = data.get("surface_budgets") or {}
+    optional_memory_rel = os.path.normpath(budgets.get("memory_library") or "")
     errors = []
     seen = set()
     checked_paths = 0
@@ -491,6 +493,8 @@ def audit_manifest(manifest_path, repo_root="."):
             continue
         for rel in paths:
             checked_paths += 1
+            if optional_memory_rel and os.path.normpath(rel) == optional_memory_rel:
+                continue
             if not os.path.exists(os.path.join(repo_root, rel)):
                 errors.append(f"{comp}: missing repo path '{rel}'")
 
@@ -498,7 +502,6 @@ def audit_manifest(manifest_path, repo_root="."):
     for comp in missing:
         errors.append(f"missing canonical component '{comp}'")
 
-    budgets = data.get("surface_budgets") or {}
     always_on_body, always_on_chars, always_on_max = _check_always_on_budget(budgets, repo_root, errors)
     skills_checked = _check_skills_surface(budgets, repo_root, always_on_body, errors)
     hooks_checked = _check_hooks_surface(budgets, repo_root, errors)

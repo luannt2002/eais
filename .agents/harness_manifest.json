@@ -119,7 +119,6 @@
         ".agents/skills/repo-quality-gate/ROLE.md",
         ".agents/skills/eais-harness-evolver/ROLE.md",
         "execution/toolcalling",
-        "execution/workflow",
         "intelligence/router"
       ],
       "owner_boundary": "Use only when sub-task input >> answer size and isolated context prevents polluting the main loop; human approves changes."

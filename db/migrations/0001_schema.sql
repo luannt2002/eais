@@ -1325,6 +1325,9 @@ CREATE TABLE IF NOT EXISTS eais_workspaces (
 CREATE INDEX IF NOT EXISTS idx_eais_workspaces_org_path
     ON eais_workspaces (tenant_id, owner_org_path text_pattern_ops);
 
+CREATE INDEX IF NOT EXISTS idx_eais_workspaces_status
+    ON eais_workspaces (tenant_id, status);
+
 CREATE TABLE IF NOT EXISTS eais_workspace_members (
     tenant_id     text NOT NULL CHECK (tenant_id <> ''),
     workspace_id  text NOT NULL CHECK (workspace_id <> ''),
@@ -1396,6 +1399,9 @@ CREATE TABLE IF NOT EXISTS eais_agents (
 CREATE INDEX IF NOT EXISTS idx_eais_agents_ws_type
     ON eais_agents (tenant_id, workspace_id, agent_type, status);
 
+CREATE INDEX IF NOT EXISTS idx_eais_agents_owner
+    ON eais_agents (tenant_id, workspace_id, owner_sub, status);
+
 ALTER TABLE eais_agents ENABLE ROW LEVEL SECURITY;
 ALTER TABLE eais_agents FORCE ROW LEVEL SECURITY;
 
@@ -1438,6 +1444,9 @@ CREATE TABLE IF NOT EXISTS eais_data_sources (
 
 CREATE INDEX IF NOT EXISTS idx_eais_data_sources_agent
     ON eais_data_sources (tenant_id, workspace_id, agent_id, source_type, status);
+
+CREATE INDEX IF NOT EXISTS idx_eais_data_sources_type
+    ON eais_data_sources (tenant_id, workspace_id, source_type, status);
 
 ALTER TABLE eais_data_sources ENABLE ROW LEVEL SECURITY;
 ALTER TABLE eais_data_sources FORCE ROW LEVEL SECURITY;

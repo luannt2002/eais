@@ -12,7 +12,6 @@ Never hardcode tenant names, table names, CRM modules, or DB dialect `if/switch`
 |---|---|
 | `execution/dataguard/driver.go` & `registry.go` (`DriverRegistry` for `postgres`, `mysql`, `mongodb`) | `engine` (`postgres` \| `mysql` \| `mongodb`), `dsn_env` / Vault connection, `allowed_tables` |
 | `execution/dataguard/metadata_generic.go` (`GenericMetadataAdapter` compiling `JSONB`/`EAV`/`document` paths & module discriminators) | Generic CRM `modules` + `fields` + `relations` definitions (`GenericMetadataSnapshot`) |
-| `execution/dataguard/harness_composer.go` (`BotHarnessComposer`: auto-selects dialect skill + `generic-metadata-crm` skill within prompt cap) | `system_prompt` (`c1`), verified `WorkspaceFacts` (`c3`), `tool_guidance` (`c4`), custom `skills` (`c6`) |
 | `execution/sqlguard/` + 4-Eyes Approval + Audit Chain | `sql_templates` (`c7`), `write_policy` (`read_only` \| `templated_with_approval`), `sensitive_columns` |
 
 ## 2. Protocol (Run in Order; Do Not Skip)

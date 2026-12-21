@@ -15,9 +15,9 @@ import (
 )
 
 const (
-	DefaultPDFTimeout  = 30 * time.Second
-	maxPDFOutputBytes  = 32 << 20
-	maxPDFStderrBytes  = 64 << 10
+	DefaultPDFTimeout = 30 * time.Second
+	maxPDFOutputBytes = 32 << 20
+	maxPDFStderrBytes = 64 << 10
 )
 
 type limitedBuffer struct {

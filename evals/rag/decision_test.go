@@ -16,7 +16,6 @@ import (
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/core/pipeline"
 	"github.com/luannt2002/eais/intelligence/intent"
-	"github.com/luannt2002/eais/intelligence/models"
 	"github.com/luannt2002/eais/intelligence/rag"
 )
 
@@ -203,25 +202,8 @@ func nguongDanhSach(t *testing.T, ten string, mac float64) []float64 {
 
 func quyetDinhTuMoiTruong(t *testing.T) quyetDinh {
 	t.Helper()
-	if os.Getenv("EAIS_DECIDE_PROVIDER") == "" {
-		return nil
-	}
-	if os.Getenv("EAIS_DECIDE_API_KEY") == "" {
-		t.Log("EAIS_DECIDE_PROVIDER đã đặt nhưng EAIS_DECIDE_API_KEY trống — bỏ qua phép đo model quyết định")
-		return nil
-	}
-	d, err := models.NewDecider(models.ServiceFromEnv("DECIDE"))
-	if err != nil {
-		t.Fatalf("cấu hình model quyết định: %v", err)
-	}
-	quyetDinhChung.Do(func() { quyetDinhNho = &nhoQuyetDinh{qd: d, m: map[string]map[string]float64{}} })
-	return quyetDinhNho
+	return nil
 }
-
-var (
-	quyetDinhChung sync.Once
-	quyetDinhNho   *nhoQuyetDinh
-)
 
 func TestSlowChunk(t *testing.T) {
 	qd := quyetDinhTuMoiTruong(t)

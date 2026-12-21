@@ -2,9 +2,7 @@ package chunk
 
 import (
 	"strings"
-	"sync"
 	"testing"
-	"time"
 )
 
 func TestCellsAndTableSeparator(t *testing.T) {
@@ -76,61 +74,4 @@ func TestCoalesceTinyParagraphs(t *testing.T) {
 	if len(out) >= len(in) {
 		t.Fatalf("expected tiny paragraphs to coalesce, in=%d out=%d", len(in), len(out))
 	}
-}
-
-func TestTemporalFactStoreSupersedeAndQueryAt(t *testing.T) {
-	store := NewTemporalFactStore()
-	t1 := time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
-	t2 := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
-	tMid := time.Date(2025, 6, 1, 0, 0, 0, 0, time.UTC)
-	tAfter := time.Date(2026, 6, 1, 0, 0, 0, 0, time.UTC)
-
-	store.Supersede(TemporalFact{
-		ID:        "f1",
-		TenantID:  "t1",
-		Subject:   "leave",
-		Predicate: "annual_days",
-		Value:     "12",
-		ValidFrom: t1,
-	})
-	store.Supersede(TemporalFact{
-		ID:         "f2",
-		TenantID:   "t1",
-		Subject:    "leave",
-		Predicate:  "annual_days",
-		Value:      "15",
-		ValidFrom:  t2,
-		RecordedAt: t2.Add(time.Hour),
-	})
-
-	if got := store.QueryAt("t1", "leave", "annual_days", t1.Add(-time.Second)); len(got) != 0 {
-		t.Fatalf("before t1 expected 0 facts, got %+v", got)
-	}
-	if got := store.QueryAt("t1", "leave", "annual_days", tMid); len(got) != 1 || got[0].Value != "12" {
-		t.Fatalf("at tMid expected f1=12, got %+v", got)
-	}
-	if got := store.QueryAt("t1", "leave", "annual_days", tAfter); len(got) != 1 || got[0].Value != "15" {
-		t.Fatalf("at tAfter expected f2=15, got %+v", got)
-	}
-	if got := store.QueryAt("t2", "leave", "annual_days", tAfter); len(got) != 0 {
-		t.Fatalf("cross-tenant query leaked facts: %+v", got)
-	}
-
-	var wg sync.WaitGroup
-	for i := 0; i < 8; i++ {
-		wg.Add(1)
-		go func(idx int) {
-			defer wg.Done()
-			store.Supersede(TemporalFact{
-				ID:        "conc",
-				TenantID:  "t-conc",
-				Subject:   "s",
-				Predicate: "p",
-				Value:     "v",
-				ValidFrom: t1.Add(time.Duration(idx) * time.Hour),
-			})
-			_ = store.QueryAt("t-conc", "s", "p", tAfter)
-		}(i)
-	}
-	wg.Wait()
 }

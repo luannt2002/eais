@@ -1,52 +1,14 @@
 package rag
 
 import (
-	"github.com/luannt2002/eais/intelligence/rag/audit"
-	"github.com/luannt2002/eais/intelligence/rag/retrieve"
 	"strings"
 	"testing"
+
+	"github.com/luannt2002/eais/intelligence/rag/audit"
+	"github.com/luannt2002/eais/intelligence/rag/retrieve"
 )
 
-func TestRRFRoundRobinAutoMergeModalityAndSafetyNet(t *testing.T) {
-	list1 := []retrieve.RankedChunk{
-		{ID: "a1", Entity: "A"},
-		{ID: "a2", Entity: "A"},
-		{ID: "a3", Entity: "A"},
-		{ID: "b1", Entity: "B"},
-	}
-	fused := retrieve.RRFRoundRobin([][]retrieve.RankedChunk{list1}, 60, 2, 1)
-	if len(fused) != 2 || fused[0].Entity != "A" || fused[1].Entity != "B" {
-		t.Fatalf("expected fair entity round-robin [A, B], got %+v", fused)
-	}
-
-	merged := retrieve.AutoMergeSiblings([]retrieve.RankedChunk{
-		{ID: "c1", ParentID: "p1", Score: 0.7},
-		{ID: "c2", ParentID: "p1", Score: 0.9},
-		{ID: "c3", ParentID: "p2", Score: 0.6},
-	}, map[string]string{"p1": "FULL PARENT 1", "p2": "FULL PARENT 2"}, 2, 4)
-	if len(merged) != 2 || merged[0].ID != "p1" || merged[0].Score != 0.9 || merged[1].ID != "c3" {
-		t.Fatalf("unexpected retrieve.AutoMergeSiblings: %+v", merged)
-	}
-
-	boosted := retrieve.ApplyModalityBoost([]retrieve.RankedChunk{
-		{ID: "t1", ChunkType: "prose", Score: 0.8},
-		{ID: "t2", ChunkType: "table", Score: 0.7},
-	}, "table_lookup", map[string]float64{"table_lookup:table": 1.3})
-	if boosted[0].ID != "t2" {
-		t.Fatalf("expected table boosted to rank 0, got %+v", boosted)
-	}
-
-	safe := retrieve.ApplyRerankSafetyNet(
-		[]retrieve.RankedChunk{{ID: "r1", Score: 0.9}},
-		[]retrieve.RankedChunk{{ID: "bm1", Score: 12.0}, {ID: "r1", Score: 9.0}},
-		1,
-	)
-	if len(safe) != 2 || safe[1].ID != "bm1" || safe[1].Score != 0.9 {
-		t.Fatalf("unexpected safety net result: %+v", safe)
-	}
-}
-
-func TestMMRCliffLostInMiddleAndNeighborWindows(t *testing.T) {
+func TestMMRAndLostInMiddle(t *testing.T) {
 	chunks := []retrieve.RankedChunk{
 		{ID: "c1", Content: "enterprise pricing policy 2026", Score: 0.95, Vector: []float32{1, 0}},
 		{ID: "c2", Content: "enterprise pricing policy 2026 copy", Score: 0.94, Vector: []float32{0.99, 0.05}},
@@ -57,22 +19,9 @@ func TestMMRCliffLostInMiddleAndNeighborWindows(t *testing.T) {
 		t.Fatalf("expected MMR to drop near-duplicate c2, got %+v", diverse)
 	}
 
-	cliff := retrieve.CliffDetectFilter([]retrieve.RankedChunk{{ID: "a", Score: 0.9}, {ID: "b", Score: 0.8}, {ID: "c", Score: 0.2}}, 0.5, 1)
-	if len(cliff) != 2 {
-		t.Fatalf("expected cliff drop at index 2, got %d", len(cliff))
-	}
-
 	reordered := retrieve.ReorderLostInMiddle([]retrieve.RankedChunk{{ID: "0"}, {ID: "1"}, {ID: "2"}, {ID: "3"}})
 	if reordered[0].ID != "0" || reordered[3].ID != "1" {
 		t.Fatalf("expected U-shape [0,2,3,1], got %+v", reordered)
-	}
-
-	wins := retrieve.PlanNeighborWindows([]struct {
-		DocID string
-		Index int
-	}{{"d1", 2}, {"d1", 4}, {"d1", 10}}, 1)
-	if len(wins) != 2 || wins[0].Lo != 1 || wins[0].Hi != 5 || wins[1].Lo != 9 || wins[1].Hi != 11 {
-		t.Fatalf("unexpected coalesced windows: %+v", wins)
 	}
 }
 

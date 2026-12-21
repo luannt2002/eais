@@ -18,8 +18,8 @@
 | 3 | Phân tầng 4 mức rủi ro (`read/draft/commitment/financial`) + Ma trận `Risk × Certainty` + Làm trước 1 bước + Tối đa 1 câu hỏi/lượt | **PORT & ADAPT** | `core/policy/` *(mới)* + nối vào `core/pipeline/` | Map thẳng vào hành động của `SQLGuard`, `MCP`, và `RAG`: `read`/`draft` tự chạy kèm giả định; `commitment`/`financial` chặn cứng ở backend. |
 | 4 | DAG Planner có `agent: "code"` + `done_when` kiểm bằng code + `budget` theo subtask + `replan` + Single-Agent First | **PORT & ADAPT** | `core/planner/` *(mới)* | Chạy song song trước; **chưa xóa** `execution/workflow/` cũ cho tới khi `core/planner/` qua đủ cổng audit & benchmark. |
 | 5 | Token Economics & Execution Telemetry JSON chuẩn (`cached_input_tokens`, `usage_source`, `retry_of`, `tokens_used` vs `budget`) | **PORT** | `core/telemetry/` *(mới)* + hook ở `intelligence/models/` | Mọi lời gọi LLM (kể cả retry/replan/sub-agent) đều ghi vào telemetry; quét DLP để cấm lộ API key/SĐT. |
-| 6 | Parameter-Bound One-Time Confirmation Token (sửa tham số = hủy token, audit log) | **PORT** | `execution/approval/confirm_token.go` *(mới)* | Chạy song song với `PGApprovalStore` (4-eyes enterprise): 4-eyes dùng cho lệnh nhạy cảm cần 2 người; ConfirmToken dùng cho user tự duyệt thao tác cam kết. |
-| 7 | Role-based PII Masking theo ownership ngay trong free-text ở tầng Data Service | **ADAPT** | `reliability/guard/role_mask.go` *(mới)* | Kết hợp Two-Stage DLP sẵn có (`dlp.go`) + quyền sở hữu bản ghi (`owner_id` / `role`) trước khi trả FE và trước khi đưa vào LLM. |
+| 6 | Parameter-Bound One-Time Confirmation Token (sửa tham số = hủy token, audit log) | **PORT** | `execution/confirmtoken/confirmtoken.go` *(mới)* | Chạy song song với `PGApprovalStore` (4-eyes enterprise): 4-eyes dùng cho lệnh nhạy cảm cần 2 người; ConfirmToken dùng cho user tự duyệt thao tác cam kết. |
+| 7 | Role-based PII Masking theo ownership ngay trong free-text ở tầng Data Service | **ADAPT** | `reliability/rolemask/rolemask.go` *(mới)* | Kết hợp Two-Stage DLP sẵn có (`dlp.go`) + quyền sở hữu bản ghi (`owner_id` / `role`) trước khi trả FE và trước khi đưa vào LLM. |
 | 8 | Built-in QA Harness (mock clock `+07:00`, `Phiên mới` giữ Brief vs `Reset`, đổi role, mã `task_id`, dataset Prompt Injection) | **PORT** | `core/qa/` *(mới, chỉ bật ở `dev/uat`)* | Tắt cứng khi `EAIS_ENV=prod`. Phục vụ UAT lặp lại được 100% và benchmark token trước/sau. |
 | 9 | BYOK chỉ giữ trong RAM | **ADAPT (Sandbox only)** | `internal/httpapi/` (chỉ chế độ playground/demo) | Production B2B của `eais` giữ nguyên AES-256-GCM key vault theo tenant. |
 | 10 | Khoảng cách Haversine `places`, mock 20 tin nhà thuê | **SKIP** | — | Đặc thù domain bất động sản; chỉ giữ nguyên tắc *"thiếu dữ liệu thì báo chưa có, cấm đoán mò"*. |
@@ -47,9 +47,8 @@
 - **Working Turn Refs:** Lưu danh sách ID kết quả của lượt gần nhất (`last_result_refs`) ở session memory (xóa khi bấm `Phiên mới`, khác với `WorkingBrief` được giữ lại).
 
 **Checklist Phase 1:**
-- [ ] Tạo `core/brief/types.go` định nghĩa `WorkingBrief`, `Slot`, `SlotStatus`, `Conflict`.
-- [ ] Tạo `core/brief/state_machine.go` xử lý chuyển trạng thái, kiểm tra TTL (`stale`), phát hiện mâu thuẫn, và giải nghĩa tham chiếu ngắn (`"thứ 2"`, `"cái vừa rồi"`).
-- [ ] Tạo `core/brief/store_pg.go` (+ migration SQL mới `0005_working_briefs.sql` có `FORCE RLS`) và `store_memory.go` cho unit test.
+- [ ] Tạo `core/brief/brief.go` định nghĩa `WorkingBrief`, `Slot`, `SlotStatus`, `Conflict`, state machine, TTL (`stale`), phát hiện mâu thuẫn, và giải nghĩa tham chiếu ngắn (`"thứ 2"`, `"cái vừa rồi"`).
+- [ ] Tạo `core/brief/service.go` (+ migration SQL `db/migrations/0005_working_briefs_and_confirm_tokens.sql` có `FORCE RLS`) và memory store cho unit test.
 - [ ] Gắn filter `reliability/guard/dlp.go` chặn PII trước khi ghi Brief và trước khi serialize đưa vào LLM prompt.
 - [ ] Mở REST API `GET / PATCH / DELETE /api/v1/brief` cho phép user xem, sửa, xóa từng tiêu chí.
 - [ ] Gắn feature flag `EAIS_ENABLE_WORKING_BRIEF=true` (mặc định `false` cho tới khi qua audit Phase 1).
@@ -81,8 +80,8 @@
     - `TierCommitment / TierFinancialLegal` hoặc `Conflict` / `MissingRequired` → **hỏi đúng 1 câu duy nhất**, kèm `quick_options[]` trích xuất từ dữ liệu thật (ví dụ từ `SQLPack` / DB query).
 
 **Checklist Phase 2:**
-- [ ] Tạo `core/normalizer/money.go`, `core/normalizer/range.go`, `core/normalizer/datetime_vn.go` dùng `Clock` injectable (`+07:00`).
-- [ ] Tạo `core/policy/risk.go` (4 tầng rủi ro) và `core/policy/clarifier.go` (5 loại mơ hồ, ma trận `Risk × Certainty`, ép tối đa 1 câu hỏi/lượt + `quick_options[]`).
+- [ ] Tạo `core/normalizer/money.go` và `core/normalizer/datetime_vn.go` dùng `Clock` injectable (`+07:00`).
+- [ ] Tạo `core/proactive/` (4 tầng rủi ro, 5 loại mơ hồ, ma trận `Risk × Certainty`, ép tối đa 1 câu hỏi/lượt + `quick_options[]`).
 - [ ] Viết adapter nối `core/normalizer` + `core/policy` vào `core/pipeline/` sau flag `EAIS_ENABLE_PROACTIVE_POLICY=true` (không xóa `pre_llm_guards.go` cũ).
 
 ---
@@ -91,7 +90,7 @@
 **Mục tiêu:** Điều phối tác vụ nhiều bước với `agent: "code"` làm mặc định cho mọi việc tất định, kiểm soát chặt ngân sách token/latency, và xuất nhật ký JSON trung thực 100%.
 
 **Định nghĩa hợp đồng (Contract):**
-- **Subtask Schema (`core/planner/types.go`):**
+- **Subtask Schema (DAG planner):**
   ```go
   type Subtask struct {
       ID                string         // vd: "S1"
@@ -109,7 +108,7 @@
   - Tổng ngân sách (`TotalBudget`) + ngưỡng cảnh báo sắp vượt (vd `>= 85%` thì chuyển sang model nhỏ hoặc dừng sớm `early_stop`).
   - Nhánh không phụ thuộc chạy song song qua `errgroup` (giới hạn concurrency cố định, chống ăn RAM/CPU).
   - **Single-Agent First:** Chỉ sinh DAG nhiều bước khi request có >= 2 mục tiêu/ràng buộc độc lập; tác vụ đơn giản chạy trực tiếp 1 bước `code` hoặc 1 tool call.
-- **Execution Telemetry JSON (`core/telemetry/schema.go`):**
+- **Execution Telemetry JSON (`core/telemetry/telemetry.go`):**
   - Bắt buộc giữ đủ mọi trường chuẩn (được thêm trường, **không được bớt trường**):
     - Top-level: `run_id`, `model`, `provider_host`, `tasks[]`
     - Task-level: `task_id`, `duration_ms`, `plan`, `subtasks[]` (`id`, `status`, `tokens_used`, `token_budget`), `calls[]`, `totals` (`calls`, `input_tokens`, `output_tokens`, `total_tokens`)
@@ -117,10 +116,9 @@
   - **Bắt buộc:** Mọi lần gọi model (plan, classify, generate, retry, replan, sub-agent) đều ghi vào `calls[]`; bật `stream_options.include_usage = true` khi SSE streaming; quét DLP trước khi ghi/xuất JSON để **tuyệt đối không lộ API Key hay SĐT đầy đủ**.
 
 **Checklist Phase 3:**
-- [ ] Tạo `core/planner/dag.go` (validate chu trình DAG, topological sort, parallel execution có giới hạn concurrency).
-- [ ] Tạo `core/planner/executor.go` (hỗ trợ `Executor: "code"` không gọi LLM, kiểm tra `DoneWhen` bằng code, enforcement `Budget`, `OnFailure` retry/fallback/replan).
-- [ ] Tạo `core/telemetry/recorder.go` + `exporter.go` đúng schema JSON chuẩn, tích hợp DLP scrubber.
-- [ ] Hook `core/telemetry` vào `intelligence/models/` (`chat.go`, `chat_stream.go`, `messages_http.go`) để lấy `usage` thật từ provider (`cached_input_tokens` nếu có) và đánh dấu `"estimated"` khi provider không trả về.
+- [ ] Thiết kế DAG validator & executor (hỗ trợ `Executor: "code"` không gọi LLM, kiểm tra `DoneWhen` bằng code, enforcement `Budget`, `OnFailure` retry/fallback/replan).
+- [ ] Tạo `core/telemetry/telemetry.go` đúng schema JSON chuẩn, tích hợp DLP scrubber.
+- [ ] Hook `core/telemetry` vào `intelligence/models/` (`chat.go`, `messages_http.go`) để lấy `usage` thật từ provider (`cached_input_tokens` nếu có) và đánh dấu `"estimated"` khi provider không trả về.
 - [ ] Gắn feature flag `EAIS_ENABLE_DAG_PLANNER=true`.
 
 ---
@@ -129,7 +127,7 @@
 **Mục tiêu:** Chặt chẽ ở cả thao tác cam kết 1 người dùng (UX nhanh, không thể giả mạo tham số) lẫn che PII theo quyền sở hữu ngay trong văn bản tự do.
 
 **Định nghĩa hợp đồng (Contract):**
-- **Parameter-Bound One-Time Confirmation Token (`execution/approval/confirm_token.go`):**
+- **Parameter-Bound One-Time Confirmation Token (`execution/confirmtoken/confirmtoken.go`):**
   - Khi hệ thống dừng ở `TierCommitment`, backend trả về thẻ xác nhận gồm đầy đủ tham số + `confirm_token`.
   - `confirm_token` được tạo từ `HMAC-SHA256(secret, canonicalJSON(tenant_id, user_id, action, params, nonce, expires_at))` và lưu hash `nonce` vào DB với trạng thái `pending`.
   - Khi thực thi:
@@ -137,14 +135,14 @@
     2. Tiêu thụ token nguyên tử (`UPDATE ... SET used_at = NOW() WHERE nonce = $1 AND used_at IS NULL` — chống replay/double-submit).
     3. Ghi `audit log` đầy đủ cho mọi hành động cam kết.
   - Song song: `TierFinancialLegal` vẫn đi qua `PGApprovalStore` (4-eyes) đã có sẵn của `eais`.
-- **Role-Based Free-Text Masking (`reliability/guard/role_mask.go`):**
+- **Role-Based Free-Text Masking (`reliability/rolemask/rolemask.go`):**
   - Áp dụng ở tầng Data Service **trước khi trả về FE và trước khi gửi LLM**.
   - Với vai không phải `owner` của bản ghi (`row.owner_id != caller.user_id`): che mọi SĐT kể cả viết kèm dấu cách (`090 123 4567`), dấu chấm (`090.123.4567`), dấu gạch (`090-123-4567`), hoặc đầu `+84` → giữ 3 số đầu + 3 số cuối (`090****567`), **không phá nhầm giá tiền/mã đơn hàng** (dùng parser kiểm tra đầu số VN + độ dài chữ số thực).
   - **Luật bất biến:** LLM **không bao giờ** nhận SĐT đầy đủ, kể cả khi caller là `owner`.
 
 **Checklist Phase 4:**
-- [ ] Tạo `execution/approval/confirm_token.go` (+ migration `0006_confirm_tokens.sql` có `FORCE RLS`) và nối API xác nhận/thực thi.
-- [ ] Tạo `reliability/guard/role_mask.go` xử lý chuẩn hóa & mask SĐT VN trong free-text theo `role` + `owner_id`.
+- [ ] Tạo `execution/confirmtoken/confirmtoken.go` (+ migration `db/migrations/0005_working_briefs_and_confirm_tokens.sql` có `FORCE RLS`) và nối API xác nhận/thực thi.
+- [ ] Tạo `reliability/rolemask/rolemask.go` xử lý chuẩn hóa & mask SĐT VN trong free-text theo `role` + `owner_id`.
 - [ ] Đảm bảo lớp serialize đưa vào LLM luôn gọi mask bất kể vai caller.
 
 ---
@@ -153,7 +151,7 @@
 **Mục tiêu:** Kiểm thử hộp đen lặp lại được 100% cho toàn bộ hệ thống mà không cần sửa code.
 
 **Checklist Phase 5:**
-- [ ] Tạo `core/qa/controls.go` (chỉ mount middleware/route khi `EAIS_ENV=dev` hoặc `uat`; **tắt cứng** ở `prod`):
+- [ ] Tạo `core/qa/qa.go` (chỉ mount middleware/route khi `EAIS_ENV=dev` hoặc `uat`; **tắt cứng** ở `prod`):
   - Giả lập thời gian hiện tại theo `+07:00` (`X-EAIS-Now`).
   - Đổi vai kiểm thử (`guest` / `renter` / `owner` hoặc vai tenant tương ứng).
   - Nút/API `New Session` (xóa session/turn refs, giữ `WorkingBrief`) vs `Full Reset` (xóa sạch state của user test).
@@ -255,9 +253,6 @@ Quét AST/token tìm được 165 symbol exported có <= 1 lần xuất hiện t
 - `ingestion.ParsePPTXFile` → biến thể đường dẫn file của `ParsePPTX` (đang gọi ở `attachment_extractor.go:118`).
 - `guard.ContainsCanary` → đang gọi ở `core/pipeline/security_boundary.go:39` (riêng `NewCanary`/`CanaryInstruction` chưa inject vào prompt để tránh đổi prefix cache/hash `pack_version`).
 
-### 5.3 Giữ nguyên dạng thư viện / để giai đoạn sau (tránh over-engineer)
-- `core/planner` — thư viện DAG code-first đã đủ unit test `-race`, chưa nối vào pipeline vì cần một tác vụ đa bước thật để chứng minh.
-- `intelligence/models/prompt_cache.go` (`ApplyCacheBreakpoints`, `SplitDynamicAfterHistory`) — cần test/đo `cached_tokens` trên provider hỗ trợ caching (Anthropic/OpenAI).
-- `intelligence/models/chat_stream.go` (`Chat.StreamGenerate`) — `handlers_stream.go` hiện phát SSE theo stage (`status` → `result`); nối token-by-token cần giữ nguyên cổng hậu kiểm số liệu trước khi giao câu trả lời.
-- `intelligence/rag/retrieve/fusion_rrf.go` & `diversity_context.go` (`CliffDetectFilter`, `ConvexFusion`, `AutoMergeSiblings`, `ApplyRerankSafetyNet`) — chỉ nên bật sau khi có eval chứng minh cải thiện recall/precision.
-- `execution/dataguard/write_guard.go` (`ValidateWritePlan`), `execution/sqlguard/unit_cost.go` (`WithinUnitCostCeiling`) — giữ sẵn cho luồng ghi đa engine / kiểm soát chi phí.
+### 5.3 Đã dọn dẹp mã chưa nối production
+- Các khối độc lập chưa nối production (`core/planner`, `execution/workflow`, `chat_stream`, `write_guard`, các hàm fusion/cliff chưa dùng) đã được gỡ để giữ codebase gọn và dễ kiểm soát.
+- `execution/sqlguard/unit_cost.go` (`WithinUnitCostCeiling`) — giữ cho kiểm soát chi phí SQL.
