@@ -24,8 +24,9 @@ const (
 var slotLabels = map[string]string{SlotTimeRange: "thời gian", SlotAmountVND: "số tiền"}
 
 type Observation struct {
-	Lines    []string
-	Question *proactive.Question
+	Lines       []string
+	ResolvedRef string
+	Question    *proactive.Question
 }
 
 type Service struct {
@@ -83,7 +84,11 @@ func (s *Service) Observe(ctx context.Context, pr contracts.Principal, text stri
 	slots := extractSlots(text, normalizer.FixedClock{T: now})
 	var conflict *Conflict
 	var lines []string
+	var resolvedRef string
 	err := s.Store.Update(ctx, KeyOf(pr), func(b *Brief) error {
+		if ref, ok := b.ResolveOrdinal(text); ok {
+			resolvedRef = ref
+		}
 		keys := make([]string, 0, len(slots))
 		for k := range slots {
 			keys = append(keys, k)
@@ -109,11 +114,34 @@ func (s *Service) Observe(ctx context.Context, pr contracts.Principal, text stri
 	if err != nil {
 		return Observation{}, err
 	}
-	obs := Observation{Lines: lines}
+	obs := Observation{Lines: lines, ResolvedRef: resolvedRef}
 	if conflict != nil {
 		obs.Question = ConflictQuestion(*conflict)
 	}
 	return obs, nil
+}
+
+func (s *Service) RecordResultRefs(ctx context.Context, pr contracts.Principal, ids []string) error {
+	if s == nil || s.Store == nil || len(ids) == 0 {
+		return nil
+	}
+	clean := make([]string, 0, len(ids))
+	for _, id := range ids {
+		id = strings.TrimSpace(id)
+		if id != "" && !s.PII(id) {
+			clean = append(clean, id)
+		}
+		if len(clean) >= MaxSlots {
+			break
+		}
+	}
+	if len(clean) == 0 {
+		return nil
+	}
+	return s.Store.Update(ctx, KeyOf(pr), func(b *Brief) error {
+		b.SetResultRefs(clean)
+		return nil
+	})
 }
 
 func ConflictQuestion(c Conflict) *proactive.Question {

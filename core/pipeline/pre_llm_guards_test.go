@@ -2,7 +2,11 @@ package pipeline
 
 import (
 	"testing"
+	"time"
 
+	"github.com/luannt2002/eais/core/contracts"
+	"github.com/luannt2002/eais/core/tenant"
+	"github.com/luannt2002/eais/observability/traces"
 	"github.com/luannt2002/eais/reliability/guard"
 )
 
@@ -21,5 +25,18 @@ func TestNoAccentPromptInjectionAndLeadHandoff(t *testing.T) {
 	}
 	if isCustomerLeadHandoff("cân treo 3 tấn giá bao nhiêu, gọi 0912345678") {
 		t.Fatal("price inquiry mentioning phone should not skip catalog lookup")
+	}
+}
+
+func TestDocsOnlyDoesNotTriggerSalesLeadHandoffByDefault(t *testing.T) {
+	a := &Ask{RT: &tenant.Runtime{PackVersion: "v1"}, DocsOnly: true}
+	_, hit := a.checkPreLLMGuards(contracts.Principal{ID: "u1", TenantID: "t1"}, "Anh tên Minh, gửi về 45 Nguyễn Trãi Hà Nội, số anh 0912345678 gọi tư vấn chốt đơn giúp anh nha", "tr-1", traces.New(nil), time.Now())
+	if hit {
+		t.Fatal("DocsOnly bot without LeadHandoffEnabled must not hijack into sales lead handoff")
+	}
+	a.LeadHandoffEnabled = true
+	out, hit := a.checkPreLLMGuards(contracts.Principal{ID: "u1", TenantID: "t1"}, "Anh tên Minh, gửi về 45 Nguyễn Trãi Hà Nội, số anh 0912345678 gọi tư vấn chốt đơn giúp anh nha", "tr-2", traces.New(nil), time.Now())
+	if !hit || out.Response.Route != contracts.RouteHumanEscalation {
+		t.Fatalf("expected lead handoff when explicitly enabled, got hit=%v out=%+v", hit, out.Response.Route)
 	}
 }

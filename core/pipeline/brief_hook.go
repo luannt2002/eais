@@ -28,10 +28,35 @@ func (a *Ask) observeBrief(ctx context.Context, pr contracts.Principal, text str
 	if err != nil {
 		return ctx, brief.Observation{}
 	}
-	if len(obs.Lines) > 0 {
-		ctx = context.WithValue(ctx, briefLinesKey{}, obs.Lines)
+	lines := obs.Lines
+	if obs.ResolvedRef != "" {
+		lines = append(append([]string(nil), lines...), "selected_ref: "+obs.ResolvedRef)
+	}
+	if len(lines) > 0 {
+		ctx = context.WithValue(ctx, briefLinesKey{}, lines)
 	}
 	return ctx, obs
+}
+
+type briefRefRecorder interface {
+	RecordResultRefs(ctx context.Context, pr contracts.Principal, ids []string) error
+}
+
+func (a *Ask) recordBriefResultRefs(ctx context.Context, pr contracts.Principal, ev []contracts.Evidence) {
+	if a.Deps.Brief == nil || len(ev) == 0 {
+		return
+	}
+	rec, ok := a.Deps.Brief.(briefRefRecorder)
+	if !ok {
+		return
+	}
+	ids := make([]string, 0, len(ev))
+	for _, e := range ev {
+		if e.ID != "" {
+			ids = append(ids, e.ID)
+		}
+	}
+	_ = rec.RecordResultRefs(ctx, pr, ids)
 }
 
 func (a *Ask) briefConflictOutcome(pr contracts.Principal, text, traceID string, tr *traces.Trace, now time.Time, obs brief.Observation) Outcome {

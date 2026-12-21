@@ -80,3 +80,24 @@ func TestRecentHistoryShrinksOnlyWhenBriefPresent(t *testing.T) {
 		t.Fatal("mặc định không đổi hành vi")
 	}
 }
+
+func TestRecordBriefResultRefsPublishesSelectedRef(t *testing.T) {
+	svc := brief.NewService(brief.NewStore(), nil)
+	a := briefAsk(svc)
+	pr := contracts.Principal{ID: "u1", TenantID: "t1"}
+	now := time.Date(2026, 12, 21, 10, 0, 0, 0, briefTestZone)
+	a.recordBriefResultRefs(context.Background(), pr, []contracts.Evidence{{ID: "ev-a"}, {ID: "ev-b"}})
+	ctx, obs := a.observeBrief(context.Background(), pr, "xem mục thứ 2", now)
+	if obs.ResolvedRef != "ev-b" {
+		t.Fatalf("expected ev-b, got %q", obs.ResolvedRef)
+	}
+	found := false
+	for _, l := range briefLinesFrom(ctx) {
+		if l == "selected_ref: ev-b" {
+			found = true
+		}
+	}
+	if !found {
+		t.Fatalf("expected selected_ref line in context, got %v", briefLinesFrom(ctx))
+	}
+}

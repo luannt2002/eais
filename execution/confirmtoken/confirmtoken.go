@@ -176,3 +176,13 @@ func (s *Service) Redeem(ctx context.Context, token string, r Binding) error {
 	s.audit(Event{Kind: "redeemed", Tenant: r.Tenant, User: r.User, Action: r.Action, At: s.now()})
 	return nil
 }
+
+func (s *Service) ConfirmAndExecute(ctx context.Context, token string, r Binding, fn func(context.Context) error) error {
+	if fn == nil {
+		return errors.New("confirmtoken: thiếu hàm thực thi")
+	}
+	if err := s.Redeem(ctx, token, r); err != nil {
+		return err
+	}
+	return fn(ctx)
+}

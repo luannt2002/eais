@@ -114,3 +114,26 @@ func TestBuiltinPIIBlocksPhoneAndEmailWithoutDLP(t *testing.T) {
 		}
 	}
 }
+
+func TestRecordResultRefsAndOrdinalResolution(t *testing.T) {
+	svc := NewService(NewStore(), nil)
+	pr := principal("t1", "u1")
+	now := time.Date(2026, 12, 21, 10, 0, 0, 0, vn)
+	if err := svc.RecordResultRefs(context.Background(), pr, []string{"doc-1", "doc-2", "0901234567"}); err != nil {
+		t.Fatal(err)
+	}
+	o, err := svc.Observe(context.Background(), pr, "cho xem cái thứ 2 đi", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o.ResolvedRef != "doc-2" {
+		t.Fatalf("expected doc-2, got %q", o.ResolvedRef)
+	}
+	oOut, err := svc.Observe(context.Background(), pr, "cho xem cái thứ 3 đi", now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if oOut.ResolvedRef != "" {
+		t.Fatalf("PII ref must be filtered out before storing, got %q", oOut.ResolvedRef)
+	}
+}

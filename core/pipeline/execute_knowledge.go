@@ -64,6 +64,7 @@ func (a *Ask) answerKnowledge(ctx context.Context, tr *traces.Trace, now time.Ti
 		fail("no_knowledge", contracts.OutcomeInsufficientEvidence, nil)
 		return nil
 	}
+	a.recordBriefResultRefs(ctx, pr, ev)
 
 	typed := askedText(ctx)
 	secret := traces.Sanitize(in.Raw) != in.Raw || traces.Sanitize(typed) != typed

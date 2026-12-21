@@ -37,7 +37,7 @@ func (a *Ask) checkPreLLMGuards(pr contracts.Principal, text, traceID string, tr
 		dec := a.decision(pr, now, scrubbed, contracts.NormalizedInput{Raw: scrubbed}, contracts.Resolution{}, contracts.Intent{}, resp)
 		return Outcome{Response: resp, Plan: plan, Decision: dec, Spans: tr.Spans()}, true
 	}
-	if a.DocsOnly && isCustomerLeadHandoff(text) {
+	if a.LeadHandoffEnabled && isCustomerLeadHandoff(text) {
 		resp := contracts.AskResponse{
 			TraceID: traceID,
 			Outcome: contracts.OutcomeResolved,

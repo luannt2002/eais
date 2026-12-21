@@ -109,3 +109,35 @@ func TestConcurrentRedeemExactlyOnce(t *testing.T) {
 		t.Fatalf("đúng 1 lần thành công, got %d", ok)
 	}
 }
+
+func TestConfirmAndExecuteBlocksSideEffectOnInvalidOrReplayedToken(t *testing.T) {
+	s := newSvc(t, nil, nil)
+	tok, _, err := s.Issue(bg, req("09:00"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	runs := 0
+	fn := func(context.Context) error {
+		runs++
+		return nil
+	}
+	if err := s.ConfirmAndExecute(bg, tok, req("15:00"), fn); err != ErrParamsChanged {
+		t.Fatalf("expected ErrParamsChanged, got %v", err)
+	}
+	if runs != 0 {
+		t.Fatalf("side effect must not run when params changed, ran %d times", runs)
+	}
+	tok2, _, err := s.Issue(bg, req("09:00"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.ConfirmAndExecute(bg, tok2, req("09:00"), fn); err != nil {
+		t.Fatalf("valid token should execute, got %v", err)
+	}
+	if err := s.ConfirmAndExecute(bg, tok2, req("09:00"), fn); err != ErrUnknown {
+		t.Fatalf("replay should return ErrUnknown, got %v", err)
+	}
+	if runs != 1 {
+		t.Fatalf("expected exactly 1 execution, got %d", runs)
+	}
+}
