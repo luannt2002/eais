@@ -1,6 +1,7 @@
 package retrieve
 
 import (
+	"context"
 	"math"
 	"strings"
 	"testing"
@@ -44,6 +45,35 @@ func TestBoostEngineValidationAndCompute(t *testing.T) {
 	}
 	if got := eng.Compute("refund rules", strings.Repeat("z", 40)+" return policy"); got != 0.4 {
 		t.Fatalf("docRe body match = %v, want 0.4", got)
+	}
+}
+
+func TestCacheEpochAndFence(t *testing.T) {
+	if DigestPrompt("   ") != "" {
+		t.Fatal("empty prompt must return empty digest")
+	}
+	d1 := DigestPrompt("system prompt v1")
+	if len(d1) != 16 || d1 != DigestPrompt("  system prompt v1  ") {
+		t.Fatalf("DigestPrompt unexpected = %q", d1)
+	}
+	e1 := CacheEpoch{PromptDigest: d1, CorpusVersion: "v1", ModelID: "m1"}
+	e2 := CacheEpoch{PromptDigest: d1, CorpusVersion: "v2", ModelID: "m1"}
+	if e1.Changed(e1) || !e1.Changed(e2) {
+		t.Fatal("CacheEpoch.Changed mismatch")
+	}
+	if HistoryFenceDirective(e1, e1) != "" {
+		t.Fatal("unchanged epoch must produce empty fence")
+	}
+	if fence := HistoryFenceDirective(e1, e2); !strings.Contains(fence, "<generation_fence") {
+		t.Fatalf("unexpected fence = %q", fence)
+	}
+	if _, ok := CacheEpochFrom(nil); ok {
+		t.Fatal("nil ctx must not return epoch")
+	}
+	ctx := WithCacheEpoch(context.Background(), e2)
+	got, ok := CacheEpochFrom(ctx)
+	if !ok || got.Signature() != e2.Signature() {
+		t.Fatalf("CacheEpochFrom = %+v, ok=%v", got, ok)
 	}
 }
 

@@ -50,18 +50,27 @@ type TokenStore interface {
 type TokenMemoryStore struct {
 	mu   sync.Mutex
 	m    map[string]*memEntry
-	used map[string]bool
+	used map[string]struct{}
 }
 
 type memEntry struct{ rec TokenRecord }
 
 func NewTokenMemoryStore() *TokenMemoryStore {
-	return &TokenMemoryStore{m: map[string]*memEntry{}, used: map[string]bool{}}
+	return &TokenMemoryStore{m: map[string]*memEntry{}, used: map[string]struct{}{}}
 }
 
 func (s *TokenMemoryStore) Put(_ context.Context, rec TokenRecord) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	now := time.Now()
+	if len(s.m) >= 256 {
+		for k, e := range s.m {
+			if !e.rec.Expires.IsZero() && now.After(e.rec.Expires) {
+				delete(s.m, k)
+				delete(s.used, k)
+			}
+		}
+	}
 	s.m[rec.Tenant+"\x00"+rec.Nonce] = &memEntry{rec: rec}
 	return nil
 }
@@ -71,10 +80,10 @@ func (s *TokenMemoryStore) Consume(_ context.Context, tenant, nonce string) (Tok
 	defer s.mu.Unlock()
 	k := tenant + "\x00" + nonce
 	e, ok := s.m[k]
-	if !ok || s.used[k] {
+	if _, alreadyUsed := s.used[k]; !ok || alreadyUsed {
 		return TokenRecord{}, ErrUnknown
 	}
-	s.used[k] = true
+	s.used[k] = struct{}{}
 	return e.rec, nil
 }
 

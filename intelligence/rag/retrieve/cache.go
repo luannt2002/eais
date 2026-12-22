@@ -75,6 +75,13 @@ func CacheScope(ctx context.Context, pr contracts.Principal, k int) string {
 		asOf = kq.AsOf.Format(time.DateOnly)
 	}
 	epochSig := kq.EpochSignature
+	if ep, ok := CacheEpochFrom(ctx); ok {
+		if epochSig != "" {
+			epochSig += "|" + ep.Signature()
+		} else {
+			epochSig = ep.Signature()
+		}
+	}
 	raw := fmt.Sprintf("%s|%s|%s|%s|%s|%s|%s|%t|%d|%d|%t|%d|%s",
 		pr.TenantID, pr.WorkspaceID, strings.Join(roles, ","), strings.Join(scopes, ","), strings.Join(attrPairs, ","),
 		asOf, kq.Topic, kq.WholeTables, kq.TableSlots, kq.AdjacentChunks, kq.Answer, k, epochSig)
@@ -84,6 +91,9 @@ func CacheScope(ctx context.Context, pr contracts.Principal, k int) string {
 
 func CacheKey(ctx context.Context, pr contracts.Principal, query string, k int) string {
 	if kq, ok := contracts.KnowledgeQueryFrom(ctx); ok && kq.ForceFresh {
+		return ""
+	}
+	if ep, ok := CacheEpochFrom(ctx); ok && ep.ForceFresh {
 		return ""
 	}
 	scope := CacheScope(ctx, pr, k)

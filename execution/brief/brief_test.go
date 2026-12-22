@@ -77,6 +77,11 @@ func TestOrdinalAndSessions(t *testing.T) {
 	if _, ok := b.ResolveOrdinal("căn thứ 9"); ok {
 		t.Fatal("ngoài phạm vi phải không giải nghĩa được")
 	}
+	for _, nonOrdinal := range []string{"bắt đầu quy trình thế nào", "đầu tư bao nhiêu", "cuối tuần này họp lúc mấy giờ"} {
+		if got, ok := b.ResolveOrdinal(nonOrdinal); ok {
+			t.Errorf("%q must not match ordinal ref, got %q", nonOrdinal, got)
+		}
+	}
 	b.NewSession()
 	if _, ok := b.ResolveOrdinal("thứ 1"); ok || b.Slots["budget"] == nil {
 		t.Fatal("NewSession: xóa refs, giữ slots")

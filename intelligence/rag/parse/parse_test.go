@@ -6,6 +6,69 @@ import (
 	"testing"
 )
 
+func TestBuildGoogleExportURL(t *testing.T) {
+	tests := []struct {
+		name     string
+		rawURL   string
+		wantURL  string
+		wantKind string
+		wantErr  bool
+	}{
+		{
+			name:     "sheet_without_gid",
+			rawURL:   "https://docs.google.com/spreadsheets/d/abc123_XY-9/edit",
+			wantURL:  "https://docs.google.com/spreadsheets/d/abc123_XY-9/export?format=csv",
+			wantKind: GoogleKindSheet,
+		},
+		{
+			name:     "sheet_with_gid",
+			rawURL:   "https://docs.google.com/spreadsheets/d/abc123/edit#gid=456789",
+			wantURL:  "https://docs.google.com/spreadsheets/d/abc123/export?format=csv&gid=456789",
+			wantKind: GoogleKindSheet,
+		},
+		{
+			name:     "doc",
+			rawURL:   "https://docs.google.com/document/d/doc_ID-1/edit",
+			wantURL:  "https://docs.google.com/document/d/doc_ID-1/export?format=docx",
+			wantKind: GoogleKindDoc,
+		},
+		{
+			name:     "slide",
+			rawURL:   "https://docs.google.com/presentation/d/slide-99/edit",
+			wantURL:  "https://docs.google.com/presentation/d/slide-99/export/pptx",
+			wantKind: GoogleKindSlide,
+		},
+		{
+			name:     "drive",
+			rawURL:   "https://drive.google.com/file/d/file_77/view",
+			wantURL:  "https://drive.google.com/uc?export=download&id=file_77",
+			wantKind: GoogleKindDrive,
+		},
+		{
+			name:    "unsupported",
+			rawURL:  "https://example.com/file.csv",
+			wantErr: true,
+		},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			gotURL, gotKind, err := BuildGoogleExportURL(tc.rawURL)
+			if tc.wantErr {
+				if err == nil {
+					t.Fatalf("expected error, got url=%q kind=%q", gotURL, gotKind)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if gotURL != tc.wantURL || gotKind != tc.wantKind {
+				t.Fatalf("got (%q, %q), want (%q, %q)", gotURL, gotKind, tc.wantURL, tc.wantKind)
+			}
+		})
+	}
+}
+
 func TestCSVToMarkdown(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -71,6 +134,36 @@ func TestPartitionMarkdownTableNonPositiveLimits(t *testing.T) {
 	}
 	if !strings.Contains(got, "| 3 | three |") {
 		t.Fatalf("missing last row:\n%s", got)
+	}
+}
+
+func TestMultimodalBlockAndContextBuffer(t *testing.T) {
+	blocks := []MultimodalBlock{
+		{ID: "b1", Modality: ModalityText, RawContent: "First sentence. Second sentence. Third sentence."},
+		{ID: "b2", Modality: ModalityTable, RawContent: "| A | B |", Narration: "Summary table", ContextPrefix: "Doc > Sec"},
+		{ID: "b3", Modality: ModalityText, RawContent: "After one! After two? After three."},
+		{ID: "b4", Modality: ModalityImage, RawContent: "img-raw"},
+	}
+	enriched := AttachContextBuffer(blocks, 0)
+	if blocks[1].ContextBefore != "" {
+		t.Fatalf("input slice was mutated")
+	}
+	if enriched[1].ContextBefore != "Second sentence. Third sentence." {
+		t.Fatalf("unexpected ContextBefore: %q", enriched[1].ContextBefore)
+	}
+	if enriched[1].ContextAfter != "After one! After two?" {
+		t.Fatalf("unexpected ContextAfter: %q", enriched[1].ContextAfter)
+	}
+	emb := enriched[1].EmbeddingText()
+	wantEmb := "Doc > Sec\nSecond sentence. Third sentence.\nSummary table\nAfter one! After two?"
+	if emb != wantEmb {
+		t.Fatalf("EmbeddingText mismatch:\ngot:  %q\nwant: %q", emb, wantEmb)
+	}
+	if enriched[3].ContextBefore != "After two? After three." {
+		t.Fatalf("unexpected image ContextBefore: %q", enriched[3].ContextBefore)
+	}
+	if !strings.Contains(enriched[3].EmbeddingText(), "img-raw") {
+		t.Fatalf("expected RawContent fallback in EmbeddingText: %q", enriched[3].EmbeddingText())
 	}
 }
 

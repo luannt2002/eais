@@ -2,6 +2,7 @@ package brief
 
 import (
 	"context"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -92,7 +93,7 @@ func (s *Service) Observe(ctx context.Context, pr contracts.Principal, text stri
 		for k := range slots {
 			keys = append(keys, k)
 		}
-		sortStrings(keys)
+		slices.Sort(keys)
 		for _, k := range keys {
 			ttl := timeRangeTTL
 			if k == SlotAmountVND {
@@ -158,12 +159,4 @@ func ConflictQuestion(c Conflict) *Question {
 		}},
 	})
 	return d.Question
-}
-
-func sortStrings(a []string) {
-	for i := 1; i < len(a); i++ {
-		for j := i; j > 0 && strings.Compare(a[j-1], a[j]) > 0; j-- {
-			a[j-1], a[j] = a[j], a[j-1]
-		}
-	}
 }

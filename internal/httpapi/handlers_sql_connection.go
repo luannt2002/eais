@@ -92,6 +92,9 @@ func (s *server) toolSQLConnectionGet(w http.ResponseWriter, r *http.Request, pr
 		writeJSON(w, http.StatusForbidden, errBody{Error: "tenant chưa được nạp trên máy chủ", Fault: contracts.FaultPolicy})
 		return
 	}
+	if !requireDelegatedScope(w, pr, "sql.read", "metrics.read") {
+		return
+	}
 	pack, ok, pErr := s.loadSQLPack(r.Context(), pr)
 	if pErr != nil {
 		s.writeSQLStoreError(w, pErr)
