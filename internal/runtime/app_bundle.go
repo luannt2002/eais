@@ -155,9 +155,11 @@ func newAppFromFS(cfg Config, fsys fs.FS, bundle *overlay.ConfigBundle, label st
 		}
 	}
 	if l := ledgerOf(st); l != nil {
-		if rec, lerr := l.LatestLoad(contracts.WithTenant(context.Background(), contracts.TenantID(a.TenantID()))); lerr == nil && rec.DataVersion != "" {
+		lctx, lcancel := context.WithTimeout(contracts.WithTenant(context.Background(), contracts.TenantID(a.TenantID())), 5*time.Second)
+		if rec, lerr := l.LatestLoad(lctx); lerr == nil && rec.DataVersion != "" {
 			dv = rec.DataVersion
 		}
+		lcancel()
 	}
 	a.SetAsk(dv)
 	return a, nil
@@ -177,13 +179,12 @@ func (a *App) configureAnswerAndKnowledge(cfg Config, label string) error {
 		if err != nil {
 			return fmt.Errorf("cấu hình model sinh câu (EAIS_ANSWER_*): %w", err)
 		}
-		if byokKey, ok, berr := ResolveTenantBYOKKey(context.Background(), a.Store, contracts.TenantID(a.TenantID()), os.Getenv("EAIS_ANSWER_PROVIDER"), os.Getenv); berr == nil && ok {
+		bctx, bcancel := context.WithTimeout(context.Background(), 5*time.Second)
+		if byokKey, ok, berr := ResolveTenantBYOKKey(bctx, a.Store, contracts.TenantID(a.TenantID()), os.Getenv("EAIS_ANSWER_PROVIDER"), os.Getenv); berr == nil && ok {
 			g.SetAPIKey(byokKey)
 			a.Log.Info("đã nạp khóa BYOK riêng của tenant cho model sinh câu S8", "tenant", a.TenantID())
 		}
-		if err != nil {
-			return fmt.Errorf("cấu hình model sinh câu (EAIS_ANSWER_*): %w", err)
-		}
+		bcancel()
 		var gw models.Gateway = g
 		if os.Getenv("EAIS_ANSWER_FALLBACK_PROVIDER") != "" {
 			fb, fbErr := models.NewAnswerer(models.ServiceFromEnv("ANSWER_FALLBACK"))

@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"bytes"
+	"context"
 	"errors"
 	"log/slog"
 	"strings"
@@ -83,5 +84,26 @@ func TestCheckProdPreflightPassesAndWarns(t *testing.T) {
 	}
 	if !strings.Contains(out, "EAIS_ASK_TIMEOUT_SECONDS") {
 		t.Errorf("expected ask timeout warning in log, got %s", out)
+	}
+}
+
+func TestShutdownCtxAndWaitBackground(t *testing.T) {
+	base, cancel := context.WithCancel(context.Background())
+	s := &server{runtimeState: runtimeState{baseCtx: base}}
+	done := make(chan struct{})
+	s.bgWG.Add(1)
+	go func() {
+		defer s.bgWG.Done()
+		<-s.shutdownCtx().Done()
+		close(done)
+	}()
+	cancel()
+	shutCtx, shutCancel := context.WithTimeout(context.Background(), time.Second)
+	defer shutCancel()
+	s.waitBackground(shutCtx)
+	select {
+	case <-done:
+	default:
+		t.Fatal("expected background goroutine to finish cleanly on shutdownCtx cancel")
 	}
 }

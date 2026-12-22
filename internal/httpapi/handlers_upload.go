@@ -192,7 +192,9 @@ func (s *server) uploadDocument(w http.ResponseWriter, r *http.Request, pr contr
 	docStem := sanitizeDocStem(filename)
 	if strings.EqualFold(strings.TrimSpace(r.URL.Query().Get("async")), "true") {
 		unlockSync = false
+		s.bgWG.Add(1)
 		go func() {
+			defer s.bgWG.Done()
 			defer func() {
 				if rec := recover(); rec != nil {
 					s.jobs.MarkFailed(pr.TenantID, job.ID, "async ingest panicked")
@@ -200,7 +202,7 @@ func (s *server) uploadDocument(w http.ResponseWriter, r *http.Request, pr contr
 				tmu.Unlock()
 				releaseGlobal()
 			}()
-			bgCtx, bgCancel := context.WithTimeout(context.Background(), ingestTimeout)
+			bgCtx, bgCancel := context.WithTimeout(s.shutdownCtx(), ingestTimeout)
 			defer bgCancel()
 			if err := s.withTenantIngestLock(bgCtx, pr.TenantID, func(lctx context.Context) error {
 				return persistUploadedMarkdown(lctx, targetApp, docStem, md)

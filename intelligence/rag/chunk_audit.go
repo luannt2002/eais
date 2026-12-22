@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"github.com/luannt2002/eais/intelligence/rag/audit"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/luannt2002/eais/core/contracts"
@@ -210,7 +211,8 @@ func runSelfRetrievalSmoke(doc Document, ix *MemoryIndex, defects *[]ChunkDefect
 		Kind:     contracts.PrincipalUser,
 		Roles:    doc.ACL,
 	}
-	ctx := context.Background()
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
 	var probes, hits int
 	for i := 0; i < len(ix.chunks) && probes < maxProbes; i += step {
 		c := &ix.chunks[i]

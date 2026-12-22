@@ -33,7 +33,9 @@ func (s *server) buildConfirmService() (*approvals.ConfirmService, error) {
 }
 
 func (s *server) confirmAudit(e approvals.ConfirmEvent) {
-	s.recordAudit(context.Background(), contracts.TenantID(e.Tenant), uuid.NewString(), "confirm."+e.Kind, map[string]any{
+	ctx, cancel := context.WithTimeout(context.Background(), saveTimeout)
+	defer cancel()
+	s.recordAudit(ctx, contracts.TenantID(e.Tenant), uuid.NewString(), "confirm."+e.Kind, map[string]any{
 		"actor": e.User, "action": e.Action,
 	}, e.At.UTC())
 }

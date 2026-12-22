@@ -91,6 +91,7 @@ func Serve(parent context.Context, cfg runtime.Config, opts ServeOptions, stdout
 		return 1
 	}
 	srv.tenants = router
+	srv.baseCtx = ctx
 	a := primary
 	srv.flowLog = flowCfg.NewLogger(stderr)
 	srv.hostGuard = hostGuard
@@ -192,6 +193,7 @@ func Serve(parent context.Context, cfg runtime.Config, opts ServeOptions, stdout
 	if err := hs.Shutdown(shutCtx); err != nil && !errors.Is(err, http.ErrServerClosed) {
 		fmt.Fprintln(stderr, "serve: tắt chưa gọn:", err)
 	}
+	srv.waitBackground(shutCtx)
 	return 0
 }
 

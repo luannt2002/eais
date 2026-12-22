@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"fmt"
 	"log/slog"
 	"net"
@@ -59,6 +60,8 @@ type runtimeState struct {
 	app            *runtime.App
 	tenants        *tenantRouter
 	st             runtime.Store
+	baseCtx        context.Context
+	bgWG           sync.WaitGroup
 	askTimeout     time.Duration
 	enterpriseCfg  runtime.EnterpriseRAGConfig
 	jobs           *ingestion.JobRegistry
@@ -201,6 +204,25 @@ func newServerWithConfig(a *runtime.App, principals map[string]contracts.Princip
 	}
 	srv.confirm = confirmSvc
 	return srv, nil
+}
+
+func (s *server) shutdownCtx() context.Context {
+	if s != nil && s.baseCtx != nil {
+		return s.baseCtx
+	}
+	return context.Background()
+}
+
+func (s *server) waitBackground(ctx context.Context) {
+	done := make(chan struct{})
+	go func() {
+		s.bgWG.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-ctx.Done():
+	}
 }
 
 func (s *server) withDelegation(del *auth.DelegationService, jwtAuth auth.Authenticator) *server {
