@@ -94,7 +94,10 @@ func fetchSQLPackBundle(
 	if err != nil || !ok {
 		return nl2sql.SQLPack{}, false, nil, err
 	}
-	stored, _ := st.ListSQLTemplates(ctx, tenantID, ws)
+	stored, err := st.ListSQLTemplates(ctx, tenantID, ws)
+	if err != nil {
+		return nl2sql.SQLPack{}, false, nil, err
+	}
 	merged := make([]nl2sql.SQLReportTemplate, 0, len(stored)+len(pack.SQLTemplates))
 	merged = append(merged, stored...)
 	merged = append(merged, pack.SQLTemplates...)

@@ -2,6 +2,7 @@ package runtime
 
 import (
 	"context"
+	"errors"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -15,6 +16,7 @@ type countingSQLPackStore struct {
 	templateCalls atomic.Int32
 	pack          nl2sql.SQLPack
 	templates     []nl2sql.SQLReportTemplate
+	templateErr   error
 }
 
 func (s *countingSQLPackStore) GetSQLPack(_ context.Context, _ contracts.TenantID, _ contracts.WorkspaceID) (nl2sql.SQLPack, bool, error) {
@@ -24,6 +26,9 @@ func (s *countingSQLPackStore) GetSQLPack(_ context.Context, _ contracts.TenantI
 
 func (s *countingSQLPackStore) ListSQLTemplates(_ context.Context, _ contracts.TenantID, _ contracts.WorkspaceID) ([]nl2sql.SQLReportTemplate, error) {
 	s.templateCalls.Add(1)
+	if s.templateErr != nil {
+		return nil, s.templateErr
+	}
 	return s.templates, nil
 }
 
@@ -78,5 +83,28 @@ func TestProjectDBExecutorReusesPackAndTemplatesAcrossPreferAndTry(t *testing.T)
 	if st.packCalls.Load() != 2 || st.templateCalls.Load() != 2 {
 		t.Fatalf("expected cache reload after invalidation, got pack=%d tpl=%d",
 			st.packCalls.Load(), st.templateCalls.Load())
+	}
+}
+
+func TestSQLPackCacheDoesNotCacheTemplateListError(t *testing.T) {
+	st := &countingSQLPackStore{
+		pack:        nl2sql.SQLPack{AllowedTables: []string{"orders"}},
+		templateErr: errors.New("pg transient error"),
+	}
+	cache := newSQLPackCache(15 * time.Second)
+	now := time.Date(2026, 12, 22, 10, 0, 0, 0, time.UTC)
+
+	if _, _, _, err := cache.load(context.Background(), st, "t1", "ws1", now); err == nil {
+		t.Fatal("expected error when ListSQLTemplates fails")
+	}
+	st.templateErr = nil
+	st.templates = []nl2sql.SQLReportTemplate{{ID: "tpl-1", Name: "dem don"}}
+
+	_, found, tpls, err := cache.load(context.Background(), st, "t1", "ws1", now.Add(time.Second))
+	if err != nil || !found || len(tpls) != 1 {
+		t.Fatalf("expected fresh load after transient error, got found=%v len=%d err=%v", found, len(tpls), err)
+	}
+	if st.templateCalls.Load() != 2 {
+		t.Fatalf("expected 2 ListSQLTemplates calls (error must not be cached), got %d", st.templateCalls.Load())
 	}
 }
