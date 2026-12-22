@@ -66,6 +66,12 @@ jobs:
       - name: Run root gates
         run: go test -count=1 ./internal/gates/...
 
+      - name: Run structural, agents hygiene, and Tier-1 coverage floor gates
+        run: |
+          ./scripts/ci/fe_gate.sh
+          python3 ./scripts/ci/agents_gate.py
+          python3 ./scripts/ci/coverage_floor.py --tier tier1
+
       - name: Run full test suite with PostgreSQL 17 and enforce no-SKIP gate
         run: |
           set -o pipefail

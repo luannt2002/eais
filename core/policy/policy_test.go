@@ -129,3 +129,30 @@ func TestPolicyImmutabilityAndAccessors(t *testing.T) {
 		t.Fatalf("RoleNames got %v", names)
 	}
 }
+
+func TestEffectiveRoleLevelFallbackAndMeetsZeroLevel(t *testing.T) {
+	pol := New(map[string]RoleDef{
+		"admin_implicit": {Scope: ScopeAll, Level: 0},
+		"staff_implicit": {Scope: ScopeAttribute, Level: 0},
+	})
+	pol.Compile()
+
+	adminPr := contracts.Principal{ID: "u-admin", Roles: []string{"admin_implicit"}}
+	staffPr := contracts.Principal{ID: "u-staff", Roles: []string{"staff_implicit"}}
+
+	if got := pol.RoleLevel(adminPr); got != 100 {
+		t.Fatalf("ScopeAll role with Level=0 must default to 100, got %d", got)
+	}
+	if got := pol.RoleLevel(staffPr); got != 10 {
+		t.Fatalf("non-ScopeAll role with Level=0 must default to 10, got %d", got)
+	}
+	if !pol.MeetsRoleLevel(contracts.Principal{ID: "anon"}, 0) {
+		t.Fatal("MeetsRoleLevel with minLevel=0 must return true")
+	}
+	if pol.MeetsRoleLevel(staffPr, 50) {
+		t.Fatal("staff level 10 must not meet minLevel 50")
+	}
+	if pol.Outranks(staffPr, staffPr) {
+		t.Fatal("equal role levels must not outrank each other")
+	}
+}

@@ -57,7 +57,7 @@ if [[ "$MODE" == "full" ]]; then
   TMP_EVENTS="$(mktemp)"
   trap 'rm -f "$TMP_EVENTS"' EXIT
   go test -race -json -count=1 ./... > "$TMP_EVENTS"
-  go run ./.agents/skills/repo-quality-gate/scripts/gatecheck -skip-json "$TMP_EVENTS"
+  go run ./.agents/skills/repo-quality-gate/scripts/gatecheck -skip-json "$TMP_EVENTS" -allow-skip scripts/ci/allowed_skips.txt
 
   echo "==> [full 3/4] isolated mutation testing on security core"
   python3 ./scripts/ci/mutation_check.py --pkg ./pkg/sqlguard --file pkg/sqlguard/guard.go --max-mutants 15 --min-kill-rate 0.85

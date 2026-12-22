@@ -243,16 +243,27 @@ func TestPrepareQuotedSchemaTableAndDeepStripFailClosed(t *testing.T) {
 	for i := 0; i < 25; i++ {
 		deep = map[string]any{"nested": deep}
 	}
+	deep["safe"] = "keep"
 	cur := StripSensitiveRow(deep)
+	if cur["safe"] != "keep" {
+		t.Fatalf("top-level non-sensitive field must be preserved, got %+v", cur)
+	}
+	truncatedAt := -1
 	for i := 0; i < 25; i++ {
 		next, ok := cur["nested"].(map[string]any)
 		if !ok {
-			return
+			truncatedAt = i
+			break
 		}
 		cur = next
 	}
-	if _, leaked := cur["password"]; leaked {
-		t.Fatalf("expected deep nested password to fail closed, got %+v", cur)
+	if truncatedAt != maxStripDepth-1 {
+		t.Fatalf("expected nested truncation at depth %d, got %d", maxStripDepth-1, truncatedAt)
+	}
+	exactPrefix := "SELECT 1 AS a FROM orders WHERE note = '"
+	exactSQL := exactPrefix + strings.Repeat("x", MaxQueryLength-len(exactPrefix)-1) + "'"
+	if _, err := Prepare(exactSQL, Options{}); err != nil {
+		t.Fatalf("query of exact MaxQueryLength (%d) must pass, got %v", len(exactSQL), err)
 	}
 }
 

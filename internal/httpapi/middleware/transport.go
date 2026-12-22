@@ -19,7 +19,7 @@ func RecoverPanic(log *slog.Logger) func(http.Handler) http.Handler {
 			defer func() {
 				if p := recover(); p != nil {
 					if log != nil {
-						log.Error("panic trong HTTP handler", "path", r.URL.Path, "panic", p)
+						log.Error("panic trong HTTP handler", "path", r.URL.Path, "panic", traces.Sanitize(fmt.Sprint(p)))
 					}
 					httpx.WriteJSON(w, http.StatusInternalServerError, httpx.ErrBody{Error: "lỗi hệ thống nội bộ", Fault: contracts.FaultCode})
 				}

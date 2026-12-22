@@ -638,3 +638,22 @@ func TestJWTUserTenantSwitchAndDelegationPinning(t *testing.T) {
 		t.Fatalf("delegated token must stay pinned to acme, got tenant=%q err=%v", prDel.TenantID, err)
 	}
 }
+
+func TestHS256RejectsFourSegmentMalformedJWT(t *testing.T) {
+	now := time.Now().UTC()
+	signer, err := auth.NewHS256Signer([]byte("test-secret-key-at-least-32-bytes-long"), "test-iss", func() time.Time { return now })
+	if err != nil {
+		t.Fatal(err)
+	}
+	valid, err := signer.Sign(auth.TokenClaims{
+		Subject:   "u-1",
+		IssuedAt:  now.Unix(),
+		ExpiresAt: now.Add(time.Hour).Unix(),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := signer.Verify(valid + ".extra"); err == nil {
+		t.Fatal("4-segment JWT must be rejected")
+	}
+}

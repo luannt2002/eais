@@ -174,7 +174,7 @@ func TestPGConversationHistoryAppendRecentOrderAndTenantIsolation(t *testing.T) 
 	}
 }
 
-func TestMigration0021ConversationHistoryRLSContract(t *testing.T) {
+func TestMigration0021ConversationHistoryRLSSchemaContract(t *testing.T) {
 	path := filepath.Join("..", "..", "..", "db", "migrations", "0001_schema.sql")
 	raw, err := os.ReadFile(path)
 	if err != nil {
@@ -194,10 +194,12 @@ func TestMigration0021ConversationHistoryRLSContract(t *testing.T) {
 			t.Errorf("migration 0021 missing required clause %q", needle)
 		}
 	}
+}
 
+func TestMigration0021ConversationHistoryRLSLivePG(t *testing.T) {
 	admin, app := EnvDSN()
 	if admin == "" || app == "" {
-		return
+		t.Skip("chưa có EAIS_PG_ADMIN_DSN / EAIS_PG_DSN — xem deploy/docker-compose.yml")
 	}
 	ctx := context.Background()
 	if err := Migrate(ctx, admin); err != nil {

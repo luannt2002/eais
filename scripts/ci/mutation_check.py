@@ -19,6 +19,10 @@ import tempfile
 MUTATIONS = [
     ("==", "!="),
     ("!=", "=="),
+    ("<=", "<"),
+    (">=", ">"),
+    (" < ", " <= "),
+    (" > ", " >= "),
     ("&&", "||"),
     ("||", "&&"),
     ("return false", "return true"),
@@ -28,12 +32,12 @@ MUTATIONS = [
 
 def find_mutants(src_path, max_mutants):
     lines = open(src_path, encoding="utf-8").readlines()
-    mutants = []
+    candidates = []
     for idx, line in enumerate(lines):
         s = line.strip()
         if not s or s.startswith("//") or s.startswith("package ") or s.startswith("import ") or s.startswith("const ") or s.startswith("var "):
             continue
-        if "fmt.Sprintf" in s or "Errorf" in s or "`" in s:
+        if "fmt.Sprintf" in s or "Errorf" in s or "`" in s or "<-" in s:
             continue
         for old, new in MUTATIONS:
             if old in line:
@@ -41,16 +45,31 @@ def find_mutants(src_path, max_mutants):
                 if mutated != line:
                     new_lines = list(lines)
                     new_lines[idx] = mutated
-                    mutants.append({
+                    candidates.append({
                         "line": idx + 1,
-                        "op": f"{old} -> {new}",
+                        "op": f"{old.strip()} -> {new.strip()}",
                         "orig": s[:90],
                         "content": "".join(new_lines),
                     })
                     break
-        if len(mutants) >= max_mutants:
-            break
-    return mutants
+    if max_mutants <= 0 or len(candidates) <= max_mutants:
+        return candidates
+    step = len(candidates) / max_mutants
+    return [candidates[int(i * step)] for i in range(max_mutants)]
+
+
+def verify_baseline(pkg, timeout_s=60):
+    try:
+        proc = subprocess.run(
+            ["go", "test", "-count=1", pkg],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+            timeout=timeout_s,
+        )
+        return proc.returncode == 0, proc.stdout or ""
+    except subprocess.TimeoutExpired:
+        return False, "baseline test timed out"
 
 
 def run_with_overlay(pkg, abs_src, mutated_content, timeout_s=30):
@@ -90,6 +109,12 @@ def main():
     abs_src = os.path.abspath(args.file)
     if not os.path.isfile(abs_src):
         print(f"ERROR: file not found: {abs_src}", file=sys.stderr)
+        sys.exit(2)
+
+    ok_base, base_out = verify_baseline(args.pkg)
+    if not ok_base:
+        print(f"BASE_RED: unmutated baseline failed for {args.pkg}; refusing to run mutation testing", file=sys.stderr)
+        print(base_out[-1200:], file=sys.stderr)
         sys.exit(2)
 
     mutants = find_mutants(abs_src, args.max_mutants)

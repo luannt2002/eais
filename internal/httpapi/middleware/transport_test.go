@@ -14,14 +14,26 @@ import (
 )
 
 func TestRecoverPanicReturns500(t *testing.T) {
-	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	var buf bytes.Buffer
+	log := slog.New(slog.NewTextHandler(&buf, nil))
+	secret := "sk-live-1234567890abcdef1234567890"
 	h := RecoverPanic(log)(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		panic("boom")
+		panic("boom token=" + secret)
 	}))
 	rec := httptest.NewRecorder()
 	h.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/boom", nil))
 	if rec.Code != http.StatusInternalServerError {
 		t.Fatalf("code=%d want 500", rec.Code)
+	}
+	if ct := rec.Header().Get("Content-Type"); !strings.Contains(ct, "application/json") {
+		t.Fatalf("Content-Type=%q want application/json", ct)
+	}
+	body := rec.Body.String()
+	if strings.Contains(body, secret) || strings.Contains(body, "boom") {
+		t.Fatalf("response body must not leak panic detail or secret: %s", body)
+	}
+	if !strings.Contains(buf.String(), "/boom") || strings.Contains(buf.String(), secret) {
+		t.Fatalf("panic log must record path without raw secret: %s", buf.String())
 	}
 }
 
