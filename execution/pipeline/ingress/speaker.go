@@ -60,9 +60,25 @@ func findMatchingClose(runes []rune, start int) int {
 	return -1
 }
 
+var reservedSpeakerRoles = map[string]struct{}{
+	"system":    {},
+	"admin":     {},
+	"assistant": {},
+	"bot":       {},
+	"root":      {},
+	"moderator": {},
+	"hethong":   {},
+	"quantri":   {},
+}
+
 func looksLikeSpeakerTag(inner string) bool {
-	trimmed := strings.TrimSpace(inner)
+	cleaned := stripInvisibleRunes(inner)
+	trimmed := strings.TrimSpace(cleaned)
 	parts := strings.Fields(trimmed)
+	if len(parts) == 1 {
+		_, reserved := reservedSpeakerRoles[foldBasicVietnamese(parts[0])]
+		return reserved
+	}
 	if len(parts) != 2 {
 		return false
 	}
@@ -76,6 +92,18 @@ func looksLikeSpeakerTag(inner string) bool {
 		}
 	}
 	return len(parts[1]) > 0
+}
+
+func stripInvisibleRunes(s string) string {
+	var b strings.Builder
+	b.Grow(len(s))
+	for _, r := range s {
+		if unicode.Is(unicode.Cf, r) {
+			continue
+		}
+		b.WriteRune(r)
+	}
+	return b.String()
 }
 
 func foldBasicVietnamese(s string) string {
