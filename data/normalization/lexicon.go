@@ -97,7 +97,7 @@ type Engine struct {
 	mults       []multAlias
 	allMults    []multAlias
 	approx      []string
-	approxSym   map[string]bool
+	approxSym   map[string]struct{}
 	terms       []termAlias
 	termDefs    map[string]TermDef
 	abbrs       map[string]AbbrDef
@@ -109,9 +109,9 @@ type Engine struct {
 
 type lexiconCompiler struct {
 	e         *Engine
-	dims      map[string]bool
+	dims      map[string]struct{}
 	seenAlias map[string]string
-	unitLower map[string]bool
+	unitLower map[string]struct{}
 	errs      []string
 }
 
@@ -135,9 +135,9 @@ func Compile(lex Lexicon) (*Engine, error) {
 			termDefs:   make(map[string]TermDef, len(lex.Terms)),
 			abbrs:      make(map[string]AbbrDef, len(lex.Abbreviations)),
 		},
-		dims:      map[string]bool{},
+		dims:      map[string]struct{}{},
 		seenAlias: map[string]string{},
-		unitLower: map[string]bool{},
+		unitLower: map[string]struct{}{},
 	}
 
 	c.compileUnits(lex.Units)
@@ -178,11 +178,11 @@ func (c *lexiconCompiler) compileUnits(units []UnitDef) {
 		}
 		c.e.unitDefs[u.Unit] = u
 		c.e.unitToBase[u.Unit] = r
-		c.dims[u.Dimension] = true
+		c.dims[u.Dimension] = struct{}{}
 		for _, a := range u.Aliases {
 			nfc := NFC(a)
 			c.claim(a, "đơn vị "+u.Unit)
-			c.unitLower[strings.ToLower(nfc)] = true
+			c.unitLower[strings.ToLower(nfc)] = struct{}{}
 			c.e.units = append(c.e.units, unitAlias{alias: nfc, def: u})
 		}
 	}

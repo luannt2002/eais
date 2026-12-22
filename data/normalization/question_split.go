@@ -8,7 +8,7 @@ import (
 
 var questionWords = []string{"bao lâu", "bao nhiêu", "bao giờ", "khi nào", "lúc nào", "thế nào", "ra sao", "tại sao", "vì sao", "ở đâu", "ai", "mấy", "gì", "nào"}
 
-var accentedOnly = map[string]bool{"mấy": true, "gì": true, "nào": true}
+var accentedOnly = map[string]struct{}{"mấy": {}, "gì": {}, "nào": {}}
 
 const (
 	minAskTokens  = 4
@@ -19,8 +19,9 @@ const (
 func topicWords(seg string) []string {
 	end := len(seg)
 	for _, q := range []string{"bao nhiêu", "mấy"} {
+		_, accentReq := accentedOnly[q]
 		for _, sp := range PhraseSpans(seg, q) {
-			if !accentedOnly[q] || hasDiacriticNFC(seg[sp[0]:sp[1]]) {
+			if !accentReq || hasDiacriticNFC(seg[sp[0]:sp[1]]) {
 				end = min(end, sp[0])
 			}
 		}
@@ -46,8 +47,9 @@ func asksWhich(seg string) bool {
 
 func askingClause(seg string) bool {
 	for _, w := range questionWords {
+		_, accentReq := accentedOnly[w]
 		for _, sp := range PhraseSpans(seg, w) {
-			if !accentedOnly[w] || hasDiacriticNFC(seg[sp[0]:sp[1]]) {
+			if !accentReq || hasDiacriticNFC(seg[sp[0]:sp[1]]) {
 				return true
 			}
 		}
@@ -112,47 +114,57 @@ func SplitQuestions(text string) []string {
 	return asks
 }
 
-var functionWords, functionFolded = map[string]bool{}, map[string]bool{}
+var functionWords, functionFolded = map[string]struct{}{}, map[string]struct{}{}
 
 func init() {
 	for _, w := range strings.Fields("là gì nào bao nhiêu mấy thế sao có không được của cho các những và với thì theo về trong khi nếu ai ở đâu này đó " +
 		"phải cần làm như một để từ đến tôi em anh chị ạ vậy nhé hay hoặc bị đã sẽ đang rồi ra lại muốn hỏi xin biết tại hiện " +
 		"mn bn ko hok huhu z vs ok e") {
-		functionWords[w], functionFolded[Fold(w)] = true, true
+		functionWords[w], functionFolded[Fold(w)] = struct{}{}, struct{}{}
 	}
 	for _, w := range strings.Fields("ơi nhỉ bạn hông") {
-		functionWords[w] = true
+		functionWords[w] = struct{}{}
 	}
 }
 
 func isFunctionWord(w string) bool {
 	if f := Fold(w); f == w {
-		return functionFolded[f]
+		_, ok := functionFolded[f]
+		return ok
 	}
-	return functionWords[w]
+	_, ok := functionWords[w]
+	return ok
 }
 
 func ContentWords(s string) []string {
 	var out []string
-	seen := map[string]bool{}
+	seen := map[string]struct{}{}
 	for _, w := range strings.FieldsFunc(strings.ToLower(NFC(s)), func(r rune) bool { return !unicode.IsLetter(r) && !unicode.IsDigit(r) }) {
-		if !isFunctionWord(w) && !seen[w] {
-			seen[w] = true
-			out = append(out, w)
+		if !isFunctionWord(w) {
+			if _, ok := seen[w]; !ok {
+				seen[w] = struct{}{}
+				out = append(out, w)
+			}
 		}
 	}
 	return out
 }
 
 func CoveredBy(words []string, text string) int {
-	exact, folded := map[string]bool{}, map[string]bool{}
+	exact, folded := map[string]struct{}{}, map[string]struct{}{}
 	for _, w := range ContentWords(text) {
-		exact[w], folded[Fold(w)] = true, true
+		exact[w], folded[Fold(w)] = struct{}{}, struct{}{}
 	}
 	n := 0
 	for _, w := range words {
-		if exact[w] || (Fold(w) == w && folded[w]) {
+		if _, ok := exact[w]; ok {
 			n++
+			continue
+		}
+		if Fold(w) == w {
+			if _, ok := folded[w]; ok {
+				n++
+			}
 		}
 	}
 	return n

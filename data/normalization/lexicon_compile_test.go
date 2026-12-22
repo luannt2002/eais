@@ -1,6 +1,26 @@
 package normalization
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
+
+func TestPlaceholdersParser(t *testing.T) {
+	cases := []struct {
+		in   string
+		want []string
+	}{
+		{"{prefix}-{num_1}", []string{"prefix", "num_1"}},
+		{"{_a}{Z9}", []string{"_a", "Z9"}},
+		{"{1bad}{}{unclosed{ok}", []string{"ok"}},
+		{"no-placeholders", nil},
+	}
+	for _, tc := range cases {
+		if got := placeholders(tc.in); !slices.Equal(got, tc.want) {
+			t.Errorf("placeholders(%q) = %v, want %v", tc.in, got, tc.want)
+		}
+	}
+}
 
 func TestPackDeclaredLabelAndCountNouns(t *testing.T) {
 	bare := testLexicon

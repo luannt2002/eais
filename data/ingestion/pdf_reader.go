@@ -93,10 +93,24 @@ func (p PdfToText) PDFText(path string) (string, error) {
 	return p.PDFTextContext(context.Background(), path)
 }
 
-var (
-	pdfLine         = regexp.MustCompile(`^\s*(\d+)\.\s+(.+?)\s*$`)
-	pdfPageNumberRe = regexp.MustCompile(`(?i)^(?:(?:trang|page|p\.?)\s*\d+(?:\s*(?:/|of|trên)\s*\d+)?|[-–—]?\s*\d+\s*[-–—]?)$`)
-)
+var pdfPageNumberRe = regexp.MustCompile(`(?i)^(?:(?:trang|page|p\.?)\s*\d+(?:\s*(?:/|of|trên)\s*\d+)?|[-–—]?\s*\d+\s*[-–—]?)$`)
+
+func matchDefaultPDFLine(line string) (string, string, bool) {
+	s := strings.TrimSpace(line)
+	i := 0
+	for i < len(s) && s[i] >= '0' && s[i] <= '9' {
+		i++
+	}
+	if i == 0 || i >= len(s) || s[i] != '.' {
+		return "", "", false
+	}
+	rest := s[i+1:]
+	trimmed := strings.TrimLeft(rest, " \t\r\n\v\f")
+	if len(trimmed) == len(rest) || trimmed == "" {
+		return "", "", false
+	}
+	return s[:i], trimmed, true
+}
 
 func StripRepeatingPDFNoise(text string) string {
 	pages := strings.Split(text, "\f")
@@ -180,15 +194,15 @@ func readPDFLines(ctx context.Context, path string, f FileSpec, x TextExtractor)
 	if err != nil {
 		return nil, err
 	}
-	re := pdfLine
+	var customRe *regexp.Regexp
 	if f.compiledLinePattern != nil {
-		re = f.compiledLinePattern
+		customRe = f.compiledLinePattern
 	} else if f.LinePattern != "" {
 		compiled, err := regexp.Compile(f.LinePattern)
 		if err != nil {
 			return nil, contracts.Errorf(contracts.FaultData, fmt.Sprintf("line_pattern không hợp lệ: %v", err))
 		}
-		re = compiled
+		customRe = compiled
 	}
 	headerBudget := f.HeaderLines
 	if headerBudget <= 0 {
@@ -202,8 +216,17 @@ func readPDFLines(ctx context.Context, path string, f FileSpec, x TextExtractor)
 			continue
 		}
 		nonEmptySeen++
-		if m := re.FindStringSubmatch(l); len(m) >= 3 {
-			out = append(out, map[string]string{"record_id": m[1], "text": m[2]})
+		var id, body string
+		var matched bool
+		if customRe != nil {
+			if m := customRe.FindStringSubmatch(l); len(m) >= 3 {
+				id, body, matched = m[1], m[2], true
+			}
+		} else {
+			id, body, matched = matchDefaultPDFLine(l)
+		}
+		if matched {
+			out = append(out, map[string]string{"record_id": id, "text": body})
 			headerBudget = 0
 		} else if headerBudget > 0 {
 			headerBudget--

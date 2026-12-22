@@ -23,7 +23,7 @@ func (c *lexiconCompiler) compileNounsAndMarkers(lex Lexicon) {
 		}
 		nfc := NFC(w)
 		c.e.labels = append(c.e.labels, nfc)
-		if c.unitLower[strings.ToLower(nfc)] {
+		if _, ok := c.unitLower[strings.ToLower(nfc)]; ok {
 			c.e.unitLabels = append(c.e.unitLabels, nfc)
 		}
 	}
@@ -72,8 +72,10 @@ func (c *lexiconCompiler) compileAbbreviations(abbrs []AbbrDef) {
 			if _, ok := c.e.termDefs[m.Term]; !ok {
 				c.fail("viết tắt %s: nghĩa %q chưa khai báo trong terms", ab.Abbr, m.Term)
 			}
-			if m.WhenNextDimension != "" && !c.dims[m.WhenNextDimension] {
-				c.fail("viết tắt %s: chiều %q không có đơn vị nào", ab.Abbr, m.WhenNextDimension)
+			if m.WhenNextDimension != "" {
+				if _, ok := c.dims[m.WhenNextDimension]; !ok {
+					c.fail("viết tắt %s: chiều %q không có đơn vị nào", ab.Abbr, m.WhenNextDimension)
+				}
 			}
 			if m.Default {
 				defaults++
@@ -128,10 +130,10 @@ func (c *lexiconCompiler) finalizeIndexes() {
 	sort.SliceStable(e.terms, func(i, j int) bool { return byLen(e.terms[i].alias, e.terms[j].alias) })
 	sort.SliceStable(e.approx, func(i, j int) bool { return byLen(e.approx[i], e.approx[j]) })
 
-	e.approxSym = make(map[string]bool, len(e.approx)+1)
-	e.approxSym["~"] = true
+	e.approxSym = make(map[string]struct{}, len(e.approx)+1)
+	e.approxSym["~"] = struct{}{}
 	for _, a := range e.approx {
-		e.approxSym[a] = true
+		e.approxSym[a] = struct{}{}
 	}
 
 	e.sortedUnits = make([]UnitDef, 0, len(e.unitDefs))
@@ -147,12 +149,31 @@ func (c *lexiconCompiler) finalizeIndexes() {
 	}
 }
 
-var placeholderRe = regexp.MustCompile(`\{([A-Za-z_][A-Za-z0-9_]*)\}`)
+func isIdentStart(b byte) bool {
+	return (b >= 'A' && b <= 'Z') || (b >= 'a' && b <= 'z') || b == '_'
+}
+
+func isIdentPart(b byte) bool {
+	return isIdentStart(b) || (b >= '0' && b <= '9')
+}
 
 func placeholders(format string) []string {
 	var out []string
-	for _, m := range placeholderRe.FindAllStringSubmatch(format, -1) {
-		out = append(out, m[1])
+	for i := 0; i < len(format); i++ {
+		if format[i] != '{' {
+			continue
+		}
+		j := i + 1
+		if j >= len(format) || !isIdentStart(format[j]) {
+			continue
+		}
+		for j < len(format) && isIdentPart(format[j]) {
+			j++
+		}
+		if j < len(format) && format[j] == '}' {
+			out = append(out, format[i+1:j])
+			i = j
+		}
 	}
 	return out
 }

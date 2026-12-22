@@ -52,7 +52,7 @@ func (e *Engine) matchCode(s string, toks []token, i int) (contracts.Span, int, 
 
 func (e *Engine) matchApprox(s string, t token) (int, bool) {
 	if t.kind == tokSym {
-		if e.approxSym[t.text] {
+		if _, ok := e.approxSym[t.text]; ok {
 			return t.end, true
 		}
 		return 0, false

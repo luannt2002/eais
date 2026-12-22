@@ -4,12 +4,14 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
+	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/data/ingestion"
 )
 
 func TestDuplicateRecordAcrossTwoFilesCountedOnce(t *testing.T) {
-	dir, sm, rt := napLuocDo(t, strings.Replace(luocDoKhac, "files: [{path: xuat.csv, format: csv}]",
+	dir, sm, rt := loadCustomSchema(t, strings.Replace(customSchemaYAML, "files: [{path: xuat.csv, format: csv}]",
 		"files: [{path: xuat.csv, format: csv}, {path: xuat.json, format: json}]", 1))
 	write(t, dir, "xuat.csv", "record_id,ma,ngay,luong\nR-1,SO-1,2026-10-19,120\nR-3,SO-2,2026-10-19,50\n")
 	write(t, dir, "xuat.json", `[{"record_id":"R-1","ma":"SO-1","ngay":"2026-10-19","luong":"120"},
@@ -35,7 +37,7 @@ func TestDuplicateRecordAcrossTwoFilesCountedOnce(t *testing.T) {
 }
 
 func TestResentMessageWithinWindowNotDoubleCounted(t *testing.T) {
-	dir, sm, rt := napLuocDo(t, luocDoKhac)
+	dir, sm, rt := loadCustomSchema(t, customSchemaYAML)
 	write(t, dir, "tin.jsonl", strings.Join([]string{
 		`{"record_id":"T-0","sent_at":"2026-10-19T08:05:00+07:00","sender":"Minh","text":"đơn đá 300 lít"}`,
 		`{"record_id":"T-1","sent_at":"2026-10-19T08:00:00+07:00","sender":"Lan","text":"đơn đá 300 lít"}`,
@@ -62,5 +64,25 @@ func TestResentMessageWithinWindowNotDoubleCounted(t *testing.T) {
 		if !strings.HasPrefix(got[k], w) {
 			t.Errorf("%s: kết cục %q, muốn bắt đầu bằng %q", k, got[k], w)
 		}
+	}
+}
+
+func TestDeduplicatorApplyTR3CrossSourceAndWindow(t *testing.T) {
+	d := ingestion.NewDeduplicator(60 * time.Minute)
+	base := time.Date(2026, 12, 11, 8, 0, 0, 0, time.UTC)
+	res := ingestion.Result{
+		Observations: []ingestion.Observation{
+			{Key: "k1", Tenant: "t1", Source: "src_a", Metric: "m1", Entity: "e1", On: base, SentAt: base, Value: contracts.Value{Kind: contracts.ValueNumber, Number: "10", Unit: "L"}},
+			{Key: "k2", Tenant: "t1", Source: "src_b", Metric: "m1", Entity: "e1", On: base, SentAt: base.Add(10 * time.Minute), Value: contracts.Value{Kind: contracts.ValueNumber, Number: "10", Unit: "L"}},
+			{Key: "k3", Tenant: "t1", Source: "src_a", Metric: "m1", Entity: "e1", On: base, SentAt: base.Add(40 * time.Minute), Value: contracts.Value{Kind: contracts.ValueNumber, Number: "10", Unit: "L"}},
+			{Key: "k4", Tenant: "t1", Source: "src_a", Metric: "m1", Entity: "e1", On: base, SentAt: base.Add(120 * time.Minute), Value: contracts.Value{Kind: contracts.ValueNumber, Number: "10", Unit: "L"}},
+		},
+	}
+	d.ApplyTR3(&res)
+	if len(res.Quarantined) != 1 || res.Quarantined[0].Key != "k3" {
+		t.Fatalf("expected only k3 quarantined (cross-source k2 and non-cascading k4 kept), got %+v", res.Quarantined)
+	}
+	if len(res.Observations) != 3 {
+		t.Fatalf("expected 3 kept observations, got %d", len(res.Observations))
 	}
 }

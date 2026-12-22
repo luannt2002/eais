@@ -1,6 +1,8 @@
 package ingestion
 
 import (
+	"fmt"
+	"sync"
 	"testing"
 	"time"
 )
@@ -50,4 +52,35 @@ func TestJobRegistryLifecycleAndTenantIsolation(t *testing.T) {
 	if got := reg.List("t1"); len(got) != 2 {
 		t.Fatalf("expected 2 jobs in list, got %d", len(got))
 	}
+}
+
+func TestJobRegistryNilAndConcurrencyHardening(t *testing.T) {
+	var nilReg *JobRegistry
+	if _, err := nilReg.Create("t1", "src"); err == nil {
+		t.Fatal("nil JobRegistry.Create must return error")
+	}
+	reg := NewJobRegistry(0)
+	job, err := reg.Create("t1", "doc.pdf")
+	if err != nil {
+		t.Fatalf("Create: %v", err)
+	}
+	reg.MarkRunning("t1", job.ID)
+	reg.MarkCompleted("t1", job.ID, "doc-1", 5)
+	after, ok := reg.MarkRunning("t1", job.ID)
+	if !ok || after.Status != JobCompleted {
+		t.Fatalf("completed job must not regress to running, got %+v", after)
+	}
+
+	var wg sync.WaitGroup
+	for i := 0; i < 12; i++ {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			j, _ := reg.Create("t1", fmt.Sprintf("f-%d.md", idx))
+			reg.MarkRunning("t1", j.ID)
+			_, _ = reg.Get("t1", j.ID)
+			_ = reg.List("t1")
+		}(i)
+	}
+	wg.Wait()
 }

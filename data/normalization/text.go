@@ -53,13 +53,13 @@ func Fold(s string) string {
 	return b.String()
 }
 
-var toneMarks = map[rune]bool{'\u0301': true, '\u0300': true, '\u0309': true, '\u0303': true, '\u0323': true}
+var toneMarks = map[rune]struct{}{'\u0301': {}, '\u0300': {}, '\u0309': {}, '\u0303': {}, '\u0323': {}}
 
 func ToneKey(s string) string {
 	var base strings.Builder
 	var tone []rune
 	for _, r := range norm.NFD.String(strings.ToLower(s)) {
-		if toneMarks[r] {
+		if _, ok := toneMarks[r]; ok {
 			tone = append(tone, r)
 			continue
 		}

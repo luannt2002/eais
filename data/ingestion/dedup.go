@@ -14,7 +14,7 @@ const resendWindow = 60 * time.Minute
 
 type Deduplicator struct {
 	ResendWindow time.Duration
-	seen         map[string]bool
+	seen         map[string]struct{}
 	fps          map[string]string
 }
 
@@ -24,16 +24,16 @@ func NewDeduplicator(window time.Duration) *Deduplicator {
 	}
 	return &Deduplicator{
 		ResendWindow: window,
-		seen:         map[string]bool{},
+		seen:         map[string]struct{}{},
 		fps:          map[string]string{},
 	}
 }
 
 func (d *Deduplicator) MarkKey(key string) bool {
-	if d.seen[key] {
+	if _, ok := d.seen[key]; ok {
 		return true
 	}
-	d.seen[key] = true
+	d.seen[key] = struct{}{}
 	return false
 }
 

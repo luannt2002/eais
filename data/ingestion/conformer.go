@@ -164,10 +164,10 @@ func (c *conformer) freeText(text, sender string, on time.Time) (entity string, 
 	if len(res.Ambiguous) > 0 {
 		return "", v, "", ReasonAmbiguousEntity, fmt.Sprintf("cụm %q khớp nhiều %s", res.Ambiguous[0].Mention, c.free.Label)
 	}
-	ids := map[string]bool{}
+	ids := map[string]struct{}{}
 	var exclude [][2]int
 	for _, e := range res.Entities {
-		ids[e.ID] = true
+		ids[e.ID] = struct{}{}
 		exclude = append(exclude, [2]int{e.Start, e.End})
 	}
 	carryKey := sender + "|" + on.Format("2006-01-02")

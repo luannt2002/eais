@@ -109,15 +109,15 @@ func CompileSources(sm SourceMap, rt *packloader.Runtime) (SourceMap, error) {
 	if len(sm.EntityLists) == 0 {
 		fail("thiếu entity_lists (lược đồ danh mục của %s)", sm.EntitiesFile)
 	}
-	types, lists := map[string]bool{}, map[string]bool{}
+	types, lists := map[string]struct{}{}, map[string]struct{}{}
 	for _, l := range sm.EntityLists {
 		if l.List == "" || l.Type == "" {
 			fail("entity_lists: mỗi mảng cần list và type (gặp list %q, type %q)", l.List, l.Type)
 		}
-		if lists[l.List] {
+		if _, dup := lists[l.List]; dup {
 			fail("entity_lists: mảng %s khai hai lần", l.List)
 		}
-		lists[l.List], types[l.Type] = true, true
+		lists[l.List], types[l.Type] = struct{}{}, struct{}{}
 	}
 	freeText := false
 	for i := range sm.Sources {
@@ -182,8 +182,10 @@ func CompileSources(sm SourceMap, rt *packloader.Runtime) (SourceMap, error) {
 	}
 	if fe := sm.FreeTextEntity; freeText && (fe.Type == "" || fe.Label == "") {
 		fail("có nguồn chữ tự do nhưng free_text_entity thiếu type hoặc label")
-	} else if freeText && !types[fe.Type] {
-		fail("free_text_entity: loại %q chưa khai trong entity_lists", fe.Type)
+	} else if freeText {
+		if _, ok := types[fe.Type]; !ok {
+			fail("free_text_entity: loại %q chưa khai trong entity_lists", fe.Type)
+		}
 	}
 	if len(errs) > 0 {
 		return sm, fmt.Errorf("không hợp lệ:\n  - %s", strings.Join(errs, "\n  - "))

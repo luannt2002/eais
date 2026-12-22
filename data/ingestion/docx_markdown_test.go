@@ -118,3 +118,51 @@ func TestParseDOCXFileStreamsFromDisk(t *testing.T) {
 		t.Fatalf("ParseDOCXFile failed: got=%q err=%v", got, err)
 	}
 }
+
+func TestParseDOCXMergedCellsTitleAndEmptyPrune(t *testing.T) {
+	xmlDoc := `<?xml version="1.0" encoding="UTF-8"?>
+<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+  <w:body>
+    <w:p><w:pPr><w:pStyle w:val="Title"/></w:pPr><w:r><w:t>Annual Pricing</w:t></w:r></w:p>
+    <w:p><w:pPr><w:pStyle w:val="Subtitle"/></w:pPr><w:r><w:t>Effective 2026</w:t></w:r></w:p>
+    <w:tbl>
+      <w:tr>
+        <w:tc><w:p><w:r><w:t>Group</w:t></w:r></w:p></w:tc>
+        <w:tc><w:tcPr><w:gridSpan w:val="2"/></w:tcPr><w:p><w:r><w:t>Pricing</w:t></w:r></w:p></w:tc>
+        <w:tc><w:p><w:r><w:t></w:t></w:r></w:p></w:tc>
+      </w:tr>
+      <w:tr>
+        <w:tc><w:tcPr><w:vMerge w:val="restart"/></w:tcPr><w:p><w:r><w:t>Tier A</w:t></w:r></w:p></w:tc>
+        <w:tc><w:p><w:r><w:t>100</w:t></w:r></w:p></w:tc>
+        <w:tc><w:p><w:r><w:t>200</w:t></w:r></w:p></w:tc>
+        <w:tc><w:p><w:r><w:t></w:t></w:r></w:p></w:tc>
+      </w:tr>
+      <w:tr>
+        <w:tc><w:tcPr><w:vMerge/></w:tcPr><w:p><w:r><w:t></w:t></w:r></w:p></w:tc>
+        <w:tc><w:p><w:r><w:t>300</w:t></w:r></w:p></w:tc>
+        <w:tc><w:p><w:r><w:t>400</w:t></w:r></w:p></w:tc>
+        <w:tc><w:p><w:r><w:t></w:t></w:r></w:p></w:tc>
+      </w:tr>
+      <w:tr>
+        <w:tc><w:p><w:r><w:t></w:t></w:r></w:p></w:tc>
+        <w:tc><w:p><w:r><w:t></w:t></w:r></w:p></w:tc>
+        <w:tc><w:p><w:r><w:t></w:t></w:r></w:p></w:tc>
+        <w:tc><w:p><w:r><w:t></w:t></w:r></w:p></w:tc>
+      </w:tr>
+    </w:tbl>
+  </w:body>
+</w:document>`
+	md, err := ParseDOCX(buildTestDOCX(t, xmlDoc))
+	if err != nil {
+		t.Fatalf("ParseDOCX failed: %v", err)
+	}
+	if !strings.Contains(md, "# Annual Pricing") || !strings.Contains(md, "## Effective 2026") {
+		t.Fatalf("expected Title/Subtitle converted to H1/H2:\n%s", md)
+	}
+	if !strings.Contains(md, "| Group | Pricing | Pricing |") {
+		t.Fatalf("expected gridSpan horizontal merge and empty col pruned:\n%s", md)
+	}
+	if strings.Count(md, "| Tier A |") < 2 {
+		t.Fatalf("expected vMerge vertical propagation across both rows:\n%s", md)
+	}
+}

@@ -11,7 +11,7 @@ import (
 	"github.com/luannt2002/eais/internal/packloader"
 )
 
-const luocDoKhac = `entities_file: danh-muc.json
+const customSchemaYAML = `entities_file: danh-muc.json
 entity_lists:
   - {list: customers, type: customer}
   - {list: orders, type: order, parent_field: customer}
@@ -32,7 +32,7 @@ sources:
     carry_entity: true
 `
 
-func napLuocDo(t *testing.T, sources string) (string, ingestion.SourceMap, *packloader.Runtime) {
+func loadCustomSchema(t *testing.T, sources string) (string, ingestion.SourceMap, *packloader.Runtime) {
 	t.Helper()
 	rt, err := packloader.Load(packDir)
 	if err != nil {
@@ -58,7 +58,7 @@ func napLuocDo(t *testing.T, sources string) (string, ingestion.SourceMap, *pack
 }
 
 func TestPackDeclaredCatalogSchema(t *testing.T) {
-	dir, sm, rt := napLuocDo(t, luocDoKhac)
+	dir, sm, rt := loadCustomSchema(t, customSchemaYAML)
 	entities, err := ingestion.LoadDirectory(dir, sm)
 	if err != nil {
 		t.Fatal(err)
@@ -120,11 +120,35 @@ func TestMalformedCatalogSchemaRejected(t *testing.T) {
 		"chữ tự do thiếu tên gọi":  {"free_text_entity: {type: order, label: đơn hàng}", "free_text_entity: {type: order}", "label"},
 	} {
 		p := filepath.Join(t.TempDir(), "sources.yaml")
-		if err := os.WriteFile(p, []byte(strings.Replace(luocDoKhac, c.from, c.to, 1)), 0o644); err != nil {
+		if err := os.WriteFile(p, []byte(strings.Replace(customSchemaYAML, c.from, c.to, 1)), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := ingestion.LoadSources(p, rt); err == nil || !strings.Contains(err.Error(), c.want) {
 			t.Errorf("%s: LoadSources phải lỗi nhắc %q, được %v", name, c.want, err)
+		}
+	}
+}
+
+func TestLoadSourcesRejectsBrokenMaps(t *testing.T) {
+	rt, err := packloader.Load(packDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, body := range map[string]string{
+		"chỉ số lạ":        "entities_file: e.json\nentity_lists: [{list: x, type: y}]\nsources:\n  - {type: erp, metric: magic, files: [{path: a.json, format: json}], fields: {record_id: r, entity: e, date: d, quantity: q}, entity_namespace: erp}\n",
+		"nguồn không hạng": "entities_file: e.json\nentity_lists: [{list: x, type: y}]\nsources:\n  - {type: gossip, metric: issued_fuel, files: [{path: a.json, format: json}], fields: {record_id: r, entity: e, date: d, quantity: q}, entity_namespace: erp}\n",
+		"thiếu trường":     "entities_file: e.json\nentity_lists: [{list: x, type: y}]\nsources:\n  - {type: erp, metric: issued_fuel, files: [{path: a.json, format: json}], fields: {record_id: r}, entity_namespace: erp}\n",
+		"định dạng lạ":     "entities_file: e.json\nentity_lists: [{list: x, type: y}]\nsources:\n  - {type: erp, metric: issued_fuel, files: [{path: a.doc, format: doc}], fields: {record_id: r, entity: e, date: d, quantity: q}, entity_namespace: erp}\n",
+		"xlsx thiếu sheet": "entities_file: e.json\nentity_lists: [{list: x, type: y}]\nsources:\n  - {type: erp, metric: issued_fuel, files: [{path: a.xlsx, format: xlsx}], fields: {record_id: r, entity: e, date: d, quantity: q}, entity_namespace: erp}\n",
+		"khoá gõ nhầm":     "entities_file: e.json\nentity_lists: [{list: x, type: y}]\nsources:\n  - {type: erp, metrik: issued_fuel}\n",
+		"thiếu entities":   "sources: []\n",
+	} {
+		p := filepath.Join(t.TempDir(), "sources.json")
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := ingestion.LoadSources(p, rt); err == nil {
+			t.Errorf("%s: LoadSources phải lỗi", name)
 		}
 	}
 }
