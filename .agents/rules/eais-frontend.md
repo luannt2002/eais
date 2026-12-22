@@ -1,10 +1,11 @@
 # EAIS Frontend Architecture, UI/UX Flow & Design System Rules (`ui/web/`)
 
-Follow these non-negotiable invariants on every change in `ui/web/`. Pair with the 4 FE skills in order:
+Follow these non-negotiable invariants on every change in `ui/web/`. Pair with the 5 FE skills in order:
 1. `.agents/skills/fe-ux-flow-harness/SKILL.md` (Product Flow, IA, Drill-Down, Bounded Lists, Clean URLs)
 2. `.agents/skills/fe-design-system/SKILL.md` (EAIS Brand Tokens, Light/Dark Modes, Primitives, Resizable `<SplitPane>`)
 3. `.agents/skills/fe-feature-builder/SKILL.md` (4-Tier SOLID & Backend Contract Workflow)
 4. `.agents/skills/fe-unslop/SKILL.md` (9-Pass Visual Polish Audit)
+5. `.agents/skills/eais-ui-flow-qa/SKILL.md` (Real-User Browser & Flow QA Harness)
 
 ## 1. SOLID & Module Boundaries
 - **Single Responsibility (SRP) & Exact Placement (`ui/web/src/`):** Target `<= 350` lines per module.
