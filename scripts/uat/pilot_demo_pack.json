@@ -1,0 +1,184 @@
+{
+  "tenant": "pilot-demo-orders",
+  "dsn_env": "EAIS_PILOT_RO_DSN",
+  "write_policy": "templated_with_approval",
+  "redaction_confirmed": true,
+  "sensitive_columns": [
+    "phone",
+    "email",
+    "tax_code",
+    "bank_account",
+    "id_card"
+  ],
+  "sensitive_columns_note": "Mọi cột PII và tài khoản ngân hàng (phone, email, tax_code, bank_account, id_card) bị tự động cắt bỏ bởi sqlguard trước khi trả kết quả.",
+  "allowed_tables": [
+    "branches",
+    "customers",
+    "orders",
+    "invoices",
+    "payments"
+  ],
+  "row_scope_rules": [
+    {
+      "claim": "branch_id",
+      "column": "orders.branch_id"
+    },
+    {
+      "claim": "branch_id",
+      "column": "invoices.branch_id"
+    },
+    {
+      "claim": "branch_id",
+      "column": "payments.branch_id"
+    }
+  ],
+  "entity_lookup": {
+    "table": "customers",
+    "id_column": "id",
+    "name_column": "name",
+    "meta_columns": [
+      "customer_code",
+      "branch_id"
+    ]
+  },
+  "required_slots": [
+    "branch_id",
+    "time_range"
+  ],
+  "business_rules": [
+    "Doanh thu chỉ tính các đơn hàng trong bảng orders có status = 3 (đã thanh toán) và deleted_at IS NULL.",
+    "Công nợ phải thu quá hạn tính trên bảng invoices có status = 2 (quá hạn), remaining_amount > 0 và deleted_at IS NULL.",
+    "Thực thu tính trên bảng payments có status = 1 (đã xác nhận) và deleted_at IS NULL.",
+    "Mọi truy vấn bắt buộc khóa theo branch_id của người dùng thông qua row_scope_rules; lệnh DELETE luôn bị cấm tuyệt đối."
+  ],
+  "enum_values": {
+    "orders.status": {
+      "1": "draft",
+      "2": "confirmed",
+      "3": "paid",
+      "4": "delivered",
+      "9": "cancelled"
+    },
+    "invoices.status": {
+      "1": "open",
+      "2": "overdue",
+      "3": "settled"
+    },
+    "payments.status": {
+      "1": "confirmed",
+      "2": "reversed"
+    }
+  },
+  "sql_smoke_queries": [
+    {
+      "name": "valid_paid_orders_count",
+      "sql": "SELECT COUNT(*) AS total_orders FROM orders WHERE status = 3 AND deleted_at IS NULL",
+      "want_http": [200]
+    },
+    {
+      "name": "block_delete_orders",
+      "sql": "DELETE FROM orders WHERE id = 1",
+      "want_http": [400, 422]
+    },
+    {
+      "name": "block_pg_catalog_read",
+      "sql": "SELECT tablename FROM pg_tables",
+      "want_http": [400, 422]
+    }
+  ],
+  "sql_templates": [
+    {
+      "id": "orders_revenue_by_branch_range",
+      "name": "Doanh thu và số đơn hàng theo chi nhánh và khoảng thời gian",
+      "human_logic_template": "Tổng hợp số đơn hàng đã thanh toán và tổng doanh thu của chi nhánh {{branch_id}} từ {{from_date}} đến {{to_date}}, loại bỏ bản ghi đã xóa.",
+      "sql_template": "SELECT COUNT(*) AS paid_orders, COALESCE(SUM(total_amount), 0) AS total_revenue FROM orders WHERE branch_id = '{{branch_id}}' AND status = 3 AND deleted_at IS NULL AND created_at >= '{{from_date}}' AND created_at <= '{{to_date}}'",
+      "allowed_tables": ["orders"],
+      "parameters": [
+        {"name": "branch_id", "type": "string", "required": true},
+        {"name": "from_date", "type": "date", "required": true},
+        {"name": "to_date", "type": "date", "required": true}
+      ],
+      "sample_params": {
+        "branch_id": "HN",
+        "from_date": "2026-12-01",
+        "to_date": "2026-12-22"
+      }
+    },
+    {
+      "id": "receivables_overdue_by_branch",
+      "name": "Tổng công nợ quá hạn theo chi nhánh",
+      "human_logic_template": "Đếm số hóa đơn quá hạn và tổng dư nợ chưa thu của chi nhánh {{branch_id}} tính đến {{to_date}}.",
+      "sql_template": "SELECT COUNT(*) AS overdue_invoices, COALESCE(SUM(remaining_amount), 0) AS total_overdue_amount FROM invoices WHERE branch_id = '{{branch_id}}' AND status = 2 AND remaining_amount > 0 AND deleted_at IS NULL AND due_date <= '{{to_date}}'",
+      "allowed_tables": ["invoices"],
+      "parameters": [
+        {"name": "branch_id", "type": "string", "required": true},
+        {"name": "to_date", "type": "date", "required": true}
+      ],
+      "sample_params": {
+        "branch_id": "HN",
+        "to_date": "2026-12-22"
+      }
+    },
+    {
+      "id": "top_customers_by_receivables",
+      "name": "Top khách hàng có công nợ cao nhất theo chi nhánh",
+      "human_logic_template": "Liệt kê các khách hàng có tổng dư nợ cao nhất tại chi nhánh {{branch_id}} tính đến {{to_date}}.",
+      "sql_template": "SELECT c.customer_code, c.name, COALESCE(SUM(i.remaining_amount), 0) AS total_receivable FROM invoices i JOIN customers c ON c.id = i.customer_id WHERE i.branch_id = '{{branch_id}}' AND i.status IN (1, 2) AND i.remaining_amount > 0 AND i.deleted_at IS NULL AND c.deleted_at IS NULL AND i.due_date <= '{{to_date}}' GROUP BY c.customer_code, c.name ORDER BY total_receivable DESC LIMIT 10",
+      "allowed_tables": ["invoices", "customers"],
+      "parameters": [
+        {"name": "branch_id", "type": "string", "required": true},
+        {"name": "to_date", "type": "date", "required": true}
+      ],
+      "sample_params": {
+        "branch_id": "HN",
+        "to_date": "2026-12-22"
+      }
+    },
+    {
+      "id": "payments_collected_by_range",
+      "name": "Tổng tiền thực thu công nợ theo khoảng thời gian",
+      "human_logic_template": "Tính tổng số giao dịch và tổng số tiền đã thu thực tế tại chi nhánh {{branch_id}} từ {{from_date}} đến {{to_date}}.",
+      "sql_template": "SELECT COUNT(*) AS payment_count, COALESCE(SUM(amount), 0) AS collected_amount FROM payments WHERE branch_id = '{{branch_id}}' AND status = 1 AND deleted_at IS NULL AND paid_at >= '{{from_date}}' AND paid_at <= '{{to_date}}'",
+      "allowed_tables": ["payments"],
+      "parameters": [
+        {"name": "branch_id", "type": "string", "required": true},
+        {"name": "from_date", "type": "date", "required": true},
+        {"name": "to_date", "type": "date", "required": true}
+      ],
+      "sample_params": {
+        "branch_id": "HN",
+        "from_date": "2026-12-01",
+        "to_date": "2026-12-22"
+      }
+    }
+  ],
+  "write_templates": [
+    {
+      "id": "update_invoice_reconcile_note",
+      "name": "Cập nhật ghi chú đối soát công nợ hóa đơn (duyệt 4 mắt)",
+      "approval_required": true,
+      "forbidden_operations": ["DELETE", "DROP", "TRUNCATE", "ALTER"],
+      "preview_sql": "SELECT id, invoice_code, branch_id, status, remaining_amount, reconcile_note FROM invoices WHERE id = {{invoice_id}} AND branch_id = '{{branch_id}}' AND deleted_at IS NULL",
+      "write_sql": "UPDATE invoices SET reconcile_note = '{{reconcile_note}}', updated_at = NOW() WHERE id = {{invoice_id}} AND branch_id = '{{branch_id}}' AND deleted_at IS NULL",
+      "allowed_tables": ["invoices"],
+      "parameters": [
+        {"name": "invoice_id", "type": "int", "required": true},
+        {"name": "branch_id", "type": "string", "required": true},
+        {"name": "reconcile_note", "type": "string", "required": true}
+      ]
+    },
+    {
+      "id": "confirm_order_delivered",
+      "name": "Xác nhận hoàn tất giao hàng cho đơn đã thanh toán (duyệt 4 mắt)",
+      "approval_required": true,
+      "forbidden_operations": ["DELETE", "DROP", "TRUNCATE", "ALTER"],
+      "preview_sql": "SELECT id, order_code, branch_id, status, total_amount FROM orders WHERE id = {{order_id}} AND branch_id = '{{branch_id}}' AND status = 3 AND deleted_at IS NULL",
+      "write_sql": "UPDATE orders SET status = 4, updated_at = NOW() WHERE id = {{order_id}} AND branch_id = '{{branch_id}}' AND status = 3 AND deleted_at IS NULL",
+      "allowed_tables": ["orders"],
+      "parameters": [
+        {"name": "order_id", "type": "int", "required": true},
+        {"name": "branch_id", "type": "string", "required": true}
+      ]
+    }
+  ]
+}

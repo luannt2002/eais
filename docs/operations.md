@@ -95,3 +95,38 @@ EAIS **không bao giờ tự động hạ cấp im lặng (silent fallback) về
 2. **Lỗi kết nối PostgreSQL hoặc chưa có tenant pack:** Tiến trình thoát tường minh (exit code `1` hoặc `2`) thay vì khởi tạo kho RAM giả.
 3. **Lỗi khởi tạo bảo mật / delegation / audit chain:** Trả lỗi ngay lúc boot hoặc trả HTTP `502`/`503` tường minh tại runtime.
 4. **Khóa tự động bằng cổng kiểm:** `internal/gates/failfast_gate_test.go` cấm tuyệt đối việc đọc `os.Getenv`/`os.LookupEnv` hoặc rẽ nhánh `dev`/`prod` bên trong các tầng domain (`pkg/`, `core/`, `data/`, `intelligence/`, `reliability/`, `execution/`, `plugins/`).
+
+---
+
+## 6. Triển Khai Dùng Thử (Pilot) Trong 30 Phút
+
+Để triển khai nhanh môi trường dùng thử gọn nhẹ cho kịch bản **Đơn hàng & Công nợ** mà vẫn giữ nguyên toàn bộ mã nguồn tính năng mở rộng sau cờ cấu hình:
+
+### Bước 1: Kiểm tra gói Pilot mẫu (`scripts/uat/pilot_demo_pack.json`)
+
+```bash
+python3 scripts/uat/project_pack_lint.py --pack scripts/uat/pilot_demo_pack.json
+# Kỳ vọng: PROJECT_PACK_LINT: blockers=0 warnings=0
+```
+
+Gói mẫu đã khai báo sẵn `allowed_tables`, `sensitive_columns`, `row_scope_rules` (khóa theo `branch_id`), 4 `sql_templates` (tự động cache kết quả 60s theo `(tenant_id, workspace_id, row_scope_hash, template_id, normalized_params)`), và 2 `write_templates` duyệt 4 mắt (cấm `DELETE`).
+
+### Bước 2: Bật chế độ Pilot bằng 2 cờ mềm
+
+| Biến | Mặc định | Khuyến nghị Pilot | Tác dụng |
+|---|---|---|---|
+| `EAIS_ENABLE_PLUGINS` | `reconcile,discrepancy` | `none` | Tắt các plugin đối soát mở rộng trong giai đoạn Pilot; đổi lại `reconcile,discrepancy` khi cần bật lại. |
+| `EAIS_ENABLE_EVAL_API` | `true` | `false` | Ẩn nhóm endpoint đánh giá nội bộ trên cổng API chính; đổi lại `true` khi chạy bộ đo chất lượng. |
+
+```bash
+export EAIS_ENABLE_PLUGINS=none
+export EAIS_ENABLE_EVAL_API=false
+export EAIS_PILOT_RO_DSN="postgres://pilot_ro:<password>@<host>:5432/<db>?sslmode=require"
+docker compose -f deploy/docker-compose.prod.yml up -d
+```
+
+### Bước 3: Nạp gói mẫu & kiểm tra nhanh
+
+1. Kiểm tra `GET /readyz` trả `200 OK`.
+2. Nạp `scripts/uat/pilot_demo_pack.json` qua API quản trị SQL Pack của tenant (`POST /v1/tools/sql/pack`).
+3. Hỏi lặp lại câu thống kê khớp template (ví dụ doanh thu hoặc công nợ quá hạn theo chi nhánh) để xác nhận hit cache kết quả (`<10ms`, `0` token LLM) và tự động cô lập dữ liệu khi đổi `branch_id`.

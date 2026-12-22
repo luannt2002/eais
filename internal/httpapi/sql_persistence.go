@@ -66,6 +66,8 @@ func (s *server) saveSQLPack(ctx context.Context, pr contracts.Principal, pack n
 	if s.sqlPlanCache != nil {
 		s.sqlPlanCache.InvalidateScope(scope)
 	}
+	s.invalidateSQLResultCacheScope(pr.TenantID, pr.WorkspaceID)
+	s.notifySQLConfigChange(pr.TenantID)
 	return nil
 }
 
@@ -89,6 +91,8 @@ func (s *server) saveSQLPackWithTemplates(ctx context.Context, pr contracts.Prin
 			}
 		}
 	}
+	s.invalidateSQLResultCacheScope(pr.TenantID, pr.WorkspaceID)
+	s.notifySQLConfigChange(pr.TenantID)
 	return nil
 }
 
@@ -175,8 +179,48 @@ func (s *server) saveSQLTemplate(ctx context.Context, pr contracts.Principal, tp
 			return err
 		}
 	}
+	scope := nl2sql.ScopeKey(string(pr.TenantID), string(pr.WorkspaceID))
 	if s.sqlTemplates != nil {
-		return s.sqlTemplates.Save(nl2sql.ScopeKey(string(pr.TenantID), string(pr.WorkspaceID)), tpl)
+		if err := s.sqlTemplates.Save(scope, tpl); err != nil {
+			return err
+		}
 	}
+	if s.sqlPlanCache != nil {
+		s.sqlPlanCache.InvalidateScope(scope)
+	}
+	s.invalidateSQLResultCacheScope(pr.TenantID, pr.WorkspaceID)
+	s.notifySQLConfigChange(pr.TenantID)
 	return nil
+}
+
+func (s *server) invalidateSQLResultCacheScope(tid contracts.TenantID, ws contracts.WorkspaceID) {
+	if s.tenants != nil {
+		if app, ok := s.tenants.ForTenant(tid); ok && app != nil {
+			app.InvalidateSQLResultCacheScope(tid, ws)
+		}
+	}
+	if s.app != nil {
+		s.app.InvalidateSQLResultCacheScope(tid, ws)
+	}
+}
+
+func (s *server) invalidateSQLResultCacheTenant(tid contracts.TenantID) {
+	if s.tenants != nil {
+		if app, ok := s.tenants.ForTenant(tid); ok && app != nil {
+			app.InvalidateSQLResultCacheTenant(tid)
+		}
+	}
+	if s.app != nil {
+		s.app.InvalidateSQLResultCacheTenant(tid)
+	}
+}
+
+func (s *server) notifySQLConfigChange(tid contracts.TenantID) {
+	if n, ok := any(s.st).(tenantInvalidationNotifier); ok && n != nil {
+		nctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		if err := n.NotifyTenantInvalidate(nctx, tid, "sql_config"); err != nil && s.log != nil {
+			s.log.Warn("không gửi được tín hiệu cross-pod sql_config", "tenant", tid, "err", err)
+		}
+		cancel()
+	}
 }

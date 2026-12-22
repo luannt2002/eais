@@ -277,6 +277,7 @@ func (s *server) applyLocalReload(tid contracts.TenantID, bundle overlay.ConfigB
 	if s.sqlPlanCache != nil {
 		s.sqlPlanCache.InvalidateTenant(string(tid))
 	}
+	s.invalidateSQLResultCacheTenant(tid)
 	if len(bundle.PackFiles) == 0 || s.tenants == nil {
 		return
 	}
@@ -309,7 +310,8 @@ func (s *server) startCrossPodSync(ctx context.Context) {
 				if s.sqlPlanCache != nil {
 					s.sqlPlanCache.InvalidateTenant(string(tid))
 				}
-				if reason == "ingest" {
+				s.invalidateSQLResultCacheTenant(tid)
+				if reason == "ingest" || reason == "sql_config" {
 					return
 				}
 				cs, ok := any(s.st).(packloader.ConfigSyncStore)

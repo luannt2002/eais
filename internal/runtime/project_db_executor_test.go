@@ -4,12 +4,15 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/execution/nl2sql"
 	"github.com/luannt2002/eais/intelligence/models"
+	"github.com/luannt2002/eais/pkg/sqlguard"
 )
 
 type fakeSQLPackReader struct {
@@ -241,4 +244,167 @@ func TestProjectDBExecutorScopeErrorsAndNoRawSQLLeak(t *testing.T) {
 	if strings.Contains(readyAns, "SQL:") || strings.Contains(readyAns, "SELECT COUNT") {
 		t.Fatalf("must not leak raw SQL into chat answer, got %q", readyAns)
 	}
+}
+
+type countingSQLGateway struct {
+	calls atomic.Int64
+}
+
+func (g *countingSQLGateway) Generate(_ context.Context, _ models.Request) (contracts.Draft, error) {
+	g.calls.Add(1)
+	return contracts.Draft{Text: `{"sql":"SELECT 1"}`}, nil
+}
+
+type scopedStubRunner struct {
+	mu     sync.Mutex
+	called int
+	bySQL  func(sql string) []map[string]any
+}
+
+func (r *scopedStubRunner) QueryReadOnly(_ context.Context, sql string) ([]string, []map[string]any, error) {
+	r.mu.Lock()
+	r.called++
+	fn := r.bySQL
+	r.mu.Unlock()
+	if fn != nil {
+		return []string{"total"}, fn(sql), nil
+	}
+	return []string{"total"}, []map[string]any{{"total": 1}}, nil
+}
+
+func (r *scopedStubRunner) calls() int {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.called
+}
+
+func TestProjectDBExecutorTemplateResultCacheSafetyAndInvalidation(t *testing.T) {
+	reader := &fakeSQLPackReader{
+		pack: nl2sql.SQLPack{
+			Tenant:        "tenant-1",
+			AllowedTables: []string{"orders"},
+			RowScopeRules: []nl2sql.RowScopeRule{{Claim: "branch_id", Column: "orders.branch_id"}},
+			TablesSemantic: []nl2sql.TableSchema{
+				{Name: "orders", Columns: []nl2sql.ColumnSchema{{Name: "id", DataType: "bigint"}, {Name: "branch_id", DataType: "text"}}},
+			},
+		},
+		templates: []nl2sql.SQLReportTemplate{
+			{
+				ID:                 "count_orders",
+				Name:               "dem don hang",
+				HumanLogicTemplate: "Tổng số đơn hàng chi nhánh {{branch_id}}",
+				AllowedTables:      []string{"orders"},
+				Parameters: []sqlguard.SQLTemplateParam{
+					{Name: "branch_id", Type: "string", Required: true},
+				},
+				SQLTemplate: "SELECT COUNT(*) AS total FROM orders WHERE branch_id = '{{branch_id}}'",
+			},
+		},
+		sessions: map[string]nl2sql.SQLSessionState{},
+	}
+
+	var curTimeMu sync.Mutex
+	curTime := time.Date(2026, 12, 22, 10, 0, 0, 0, time.UTC)
+	nowFn := func() time.Time {
+		curTimeMu.Lock()
+		defer curTimeMu.Unlock()
+		return curTime
+	}
+	advance := func(d time.Duration) {
+		curTimeMu.Lock()
+		curTime = curTime.Add(d)
+		curTimeMu.Unlock()
+	}
+
+	var rowCount atomic.Int64
+	rowCount.Store(1)
+	runner := &scopedStubRunner{
+		bySQL: func(_ string) []map[string]any {
+			n := int(rowCount.Load())
+			rows := make([]map[string]any, n)
+			for i := 0; i < n; i++ {
+				rows[i] = map[string]any{"total": i + 1}
+			}
+			return rows
+		},
+	}
+	gw := &countingSQLGateway{}
+	exec := &ProjectDBExecutor{
+		st:          reader,
+		model:       gw,
+		runner:      runner,
+		resultCache: nl2sql.NewTemplateResultCache(60 * time.Second),
+		now:         nowFn,
+	}
+
+	prHN := contracts.Principal{
+		ID:          "user-hn",
+		TenantID:    "tenant-1",
+		WorkspaceID: "ws-1",
+		Attributes:  map[string]string{"branch_id": "HN"},
+	}
+	prHCM := contracts.Principal{
+		ID:          "user-hcm",
+		TenantID:    "tenant-1",
+		WorkspaceID: "ws-1",
+		Attributes:  map[string]string{"branch_id": "HCM"},
+	}
+
+	handled, ans1, err := exec.TryStructuredQuery(context.Background(), prHN, "s1", "dem don hang")
+	if err != nil || !handled || runner.calls() != 1 {
+		t.Fatalf("first call failed: handled=%v ans=%q calls=%d err=%v", handled, ans1, runner.calls(), err)
+	}
+	if gw.calls.Load() != 0 {
+		t.Fatalf("expected 0 LLM calls on template-first hit, got %d", gw.calls.Load())
+	}
+
+	start := time.Now()
+	handled2, ans2, err := exec.TryStructuredQuery(context.Background(), prHN, "s1", "  DEM   DON  HANG ")
+	elapsed := time.Since(start)
+	if err != nil || !handled2 || ans2 != ans1 || runner.calls() != 1 {
+		t.Fatalf("expected cache hit with 0 extra DB calls: handled=%v ans2=%q calls=%d err=%v", handled2, ans2, runner.calls(), err)
+	}
+	if gw.calls.Load() != 0 {
+		t.Fatalf("expected 0 LLM calls on cache hit, got %d", gw.calls.Load())
+	}
+	if elapsed >= 10*time.Millisecond {
+		t.Fatalf("expected cache hit latency < 10ms, got %v", elapsed)
+	}
+
+	rowCount.Store(3)
+	handledHCM, ansHCM, err := exec.TryStructuredQuery(context.Background(), prHCM, "s2", "dem don hang")
+	if err != nil || !handledHCM || runner.calls() != 2 || ansHCM == ans1 {
+		t.Fatalf("different row_scope must never share cache: handled=%v ansHCM=%q ans1=%q calls=%d err=%v", handledHCM, ansHCM, ans1, runner.calls(), err)
+	}
+
+	advance(61 * time.Second)
+	handledExp, ansExp, err := exec.TryStructuredQuery(context.Background(), prHN, "s1", "dem don hang")
+	if err != nil || !handledExp || runner.calls() != 3 || ansExp == ans1 {
+		t.Fatalf("expected re-query after TTL expiry: handled=%v ansExp=%q calls=%d err=%v", handledExp, ansExp, runner.calls(), err)
+	}
+
+	exec.InvalidateTenantCache("tenant-1")
+	handledInv, _, err := exec.TryStructuredQuery(context.Background(), prHN, "s1", "dem don hang")
+	if err != nil || !handledInv || runner.calls() != 4 {
+		t.Fatalf("expected re-query after InvalidateTenantCache: handled=%v calls=%d err=%v", handledInv, runner.calls(), err)
+	}
+
+	var wg sync.WaitGroup
+	for i := 0; i < 8; i++ {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			p := prHN
+			if idx%2 == 1 {
+				p = prHCM
+			}
+			for j := 0; j < 20; j++ {
+				_, _, _ = exec.TryStructuredQuery(context.Background(), p, "s-race", "dem don hang")
+				if j == 10 {
+					exec.InvalidateScopeCache("tenant-1", "ws-1")
+				}
+			}
+		}(i)
+	}
+	wg.Wait()
 }

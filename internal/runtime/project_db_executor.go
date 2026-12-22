@@ -28,11 +28,13 @@ type sqlAuditRecorder interface {
 }
 
 type ProjectDBExecutor struct {
-	st      sqlPackReader
-	model   models.Gateway
-	audit   sqlAuditRecorder
-	runner  sqlguard.ReadOnlyRunner
-	drivers *dataguard.DriverRegistry
+	st          sqlPackReader
+	model       models.Gateway
+	audit       sqlAuditRecorder
+	runner      sqlguard.ReadOnlyRunner
+	drivers     *dataguard.DriverRegistry
+	resultCache *nl2sql.TemplateResultCache
+	now         func() time.Time
 }
 
 func NewProjectDBExecutor(st Store, model models.Gateway) *ProjectDBExecutor {
@@ -42,10 +44,62 @@ func NewProjectDBExecutor(st Store, model models.Gateway) *ProjectDBExecutor {
 	}
 	aud, _ := any(st).(sqlAuditRecorder)
 	return &ProjectDBExecutor{
-		st:      sr,
-		model:   model,
-		audit:   aud,
-		drivers: NewDefaultDriverRegistry(),
+		st:          sr,
+		model:       model,
+		audit:       aud,
+		drivers:     NewDefaultDriverRegistry(),
+		resultCache: nl2sql.NewTemplateResultCache(nl2sql.DefaultTemplateResultTTL),
+	}
+}
+
+func (e *ProjectDBExecutor) currentTime() time.Time {
+	if e != nil && e.now != nil {
+		return e.now()
+	}
+	return time.Now()
+}
+
+func (e *ProjectDBExecutor) InvalidateTenantCache(tenantID contracts.TenantID) {
+	if e == nil || e.resultCache == nil {
+		return
+	}
+	e.resultCache.InvalidateTenant(string(tenantID))
+}
+
+func (e *ProjectDBExecutor) InvalidateScopeCache(tenantID contracts.TenantID, ws contracts.WorkspaceID) {
+	if e == nil || e.resultCache == nil {
+		return
+	}
+	e.resultCache.InvalidateScope(nl2sql.ScopeKey(string(tenantID), string(ws)))
+}
+
+func (a *App) InvalidateSQLResultCacheTenant(tenantID contracts.TenantID) {
+	if a == nil {
+		return
+	}
+	ask := a.Ask()
+	if ask == nil {
+		return
+	}
+	if inv, ok := ask.Deps.StructuredQuery.(interface {
+		InvalidateTenantCache(contracts.TenantID)
+	}); ok {
+		inv.InvalidateTenantCache(tenantID)
+	}
+}
+
+func (a *App) InvalidateSQLResultCacheScope(tenantID contracts.TenantID, ws contracts.WorkspaceID) {
+	if a == nil {
+		return
+	}
+	ask := a.Ask()
+	if ask == nil {
+		return
+	}
+	if inv, ok := ask.Deps.StructuredQuery.(interface {
+		InvalidateScopeCache(contracts.TenantID, contracts.WorkspaceID)
+	}); ok {
+		inv.InvalidateScopeCache(tenantID, ws)
 	}
 }
 
@@ -112,12 +166,38 @@ func (e *ProjectDBExecutor) TryStructuredQuery(ctx context.Context, pr contracts
 	}
 	tpls, _ := e.st.ListSQLTemplates(ctx, pr.TenantID, pr.WorkspaceID)
 	if tpl, matched := nl2sql.MatchTemplateForQuestion(tpls, question); matched {
-		if sqlStr, logicStr, rerr := nl2sql.RenderTemplateSQL(tpl, map[string]string{"time_text": question}, time.Now()); rerr == nil {
+		now := e.currentTime()
+		tplValues := map[string]string{"time_text": question}
+		for _, rule := range pack.RowScopeRules {
+			if claim := strings.TrimSpace(rule.Claim); claim != "" {
+				if val := strings.TrimSpace(pr.Attributes[claim]); val != "" {
+					tplValues[claim] = val
+				}
+			}
+		}
+		if sqlStr, logicStr, rerr := nl2sql.RenderTemplateSQL(tpl, tplValues, now); rerr == nil {
 			if err := sqlguard.VerifyRowScope(sqlStr, rowScope); err != nil {
 				e.logBlocked(ctx, pr, question, err)
 				return true, fmt.Sprintf("Truy vấn bị từ chối bởi chính sách bảo mật: %v", err), nil
 			}
 			if runner != nil {
+				cacheParams := map[string]string{"time_text": question}
+				if dr, ok := nl2sql.ResolveDateRange(question, now); ok {
+					cacheParams["from_date"] = dr.From
+					cacheParams["to_date"] = dr.To
+				}
+				cacheKey := nl2sql.TemplateResultKey{
+					TenantID:    string(pr.TenantID),
+					WorkspaceID: string(pr.WorkspaceID),
+					RowScope:    rowScope,
+					TemplateID:  tpl.ID,
+					Params:      cacheParams,
+				}
+				if e.resultCache != nil {
+					if cached, hit := e.resultCache.Get(cacheKey, now); hit {
+						return true, cached, nil
+					}
+				}
 				_, rows, qerr := runner.QueryReadOnly(ctx, sqlStr)
 				if qerr != nil {
 					return true, "", qerr
@@ -125,10 +205,14 @@ func (e *ProjectDBExecutor) TryStructuredQuery(ctx context.Context, pr contracts
 				for i, r := range rows {
 					rows[i] = sqlguard.StripSensitiveRowWithExtra(r, pack.SensitiveColumns)
 				}
-				if sum := nl2sql.FormatBreakdownSummary(rows, pack.Breakdown); sum != "" {
-					return true, sum, nil
+				ans := nl2sql.FormatBreakdownSummary(rows, pack.Breakdown)
+				if ans == "" {
+					ans = fmt.Sprintf("%s (%d dòng dữ liệu)", logicStr, len(rows))
 				}
-				return true, fmt.Sprintf("%s (%d dòng dữ liệu)", logicStr, len(rows)), nil
+				if e.resultCache != nil {
+					e.resultCache.Set(cacheKey, ans, now)
+				}
+				return true, ans, nil
 			}
 			return true, logicStr, nil
 		}
