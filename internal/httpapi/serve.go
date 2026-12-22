@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/exec"
 	"os/signal"
 	"strings"
 	"syscall"
@@ -60,6 +61,10 @@ func Serve(parent context.Context, cfg runtime.Config, opts ServeOptions, stdout
 	log := opts.Logger
 	if log == nil {
 		log = slog.New(slog.NewJSONHandler(stderr, nil))
+	}
+	if err := checkProdPreflight(appCfg, exec.LookPath, log); err != nil {
+		fmt.Fprintln(stderr, "serve:", err)
+		return 2
 	}
 	st, ok := runtime.OpenStoreWithPool(ctx, appCfg.PG, stderr)
 	if !ok {

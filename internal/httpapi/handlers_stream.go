@@ -4,11 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"github.com/luannt2002/eais/internal/runtime"
 	"net/http"
+	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/luannt2002/eais/core/contracts"
+	"github.com/luannt2002/eais/internal/runtime"
 	"github.com/luannt2002/eais/observability/traces"
 )
 
@@ -50,7 +52,12 @@ func (s *server) askStream(w http.ResponseWriter, r *http.Request, pr contracts.
 		s.failTurn(w, r, pr, req.Text, verr, 0, false, nil, "")
 		return
 	}
-	useDraft := r.Header.Get("X-EAIS-Use-Draft") == "true"
+	useDraft := strings.EqualFold(strings.TrimSpace(r.Header.Get("X-EAIS-Use-Draft")), "true")
+	if useDraft && !s.fullAccess(pr) {
+		s.metrics.Record(tenantKey, "FORBIDDEN", time.Since(start), true)
+		writeJSON(w, http.StatusForbidden, errBody{Error: "chỉ quản trị viên toàn phạm vi mới được thử bản nháp cấu hình", Fault: contracts.FaultPolicy})
+		return
+	}
 	if !s.checkTenantQuota(ctx, w, pr, useDraft) {
 		s.metrics.Record(tenantKey, "QUOTA_EXCEEDED", time.Since(start), true)
 		return
@@ -70,8 +77,13 @@ func (s *server) askStream(w http.ResponseWriter, r *http.Request, pr contracts.
 	}, dv)
 	if err != nil {
 		s.metrics.Record(tenantKey, "ERROR", time.Since(start), true)
-		fault, msg := traces.SanitizeError(err)
-		writeSSE(w, flusher, "error", errBody{Error: publicMessage(fault, msg), Fault: publicFault(fault)})
+		traceID := uuid.NewString()
+		rec := traces.NewErrorRecord(traceID, pr, req.Text, targetApp.Now(), targetApp.Versions(dv), err)
+		body := errBody{Error: publicMessage(rec.Fault, rec.Error), Fault: publicFault(rec.Fault)}
+		if s.persist(r.Context(), pr, rec, acc) == nil {
+			body.TraceID = traceID
+		}
+		writeSSE(w, flusher, "error", body)
 		return
 	}
 

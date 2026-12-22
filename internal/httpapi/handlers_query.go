@@ -291,7 +291,17 @@ func (s *server) persist(ctx context.Context, pr contracts.Principal, rec traces
 	if err := retry(sctx, func() error { _, err := s.st.SaveDecision(sctx, rec); return err }); err != nil {
 		s.cnt.TraceSaveFailed.Add(1)
 		fault, msg := traces.SanitizeError(err)
-		s.log.Error("KHÔNG lưu được vết", "trace_id", rec.Decision.TraceID, "tenant", pr.TenantID, "fault", fault, "lỗi", msg)
+		s.log.Error("KHÔNG lưu được vết",
+			"event", "trace_persist_fallback",
+			"trace_id", rec.Decision.TraceID,
+			"tenant", pr.TenantID,
+			"principal", pr.ID,
+			"route", rec.Decision.Route,
+			"outcome", rec.Decision.Outcome,
+			"total_ms", rec.TotalMs,
+			"fault", fault,
+			"lỗi", msg,
+		)
 		return err
 	}
 	if acc == nil {
@@ -305,7 +315,20 @@ func (s *server) persist(ctx context.Context, pr contracts.Principal, rec traces
 	if err := retry(sctx, func() error { _, err := s.st.SaveUsage(sctx, u); return err }); err != nil {
 		s.cnt.UsageSaveFailed.Add(1)
 		fault, msg := traces.SanitizeError(err)
-		s.log.Error("KHÔNG lưu được usage", "trace_id", rec.Decision.TraceID, "tenant", pr.TenantID, "fault", fault, "lỗi", msg)
+		s.log.Error("KHÔNG lưu được usage",
+			"event", "usage_persist_fallback",
+			"trace_id", u.TraceID,
+			"tenant", pr.TenantID,
+			"principal", pr.ID,
+			"model", u.Model,
+			"calls", u.Calls,
+			"input_tokens", u.Tokens.InputTokens,
+			"output_tokens", u.Tokens.OutputTokens,
+			"cache_read", u.Tokens.CacheRead,
+			"cache_write", u.Tokens.CacheWrite,
+			"fault", fault,
+			"lỗi", msg,
+		)
 	}
 	return nil
 }

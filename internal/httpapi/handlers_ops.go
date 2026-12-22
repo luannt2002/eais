@@ -86,7 +86,17 @@ func (s *server) persistTrace(ctx context.Context, pr contracts.Principal, rec t
 	if err != nil {
 		s.cnt.TraceSaveFailed.Add(1)
 		fault, msg := traces.SanitizeError(err)
-		s.log.Error("KHÔNG lưu được vết của lệnh (kết quả lệnh không đổi)", "trace_id", rec.Decision.TraceID, "tenant", pr.TenantID, "fault", fault, "lỗi", msg)
+		s.log.Error("KHÔNG lưu được vết của lệnh (kết quả lệnh không đổi)",
+			"event", "trace_persist_fallback",
+			"trace_id", rec.Decision.TraceID,
+			"tenant", pr.TenantID,
+			"principal", pr.ID,
+			"route", rec.Decision.Route,
+			"outcome", rec.Decision.Outcome,
+			"total_ms", rec.TotalMs,
+			"fault", fault,
+			"lỗi", msg,
+		)
 	}
 	return err
 }

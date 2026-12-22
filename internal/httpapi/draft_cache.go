@@ -101,6 +101,9 @@ func (s *server) resolveAskAppStrict(ctx context.Context, r *http.Request, pr co
 	if !strings.EqualFold(strings.TrimSpace(r.Header.Get("X-EAIS-Use-Draft")), "true") {
 		return targetApp, http.StatusOK, nil
 	}
+	if !s.fullAccess(pr) {
+		return nil, http.StatusForbidden, contracts.Errorf(contracts.FaultPolicy, "chỉ quản trị viên toàn phạm vi mới được thử bản nháp cấu hình")
+	}
 	ds, ok := any(s.st).(configDraftStore)
 	if !ok {
 		return nil, http.StatusNotImplemented, contracts.Errorf(contracts.FaultCode, "kho lưu trữ chưa hỗ trợ chạy thử bản nháp")
