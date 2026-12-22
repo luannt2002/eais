@@ -131,6 +131,23 @@ func (s *server) fullAccess(pr contracts.Principal) bool {
 	return ok && fullAccess(a.RT.Policy, pr)
 }
 
+func (s *server) withTenantIngestLock(ctx context.Context, tid contracts.TenantID, fn func(context.Context) error) error {
+	if lk, ok := any(s.st).(tenantAdvisoryLocker); ok && lk != nil {
+		return lk.WithTenantAdvisoryLock(ctx, tid, fn)
+	}
+	return fn(ctx)
+}
+
+func (s *server) notifyTenantIngest(tid contracts.TenantID) {
+	if n, ok := any(s.st).(tenantInvalidationNotifier); ok {
+		nctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		if err := n.NotifyTenantInvalidate(nctx, tid, "ingest"); err != nil && s.log != nil {
+			s.log.Warn("không gửi được tín hiệu ingest đa pod", "tenant", tid, "err", traces.Sanitize(err.Error()))
+		}
+		cancel()
+	}
+}
+
 func (s *server) ingest(w http.ResponseWriter, r *http.Request, pr contracts.Principal) {
 	deadline(w, ingestTimeout+time.Minute)
 	if !s.fullAccess(pr) {
@@ -157,7 +174,12 @@ func (s *server) ingest(w http.ResponseWriter, r *http.Request, pr contracts.Pri
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), ingestTimeout)
 	defer cancel()
-	rep, err := a.Ingest(ctx)
+	var rep runtime.IngestReport
+	err = s.withTenantIngestLock(ctx, pr.TenantID, func(lctx context.Context) error {
+		var ierr error
+		rep, ierr = a.Ingest(lctx)
+		return ierr
+	})
 	if err != nil {
 		fault, msg := traces.SanitizeError(err)
 		s.log.Error("nạp lại dữ liệu thất bại", "tenant", pr.TenantID, "principal", pr.ID, "fault", fault, "lỗi", msg)
@@ -171,6 +193,10 @@ func (s *server) ingest(w http.ResponseWriter, r *http.Request, pr contracts.Pri
 		writeJSON(w, contracts.HTTPStatus(err), errBody{Error: public, Fault: publicFault(fault)})
 		return
 	}
+	if s.answerCache != nil {
+		s.answerCache.InvalidateTenant(pr.TenantID)
+	}
+	s.notifyTenantIngest(pr.TenantID)
 	s.log.Info("đã nạp lại dữ liệu", "tenant", pr.TenantID, "principal", pr.ID, "load_id", rep.LoadID, "observations", rep.Observations,
 		"quarantined", rep.Quarantined, "quarantine_new", rep.NewQuarantine, "held", rep.Held, "kept_published", len(rep.KeptPublished), "ms", rep.ElapsedMs)
 	writeJSON(w, http.StatusOK, rep)

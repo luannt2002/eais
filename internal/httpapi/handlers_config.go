@@ -260,7 +260,7 @@ func (s *server) hotReloadTenant(tid contracts.TenantID, bundle overlay.ConfigBu
 	s.applyLocalReload(tid, bundle)
 	if n, ok := any(s.st).(tenantInvalidationNotifier); ok {
 		nctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
-		if err := n.NotifyTenantInvalidate(nctx, tid, "config_reload"); err != nil {
+		if err := n.NotifyTenantInvalidate(nctx, tid, "config_reload"); err != nil && s.log != nil {
 			s.log.Warn("không gửi được tín hiệu cross-pod reload", "tenant", tid, "err", err)
 		}
 		cancel()
@@ -295,7 +295,11 @@ func (s *server) startCrossPodSync(ctx context.Context) {
 	}
 	go func() {
 		for ctx.Err() == nil {
-			err := w.WatchTenantInvalidations(ctx, func(tid contracts.TenantID, _ string) {
+			err := w.WatchTenantInvalidations(ctx, func(tid contracts.TenantID, reason string) {
+				s.invalidateRevokedBeforeTenant(tid)
+				if reason == "session_revoke" {
+					return
+				}
 				if s.answerCache != nil {
 					s.answerCache.InvalidateTenant(tid)
 				}
@@ -304,6 +308,9 @@ func (s *server) startCrossPodSync(ctx context.Context) {
 				}
 				if s.sqlPlanCache != nil {
 					s.sqlPlanCache.InvalidateTenant(string(tid))
+				}
+				if reason == "ingest" {
+					return
 				}
 				cs, ok := any(s.st).(packloader.ConfigSyncStore)
 				if !ok {

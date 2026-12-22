@@ -52,6 +52,9 @@ func (s *RAGRepo) DeleteDocument(ctx context.Context, docID string) (int64, erro
 	}
 	var deleted int64
 	err = s.db.InTenant(ctx, tenant, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", loadLockKey(tenant)); err != nil {
+			return err
+		}
 		tag, err := tx.Exec(ctx, `DELETE FROM eais_documents WHERE id = $1`, docID)
 		if err != nil {
 			return err

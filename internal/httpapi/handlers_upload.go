@@ -202,7 +202,9 @@ func (s *server) uploadDocument(w http.ResponseWriter, r *http.Request, pr contr
 			}()
 			bgCtx, bgCancel := context.WithTimeout(context.Background(), ingestTimeout)
 			defer bgCancel()
-			if err := persistUploadedMarkdown(bgCtx, targetApp, docStem, md); err != nil {
+			if err := s.withTenantIngestLock(bgCtx, pr.TenantID, func(lctx context.Context) error {
+				return persistUploadedMarkdown(lctx, targetApp, docStem, md)
+			}); err != nil {
 				_, msg := traces.SanitizeError(err)
 				s.jobs.MarkFailed(pr.TenantID, job.ID, msg)
 				return
@@ -210,6 +212,7 @@ func (s *server) uploadDocument(w http.ResponseWriter, r *http.Request, pr contr
 			if s.answerCache != nil {
 				s.answerCache.InvalidateTenant(pr.TenantID)
 			}
+			s.notifyTenantIngest(pr.TenantID)
 			_, _ = s.jobs.MarkCompleted(pr.TenantID, job.ID, docStem, dryRunRep.TotalChunks)
 		}()
 		writeJSON(w, http.StatusAccepted, map[string]any{"job": job, "async": true, "ingest_report": ingestReportView(dryRunRep)})
@@ -217,7 +220,9 @@ func (s *server) uploadDocument(w http.ResponseWriter, r *http.Request, pr contr
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), ingestTimeout)
 	defer cancel()
-	if err := persistUploadedMarkdown(ctx, targetApp, docStem, md); err != nil {
+	if err := s.withTenantIngestLock(ctx, pr.TenantID, func(lctx context.Context) error {
+		return persistUploadedMarkdown(lctx, targetApp, docStem, md)
+	}); err != nil {
 		_, msg := traces.SanitizeError(err)
 		s.jobs.MarkFailed(pr.TenantID, job.ID, msg)
 		writeJSON(w, contracts.HTTPStatus(err), errBody{Error: msg, Fault: publicFault(contracts.FaultOf(err))})
@@ -226,6 +231,7 @@ func (s *server) uploadDocument(w http.ResponseWriter, r *http.Request, pr contr
 	if s.answerCache != nil {
 		s.answerCache.InvalidateTenant(pr.TenantID)
 	}
+	s.notifyTenantIngest(pr.TenantID)
 
 	doneJob, _ := s.jobs.MarkCompleted(pr.TenantID, job.ID, docStem, dryRunRep.TotalChunks)
 	writeJSON(w, http.StatusOK, map[string]any{
@@ -300,6 +306,7 @@ func (s *server) documentDelete(w http.ResponseWriter, r *http.Request, pr contr
 	if s.answerCache != nil {
 		s.answerCache.InvalidateTenant(pr.TenantID)
 	}
+	s.notifyTenantIngest(pr.TenantID)
 	s.recordAudit(r.Context(), pr.TenantID, "doc-delete:"+docID, "document.delete", map[string]any{
 		"principal":   pr.ID,
 		"document_id": docID,

@@ -17,6 +17,7 @@ import (
 	"github.com/luannt2002/eais/internal/config"
 	"github.com/luannt2002/eais/internal/httpapi/middleware"
 	"github.com/luannt2002/eais/internal/runtime"
+	storecontracts "github.com/luannt2002/eais/internal/store/contracts"
 	"github.com/luannt2002/eais/observability/traces"
 	"github.com/luannt2002/eais/pkg/guardrails"
 	"github.com/luannt2002/eais/pkg/httpsec"
@@ -144,6 +145,10 @@ func newServerWithConfig(a *runtime.App, principals map[string]contracts.Princip
 	if cfg.RateLimit.CoalesceWindow > 0 {
 		coalescer = middleware.NewMessageCoalescer(cfg.RateLimit.CoalesceWindow)
 	}
+	var blockMonitor *traces.BlockMonitor
+	if a == nil || func() bool { _, ok := any(a.Store).(storecontracts.BlockEventStore); return !ok }() {
+		blockMonitor = traces.NewPersistentBlockMonitor(cfg.Paths.BlockMonitorPath, 500)
+	}
 	srv := &server{
 		authState: authState{
 			principals:           principals,
@@ -187,7 +192,7 @@ func newServerWithConfig(a *runtime.App, principals map[string]contracts.Princip
 			metrics:      metrics.NewTenantRegistry(2048),
 			flowLog:      traces.NoopFlowLogger{},
 			failures:     stores.failures,
-			blockMonitor: traces.NewPersistentBlockMonitor(cfg.Paths.BlockMonitorPath, 500),
+			blockMonitor: blockMonitor,
 		},
 	}
 	confirmSvc, err := srv.buildConfirmService()

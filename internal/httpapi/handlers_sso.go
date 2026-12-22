@@ -187,6 +187,13 @@ func (s *server) authRevokeSubjectSessions(w http.ResponseWriter, r *http.Reques
 		at:        at,
 		expiresAt: time.Now().Add(revocationCacheTTL),
 	})
+	if n, ok := any(s.st).(tenantInvalidationNotifier); ok {
+		nctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		if nerr := n.NotifyTenantInvalidate(nctx, pr.TenantID, "session_revoke"); nerr != nil && s.log != nil {
+			s.log.Warn("không gửi được tín hiệu thu hồi phiên đa pod", "tenant", pr.TenantID, "err", traces.Sanitize(nerr.Error()))
+		}
+		cancel()
+	}
 	s.recordAudit(r.Context(), pr.TenantID, "sess-rev-"+sub, "auth.sessions_revoke", map[string]any{
 		"actor":      pr.ID,
 		"subject":    sub,

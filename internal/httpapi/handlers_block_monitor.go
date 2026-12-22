@@ -10,14 +10,11 @@ import (
 
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/core/policy"
+	storecontracts "github.com/luannt2002/eais/internal/store/contracts"
 	"github.com/luannt2002/eais/observability/traces"
 )
 
-type pgBlockEventStore interface {
-	UpsertBlockEvent(ctx context.Context, tenantID contracts.TenantID, ev traces.BlockEvent) error
-	SetBlockEventVerdict(ctx context.Context, tenantID contracts.TenantID, traceID string, verdict traces.BlockVerdict, note, actor string) (traces.BlockEvent, bool, error)
-	BlockEventsSnapshot(ctx context.Context, tenantID contracts.TenantID, filter string, limit int) (traces.BlockMonitorSnapshot, error)
-}
+type pgBlockEventStore = storecontracts.BlockEventStore
 
 func (s *server) recordBlockFromTrace(pr contracts.Principal, question string, rec traces.Record, resp contracts.AskResponse) {
 	if resp.Outcome == contracts.OutcomeResolved {
@@ -37,12 +34,13 @@ func (s *server) recordBlockFromTrace(pr contracts.Principal, question string, r
 	}
 	if pg, ok := any(s.st).(pgBlockEventStore); ok {
 		layer, heur, reason := traces.ClassifyBlockHeuristic(string(resp.Outcome), question, preLLM)
+		safeQuestion := traces.PrecutWhitespace(traces.Sanitize(strings.TrimSpace(question)), 500)
 		ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 		defer cancel()
-		_ = pg.UpsertBlockEvent(ctx, pr.TenantID, traces.BlockEvent{
+		if err := pg.UpsertBlockEvent(ctx, pr.TenantID, traces.BlockEvent{
 			TraceID:         strings.TrimSpace(resp.TraceID),
 			TenantID:        pr.TenantID,
-			Question:        strings.TrimSpace(question),
+			Question:        safeQuestion,
 			Outcome:         strings.ToUpper(strings.TrimSpace(string(resp.Outcome))),
 			Route:           strings.ToUpper(strings.TrimSpace(string(resp.Route))),
 			BlockLayer:      layer,
@@ -50,7 +48,9 @@ func (s *server) recordBlockFromTrace(pr contracts.Principal, question string, r
 			HeuristicReason: reason,
 			PreLLMSummary:   strings.TrimSpace(preLLM),
 			Verdict:         traces.VerdictUnreviewed,
-		})
+		}); err != nil && s.log != nil {
+			s.log.Warn("không ghi được sự kiện chặn vào PostgreSQL", "tenant", pr.TenantID, "trace_id", resp.TraceID, "err", traces.Sanitize(err.Error()))
+		}
 		return
 	}
 	if s.blockMonitor != nil {
@@ -78,6 +78,10 @@ func (s *server) auditBlocksList(w http.ResponseWriter, r *http.Request, pr cont
 			return
 		}
 		writeJSON(w, http.StatusOK, snap)
+		return
+	}
+	if s.blockMonitor == nil {
+		writeJSON(w, http.StatusNotImplemented, errBody{Error: "kho lưu trữ sự kiện chặn chưa được khởi tạo", Fault: contracts.FaultCode})
 		return
 	}
 	writeJSON(w, http.StatusOK, s.blockMonitor.Snapshot(pr.TenantID, filter, limit))
@@ -119,6 +123,10 @@ func (s *server) auditBlockVerdict(w http.ResponseWriter, r *http.Request, pr co
 			return
 		}
 		writeJSON(w, http.StatusOK, updated)
+		return
+	}
+	if s.blockMonitor == nil {
+		writeJSON(w, http.StatusNotImplemented, errBody{Error: "kho lưu trữ sự kiện chặn chưa được khởi tạo", Fault: contracts.FaultCode})
 		return
 	}
 	updated, ok := s.blockMonitor.SetVerdict(pr.TenantID, traceID, verdict, req.Note, pr.ID)

@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -148,12 +149,21 @@ func (s *server) ingestSyncURL(w http.ResponseWriter, r *http.Request, pr contra
 	mu := s.tenantIngestMutex(pr.TenantID)
 	mu.Lock()
 	defer mu.Unlock()
-	ingestRep, err := a.IngestUploadedDocument(r.Context(), stem, md)
+	var ingestRep runtime.IngestReport
+	err = s.withTenantIngestLock(r.Context(), pr.TenantID, func(lctx context.Context) error {
+		var ierr error
+		ingestRep, ierr = a.IngestUploadedDocument(lctx, stem, md)
+		return ierr
+	})
 	if err != nil {
 		fault, msg := traces.SanitizeError(err)
 		writeJSON(w, contracts.HTTPStatus(err), errBody{Error: msg, Fault: publicFault(fault)})
 		return
 	}
+	if s.answerCache != nil {
+		s.answerCache.InvalidateTenant(pr.TenantID)
+	}
+	s.notifyTenantIngest(pr.TenantID)
 	s.recordAudit(r.Context(), pr.TenantID, "sync-"+stem, "document.sync_url", map[string]any{
 		"actor": pr.ID, "document_id": stem, "chunks": rep.TotalChunks, "vectors": ingestRep.Vectors,
 	}, time.Now().UTC())

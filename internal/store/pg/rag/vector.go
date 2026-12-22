@@ -85,6 +85,9 @@ func (s *RAGRepo) PruneVectorSpaces(ctx context.Context, tenant contracts.Tenant
 	}
 	var n int
 	err := s.db.InTenant(ctx, tenant, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", loadLockKey(tenant)); err != nil {
+			return err
+		}
 		var err error
 		n, err = s.vectors().PruneOtherSpaces(ctx, tx, tenant, keep)
 		return err

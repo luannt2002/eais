@@ -231,6 +231,16 @@ func (s *server) isTokenRevoked(ctx context.Context, pr contracts.Principal, raw
 	return iat.Before(revAt)
 }
 
+func (s *server) invalidateRevokedBeforeTenant(tid contracts.TenantID) {
+	prefix := string(tid) + "\x00"
+	s.revokedBefore.Range(func(k, _ any) bool {
+		if ks, ok := k.(string); ok && strings.HasPrefix(ks, prefix) {
+			s.revokedBefore.Delete(k)
+		}
+		return true
+	})
+}
+
 func jwtIssuedAt(raw string) (time.Time, bool) {
 	parts := strings.Split(raw, ".")
 	if len(parts) != 3 {
