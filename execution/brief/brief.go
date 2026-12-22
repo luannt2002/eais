@@ -82,7 +82,7 @@ func (b *Brief) Apply(key, value string, src Source, ttl time.Duration, now time
 	if key == "" || value == "" || utf8.RuneCountInString(value) > MaxValueRunes || utf8.RuneCountInString(key) > MaxKeyRunes {
 		return Outcome{Kind: OutIgnored}
 	}
-	if pii != nil && pii(value) {
+	if pii != nil && (pii(key) || pii(value)) {
 		return Outcome{Kind: OutRejectedPII}
 	}
 	b.expire(now)

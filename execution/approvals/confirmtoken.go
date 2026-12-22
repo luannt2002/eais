@@ -51,18 +51,23 @@ type TokenMemoryStore struct {
 	mu   sync.Mutex
 	m    map[string]*memEntry
 	used map[string]struct{}
+	now  func() time.Time
 }
 
 type memEntry struct{ rec TokenRecord }
 
 func NewTokenMemoryStore() *TokenMemoryStore {
-	return &TokenMemoryStore{m: map[string]*memEntry{}, used: map[string]struct{}{}}
+	return &TokenMemoryStore{m: map[string]*memEntry{}, used: map[string]struct{}{}, now: time.Now}
 }
 
 func (s *TokenMemoryStore) Put(_ context.Context, rec TokenRecord) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	now := time.Now()
+	nowFn := s.now
+	if nowFn == nil {
+		nowFn = time.Now
+	}
+	now := nowFn()
 	if len(s.m) >= 256 {
 		for k, e := range s.m {
 			if !e.rec.Expires.IsZero() && now.After(e.rec.Expires) {
@@ -96,7 +101,11 @@ type ConfirmService struct {
 }
 
 func NewConfirmService(secret []byte, ttl time.Duration, now func() time.Time, audit func(ConfirmEvent)) (*ConfirmService, error) {
-	return NewConfirmServiceWithStore(secret, ttl, now, audit, NewTokenMemoryStore())
+	st := NewTokenMemoryStore()
+	if now != nil {
+		st.now = now
+	}
+	return NewConfirmServiceWithStore(secret, ttl, now, audit, st)
 }
 
 func NewConfirmServiceWithStore(secret []byte, ttl time.Duration, now func() time.Time, audit func(ConfirmEvent), store TokenStore) (*ConfirmService, error) {

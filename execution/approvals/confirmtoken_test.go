@@ -169,3 +169,63 @@ func TestConfirmAndExecuteConcurrent20GoroutinesExactlyOnce(t *testing.T) {
 		t.Fatalf("expected exactly 1 success and 1 execution across 20 goroutines, got ok=%d exec=%d", okCount, execCount)
 	}
 }
+
+func TestConfirmTokenCrossTenantActionMismatchAndMemoryPruning(t *testing.T) {
+	cur := time.Date(2026, 12, 22, 10, 0, 0, 0, time.UTC)
+	s := newSvc(t, func() time.Time { return cur }, nil)
+
+	tok, _, err := s.Issue(bg, req("09:00"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherTenant := req("09:00")
+	otherTenant.Tenant = "t2"
+	if err := s.Redeem(bg, tok, otherTenant); err != ErrUnknown {
+		t.Fatalf("cross-tenant redeem must not reveal token existence (want ErrUnknown), got %v", err)
+	}
+
+	tok2, _, err := s.Issue(bg, req("09:00"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	otherAction := req("09:00")
+	otherAction.Action = "delete_all"
+	if err := s.Redeem(bg, tok2, otherAction); err != ErrContext {
+		t.Fatalf("action mismatch must return ErrContext, got %v", err)
+	}
+
+	tok3, _, err := s.Issue(bg, ConfirmBinding{
+		Tenant: "t1",
+		User:   "u1",
+		Action: "book_viewing",
+		Params: map[string]any{"b": 2, "a": 1},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Redeem(bg, tok3, ConfirmBinding{
+		Tenant: "t1",
+		User:   "u1",
+		Action: "book_viewing",
+		Params: map[string]any{"a": 1, "b": 2},
+	}); err != nil {
+		t.Fatalf("reordered map keys with identical values must verify cleanly, got %v", err)
+	}
+
+	for i := 0; i < 270; i++ {
+		if _, _, err := s.Issue(bg, req("09:00")); err != nil {
+			t.Fatalf("issue %d: %v", i, err)
+		}
+	}
+	cur = cur.Add(10 * time.Minute)
+	if _, _, err := s.Issue(bg, req("10:00")); err != nil {
+		t.Fatalf("post-expiry issue failed: %v", err)
+	}
+	mem := s.store.(*TokenMemoryStore)
+	mem.mu.Lock()
+	remaining := len(mem.m)
+	mem.mu.Unlock()
+	if remaining != 1 {
+		t.Fatalf("expected expired entries pruned on Put >= 256, remaining=%d", remaining)
+	}
+}

@@ -1,7 +1,9 @@
 package brief
 
 import (
+	"fmt"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -104,4 +106,62 @@ func TestStoreIsolation(t *testing.T) {
 	if s.With(Key{}, func(*Brief) {}) {
 		t.Fatal("khóa rỗng phải bị từ chối")
 	}
+}
+
+func TestBriefAdversarialCapsPIISmugglingAndConcurrency(t *testing.T) {
+	b := New()
+	pii := func(s string) bool { return strings.Contains(s, "090") || strings.Contains(s, "CCCD") }
+
+	if o := b.Apply("0901234567", "preferred", SrcUserExplicit, 0, t0, pii); o.Kind != OutRejectedPII {
+		t.Fatalf("PII smuggled in key must be rejected, got %+v", o)
+	}
+	if o := b.Apply(strings.Repeat("k", MaxKeyRunes+1), "ok", SrcUserExplicit, 0, t0, nil); o.Kind != OutIgnored {
+		t.Fatalf("oversized key must be ignored, got %+v", o)
+	}
+	if o := b.Apply("k", strings.Repeat("v", MaxValueRunes+1), SrcUserExplicit, 0, t0, nil); o.Kind != OutIgnored {
+		t.Fatalf("oversized value must be ignored, got %+v", o)
+	}
+
+	for i := 0; i < MaxSlots+10; i++ {
+		o := b.Apply(fmt.Sprintf("slot_%02d", i), "val", SrcUserExplicit, 0, t0, nil)
+		if i < MaxSlots && o.Kind != OutSet {
+			t.Fatalf("slot %d should be set, got %+v", i, o)
+		}
+		if i >= MaxSlots && o.Kind != OutIgnored {
+			t.Fatalf("slot %d beyond MaxSlots (%d) must be ignored, got %+v", i, MaxSlots, o)
+		}
+	}
+	if len(b.Slots) != MaxSlots {
+		t.Fatalf("expected exactly %d slots, got %d", MaxSlots, len(b.Slots))
+	}
+
+	b.Apply("slot_00", "new_val", SrcUserExplicit, 0, t0, nil)
+	if len(b.Conflicts) != 1 {
+		t.Fatalf("expected conflict on slot_00, got %+v", b.Conflicts)
+	}
+	b.ResolveConflict("slot_00", false, t0)
+	if b.Slots["slot_00"].Value != "val" || len(b.Conflicts) != 0 {
+		t.Fatalf("keep-old resolution failed: slot=%+v conflicts=%+v", b.Slots["slot_00"], b.Conflicts)
+	}
+	b.ResolveConflict("non_existent", true, t0)
+
+	store := NewStore()
+	k := Key{Tenant: "t1", Workspace: "w1", User: "u1"}
+	var wg sync.WaitGroup
+	for i := 0; i < 20; i++ {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			store.With(k, func(x *Brief) {
+				x.Apply(fmt.Sprintf("k_%d", idx), "v", SrcUserExplicit, 0, t0, nil)
+				_ = x.Snapshot()
+			})
+		}(i)
+	}
+	wg.Wait()
+	store.With(k, func(x *Brief) {
+		if len(x.Slots) != 20 {
+			t.Fatalf("expected 20 concurrent slots preserved, got %d", len(x.Slots))
+		}
+	})
 }
