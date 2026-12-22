@@ -62,3 +62,64 @@ func TestPostgresDriverFailClosedWithoutDependencies(t *testing.T) {
 		t.Fatalf("expected ErrNoExecutor, got %v", err)
 	}
 }
+
+type stubPGAdapter struct {
+	schema dataguard.LogicalSchema
+	err    error
+}
+
+func (s stubPGAdapter) LoadSchema(_ context.Context, _ []string) (dataguard.LogicalSchema, error) {
+	return s.schema, s.err
+}
+
+type stubPGExec struct {
+	dry dataguard.DryRunResult
+	res dataguard.ExecutionResult
+}
+
+func (s stubPGExec) Explain(_ context.Context, _ string) (dataguard.DryRunResult, error) {
+	return s.dry, nil
+}
+
+func (s stubPGExec) QueryReadOnly(_ context.Context, _ string, _ dataguard.QueryLimits) (dataguard.ExecutionResult, error) {
+	return s.res, nil
+}
+
+func TestPostgresDriverAdversarialAndExecutors(t *testing.T) {
+	driver := postgres.NewDriver(stubPGExec{
+		dry: dataguard.DryRunResult{Valid: true},
+		res: dataguard.ExecutionResult{RowCount: 4},
+	})
+	if driver.Engine() != dataguard.EnginePostgres {
+		t.Fatalf("expected postgres engine, got %s", driver.Engine())
+	}
+
+	if _, err := driver.ValidateQuery("SELECT * FROM users", dataguard.QueryPolicy{
+		SensitiveByTable: map[string][]string{"users": {"ssn"}},
+	}); err == nil {
+		t.Fatal("expected SELECT * against sensitive table to fail")
+	}
+
+	if _, err := driver.ValidateQuery("SELECT id FROM orders WHERE tenant_id = 'acme' OR 1=1", dataguard.QueryPolicy{
+		MandatoryRowScopes: []dataguard.ScopeFilter{{Column: "tenant_id", Value: "acme"}},
+	}); !errors.Is(err, sqlguard.ErrRowScopeViolation) {
+		t.Fatalf("expected OR 1=1 tautology to fail ErrRowScopeViolation, got %v", err)
+	}
+
+	if got, err := driver.EnforceRowScope("SELECT id FROM orders", nil); err != nil || got == "" {
+		t.Fatalf("empty filters should pass through: %q %v", got, err)
+	}
+	schema, err := driver.Introspect(context.Background(), stubPGAdapter{}, []string{"orders"})
+	if err != nil || schema.Engine != dataguard.EnginePostgres {
+		t.Fatalf("Introspect failed: %+v err=%v", schema, err)
+	}
+	if _, err := driver.Introspect(context.Background(), stubPGAdapter{err: errors.New("boom")}, nil); err == nil {
+		t.Fatal("expected adapter error")
+	}
+	if dry, err := driver.DryRun(context.Background(), "SELECT 1"); err != nil || !dry.Valid {
+		t.Fatalf("DryRun failed: %+v err=%v", dry, err)
+	}
+	if res, err := driver.ExecuteReadOnly(context.Background(), "SELECT 1", dataguard.QueryLimits{MaxRows: 10}); err != nil || res.RowCount != 4 {
+		t.Fatalf("ExecuteReadOnly failed: %+v err=%v", res, err)
+	}
+}
