@@ -5,6 +5,8 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"strings"
 	"testing"
 	"time"
@@ -49,10 +51,20 @@ func TestCheckProdPreflightFailsMissingSecretsAndQAControls(t *testing.T) {
 			name: "qa controls enabled in prod",
 			cfg: config.Config{
 				Env:      "prod",
+				HTTP:     config.HTTPConfig{MaxAskMediaConcurrency: 4},
 				Secrets:  config.SecretConfig{ConfirmTokenSecret: secret, BYOKKEK: secret},
 				Features: config.FeatureConfig{QAControls: true},
 			},
 			want: "EAIS_QA_CONTROLS",
+		},
+		{
+			name: "zero media concurrency in prod",
+			cfg: config.Config{
+				Env:     "prod",
+				HTTP:    config.HTTPConfig{MaxAskMediaConcurrency: 0},
+				Secrets: config.SecretConfig{ConfirmTokenSecret: secret, BYOKKEK: secret},
+			},
+			want: "EAIS_MAX_ASK_MEDIA_CONCURRENCY",
 		},
 	}
 	for _, tc := range cases {
@@ -63,6 +75,18 @@ func TestCheckProdPreflightFailsMissingSecretsAndQAControls(t *testing.T) {
 			}
 		})
 	}
+	t.Run("require pdftotext fail-fast", func(t *testing.T) {
+		cfg := config.Config{
+			Env:      "prod",
+			HTTP:     config.HTTPConfig{MaxAskMediaConcurrency: 4},
+			Secrets:  config.SecretConfig{ConfirmTokenSecret: secret, BYOKKEK: secret},
+			Features: config.FeatureConfig{RequirePdftotext: true},
+		}
+		err := checkProdPreflight(cfg, func(string) (string, error) { return "", errors.New("missing") }, nil)
+		if err == nil || !strings.Contains(err.Error(), "pdftotext") {
+			t.Fatalf("expected pdftotext fail-fast, got %v", err)
+		}
+	})
 }
 
 func TestCheckProdPreflightPassesAndWarns(t *testing.T) {
@@ -71,7 +95,7 @@ func TestCheckProdPreflightPassesAndWarns(t *testing.T) {
 	secret := strings.Repeat("k", 32)
 	cfg := config.Config{
 		Env:     "prod",
-		HTTP:    config.HTTPConfig{AskTimeout: 660 * time.Second},
+		HTTP:    config.HTTPConfig{AskTimeout: 660 * time.Second, MaxAskMediaConcurrency: 4},
 		Secrets: config.SecretConfig{ConfirmTokenSecret: secret, BYOKKEK: secret},
 	}
 	err := checkProdPreflight(cfg, func(string) (string, error) { return "", errors.New("not found") }, log)
@@ -84,6 +108,39 @@ func TestCheckProdPreflightPassesAndWarns(t *testing.T) {
 	}
 	if !strings.Contains(out, "EAIS_ASK_TIMEOUT_SECONDS") {
 		t.Errorf("expected ask timeout warning in log, got %s", out)
+	}
+}
+
+func TestCheckProdMultiPodStores(t *testing.T) {
+	cfg := config.Config{Env: "prod", Features: config.FeatureConfig{MultiPod: true}}
+	if err := checkProdMultiPodStores(cfg, true, true); err != nil {
+		t.Fatalf("expected pass when both PG stores active, got %v", err)
+	}
+	if err := checkProdMultiPodStores(cfg, false, true); err == nil || !strings.Contains(err.Error(), "TokenMemoryStore") {
+		t.Fatalf("expected TokenMemoryStore error, got %v", err)
+	}
+	if err := checkProdMultiPodStores(cfg, true, false); err == nil || !strings.Contains(err.Error(), "FileJobStore") {
+		t.Fatalf("expected FileJobStore error, got %v", err)
+	}
+}
+
+func TestAcquireMediaSlotBoundsConcurrency(t *testing.T) {
+	s := &server{runtimeState: runtimeState{mediaSem: make(chan struct{}, 1)}}
+	smallReq := httptest.NewRequest(http.MethodPost, "/v1/ask", strings.NewReader(`{"text":"hi"}`))
+	relSmall, ok := s.acquireMediaSlot(context.Background(), smallReq, 10*time.Millisecond)
+	if !ok {
+		t.Fatal("small text request must bypass media semaphore")
+	}
+	relSmall()
+
+	largeReq := httptest.NewRequest(http.MethodPost, "/v1/ask", strings.NewReader(strings.Repeat("x", maxAskBody+10)))
+	rel1, ok1 := s.acquireMediaSlot(context.Background(), largeReq, 10*time.Millisecond)
+	if !ok1 {
+		t.Fatal("first media request must acquire slot")
+	}
+	defer rel1()
+	if _, ok2 := s.acquireMediaSlot(context.Background(), largeReq, 15*time.Millisecond); ok2 {
+		t.Fatal("second concurrent media request must be rejected when semaphore is full")
 	}
 }
 

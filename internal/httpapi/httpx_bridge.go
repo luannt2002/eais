@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"net/http"
@@ -30,8 +31,15 @@ func readStrictJSONBody(w http.ResponseWriter, r *http.Request, req any, fields 
 }
 
 func decodeAsk(w http.ResponseWriter, r *http.Request) (askRequest, int, error) {
+	return decodeAskWithLimit(w, r, maxAskMediaBody)
+}
+
+func decodeAskWithLimit(w http.ResponseWriter, r *http.Request, limit int64) (askRequest, int, error) {
+	if limit <= 0 {
+		limit = maxAskMediaBody
+	}
 	var req askRequest
-	raw, status, err := httpx.ReadStrictJSONBody(w, r, &req, "text, conversation_id, message_id", maxAskMediaBody)
+	raw, status, err := httpx.ReadStrictJSONBody(w, r, &req, "text, conversation_id, message_id", limit)
 	if err != nil {
 		return askRequest{}, status, err
 	}
@@ -39,6 +47,33 @@ func decodeAsk(w http.ResponseWriter, r *http.Request) (askRequest, int, error) 
 		return askRequest{}, http.StatusRequestEntityTooLarge, httpx.InputErr(fmt.Sprintf("thân yêu cầu quá %d byte", maxAskBody))
 	}
 	return req, 0, nil
+}
+
+func (s *server) acquireMediaSlot(ctx context.Context, r *http.Request, wait time.Duration) (func(), bool) {
+	if s == nil || s.mediaSem == nil {
+		return func() {}, true
+	}
+	if r.ContentLength >= 0 && r.ContentLength <= maxAskBody {
+		return func() {}, true
+	}
+	select {
+	case s.mediaSem <- struct{}{}:
+		return func() { <-s.mediaSem }, true
+	default:
+	}
+	if wait <= 0 {
+		return nil, false
+	}
+	timer := time.NewTimer(wait)
+	defer timer.Stop()
+	select {
+	case s.mediaSem <- struct{}{}:
+		return func() { <-s.mediaSem }, true
+	case <-timer.C:
+		return nil, false
+	case <-ctx.Done():
+		return nil, false
+	}
 }
 
 func writeJSON(w http.ResponseWriter, status int, v any) {

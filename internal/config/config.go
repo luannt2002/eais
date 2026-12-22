@@ -8,17 +8,19 @@ import (
 )
 
 type HTTPConfig struct {
-	ListenAddr        string
-	OpsListenAddr     string
-	HostGuard         bool
-	InspectorEnabled  bool
-	CORSOrigins       string
-	TrustedProxies    string
-	ReadHeaderTimeout time.Duration
-	ReadTimeout       time.Duration
-	IdleTimeout       time.Duration
-	AskTimeout        time.Duration
-	ShutdownGrace     time.Duration
+	ListenAddr             string
+	OpsListenAddr          string
+	HostGuard              bool
+	InspectorEnabled       bool
+	CORSOrigins            string
+	TrustedProxies         string
+	ReadHeaderTimeout      time.Duration
+	ReadTimeout            time.Duration
+	IdleTimeout            time.Duration
+	AskTimeout             time.Duration
+	ShutdownGrace          time.Duration
+	MaxAskMediaConcurrency int
+	MaxAskMediaBytes       int64
 }
 
 type PGConfig struct {
@@ -51,6 +53,9 @@ type FeatureConfig struct {
 	HedgeDelay         time.Duration
 	EnabledPlugins     []string
 	EnableEvalAPI      bool
+	MultiPod           bool
+	RequirePdftotext   bool
+	QuotaFailClosed    bool
 }
 
 func (f FeatureConfig) PluginEnabled(name string) bool {
@@ -150,6 +155,14 @@ func loadHTTP(getenv func(string) string, h *HTTPConfig) error {
 	if h.ShutdownGrace, err = ParseDurationSeconds(getenv, "EAIS_SHUTDOWN_GRACE_SECONDS", 30, 1, 300); err != nil {
 		return err
 	}
+	if h.MaxAskMediaConcurrency, err = ParseInt(getenv, "EAIS_MAX_ASK_MEDIA_CONCURRENCY", 4, 1, 64); err != nil {
+		return err
+	}
+	maxMedia, err := ParseInt(getenv, "EAIS_MAX_ASK_MEDIA_BYTES", 0, 0, 64<<20)
+	if err != nil {
+		return err
+	}
+	h.MaxAskMediaBytes = int64(maxMedia)
 	return nil
 }
 
@@ -217,6 +230,15 @@ func loadFeatures(getenv func(string) string, f *FeatureConfig) error {
 		return err
 	}
 	if f.EnableEvalAPI, err = ParseBool(getenv, "EAIS_ENABLE_EVAL_API", true); err != nil {
+		return err
+	}
+	if f.MultiPod, err = ParseBool(getenv, "EAIS_MULTI_POD", false); err != nil {
+		return err
+	}
+	if f.RequirePdftotext, err = ParseBool(getenv, "EAIS_REQUIRE_PDFTOTEXT", false); err != nil {
+		return err
+	}
+	if f.QuotaFailClosed, err = ParseBool(getenv, "EAIS_QUOTA_FAIL_CLOSED", false); err != nil {
 		return err
 	}
 	return nil

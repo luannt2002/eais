@@ -63,6 +63,8 @@ type runtimeState struct {
 	baseCtx        context.Context
 	bgWG           sync.WaitGroup
 	askTimeout     time.Duration
+	mediaSem       chan struct{}
+	maxMediaBytes  int64
 	enterpriseCfg  runtime.EnterpriseRAGConfig
 	jobs           *ingestion.JobRegistry
 	configLocks    *runtime.KeyedMutex
@@ -152,6 +154,14 @@ func newServerWithConfig(a *runtime.App, principals map[string]contracts.Princip
 	if a == nil || func() bool { _, ok := any(a.Store).(storecontracts.BlockEventStore); return !ok }() {
 		blockMonitor = traces.NewPersistentBlockMonitor(cfg.Paths.BlockMonitorPath, 500)
 	}
+	mediaConc := cfg.HTTP.MaxAskMediaConcurrency
+	if mediaConc <= 0 {
+		mediaConc = 4
+	}
+	maxMediaBytes := cfg.HTTP.MaxAskMediaBytes
+	if maxMediaBytes <= 0 {
+		maxMediaBytes = maxAskMediaBody
+	}
 	srv := &server{
 		authState: authState{
 			principals:           principals,
@@ -167,6 +177,8 @@ func newServerWithConfig(a *runtime.App, principals map[string]contracts.Princip
 			tenants:       newTenantRouter(a),
 			st:            a.Store,
 			askTimeout:    cfg.HTTP.AskTimeout,
+			mediaSem:      make(chan struct{}, mediaConc),
+			maxMediaBytes: maxMediaBytes,
 			enterpriseCfg: ecfg,
 			jobs:          stores.jobs,
 			configLocks:   runtime.NewKeyedMutex(),

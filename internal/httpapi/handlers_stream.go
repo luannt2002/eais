@@ -40,8 +40,16 @@ func (s *server) askStream(w http.ResponseWriter, r *http.Request, pr contracts.
 		s.failTurn(w, r, pr, "", appErr, appStatus, true, nil, "")
 		return
 	}
+	releaseMedia, ok := s.acquireMediaSlot(ctx, r, 2*time.Second)
+	if !ok {
+		s.metrics.Record(tenantKey, "OVERLOADED", time.Since(start), true)
+		w.Header().Set("Retry-After", "2")
+		writeJSON(w, http.StatusServiceUnavailable, errBody{Error: "hệ thống đang xử lý quá nhiều tệp đính kèm đồng thời, vui lòng thử lại sau giây lát", Fault: contracts.FaultPolicy})
+		return
+	}
+	defer releaseMedia()
 	dv, verr := targetApp.LoadedVersion(ctx, pr.TenantID)
-	req, status, err := decodeAsk(w, r)
+	req, status, err := decodeAskWithLimit(w, r, s.maxMediaBytes)
 	if err != nil {
 		s.metrics.Record(tenantKey, "INVALID_INPUT", time.Since(start), true)
 		s.failTurn(w, r, pr, "", err, status, true, nil, dv)
