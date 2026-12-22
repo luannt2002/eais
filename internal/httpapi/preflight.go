@@ -61,6 +61,9 @@ func checkProdMultiPodStores(cfg config.Config, hasPGConfirm, hasPGJobs bool) er
 	if !hasPGJobs {
 		missing = append(missing, "ingest job store must use PostgreSQL (not FileJobStore) when EAIS_MULTI_POD=true")
 	}
+	if !cfg.RateLimit.Distributed {
+		missing = append(missing, "EAIS_DISTRIBUTED_RATELIMIT must be true when EAIS_MULTI_POD=true")
+	}
 	if len(missing) > 0 {
 		return fmt.Errorf("prod multi-pod preflight failed: %s", strings.Join(missing, "; "))
 	}

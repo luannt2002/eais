@@ -112,15 +112,24 @@ func TestCheckProdPreflightPassesAndWarns(t *testing.T) {
 }
 
 func TestCheckProdMultiPodStores(t *testing.T) {
-	cfg := config.Config{Env: "prod", Features: config.FeatureConfig{MultiPod: true}}
+	cfg := config.Config{
+		Env:       "prod",
+		Features:  config.FeatureConfig{MultiPod: true},
+		RateLimit: config.RateLimitConfig{Distributed: true},
+	}
 	if err := checkProdMultiPodStores(cfg, true, true); err != nil {
-		t.Fatalf("expected pass when both PG stores active, got %v", err)
+		t.Fatalf("expected pass when PG stores and distributed ratelimit active, got %v", err)
 	}
 	if err := checkProdMultiPodStores(cfg, false, true); err == nil || !strings.Contains(err.Error(), "TokenMemoryStore") {
 		t.Fatalf("expected TokenMemoryStore error, got %v", err)
 	}
 	if err := checkProdMultiPodStores(cfg, true, false); err == nil || !strings.Contains(err.Error(), "FileJobStore") {
 		t.Fatalf("expected FileJobStore error, got %v", err)
+	}
+	cfgLocalRL := cfg
+	cfgLocalRL.RateLimit.Distributed = false
+	if err := checkProdMultiPodStores(cfgLocalRL, true, true); err == nil || !strings.Contains(err.Error(), "EAIS_DISTRIBUTED_RATELIMIT") {
+		t.Fatalf("expected EAIS_DISTRIBUTED_RATELIMIT error, got %v", err)
 	}
 }
 
