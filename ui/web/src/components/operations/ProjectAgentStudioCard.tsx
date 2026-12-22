@@ -301,7 +301,7 @@ export function ProjectAgentStudioCard() {
 
       {schema && (
         <div className="rounded-control border border-ok/30 bg-ok-soft px-3 py-2 text-xs text-ok">
-          Đã nạp schema ({schema.tables.length} bảng): {schema.tables.map((t) => `${t.name}(${t.columns.length})`).join(', ')}
+          Đã nạp schema ({(schema.tables ?? []).length} bảng): {(schema.tables ?? []).map((t) => `${t.name}(${(t.columns ?? []).length})`).join(', ')}
         </div>
       )}
 
@@ -322,7 +322,7 @@ export function ProjectAgentStudioCard() {
             <input type="checkbox" checked={dryRun} onChange={(e) => setDryRun(e.target.checked)} />
             Dry-run (không chạm DB)
           </label>
-          <span className="text-ink-subtle">Templates đã nạp: {templatesQuery.data?.items.length ?? 0}</span>
+          <span className="text-ink-subtle">Templates đã nạp: {(templatesQuery.data?.items ?? []).length}</span>
         </div>
 
         <div className="flex flex-col sm:flex-row gap-2">

@@ -179,6 +179,34 @@ func Sanitize(s string) string {
 	return s
 }
 
+func RedactedSpans(s string) [][2]int {
+	if s == "" {
+		return nil
+	}
+	var out [][2]int
+	for _, sm := range secretMasks {
+		if sm.re != nil {
+			for _, loc := range sm.re.FindAllStringIndex(s, -1) {
+				if len(loc) == 2 && loc[1] > loc[0] {
+					out = append(out, [2]int{loc[0], loc[1]})
+				}
+			}
+			continue
+		}
+		if sm.value != nil {
+			for _, re := range []*regexp.Regexp{sm.value.escaped, sm.value.raw} {
+				v := 2 * re.SubexpIndex("v")
+				for _, x := range re.FindAllStringSubmatchIndex(s, -1) {
+					if x[v+1] > x[v] {
+						out = append(out, [2]int{x[v], x[v+1]})
+					}
+				}
+			}
+		}
+	}
+	return out
+}
+
 func SanitizeError(err error) (fault, msg string) {
 	if err == nil {
 		return "", ""

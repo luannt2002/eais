@@ -47,7 +47,7 @@ const loginPageHTML = `<!doctype html>
       <input type="hidden" name="code_challenge" value="{{.CodeChallenge}}" />
       <input type="hidden" name="code_challenge_method" value="{{.CodeChallengeMethod}}" />
       <label for="username">Tên đăng nhập</label>
-      <input id="username" name="username" type="text" autocomplete="username" required autofocus />
+      <input id="username" name="username" type="text" value="{{.Username}}" autocomplete="username" required autofocus />
       <label for="password">Mật khẩu</label>
       <input id="password" name="password" type="password" autocomplete="current-password" required />
       <label class="remember">
@@ -102,6 +102,7 @@ type loginView struct {
 	State               string
 	CodeChallenge       string
 	CodeChallengeMethod string
+	Username            string
 	Error               string
 	QuickLogin          bool
 	Accounts            []loginAccountView

@@ -44,11 +44,16 @@ func (a *Ask) decision(pr contracts.Principal, now time.Time, question string, i
 		Intent: it.Name, Route: string(resp.Route), Outcome: string(resp.Outcome), Answer: resp.Answer,
 		MediaObservations: resp.Observations,
 	}
+	piiSpans := traces.RedactedSpans(in.Raw)
 	for _, sp := range in.Spans {
+		if overlapsAnySpan(sp.Start, sp.End, piiSpans) {
+			d.Normalized = append(d.Normalized, fmt.Sprintf("%s:%s=%s", sp.Kind, traces.Masked, traces.Masked))
+			continue
+		}
 		d.Normalized = append(d.Normalized, fmt.Sprintf("%s:%s=%s", sp.Kind, sp.Raw, valueText(sp.Value)))
 	}
 	for _, raw := range in.InvalidDates {
-		d.Normalized = append(d.Normalized, fmt.Sprintf("%s:%s=invalid", contracts.ValueDate, raw))
+		d.Normalized = append(d.Normalized, fmt.Sprintf("%s:%s=invalid", contracts.ValueDate, traces.Sanitize(raw)))
 	}
 	for _, e := range res.Entities {
 		d.Entities = append(d.Entities, e.ID)
@@ -90,6 +95,18 @@ func (a *Ask) decision(pr contracts.Principal, now time.Time, question string, i
 		d.Verdict += sep + v.Code
 	}
 	return d
+}
+
+func overlapsAnySpan(start, end int, spans [][2]int) bool {
+	if end <= start || len(spans) == 0 {
+		return false
+	}
+	for _, s := range spans {
+		if start < s[1] && end > s[0] {
+			return true
+		}
+	}
+	return false
 }
 
 func valueText(v contracts.Value) string {

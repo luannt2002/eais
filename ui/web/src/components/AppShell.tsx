@@ -23,6 +23,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { getAuthMe, getHealth } from '../api/client'
 import { getWorkspaces } from '../api/workspaces'
+import { useIsAdmin } from '../hooks/useIsAdmin'
 import { decodeJwtPayload, useSessionStore } from '../store/session'
 import { StatusBadge } from './StatusBadge'
 import { ThemeToggle } from './ThemeToggle'
@@ -232,6 +233,7 @@ export function AppShell() {
     enabled: token.trim().length > 0 && Boolean(meQuery.data),
     retry: false,
   })
+  const isAdmin = useIsAdmin()
   const visibleWorkspaces = useMemo(() => workspacesQuery.data?.workspaces ?? [], [workspacesQuery.data])
 
   useEffect(() => {
@@ -478,7 +480,7 @@ export function AppShell() {
               ))}
             </select>
           ) : (
-            workspacesQuery.isSuccess && (
+            workspacesQuery.isSuccess && isAdmin && (
               <NavLink
                 to="/workspaces"
                 className="block rounded border border-warn/30 bg-warn-soft px-2 py-1 text-[11px] text-warn hover:opacity-90"

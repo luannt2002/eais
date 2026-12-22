@@ -141,6 +141,7 @@ func (p *portalServer) handleAuthorize(w http.ResponseWriter, r *http.Request) {
 			State:               r.FormValue("state"),
 			CodeChallenge:       r.FormValue("code_challenge"),
 			CodeChallengeMethod: r.FormValue("code_challenge_method"),
+			Username:            strings.TrimSpace(r.FormValue("username")),
 			QuickLogin:          ql,
 			Accounts:            accounts,
 		}

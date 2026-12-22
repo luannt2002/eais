@@ -206,30 +206,34 @@ export function QueryMessageFeed({
                       </div>
                     )}
 
-                    {turn.response.clarification && (
-                      <div className="rounded-control border border-warn/30 bg-warn-soft p-2.5 space-y-2 text-xs">
-                        <div className="font-semibold text-warn">Cần làm rõ thông tin</div>
-                        <div className="text-ink">{turn.response.clarification.question}</div>
-                        {turn.response.clarification.candidates &&
-                          turn.response.clarification.candidates.length > 0 && (
-                            <div className="flex flex-wrap gap-1.5">
-                              {turn.response.clarification.candidates.map((c) => (
-                                <button
-                                  key={c.id}
-                                  type="button"
-                                  onClick={(e) => {
-                                    e.stopPropagation()
-                                    onPickClarification(`${turn.question} (${c.name})`)
-                                  }}
-                                  className="rounded border border-warn/40 bg-surface px-2 py-1 font-medium text-ink hover:bg-surface-muted cursor-pointer"
-                                >
-                                  {c.name} <span className="font-mono text-ink-subtle">[{c.id}]</span>
-                                </button>
-                              ))}
-                            </div>
+                    {turn.response.clarification &&
+                      (turn.response.clarification.question.trim() !== turn.response.answer.trim() ||
+                        (turn.response.clarification.candidates?.length ?? 0) > 0) && (
+                        <div className="rounded-control border border-warn/30 bg-warn-soft p-2.5 space-y-2 text-xs">
+                          <div className="font-semibold text-warn">Cần làm rõ thông tin</div>
+                          {turn.response.clarification.question.trim() !== turn.response.answer.trim() && (
+                            <div className="text-ink">{turn.response.clarification.question}</div>
                           )}
-                      </div>
-                    )}
+                          {turn.response.clarification.candidates &&
+                            turn.response.clarification.candidates.length > 0 && (
+                              <div className="flex flex-wrap gap-1.5">
+                                {turn.response.clarification.candidates.map((c) => (
+                                  <button
+                                    key={c.id}
+                                    type="button"
+                                    onClick={(e) => {
+                                      e.stopPropagation()
+                                      onPickClarification(`${turn.question} (${c.name})`)
+                                    }}
+                                    className="rounded border border-warn/40 bg-surface px-2 py-1 font-medium text-ink hover:bg-surface-muted cursor-pointer"
+                                  >
+                                    {c.name} <span className="font-mono text-ink-subtle">[{c.id}]</span>
+                                  </button>
+                                ))}
+                              </div>
+                            )}
+                        </div>
+                      )}
 
                     <MediaPreviewGallery urls={extractSafeImageUrls([turn.response.answer])} />
                   </>

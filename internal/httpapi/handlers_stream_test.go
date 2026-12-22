@@ -353,7 +353,11 @@ func TestStudyCase_PGStallDuringSSE_ClientDisconnectStillPersistsTraceAndLeaksNo
 
 func TestStudyCase_VNPersonalDataInQuestion_NeverEchoedInAnswerTraceOrServerLog(t *testing.T) {
 	e := newEnv(t, newMemStore())
-	secrets := []string{"0912345678", "0912 345 678", "+84912345678", "079203001234", "1903 5678 9012 34", "4111 1111 1111 1111", "sk-live-9f8e7d6c5b4a39281716"}
+	secrets := []string{
+		"0912345678", "0912 345 678", "+84912345678", "079203001234", "79203001234",
+		"number:0912=912", "number:345=345", "number:678=678",
+		"1903 5678 9012 34", "4111 1111 1111 1111", "sk-live-9f8e7d6c5b4a39281716",
+	}
 	question := "Khach Nguyen Van A SDT 0912 345 678 / +84912345678, CCCD 079203001234, STK 1903 5678 9012 34, the 4111 1111 1111 1111, key sk-live-9f8e7d6c5b4a39281716 - doanh thu chi nhanh thang nay?"
 	r := e.ask(tokDirector, question)
 	if r.status != http.StatusOK {

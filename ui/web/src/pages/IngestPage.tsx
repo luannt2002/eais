@@ -63,6 +63,8 @@ export function IngestPage() {
     onSuccess: (res) => {
       setUploadError(null)
       setUploadResult(res)
+      setSelectedFile(null)
+      if (fileInputRef.current) fileInputRef.current.value = ''
       if (res.job) addJob(res.job)
       void docsQuery.refetch()
     },
@@ -179,6 +181,10 @@ export function IngestPage() {
                     </div>
                   )}
                 </div>
+
+                <p className="text-[11px] text-ink-subtle">
+                  Lưu ý: Khung tải lên này nạp tài liệu tri thức RAG (<code>/v1/ingest/upload</code>). Dữ liệu bảng số liệu đối soát &amp; Quarantine chạy qua luồng nạp nguồn cấu hình (<code>/v1/ingest</code> + <code>sources.yaml</code>).
+                </p>
 
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <Field label="Hiệu lực từ (BiTemporal valid_from, tùy chọn)">

@@ -2,6 +2,7 @@ import { useMutation } from '@tanstack/react-query'
 import { Award, Loader2, Play, Plus, Radar, Trash2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { ApiError, postEvalGrade, type EvalGradeCaseReq } from '../api/client'
+import { useIsAdmin } from '../hooks/useIsAdmin'
 import { useSessionStore } from '../store/session'
 import { StatusBadge } from './StatusBadge'
 import { TraceXRayDrawer } from './TraceXRayDrawer'
@@ -36,6 +37,7 @@ export function AnswerEvalLab({
   onConsumedPromoted?: () => void
 } = {}) {
   const { baseUrl, token, tenantHint } = useSessionStore()
+  const isAdmin = useIsAdmin()
   const [useDraft, setUseDraft] = useState(false)
   const [xrayTraceId, setXrayTraceId] = useState<string | null>(null)
   const [cases, setCases] = useState<DraftCase[]>([
@@ -123,15 +125,17 @@ export function AnswerEvalLab({
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <label className="inline-flex items-center gap-1.5 text-xs text-ink-muted cursor-pointer">
-            <input
-              type="checkbox"
-              checked={useDraft}
-              onChange={(e) => setUseDraft(e.target.checked)}
-              className="rounded border-line-strong"
-            />
-            Chạy trên bản nháp (Use draft)
-          </label>
+          {isAdmin && (
+            <label className="inline-flex items-center gap-1.5 text-xs text-ink-muted cursor-pointer">
+              <input
+                type="checkbox"
+                checked={useDraft}
+                onChange={(e) => setUseDraft(e.target.checked)}
+                className="rounded border-line-strong"
+              />
+              Chạy trên bản nháp (Use draft)
+            </label>
+          )}
           <button
             type="button"
             onClick={addRow}

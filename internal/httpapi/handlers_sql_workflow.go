@@ -188,6 +188,9 @@ func (s *server) toolSQLTemplatesList(w http.ResponseWriter, r *http.Request, pr
 		s.writeSQLStoreError(w, err)
 		return
 	}
+	if items == nil {
+		items = []nl2sql.SQLReportTemplate{}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{"items": items})
 }
 
