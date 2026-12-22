@@ -255,3 +255,31 @@ func TestPrepareQuotedSchemaTableAndDeepStripFailClosed(t *testing.T) {
 		t.Fatalf("expected deep nested password to fail closed, got %+v", cur)
 	}
 }
+
+func TestHasSelectWildcardDetectsAllProjectionForms(t *testing.T) {
+	wildcards := []string{
+		"SELECT * FROM users",
+		"SELECT DISTINCT * FROM users",
+		"SELECT DISTINCT ON (id) * FROM users",
+		"SELECT id, * FROM users",
+		"SELECT id, u.* FROM users u",
+		"SELECT u.*, id FROM users u",
+		"SELECT COUNT(*), u.* FROM users u",
+		"WITH c AS (SELECT id, u.* FROM users u) SELECT id FROM c",
+	}
+	for _, sql := range wildcards {
+		if !HasSelectWildcard(sql) {
+			t.Fatalf("expected HasSelectWildcard=true for %q", sql)
+		}
+	}
+	safe := []string{
+		"SELECT COUNT(*) FROM orders",
+		"SELECT id, qty * price AS total FROM orders",
+		"SELECT id, (qty * price) AS total FROM orders WHERE status = 'paid'",
+	}
+	for _, sql := range safe {
+		if HasSelectWildcard(sql) {
+			t.Fatalf("expected HasSelectWildcard=false for %q", sql)
+		}
+	}
+}

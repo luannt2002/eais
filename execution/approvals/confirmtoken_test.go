@@ -141,3 +141,31 @@ func TestConfirmAndExecuteBlocksSideEffectOnInvalidOrReplayedToken(t *testing.T)
 		t.Fatalf("expected exactly 1 execution, got %d", runs)
 	}
 }
+
+func TestConfirmAndExecuteConcurrent20GoroutinesExactlyOnce(t *testing.T) {
+	s := newSvc(t, nil, nil)
+	tok, _, err := s.Issue(bg, req("09:00"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var okCount int32
+	var execCount int32
+	var wg sync.WaitGroup
+	for i := 0; i < 20; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			err := s.ConfirmAndExecute(bg, tok, req("09:00"), func(context.Context) error {
+				atomic.AddInt32(&execCount, 1)
+				return nil
+			})
+			if err == nil {
+				atomic.AddInt32(&okCount, 1)
+			}
+		}()
+	}
+	wg.Wait()
+	if okCount != 1 || execCount != 1 {
+		t.Fatalf("expected exactly 1 success and 1 execution across 20 goroutines, got ok=%d exec=%d", okCount, execCount)
+	}
+}

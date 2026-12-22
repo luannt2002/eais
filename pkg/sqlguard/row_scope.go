@@ -44,10 +44,25 @@ func VerifyRowScope(rawSQL string, rowScope map[string]string) error {
 		if hasKeywordAnywhere(lowFlat, "values") {
 			return fmt.Errorf("%w: synthetic VALUES CTE is forbidden with row_scope", ErrRowScopeViolation)
 		}
-		if idx := findMainSelectAfterCTE(flat); idx >= 0 {
-			if hasNestedSelect(flat[idx:]) {
-				return fmt.Errorf("%w: nested subqueries are forbidden with row_scope", ErrRowScopeViolation)
+		for _, op := range []string{"union", "intersect", "except"} {
+			if hasKeywordAnywhere(lowFlat, op) {
+				return fmt.Errorf("%w: set operations inside CTE are forbidden with row_scope", ErrRowScopeViolation)
 			}
+		}
+		idx := findMainSelectAfterCTE(flat)
+		if idx < 0 {
+			return fmt.Errorf("%w: invalid CTE structure for row_scope", ErrRowScopeViolation)
+		}
+		ctePart := flat[:idx]
+		mainPart := flat[idx:]
+		if hasNestedSelect(mainPart) || hasDeepNestedSelect(ctePart, 2) {
+			return fmt.Errorf("%w: nested subqueries are forbidden with row_scope", ErrRowScopeViolation)
+		}
+		if cteContainsStringLiteral(ctePart) {
+			return fmt.Errorf("%w: string literal projection in CTE is forbidden with row_scope", ErrRowScopeViolation)
+		}
+		if hasTopLevelKeyword(mainPart, "join") {
+			return fmt.Errorf("%w: JOIN with CTE is forbidden with row_scope", ErrRowScopeViolation)
 		}
 	} else if hasNestedSelect(flat) {
 		return fmt.Errorf("%w: nested subqueries are forbidden with row_scope", ErrRowScopeViolation)
@@ -206,6 +221,10 @@ func hasEqualityConjunct(conjuncts []string, col, val string) bool {
 }
 
 func hasNestedSelect(s string) bool {
+	return hasDeepNestedSelect(s, 1)
+}
+
+func hasDeepNestedSelect(s string, minDepth int) bool {
 	depth := 0
 	inStr := false
 	low := strings.ToLower(s)
@@ -227,9 +246,36 @@ func hasNestedSelect(s string) bool {
 			depth--
 			continue
 		}
-		if depth > 0 && i+6 <= n && low[i:i+6] == "select" && (i == 0 || !isIdentByte(low[i-1])) && (i+6 == n || !isIdentByte(low[i+6])) {
+		if depth >= minDepth && i+6 <= n && low[i:i+6] == "select" && (i == 0 || !isIdentByte(low[i-1])) && (i+6 == n || !isIdentByte(low[i+6])) {
 			return true
 		}
+	}
+	return false
+}
+
+func cteContainsStringLiteral(ctePart string) bool {
+	low := strings.ToLower(ctePart)
+	for off := 0; off < len(low); {
+		idx := strings.Index(low[off:], "select")
+		if idx < 0 {
+			return false
+		}
+		pos := off + idx + 6
+		if (pos-6 > 0 && isIdentByte(low[pos-7])) || (pos < len(low) && isIdentByte(low[pos])) {
+			off = pos
+			continue
+		}
+		end := len(low)
+		for i := pos; i < len(low); i++ {
+			if low[i] == '\'' {
+				return true
+			}
+			if i+4 <= len(low) && low[i:i+4] == "from" && (i == 0 || !isIdentByte(low[i-1])) && (i+4 == len(low) || !isIdentByte(low[i+4])) {
+				end = i + 4
+				break
+			}
+		}
+		off = end
 	}
 	return false
 }

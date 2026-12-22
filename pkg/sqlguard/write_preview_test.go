@@ -17,6 +17,12 @@ func TestValidateApprovedWriteSQLInvariants(t *testing.T) {
 	if err := ValidateApprovedWriteSQL("UPDATE orders SET status = 'inactive' WHERE id = 1 OR 1=1", "orders"); !errors.Is(err, ErrUpdateMissingWhere) {
 		t.Fatalf("expected UPDATE with OR 1=1 to fail, got %v", err)
 	}
+	if err := ValidateApprovedWriteSQL("UPDATE orders SET status = 'inactive' WHERE (id = 1 OR 1=1)", "orders"); !errors.Is(err, ErrUpdateMissingWhere) {
+		t.Fatalf("expected UPDATE with parenthesized OR 1=1 to fail, got %v", err)
+	}
+	if err := ValidateApprovedWriteSQL("UPDATE orders SET status = 'inactive' WHERE id = $1 AND (deleted = false OR deleted IS NULL)", "orders"); err != nil {
+		t.Fatalf("expected UPDATE with ANDed soft-delete OR to pass, got %v", err)
+	}
 	if err := ValidateApprovedWriteSQL("UPDATE secret_users SET role = 'admin' WHERE id = 1", "orders"); !errors.Is(err, ErrTableNotAllowed) {
 		t.Fatalf("expected write outside allowed_tables to fail, got %v", err)
 	}

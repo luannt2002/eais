@@ -160,20 +160,88 @@ func HasChainedFilter(sqlText string) bool {
 }
 
 func HasSelectWildcard(sqlText string) bool {
-	words := strings.Fields(extractSQLCodeLower(sqlText, true))
-	for i := 0; i < len(words); i++ {
-		if words[i] != "select" {
+	s := extractSQLCodeLower(sqlText, true)
+	for off := 0; off < len(s); {
+		idx := strings.Index(s[off:], "select")
+		if idx < 0 {
+			return false
+		}
+		pos := off + idx
+		endKw := pos + 6
+		if (pos > 0 && isIdentByte(s[pos-1])) || (endKw < len(s) && isIdentByte(s[endKw])) {
+			off = endKw
 			continue
 		}
-		j := i + 1
-		if j < len(words) && words[j] == "distinct" {
-			j++
+		if selectProjectionHasWildcard(s[endKw:]) {
+			return true
 		}
-		if j < len(words) && (words[j] == "*" || strings.HasSuffix(words[j], ".*") || strings.HasPrefix(words[j], "*,")) {
+		off = endKw
+	}
+	return false
+}
+
+func selectProjectionHasWildcard(rest string) bool {
+	s := strings.TrimLeft(rest, " \t\n\r")
+	if strings.HasPrefix(s, "distinct") && (len(s) == 8 || !isIdentByte(s[8])) {
+		s = strings.TrimLeft(s[8:], " \t\n\r")
+		if strings.HasPrefix(s, "on") && (len(s) == 2 || !isIdentByte(s[2])) {
+			afterOn := strings.TrimLeft(s[2:], " \t\n\r")
+			if strings.HasPrefix(afterOn, "(") {
+				s = strings.TrimLeft(afterOn[skipBalancedParens(afterOn, 0):], " \t\n\r")
+			}
+		}
+	}
+	depth := 0
+	itemStart := 0
+	for i := 0; i < len(s); i++ {
+		ch := s[i]
+		if ch == '(' {
+			depth++
+			continue
+		}
+		if ch == ')' {
+			if depth == 0 {
+				return projectionItemIsWildcard(s[itemStart:i])
+			}
+			depth--
+			continue
+		}
+		if depth != 0 {
+			continue
+		}
+		if ch == ',' {
+			if projectionItemIsWildcard(s[itemStart:i]) {
+				return true
+			}
+			itemStart = i + 1
+			continue
+		}
+		if ch == ';' {
+			return projectionItemIsWildcard(s[itemStart:i])
+		}
+		if isSelectListStopAt(s, i) {
+			return projectionItemIsWildcard(s[itemStart:i])
+		}
+	}
+	return projectionItemIsWildcard(s[itemStart:])
+}
+
+func isSelectListStopAt(s string, i int) bool {
+	if i > 0 && isIdentByte(s[i-1]) {
+		return false
+	}
+	for _, kw := range []string{"from", "where", "group", "having", "order", "limit", "union", "intersect", "except"} {
+		klen := len(kw)
+		if i+klen <= len(s) && s[i:i+klen] == kw && (i+klen == len(s) || !isIdentByte(s[i+klen])) {
 			return true
 		}
 	}
 	return false
+}
+
+func projectionItemIsWildcard(item string) bool {
+	trimmed := strings.TrimSpace(item)
+	return trimmed == "*" || strings.HasSuffix(trimmed, ".*")
 }
 
 func ValidateQualifiedColumns(sql string, tableCols map[string][]string) error {

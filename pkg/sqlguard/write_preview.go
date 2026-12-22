@@ -294,12 +294,25 @@ func ValidateApprovedWriteSQL(rawSQL string, allowedTables ...string) error {
 		if hasTopLevelSetOp(flat) {
 			return ErrUpdateMissingWhere
 		}
-		whereClause := extractMainWhereClause(flat)
+		whereClause := unwrapOuterParens(extractMainWhereClause(flat))
 		if whereClause == "" || hasTopLevelKeyword(whereClause, "or") {
 			return ErrUpdateMissingWhere
 		}
 	}
 	return nil
+}
+
+func unwrapOuterParens(s string) string {
+	for {
+		s = strings.TrimSpace(s)
+		if len(s) < 2 || s[0] != '(' || s[len(s)-1] != ')' {
+			return s
+		}
+		if skipBalancedParens(s, 0) != len(s) {
+			return s
+		}
+		s = s[1 : len(s)-1]
+	}
 }
 
 func parseWriteTarget(flat string) (table string, isUpdate bool, ok bool) {
