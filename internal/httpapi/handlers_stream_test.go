@@ -3,12 +3,17 @@ package httpapi
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
+	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	runtimepkg "runtime"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/luannt2002/eais/core/auth"
 	"github.com/luannt2002/eais/core/contracts"
@@ -234,5 +239,157 @@ func TestAskRejectsUnknownTenantIDFieldWith400(t *testing.T) {
 	s.handler().ServeHTTP(w, req)
 	if w.Code != http.StatusBadRequest {
 		t.Fatalf("POST /v1/ask with unknown tenant_id status = %d, want 400; body = %s", w.Code, w.Body.String())
+	}
+}
+
+func TestStudyCase_PGFailureOnPersistDuringAsk_FallbackLogCarriesNoPromptOrPII(t *testing.T) {
+	ms := newMemStore()
+	leaky := errors.New("pq: duplicate key value violates unique constraint, detail: Key (customer_phone, customer_id)=(0912345678, 079203001234) already exists")
+	ms.saveDecisionErrs = []error{leaky, leaky, leaky}
+
+	e := newEnv(t, ms)
+	var buf syncBuffer
+	e.srv.log = slog.New(slog.NewJSONHandler(&buf, nil))
+
+	question := "Mat khau kho la XYZ-SECRET-77, SDT 0912345678, CCCD 079203001234, doanh thu chi nhanh thang nay"
+	r := e.ask(tokDirector, question)
+	t.Logf("ask status=%d", r.status)
+
+	if got := e.srv.cnt.TraceSaveFailed.Load(); got != 1 {
+		t.Fatalf("TraceSaveFailed = %d, want 1", got)
+	}
+	var fallback map[string]any
+	for _, line := range strings.Split(strings.TrimSpace(buf.String()), "\n") {
+		var m map[string]any
+		if err := json.Unmarshal([]byte(line), &m); err != nil {
+			t.Fatalf("log line must be valid JSON: %q: %v", line, err)
+		}
+		if m["event"] == "trace_persist_fallback" {
+			fallback = m
+		}
+	}
+	if fallback == nil {
+		t.Fatalf("no trace_persist_fallback event in log: %s", buf.String())
+	}
+	for _, key := range []string{"trace_id", "tenant", "principal", "route", "outcome", "total_ms", "fault"} {
+		if _, ok := fallback[key]; !ok {
+			t.Errorf("fallback log missing %q: %v", key, fallback)
+		}
+	}
+	for _, forbidden := range []string{"0912345678", "079203001234", "doanh thu chi nhanh"} {
+		if strings.Contains(buf.String(), forbidden) {
+			t.Errorf("log leaks %q: %s", forbidden, buf.String())
+		}
+	}
+}
+
+type stallingSaveStore struct {
+	*memStore
+	entered chan struct{}
+	release chan struct{}
+	once    sync.Once
+	ctxErr  chan error
+}
+
+func (s *stallingSaveStore) SaveDecision(ctx context.Context, rec traces.Record) (bool, error) {
+	s.once.Do(func() { close(s.entered) })
+	<-s.release
+	s.ctxErr <- ctx.Err()
+	return s.memStore.SaveDecision(ctx, rec)
+}
+
+func TestStudyCase_PGStallDuringSSE_ClientDisconnectStillPersistsTraceAndLeaksNoGoroutine(t *testing.T) {
+	st := &stallingSaveStore{memStore: newMemStore(), entered: make(chan struct{}), release: make(chan struct{}), ctxErr: make(chan error, 4)}
+	e := newEnv(t, st)
+	client := &http.Client{Transport: &http.Transport{DisableKeepAlives: true}}
+	baseline := runtimepkg.NumGoroutine()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, e.ts.URL+"/v1/ask/stream", strings.NewReader(`{"text":"doanh thu chi nhanh thang nay","conversation_id":"c-1","message_id":"m-1"}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("Authorization", "Bearer "+tokDirector)
+	req.Header.Set("Content-Type", "application/json")
+	clientDone := make(chan error, 1)
+	go func() {
+		res, err := client.Do(req)
+		if err == nil {
+			_, err = io.Copy(io.Discard, res.Body)
+			res.Body.Close()
+		}
+		clientDone <- err
+	}()
+
+	select {
+	case <-st.entered:
+	case <-time.After(10 * time.Second):
+		t.Fatal("SSE turn never reached the trace store")
+	}
+	cancel()
+	if err := <-clientDone; err == nil {
+		t.Fatal("client read must fail after it disconnected mid-stream")
+	}
+	close(st.release)
+
+	if err := <-st.ctxErr; err != nil {
+		t.Fatalf("a client disconnect must not cancel the trace save context, got %v", err)
+	}
+	deadline := time.Now().Add(5 * time.Second)
+	for st.memStore.decisionCount(e.tenantA) < 1 {
+		if time.Now().After(deadline) {
+			t.Fatal("trace of the disconnected SSE turn was lost")
+		}
+		runtimepkg.Gosched()
+	}
+	client.CloseIdleConnections()
+	for runtimepkg.NumGoroutine() > baseline+1 {
+		if time.Now().After(deadline) {
+			t.Fatalf("goroutines leaked after SSE disconnect: baseline=%d now=%d", baseline, runtimepkg.NumGoroutine())
+		}
+		runtimepkg.Gosched()
+	}
+}
+
+func TestStudyCase_VNPersonalDataInQuestion_NeverEchoedInAnswerTraceOrServerLog(t *testing.T) {
+	e := newEnv(t, newMemStore())
+	secrets := []string{"0912345678", "0912 345 678", "+84912345678", "079203001234", "1903 5678 9012 34", "4111 1111 1111 1111", "sk-live-9f8e7d6c5b4a39281716"}
+	question := "Khach Nguyen Van A SDT 0912 345 678 / +84912345678, CCCD 079203001234, STK 1903 5678 9012 34, the 4111 1111 1111 1111, key sk-live-9f8e7d6c5b4a39281716 - doanh thu chi nhanh thang nay?"
+	r := e.ask(tokDirector, question)
+	if r.status != http.StatusOK {
+		t.Fatalf("POST /v1/ask status = %d, want 200; body = %s", r.status, r.body)
+	}
+	var resp struct {
+		TraceID string `json:"trace_id"`
+	}
+	if err := json.Unmarshal(r.body, &resp); err != nil {
+		t.Fatalf("unmarshal /v1/ask response: %v; body = %s", err, r.body)
+	}
+	if resp.TraceID == "" {
+		t.Fatalf("expected non-empty trace_id in /v1/ask response: %s", r.body)
+	}
+	streamReq := httptest.NewRequest(http.MethodPost, "http://127.0.0.1/v1/ask/stream", strings.NewReader(`{"text":"`+question+`","conversation_id":"room-pii-1"}`))
+	streamReq.Header.Set("Authorization", "Bearer "+tokDirector)
+	streamReq.Header.Set("Content-Type", "application/json")
+	streamRec := httptest.NewRecorder()
+	e.srv.handler().ServeHTTP(streamRec, streamReq)
+	if streamRec.Code != http.StatusOK {
+		t.Fatalf("POST /v1/ask/stream status = %d, want 200; body = %s", streamRec.Code, streamRec.Body.String())
+	}
+	if got := streamRec.Header().Get("X-Accel-Buffering"); got != "no" {
+		t.Fatalf("X-Accel-Buffering = %q, want no", got)
+	}
+	surfaces := map[string]string{
+		"answer body": string(r.body),
+		"stream body": streamRec.Body.String(),
+		"server log":  e.serverLog(),
+		"trace":       string(e.trace(tokDirector, resp.TraceID).body),
+	}
+	for name, text := range surfaces {
+		for _, secret := range secrets {
+			if strings.Contains(text, secret) {
+				t.Errorf("%s leaks %q: %.400s", name, secret, text)
+			}
+		}
 	}
 }

@@ -19,24 +19,27 @@ type quotaConsumer interface {
 	ConsumeQuota(ctx context.Context, tenantID contracts.TenantID, period string, amount int64, cfg quota.QuotaConfig) (quota.ConsumeDecision, error)
 }
 
-func (s *server) tenantQuotaConfig(ctx context.Context, tid contracts.TenantID) quota.QuotaConfig {
+func (s *server) tenantQuotaConfig(ctx context.Context, tid contracts.TenantID) (quota.QuotaConfig, error) {
 	cs, ok := any(s.st).(packloader.ConfigSyncStore)
 	if !ok {
-		return quota.QuotaConfig{}
+		return quota.QuotaConfig{}, nil
 	}
 	snap, found, err := cs.LatestConfigVersion(ctx, tid)
-	if err != nil || !found || snap.Bundle.Extra == nil {
-		return quota.QuotaConfig{}
+	if err != nil {
+		return quota.QuotaConfig{}, err
+	}
+	if !found || snap.Bundle.Extra == nil {
+		return quota.QuotaConfig{}, nil
 	}
 	raw, ok := snap.Bundle.Extra["quota"].(map[string]any)
 	if !ok {
-		return quota.QuotaConfig{}
+		return quota.QuotaConfig{}, nil
 	}
 	return quota.QuotaConfig{
 		MonthlyQuota:    toInt64(raw["monthly_quota"]),
 		OveragePrice:    toInt64(raw["overage_price"]),
 		DailyTokenLimit: toInt64(raw["daily_token_limit"]),
-	}
+	}, nil
 }
 
 func toInt64(v any) int64 {
@@ -60,7 +63,10 @@ func (s *server) checkTenantQuota(ctx context.Context, w http.ResponseWriter, pr
 	if !ok {
 		return true
 	}
-	cfg := s.tenantQuotaConfig(ctx, pr.TenantID)
+	cfg, err := s.tenantQuotaConfig(ctx, pr.TenantID)
+	if err != nil {
+		return s.handleQuotaStoreError(w, pr.TenantID, "config_lookup", err)
+	}
 	now := time.Now().UTC()
 	if cfg.MonthlyQuota > 0 {
 		period := now.Format("2006-01")
@@ -127,7 +133,13 @@ func (s *server) recordTenantTokenUsage(ctx context.Context, pr contracts.Princi
 	if !ok {
 		return
 	}
-	cfg := s.tenantQuotaConfig(ctx, pr.TenantID)
+	cfg, err := s.tenantQuotaConfig(ctx, pr.TenantID)
+	if err != nil {
+		if s.log != nil {
+			s.log.Warn("daily token quota config lookup failed", "tenant", pr.TenantID, "tokens", totalTokens, "err", traces.Sanitize(err.Error()))
+		}
+		return
+	}
 	if cfg.DailyTokenLimit <= 0 {
 		return
 	}

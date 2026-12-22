@@ -137,14 +137,20 @@ func MatchTemplateForQuestion(templates []SQLReportTemplate, question string) (S
 
 	var best SQLReportTemplate
 	bestScore, secondScore := 0, 0
+	var bestSeen, secondSeen map[string]struct{}
+	bestExact := false
 	for _, tpl := range templates {
-		score := scoreTemplateMatch(tpl, qJoined, qTokens, qBigrams)
+		score, seen, exact := scoreTemplateMatch(tpl, qJoined, qTokens, qBigrams)
 		if score > bestScore {
 			secondScore = bestScore
+			secondSeen = bestSeen
 			bestScore = score
+			bestSeen = seen
+			bestExact = exact
 			best = tpl
 		} else if score > secondScore {
 			secondScore = score
+			secondSeen = seen
 		}
 	}
 	if bestScore < 2 {
@@ -153,11 +159,27 @@ func MatchTemplateForQuestion(templates []SQLReportTemplate, question string) (S
 	if secondScore > 0 && bestScore-secondScore < 2 {
 		return SQLReportTemplate{}, false
 	}
+	if secondScore > 0 && !bestExact && sameStringSet(bestSeen, secondSeen) {
+		return SQLReportTemplate{}, false
+	}
 	return best, true
 }
 
-func scoreTemplateMatch(tpl SQLReportTemplate, qJoined string, qTokens, qBigrams map[string]struct{}) int {
+func sameStringSet(a, b map[string]struct{}) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for k := range a {
+		if _, ok := b[k]; !ok {
+			return false
+		}
+	}
+	return true
+}
+
+func scoreTemplateMatch(tpl SQLReportTemplate, qJoined string, qTokens, qBigrams map[string]struct{}) (int, map[string]struct{}, bool) {
 	score := 0
+	exactPhrase := false
 	seen := make(map[string]struct{}, 16)
 	seenBigrams := make(map[string]struct{}, 16)
 	phrases := make([]string, 0, 1+len(tpl.Aliases))
@@ -169,6 +191,7 @@ func scoreTemplateMatch(tpl SQLReportTemplate, qJoined string, qTokens, qBigrams
 		toks := orderedTokens(ph)
 		if len(toks) >= 2 && strings.Contains(qJoined, strings.Join(toks, " ")) {
 			score += 4
+			exactPhrase = true
 		}
 		for bg := range tokenBigrams(toks) {
 			if _, ok := qBigrams[bg]; ok {
@@ -214,7 +237,7 @@ func scoreTemplateMatch(tpl SQLReportTemplate, qJoined string, qTokens, qBigrams
 			}
 		}
 	}
-	return score
+	return score, seen, exactPhrase
 }
 
 func orderedTokens(q string) []string {

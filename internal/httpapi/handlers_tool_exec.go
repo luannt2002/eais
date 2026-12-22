@@ -11,6 +11,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/execution/approvals"
 	"github.com/luannt2002/eais/execution/toolcalling"
@@ -183,7 +184,7 @@ func (s *server) toolBindingExecute(w http.ResponseWriter, r *http.Request, pr c
 			return
 		}
 	}
-	s.recordAudit(r.Context(), pr.TenantID, "tool-exec-"+toolName, "tool.execute", map[string]any{
+	s.recordAudit(r.Context(), pr.TenantID, "tool-exec-"+toolName+"-"+uuid.NewString(), "tool.execute", map[string]any{
 		"principal": pr.ID,
 		"tool_name": toolName,
 		"dry_run":   body.DryRun,

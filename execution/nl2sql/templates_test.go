@@ -57,3 +57,37 @@ func TestMatchTemplateForQuestionWeightedAndAmbiguity(t *testing.T) {
 		}
 	})
 }
+
+func TestStudyCase_RevenueVsExpenseBranchReport_NeverCrossMatches(t *testing.T) {
+	templates := []SQLReportTemplate{
+		{ID: "branch_revenue_report", Name: "Báo cáo doanh thu chi nhánh"},
+		{ID: "branch_expense_report", Name: "Báo cáo chi phí chi nhánh"},
+	}
+	cases := []struct {
+		question string
+		wantID   string
+	}{
+		{"Báo cáo doanh thu chi nhánh", "branch_revenue_report"},
+		{"bao cao doanh thu chi nhanh", "branch_revenue_report"},
+		{"BÁO CÁO DOANH THU CHI NHÁNH tháng này", "branch_revenue_report"},
+		{"Báo cáo chi phí chi nhánh", "branch_expense_report"},
+		{"bao cao chi phi chi nhanh", "branch_expense_report"},
+		{"BÁO CÁO CHI PHÍ CHI NHÁNH quý 1", "branch_expense_report"},
+		{"Báo cáo chi nhánh", ""},
+		{"bao cao chi nhanh", ""},
+		{"Báo cáo chi nhánh doanh thu chi phí", ""},
+		{"cho tôi xem báo cáo chi nhánh", ""},
+	}
+	for _, tc := range cases {
+		got, ok := MatchTemplateForQuestion(templates, tc.question)
+		if tc.wantID == "" {
+			if ok {
+				t.Errorf("%q: ambiguous question must fall back, got wrong match %q", tc.question, got.ID)
+			}
+			continue
+		}
+		if !ok || got.ID != tc.wantID {
+			t.Errorf("%q: got (%q, %v), want (%q, true)", tc.question, got.ID, ok, tc.wantID)
+		}
+	}
+}

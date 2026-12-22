@@ -130,8 +130,8 @@ func (s *server) toolSQLConnectionSave(w http.ResponseWriter, r *http.Request, p
 		return
 	}
 	var body sqlConnectionUpsertBody
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&body); err != nil {
-		writeJSON(w, http.StatusBadRequest, errBody{Error: "JSON cấu hình kết nối DB không hợp lệ", Fault: contracts.FaultInput})
+	if _, status, err := readStrictJSONBody(w, r, &body, "dsn, host, port, database, user, password, sslmode, test_only", 16<<10); err != nil {
+		writeJSON(w, status, errBody{Error: err.Error(), Fault: contracts.FaultInput})
 		return
 	}
 	dsn, err := buildPostgresDSNFromBody(body)

@@ -2,6 +2,7 @@ package httpapi
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"io"
 	"log/slog"
@@ -11,9 +12,13 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/luannt2002/eais/core/contracts"
+	"github.com/luannt2002/eais/data/entityresolution"
+	"github.com/luannt2002/eais/data/sourceoftruth"
 	"github.com/luannt2002/eais/intelligence/rag"
 )
 
@@ -168,4 +173,98 @@ func TestInjectBiTemporalFrontmatterParsableByRAG(t *testing.T) {
 	if _, err := rag.WithBiTemporalFrontmatter("# Bad", "2026-12-31", "2026-01-01"); err == nil {
 		t.Fatal("expected error when valid_to <= valid_from")
 	}
+}
+
+type stallingLoadStore struct {
+	*memStore
+	armed   atomic.Bool
+	entered chan struct{}
+}
+
+func (s *stallingLoadStore) Load(ctx context.Context, es []entityresolution.Entity, fs []sourceoftruth.Fact, ds []rag.Document) error {
+	if s.armed.Load() {
+		close(s.entered)
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	return s.memStore.Load(ctx, es, fs, ds)
+}
+
+func TestStudyCase_SIGTERMDuringAsyncUpload_BackgroundGoroutineStopsAndReleasesLocks(t *testing.T) {
+	const tn = "upload-sigterm-tenant"
+	rt := loadExamplePack(t, tn)
+	tmpData := t.TempDir()
+	docsDir := filepath.Join(tmpData, tn, "docs")
+	if err := os.MkdirAll(docsDir, 0o750); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(docsDir, "acl.json"), []byte(`{"*":["quan-tri"]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	st := &stallingLoadStore{memStore: newMemStore(), entered: make(chan struct{})}
+	a := exampleApp(t, st, rt, tmpData)
+	a.DataRoot = tmpData
+	a.DocsOnly = true
+	srv := newServer(a, map[string]contracts.Principal{
+		"tok-admin": {ID: "u-admin", TenantID: contracts.TenantID(tn), Kind: contracts.PrincipalUser, Roles: []string{"quan-tri"}},
+	}, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	sigterm, sigtermCancel := context.WithCancel(context.Background())
+	defer sigtermCancel()
+	srv.baseCtx = sigterm
+	ts := httptest.NewServer(srv.handler())
+	t.Cleanup(ts.Close)
+	st.armed.Store(true)
+
+	var buf bytes.Buffer
+	mw := multipart.NewWriter(&buf)
+	fw, _ := mw.CreateFormFile("file", "bang-gia-2026.csv")
+	_, _ = io.WriteString(fw, "Mat hang,Gia\nXi mang PCB40,95000\n")
+	_ = mw.Close()
+	req, _ := http.NewRequest(http.MethodPost, ts.URL+"/v1/ingest/upload?async=true", &buf)
+	req.Header.Set("Authorization", "Bearer tok-admin")
+	req.Header.Set("Content-Type", mw.FormDataContentType())
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var accepted struct {
+		Job struct {
+			ID string `json:"job_id"`
+		} `json:"job"`
+	}
+	_ = json.NewDecoder(res.Body).Decode(&accepted)
+	res.Body.Close()
+	if res.StatusCode != http.StatusAccepted || accepted.Job.ID == "" {
+		t.Fatalf("async upload = %d, want 202 with a job id", res.StatusCode)
+	}
+	select {
+	case <-st.entered:
+	case <-time.After(10 * time.Second):
+		t.Fatal("background ingest never started")
+	}
+
+	sigtermCancel()
+	shutCtx, shutCancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer shutCancel()
+	srv.waitBackground(shutCtx)
+	if shutCtx.Err() != nil {
+		t.Fatal("SIGTERM must stop the background upload goroutine before the shutdown grace period ends")
+	}
+
+	jobReq, _ := http.NewRequest(http.MethodGet, ts.URL+"/v1/jobs/"+accepted.Job.ID, nil)
+	jobReq.Header.Set("Authorization", "Bearer tok-admin")
+	jobRes, err := http.DefaultClient.Do(jobReq)
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, _ := io.ReadAll(jobRes.Body)
+	jobRes.Body.Close()
+	if !strings.Contains(string(body), `"failed"`) {
+		t.Errorf("interrupted upload job must be marked failed, not left running: %s", body)
+	}
+	tmu := srv.tenantIngestMutex(contracts.TenantID(tn))
+	if !tmu.TryLock() {
+		t.Fatal("tenant ingest mutex must be released after SIGTERM")
+	}
+	tmu.Unlock()
 }

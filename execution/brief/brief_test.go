@@ -165,3 +165,22 @@ func TestBriefAdversarialCapsPIISmugglingAndConcurrency(t *testing.T) {
 		}
 	})
 }
+
+func TestStudyCase_BatDauAndCuoiTuanAreNotOrdinals(t *testing.T) {
+	refs := []string{"L1", "L2", "L3", "L4", "L5", "L6", "L7", "L8"}
+	phrases := []string{
+		"bắt đầu", "bat dau", "cuối tuần", "cuoi tuan",
+		"bắt đầu từ tháng 3", "cuối tuần này đi xem nhà",
+		"Bắt Đầu lại", "CUỐI TUẦN",
+		"cuối tháng", "cuối năm", "đầu tháng sau", "đầu năm",
+	}
+	for _, p := range phrases {
+		t.Run(p, func(t *testing.T) {
+			b := New()
+			b.SetResultRefs(refs)
+			if got, ok := b.ResolveOrdinal(p); ok {
+				t.Fatalf("%q must not resolve to an ordinal, got %q", p, got)
+			}
+		})
+	}
+}

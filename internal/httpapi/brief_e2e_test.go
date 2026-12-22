@@ -1,6 +1,7 @@
 package httpapi
 
 import (
+	"context"
 	"encoding/json"
 	"net/http"
 	"strings"
@@ -143,5 +144,133 @@ func TestConfirmTokenHTTPFlow(t *testing.T) {
 	}
 	if st := redeem("rác", tokDirector, params); st != http.StatusBadRequest {
 		t.Fatalf("token rác phải 400, got %d", st)
+	}
+}
+
+func g3BriefSlotCount(t *testing.T, e *env) int {
+	t.Helper()
+	r := e.req(http.MethodGet, "/v1/brief", tokDirector, nil)
+	if r.status != http.StatusOK {
+		t.Fatalf("get brief: %d %s", r.status, r.body)
+	}
+	return len(decodeAs[struct {
+		Slots []json.RawMessage `json:"slots"`
+	}](t, r).Slots)
+}
+
+func TestStudyCase_PhoneOrCCCDInBriefKeyOrValue_Returns422(t *testing.T) {
+	pii := []string{
+		"0912345678", "0912.345.678", "0912 345 678", "0912-345-678",
+		"+84 912 345 678", "+84912345678", "84912345678",
+		"012345678901", "079203001234", "gọi 0912345678 nhé",
+	}
+	for _, p := range pii {
+		for _, where := range []string{"value", "key"} {
+			t.Run(where+"/"+p, func(t *testing.T) {
+				e := newBriefEnv(t)
+				body := map[string]any{"key": "contact", "value": "ok"}
+				body[where] = p
+				r := e.req(http.MethodPatch, "/v1/brief", tokDirector, body)
+				if r.status != http.StatusUnprocessableEntity {
+					t.Fatalf("status %d body %s", r.status, r.body)
+				}
+				if !strings.Contains(string(r.body), `"rejected_pii"`) {
+					t.Fatalf("body must carry rejected_pii outcome: %s", r.body)
+				}
+				for _, bad := range []string{p, "912345678", "012345678901", "079203001234"} {
+					if strings.Contains(string(r.body), bad) {
+						t.Fatalf("response echoes PII %q: %s", bad, r.body)
+					}
+				}
+				if n := g3BriefSlotCount(t, e); n != 0 {
+					t.Fatalf("PII leaked into brief: %d slots", n)
+				}
+			})
+		}
+	}
+}
+
+type g3BriefView struct {
+	Slots []struct {
+		Key, Value, Status string
+	} `json:"slots"`
+	LastResultRefs []string `json:"last_result_refs"`
+}
+
+type g3ConflictView struct {
+	Conflicts []struct {
+		Key      string `json:"key"`
+		OldValue string `json:"old_value"`
+		NewValue string `json:"new_value"`
+	} `json:"conflicts"`
+}
+
+func TestStudyCase_FourTurnBudgetFlow_500to700ThenKeepOld(t *testing.T) {
+	t.Setenv("EAIS_ENABLE_WORKING_BRIEF", "true")
+	t.Setenv("EAIS_CONFIRM_TOKEN_SECRET", strings.Repeat("k", 40))
+	bs := brief.NewStore()
+	e := newEnv(t, briefCapableStore{newMemStore(), bs})
+	refs := []string{"L1", "L2", "L3"}
+	view := func() (g3BriefView, g3ConflictView) {
+		r := e.req(http.MethodGet, "/v1/brief", tokDirector, nil)
+		if r.status != http.StatusOK {
+			t.Fatalf("get brief: %d %s", r.status, r.body)
+		}
+		return decodeAs[g3BriefView](t, r), decodeAs[g3ConflictView](t, r)
+	}
+	amount := func(v g3BriefView) string {
+		for _, s := range v.Slots {
+			if s.Key == "amount_vnd" {
+				return s.Value
+			}
+		}
+		return ""
+	}
+
+	if r := e.ask(tokDirector, "dưới 500 triệu"); r.status != http.StatusOK {
+		t.Fatalf("turn1: %d %s", r.status, r.body)
+	}
+	v, c := view()
+	if amount(v) != "500000000" || len(c.Conflicts) != 0 {
+		t.Fatalf("turn1 state: %+v %+v", v, c)
+	}
+
+	key := brief.Key{Tenant: string(e.tenantA), User: "u-director"}
+	if err := bs.Update(context.Background(), key, func(b *brief.Brief) error { b.SetResultRefs(refs); return nil }); err != nil {
+		t.Fatal(err)
+	}
+	if r := e.ask(tokDirector, "cái thứ 2"); r.status != http.StatusOK {
+		t.Fatalf("turn2: %d %s", r.status, r.body)
+	}
+	v, c = view()
+	if amount(v) != "500000000" || len(c.Conflicts) != 0 || strings.Join(v.LastResultRefs, ",") != "L1,L2,L3" {
+		t.Fatalf("turn2 must not change budget or refs: %+v %+v", v, c)
+	}
+
+	r := e.ask(tokDirector, "nâng lên 700 triệu")
+	resp := decodeAs[contracts.AskResponse](t, r)
+	if r.status != http.StatusOK || resp.Outcome != contracts.OutcomeClarificationRequired || resp.Route != contracts.RouteClarification {
+		t.Fatalf("turn3 must ask to resolve conflict: %d %s", r.status, r.body)
+	}
+	if !strings.Contains(resp.Answer, "500000000") || !strings.Contains(resp.Answer, "700000000") {
+		t.Fatalf("turn3 question must name both values: %q", resp.Answer)
+	}
+	v, c = view()
+	if amount(v) != "500000000" {
+		t.Fatalf("turn3 silent overwrite: %+v", v)
+	}
+	if len(c.Conflicts) != 1 || c.Conflicts[0].OldValue != "500000000" || c.Conflicts[0].NewValue != "700000000" {
+		t.Fatalf("turn3 conflict: %+v", c)
+	}
+
+	if r := e.ask(tokDirector, "à thôi giữ mức cũ"); r.status != http.StatusOK {
+		t.Fatalf("turn4: %d %s", r.status, r.body)
+	}
+	v, c = view()
+	if amount(v) != "500000000" {
+		t.Fatalf("turn4 must keep old budget: %+v", v)
+	}
+	if len(c.Conflicts) != 0 {
+		t.Fatalf("turn4 keep-old must clear the pending conflict, got %+v", c)
 	}
 }

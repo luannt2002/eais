@@ -35,6 +35,9 @@ var secretMasks = []struct {
 	{value: newValueMask(`(?i)\b(?:set-)?cookies?["']?\s*[:=]\s*`, `[^\r\n]+`, true)},
 
 	{re: regexp.MustCompile(`\b(?:sk-[A-Za-z0-9_\-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[abprs]-[A-Za-z0-9\-]{10,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_\-]{30,}|eyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,})`), repl: Masked},
+	{re: regexp.MustCompile(`(?:\+84|\b0)[35789](?:[\s.\-]?\d){8}\b`), repl: Masked},
+	{re: regexp.MustCompile(`\b0\d{11}\b`), repl: Masked},
+	{re: regexp.MustCompile(`\b\d{4}[\s\-]\d{4}[\s\-]\d{4}[\s\-]\d{2,4}\b`), repl: Masked},
 }
 
 const (

@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"net/http"
 	"strconv"
@@ -67,8 +66,8 @@ func (s *server) tenantConfigUpdate(w http.ResponseWriter, r *http.Request, pr c
 		return
 	}
 	var body tenantConfigPutBody
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 2<<20)).Decode(&body); err != nil {
-		writeJSON(w, http.StatusBadRequest, errBody{Error: "JSON cấu hình không hợp lệ", Fault: contracts.FaultInput})
+	if _, status, err := readStrictJSONBody(w, r, &body, "bundle, note", 2<<20); err != nil {
+		writeJSON(w, status, errBody{Error: err.Error(), Fault: contracts.FaultInput})
 		return
 	}
 	if err := body.Bundle.Validate(); err != nil {

@@ -41,7 +41,40 @@ func NewService(store Persistence, pii PIIChecker) *Service {
 }
 
 func builtinPII(text string) bool {
-	return strings.Contains(text, "@") || rolemask.Mask(text, false) != text
+	return strings.Contains(text, "@") || rolemask.Mask(text, false) != text || hasVNCCCD(text)
+}
+
+func hasVNCCCD(text string) bool {
+	n := len(text)
+	for i := 0; i < n; i++ {
+		if text[i] != '0' {
+			continue
+		}
+		if i > 0 && text[i-1] >= '0' && text[i-1] <= '9' {
+			continue
+		}
+		j := i + 1
+		for j < n && text[j] >= '0' && text[j] <= '9' {
+			j++
+		}
+		if j-i == 12 {
+			return true
+		}
+		i = j - 1
+	}
+	return false
+}
+
+var keepOldMarkers = []string{
+	"giữ mức cũ", "giu muc cu",
+	"giữ cũ", "giu cu",
+	"giữ nguyên", "giu nguyen",
+	"thôi giữ", "thoi giu",
+}
+
+func isKeepOldDirective(text string) bool {
+	lower := strings.ToLower(strings.TrimSpace(text))
+	return containsAnyMarker(lower, keepOldMarkers)
 }
 
 func KeyOf(pr contracts.Principal) Key {
@@ -94,6 +127,15 @@ func (s *Service) Observe(ctx context.Context, pr contracts.Principal, text stri
 			keys = append(keys, k)
 		}
 		slices.Sort(keys)
+		if len(slots) == 0 && len(b.Conflicts) > 0 && isKeepOldDirective(text) {
+			ckeys := make([]string, 0, len(b.Conflicts))
+			for k := range b.Conflicts {
+				ckeys = append(ckeys, k)
+			}
+			for _, k := range ckeys {
+				b.ResolveConflict(k, false, now)
+			}
+		}
 		for _, k := range keys {
 			ttl := timeRangeTTL
 			if k == SlotAmountVND {

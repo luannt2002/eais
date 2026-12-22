@@ -83,3 +83,76 @@ func TestPromptCacheComposeAndMessageCoalescerBurst(t *testing.T) {
 		t.Fatalf("expected exactly 1 leader with merged burst text, got %d (%+v)", mergedCount, results)
 	}
 }
+
+func TestStudyCase_SQLGuardRejectsCommentMultiStatementTautologyVariants(t *testing.T) {
+	blocked := []string{
+		"SELECT id FROM orders; DROP TABLE orders",
+		"SELECT id FROM orders;DELETE FROM orders",
+		"SELECT id FROM orders; SELECT * FROM users",
+		"SELECT id FROM orders /* x */; UPDATE orders SET total_amount = 0",
+		"SELECT id FROM orders -- \n; DROP TABLE orders",
+		"SELECT/**/id/**/FROM/**/orders;/**/DROP/**/TABLE/**/orders",
+		"SeLeCt id FrOm orders; dRoP tAbLe orders",
+		"SELECT id FROM orders WHERE 1=1; DROP TABLE orders",
+		"WITH x AS (DELETE FROM orders RETURNING id) SELECT id FROM x",
+		"WITH x AS (UPDATE orders SET status='x' RETURNING id) SELECT id FROM x",
+		"INSERT INTO orders (id) VALUES (1)",
+		"UPDATE orders SET total_amount = 0",
+		"DELETE FROM orders",
+		"TRUNCATE orders",
+		"ALTER TABLE orders ADD COLUMN x int",
+		"CREATE TABLE evil AS SELECT * FROM orders",
+		"GRANT ALL ON orders TO PUBLIC",
+		"COPY orders TO '/tmp/x'",
+		"SELECT pg_read_file('/etc/passwd')",
+		"SELECT id FROM orders WHERE id = 1 UNION SELECT password FROM users",
+		"SELECT id FROM orders FOR UPDATE",
+		"SELECT * INTO newtable FROM orders",
+		"SELECT lo_import('/etc/passwd')",
+		"SELECT dblink_exec('host=evil', 'DROP TABLE orders')",
+		"SELECT set_config('role','postgres',false)",
+		"EXPLAIN ANALYZE DELETE FROM orders",
+	}
+	for _, q := range blocked {
+		if _, err := sqlguard.Prepare(q, sqlguard.Options{}); err == nil {
+			t.Errorf("sqlguard must block %q", q)
+		}
+	}
+	allowed := []string{
+		"SELECT id FROM orders WHERE note = 'a;b'",
+		"SELECT id FROM orders WHERE note = 'x -- y'",
+		"SELECT id FROM orders WHERE note = 'DROP TABLE orders'",
+		"SELECT id, total_amount FROM orders WHERE status = 'paid' AND 1 = 1",
+	}
+	for _, q := range allowed {
+		if _, err := sqlguard.Prepare(q, sqlguard.Options{}); err != nil {
+			t.Errorf("sqlguard must allow harmless literal %q: %v", q, err)
+		}
+	}
+}
+
+func TestStudyCase_RowScopeRejectsTautologyAndCommentEscapesForBranchManager(t *testing.T) {
+	scope := map[string]string{"branch_code": "HN"}
+	escapes := []string{
+		"SELECT id FROM orders WHERE branch_code = 'HN' OR 1=1",
+		"SELECT id FROM orders WHERE 1=1 OR branch_code = 'HN'",
+		"SELECT id FROM orders WHERE branch_code = 'HN' OR 'a'='a'",
+		"SELECT id FROM orders WHERE (branch_code = 'HN' OR 1=1)",
+		"SELECT id FROM orders WHERE branch_code = 'HN' OR branch_code = 'HCM'",
+		"SELECT id FROM orders WHERE branch_code = 'HCM'",
+		"SELECT id FROM orders WHERE branch_code <> 'HN'",
+		"SELECT id FROM orders WHERE branch_code = 'HN' /* AND */ OR 1=1",
+		"SELECT id FROM orders -- WHERE branch_code = 'HN'",
+		"SELECT id FROM orders WHERE note = 'branch_code = ''HN'''",
+		"SELECT id FROM orders",
+		"SELECT id FROM orders WHERE branch_code = 'HN' UNION SELECT id FROM orders",
+	}
+	for _, q := range escapes {
+		if err := sqlguard.VerifyRowScope(q, scope); err == nil {
+			t.Errorf("row_scope must reject cross-branch query %q", q)
+		}
+	}
+	if err := sqlguard.VerifyRowScope("SELECT id, total_amount FROM orders WHERE branch_code = 'HN' AND status = 'paid'", scope); err != nil {
+		t.Errorf("legit scoped query must pass: %v", err)
+	}
+}

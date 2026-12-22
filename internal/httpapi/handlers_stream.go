@@ -74,6 +74,7 @@ func (s *server) askStream(w http.ResponseWriter, r *http.Request, pr contracts.
 	w.Header().Set("Content-Type", "text/event-stream")
 	w.Header().Set("Cache-Control", "no-cache")
 	w.Header().Set("Connection", "keep-alive")
+	w.Header().Set("X-Accel-Buffering", "no")
 	flusher, _ := w.(http.Flusher)
 
 	writeSSE(w, flusher, "status", map[string]string{"stage": "s0_s3_guard"})
@@ -108,7 +109,11 @@ func (s *server) askStream(w http.ResponseWriter, r *http.Request, pr contracts.
 	if s.failures != nil {
 		s.failures.RecordFromResponse(out.Response.TraceID, pr, targetApp.RT.PackVersion, req.Text, out.Response)
 	}
-	s.recordBlockFromTrace(pr, req.Text, rec, out.Response)
+	safeQuestion := out.Decision.Question
+	if safeQuestion == "" {
+		safeQuestion = traces.Sanitize(req.Text)
+	}
+	s.recordBlockFromTrace(pr, safeQuestion, rec, out.Response)
 	s.recordAudit(r.Context(), pr.TenantID, out.Response.TraceID, "ask", map[string]any{
 		"principal": pr.ID,
 		"route":     string(out.Response.Route),
@@ -116,6 +121,6 @@ func (s *server) askStream(w http.ResponseWriter, r *http.Request, pr contracts.
 		"stream":    true,
 	}, time.Now().UTC())
 	s.metrics.Record(tenantKey, string(out.Response.Outcome), time.Since(start), out.Response.Outcome == contracts.OutcomeSystemFailure)
-	s.recordRoomTurn(r.Context(), pr.TenantID, req.ConversationID, req.Text, out.Response.Answer, out.Response.TraceID)
+	s.recordRoomTurn(r.Context(), pr.TenantID, req.ConversationID, safeQuestion, out.Response.Answer, out.Response.TraceID)
 	writeSSE(w, flusher, "result", out.Response)
 }

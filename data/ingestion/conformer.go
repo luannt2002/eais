@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"time"
 
@@ -29,11 +30,20 @@ type conformer struct {
 	last        map[string]string
 }
 
+var invisibleReplacer = strings.NewReplacer(
+	"\u200b", "",
+	"\u200c", "",
+	"\u200d", "",
+	"\ufeff", "",
+	"\u2060", "",
+)
+
 func (c *conformer) field(r map[string]string, k string) string {
+	raw := r[k]
 	if col := c.spec.Fields[k]; col != "" {
-		return strings.TrimSpace(r[col])
+		raw = r[col]
 	}
-	return strings.TrimSpace(r[k])
+	return strings.TrimSpace(invisibleReplacer.Replace(raw))
 }
 
 func (c *conformer) add(res *Result, rel string, f FileSpec, r map[string]string) {
@@ -216,6 +226,11 @@ func (c *conformer) quantityFrom(in contracts.NormalizedInput, text string, excl
 	}
 	switch len(cands) {
 	case 0:
+		if strings.EqualFold(c.metricUnit(), "VND") {
+			if m, err := normalization.ParseMoneyVND(text); err == nil && m.HadUnit {
+				return contracts.Value{Kind: contracts.ValueQuantity, Number: strconv.FormatInt(m.VND, 10), Unit: c.metricUnit()}, "", ""
+			}
+		}
 		return contracts.Value{}, ReasonMissingValue, "không thấy lượng trong " + fmt.Sprintf("%q", text)
 	case 1:
 	default:

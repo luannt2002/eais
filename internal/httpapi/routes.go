@@ -104,8 +104,8 @@ func (s *server) registerQueryRoutes(mux *http.ServeMux) {
 }
 
 func (s *server) registerDocumentRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("POST /v1/ingest", s.authed(s.ingest))
-	mux.HandleFunc("POST /v1/ingest/upload", s.authed(s.uploadDocument))
+	mux.HandleFunc("POST /v1/ingest", s.authed(s.limitPrincipal(s.askLimiter, s.ingest)))
+	mux.HandleFunc("POST /v1/ingest/upload", s.authed(s.limitPrincipal(s.askLimiter, s.uploadDocument)))
 	mux.HandleFunc("POST /v1/ingest/sync-url", s.adminOnly(s.ingestSyncURL))
 	mux.HandleFunc("GET /v1/documents", s.authed(s.documentsList))
 	mux.HandleFunc("GET /v1/documents/{id}/inspect", s.authed(s.documentInspect))

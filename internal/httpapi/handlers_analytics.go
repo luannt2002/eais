@@ -249,7 +249,11 @@ func (s *server) analyticsQuota(w http.ResponseWriter, r *http.Request, pr contr
 		writeJSON(w, http.StatusInternalServerError, errBody{Error: "không đọc được hạn mức tổ chức", Fault: contracts.FaultData})
 		return
 	}
-	cfg := s.tenantQuotaConfig(r.Context(), pr.TenantID)
+	cfg, err := s.tenantQuotaConfig(r.Context(), pr.TenantID)
+	if err != nil {
+		writeJSON(w, http.StatusInternalServerError, errBody{Error: "không đọc được cấu hình hạn mức tổ chức", Fault: contracts.FaultData})
+		return
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"tenant_id":      status.TenantID,
 		"period":         status.Period,

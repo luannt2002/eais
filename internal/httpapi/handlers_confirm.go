@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -53,7 +52,11 @@ func (s *server) confirmPrepare(w http.ResponseWriter, r *http.Request, pr contr
 		writeJSON(w, http.StatusNotFound, errBody{Error: "token xác nhận chưa bật (EAIS_CONFIRM_TOKEN_SECRET)", Fault: contracts.FaultCode})
 		return nil, in, approvals.ConfirmBinding{}, false
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&in); err != nil || in.Action == "" || pr.ID == "" {
+	if _, status, err := readStrictJSONBody(w, r, &in, "action, params, token", 16<<10); err != nil {
+		writeJSON(w, status, errBody{Error: err.Error(), Fault: contracts.FaultInput})
+		return nil, in, approvals.ConfirmBinding{}, false
+	}
+	if in.Action == "" || pr.ID == "" {
 		writeJSON(w, http.StatusBadRequest, errBody{Error: "cần JSON {action, params, token?} hợp lệ", Fault: contracts.FaultInput})
 		return nil, in, approvals.ConfirmBinding{}, false
 	}

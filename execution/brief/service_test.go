@@ -103,15 +103,41 @@ func TestSlotCaps(t *testing.T) {
 
 func TestBuiltinPIIBlocksPhoneAndEmailWithoutDLP(t *testing.T) {
 	svc := NewService(NewStore(), nil)
-	for _, v := range []string{"gọi 090 123 4567", "a@b.com", "+84901234567"} {
+	for _, v := range []string{"gọi 090 123 4567", "a@b.com", "+84901234567", "012345678901", "cccd 079203001234"} {
 		if !svc.PII(v) {
 			t.Errorf("%q phải bị coi là PII", v)
 		}
 	}
-	for _, v := range []string{"12000000", "2027-01-02", "Bình Thạnh"} {
+	for _, v := range []string{"12000000", "2027-01-02", "Bình Thạnh", "1012345678901", "0123456"} {
 		if svc.PII(v) {
 			t.Errorf("%q không phải PII", v)
 		}
+	}
+}
+
+func TestObserveKeepOldClearsPendingConflict(t *testing.T) {
+	st := NewStore()
+	svc := NewService(st, nil)
+	pr := principal("t1", "u1")
+	now := time.Date(2026, 12, 21, 10, 0, 0, 0, vn)
+	if _, err := svc.Observe(context.Background(), pr, "dưới 500 triệu", now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Observe(context.Background(), pr, "nâng lên 700 triệu", now); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.Observe(context.Background(), pr, "à thôi giữ mức cũ", now); err != nil {
+		t.Fatal(err)
+	}
+	b, err := st.View(context.Background(), KeyOf(pr))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(b.Conflicts) != 0 {
+		t.Fatalf("expected conflicts cleared, got %+v", b.Conflicts)
+	}
+	if b.Slots[SlotAmountVND] == nil || b.Slots[SlotAmountVND].Value != "500000000" {
+		t.Fatalf("expected old value kept, got %+v", b.Slots[SlotAmountVND])
 	}
 }
 

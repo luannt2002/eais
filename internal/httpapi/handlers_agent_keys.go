@@ -2,7 +2,6 @@ package httpapi
 
 import (
 	"context"
-	"encoding/json"
 	"net/http"
 	"strings"
 	"time"
@@ -68,8 +67,8 @@ func (s *server) agentKeysCreate(w http.ResponseWriter, r *http.Request, pr cont
 		Name   string   `json:"name"`
 		Scopes []string `json:"scopes"`
 	}
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<10)).Decode(&req); err != nil {
-		writeJSON(w, http.StatusBadRequest, errBody{Error: "JSON tạo khóa Agent không hợp lệ", Fault: contracts.FaultInput})
+	if _, status, err := readStrictJSONBody(w, r, &req, "name, scopes", 8<<10); err != nil {
+		writeJSON(w, status, errBody{Error: err.Error(), Fault: contracts.FaultInput})
 		return
 	}
 	created, err := ks.CreateAgentKey(r.Context(), pr.TenantID, pr.ID, req.Name, req.Scopes)

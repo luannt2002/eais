@@ -169,7 +169,10 @@ func (s *server) applyWorkspaceHint(ctx context.Context, rawHint string, pr *con
 	if a, found := s.appFor(*pr); found {
 		actorLevel = a.RT.Policy.RoleLevel(*pr)
 	}
-	actorOrgPath, _ := checker.LookupMemberOrgPath(ctx, pr.TenantID, pr.ID)
+	actorOrgPath, err := checker.LookupMemberOrgPath(ctx, pr.TenantID, pr.ID)
+	if err != nil {
+		return contracts.Errorf(contracts.FaultPolicy, "không xác minh được đơn vị tổ chức của tài khoản")
+	}
 	allowed, err := checker.CanAccessWorkspace(ctx, pr.TenantID, wsHint, pr.ID, actorLevel, actorOrgPath, s.fullAccess(*pr))
 	if err != nil || !allowed {
 		return contracts.Errorf(contracts.FaultPolicy, "không có quyền truy cập workspace: "+wsHint)
@@ -273,10 +276,12 @@ func (s *server) limitIP(lim *httpsec.SlidingRateLimiter, next http.HandlerFunc)
 func (s *server) limitPrincipal(lim *httpsec.SlidingRateLimiter, next func(http.ResponseWriter, *http.Request, contracts.Principal)) func(http.ResponseWriter, *http.Request, contracts.Principal) {
 	return func(w http.ResponseWriter, r *http.Request, pr contracts.Principal) {
 		key := string(pr.TenantID) + "|" + pr.ID
-		if ok, wait := lim.Allow(key); !ok {
-			w.Header().Set("Retry-After", httpsec.RetryAfterSeconds(wait))
-			writeJSON(w, http.StatusTooManyRequests, errBody{Error: "vượt quá giới hạn tần suất yêu cầu, vui lòng thử lại sau", Fault: contracts.FaultPolicy})
-			return
+		if lim != nil {
+			if ok, wait := lim.Allow(key); !ok {
+				w.Header().Set("Retry-After", httpsec.RetryAfterSeconds(wait))
+				writeJSON(w, http.StatusTooManyRequests, errBody{Error: "vượt quá giới hạn tần suất yêu cầu, vui lòng thử lại sau", Fault: contracts.FaultPolicy})
+				return
+			}
 		}
 		if s.distributedRateLimit || strings.EqualFold(strings.TrimSpace(os.Getenv("EAIS_DISTRIBUTED_RATELIMIT")), "true") {
 			if ws, ok := any(s.st).(safenet.WindowCounterStore); ok && ws != nil {
@@ -296,6 +301,12 @@ func (s *server) limitPrincipal(lim *httpsec.SlidingRateLimiter, next func(http.
 					w.Header().Set("Retry-After", httpsec.RetryAfterSeconds(wait))
 					writeJSON(w, http.StatusTooManyRequests, errBody{Error: "vượt quá giới hạn tần suất toàn cụm, vui lòng thử lại sau", Fault: contracts.FaultPolicy})
 					return
+				}
+			} else if s.log != nil {
+				nowSec := time.Now().Unix()
+				last := s.cnt.lastDistRLWarnUnix.Load()
+				if nowSec-last >= 30 && s.cnt.lastDistRLWarnUnix.CompareAndSwap(last, nowSec) {
+					s.log.Warn("distributed rate limit enabled but store does not implement WindowCounterStore; falling back to local limiter")
 				}
 			}
 		}

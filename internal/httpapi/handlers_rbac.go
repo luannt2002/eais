@@ -1,7 +1,6 @@
 package httpapi
 
 import (
-	"encoding/json"
 	"net/http"
 	"strings"
 	"time"
@@ -71,8 +70,8 @@ func (s *server) rbacOrgUnitsUpsert(w http.ResponseWriter, r *http.Request, pr c
 		return
 	}
 	var in orgUnitUpsertInput
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&in); err != nil {
-		writeJSON(w, http.StatusBadRequest, errBody{Error: "JSON đơn vị tổ chức không hợp lệ", Fault: contracts.FaultInput})
+	if _, status, err := readStrictJSONBody(w, r, &in, "unit_id, name, parent_id, materialized_path, subordinate_access", 16<<10); err != nil {
+		writeJSON(w, status, errBody{Error: err.Error(), Fault: contracts.FaultInput})
 		return
 	}
 	row := storecontracts.OrgUnitRow{
@@ -154,8 +153,8 @@ func (s *server) rbacSharesUpsert(w http.ResponseWriter, r *http.Request, pr con
 		return
 	}
 	var in resourceShareUpsertInput
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 16<<10)).Decode(&in); err != nil {
-		writeJSON(w, http.StatusBadRequest, errBody{Error: "JSON chia sẻ tài nguyên không hợp lệ", Fault: contracts.FaultInput})
+	if _, status, err := readStrictJSONBody(w, r, &in, "share_id, resource_type, resource_id, grantee_sub, access_level, expires_at, reason", 16<<10); err != nil {
+		writeJSON(w, status, errBody{Error: err.Error(), Fault: contracts.FaultInput})
 		return
 	}
 	row := storecontracts.ResourceShareRow{
@@ -210,8 +209,8 @@ func (s *server) rbacExplainRecord(w http.ResponseWriter, r *http.Request, pr co
 		return
 	}
 	var req explainRecordRequest
-	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<10)).Decode(&req); err != nil {
-		writeJSON(w, http.StatusBadRequest, errBody{Error: "JSON giải thích quyền không hợp lệ", Fault: contracts.FaultInput})
+	if _, status, err := readStrictJSONBody(w, r, &req, "resource_type, resource_id, owner_sub, owner_org_path, actor_org_path, subordinate_access, required_level, workspace_member", 8<<10); err != nil {
+		writeJSON(w, status, errBody{Error: err.Error(), Fault: contracts.FaultInput})
 		return
 	}
 	reqLvl, ok := policy.ParseAccessLevel(req.RequiredLevel)
