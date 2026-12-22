@@ -108,8 +108,13 @@ func (s *server) handleQuotaStoreError(w http.ResponseWriter, tid contracts.Tena
 		})
 		return false
 	}
+	s.cnt.QuotaFailOpen.Add(1)
 	if s.log != nil {
-		s.log.Warn("quota meter failed, allowing request fail-open", "tenant", tid, "kind", kind, "err", traces.Sanitize(err.Error()))
+		nowSec := time.Now().Unix()
+		last := s.cnt.lastQuotaWarnUnix.Load()
+		if nowSec-last >= 10 && s.cnt.lastQuotaWarnUnix.CompareAndSwap(last, nowSec) {
+			s.log.Warn("quota meter failed, allowing request fail-open", "tenant", tid, "kind", kind, "fail_open_total", s.cnt.QuotaFailOpen.Load(), "err", traces.Sanitize(err.Error()))
+		}
 	}
 	return true
 }

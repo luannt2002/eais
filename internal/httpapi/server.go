@@ -36,11 +36,13 @@ const (
 const maxCommandBody = 8 << 10
 
 type counters struct {
-	Unauthenticated atomic.Int64
-	TraceSaveFailed atomic.Int64
-	UsageSaveFailed atomic.Int64
-	IngestDenied    atomic.Int64
-	HostRejected    atomic.Int64
+	Unauthenticated   atomic.Int64
+	TraceSaveFailed   atomic.Int64
+	UsageSaveFailed   atomic.Int64
+	QuotaFailOpen     atomic.Int64
+	lastQuotaWarnUnix atomic.Int64
+	IngestDenied      atomic.Int64
+	HostRejected      atomic.Int64
 }
 
 type authState struct {

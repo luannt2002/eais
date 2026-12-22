@@ -112,9 +112,9 @@ func (r *SQLTemplateRegistry) Get(tenant, id string) (SQLReportTemplate, bool) {
 }
 
 var templateStopwords = map[string]struct{}{
-	"của": {}, "cho": {}, "tôi": {}, "xem": {}, "với": {}, "các": {},
-	"những": {}, "trong": {}, "được": {}, "là": {}, "có": {}, "bao": {},
-	"nhiêu": {}, "và": {}, "hay": {}, "hoặc": {}, "từ": {}, "đến": {},
+	"cua": {}, "cho": {}, "toi": {}, "xem": {}, "voi": {}, "cac": {},
+	"nhung": {}, "trong": {}, "duoc": {}, "la": {}, "co": {}, "bao": {},
+	"nhieu": {}, "va": {}, "hay": {}, "hoac": {}, "tu": {}, "den": {},
 	"the": {}, "of": {}, "for": {}, "and": {}, "in": {}, "to": {},
 }
 
@@ -191,7 +191,7 @@ func scoreTemplateMatch(tpl SQLReportTemplate, qJoined string, qTokens, qBigrams
 		}
 	}
 	for _, kw := range tpl.Keywords {
-		for _, tok := range tokenizeQuestion(kw) {
+		for _, tok := range orderedTokens(kw) {
 			if _, stop := templateStopwords[tok]; stop {
 				continue
 			}
@@ -203,7 +203,7 @@ func scoreTemplateMatch(tpl SQLReportTemplate, qJoined string, qTokens, qBigrams
 			}
 		}
 	}
-	for _, tok := range tokenizeQuestion(tpl.ID) {
+	for _, tok := range orderedTokens(tpl.ID) {
 		if _, stop := templateStopwords[tok]; stop {
 			continue
 		}
@@ -218,7 +218,7 @@ func scoreTemplateMatch(tpl SQLReportTemplate, qJoined string, qTokens, qBigrams
 }
 
 func orderedTokens(q string) []string {
-	parts := strings.Fields(strings.ToLower(q))
+	parts := strings.Fields(foldVietnameseASCII(q))
 	out := make([]string, 0, len(parts))
 	for _, p := range parts {
 		clean := strings.Trim(p, `.,?!:;()"'`)

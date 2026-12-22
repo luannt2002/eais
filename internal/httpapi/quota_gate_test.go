@@ -103,3 +103,28 @@ func TestCheckTenantQuotaFailClosedVsFailOpen(t *testing.T) {
 		t.Fatalf("status = %d, want 503", wClosed.Code)
 	}
 }
+
+func TestQuotaFailOpenThrottlesWarnLogAndIncrementsCounter(t *testing.T) {
+	var buf bytes.Buffer
+	st := &stubQuotaStore{
+		extra:   map[string]any{"quota": map[string]any{"monthly_quota": int64(100)}},
+		failErr: errors.New("pg down"),
+	}
+	s := &server{
+		runtimeState: runtimeState{st: st, features: config.FeatureConfig{QuotaFailClosed: false}},
+		obsState:     obsState{log: slog.New(slog.NewJSONHandler(&buf, nil))},
+	}
+	pr := contracts.Principal{ID: "u-1", TenantID: "t-1"}
+	for range 5 {
+		if !s.checkTenantQuota(context.Background(), httptest.NewRecorder(), pr, false) {
+			t.Fatal("expected fail-open allow")
+		}
+	}
+	if got := s.cnt.QuotaFailOpen.Load(); got != 5 {
+		t.Fatalf("QuotaFailOpen = %d, want 5", got)
+	}
+	lines := strings.Split(strings.TrimSpace(buf.String()), "\n")
+	if len(lines) != 1 {
+		t.Fatalf("expected warn log throttled to 1 line within 10s, got %d lines:\n%s", len(lines), buf.String())
+	}
+}
