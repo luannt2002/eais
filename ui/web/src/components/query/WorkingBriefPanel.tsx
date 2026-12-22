@@ -16,10 +16,10 @@ import { StatusBadge } from '../StatusBadge'
 import { Button } from '../ui/Button'
 import { InlineAlert } from '../ui/InlineAlert'
 
-const STATUS_TONE: Record<BriefStatus, 'ok' | 'info' | 'warn' | 'neutral'> = {
-  confirmed: 'ok',
+const STATUS_TONE: Record<BriefStatus, 'success' | 'info' | 'warning' | 'neutral'> = {
+  confirmed: 'success',
   inferred: 'info',
-  stale: 'warn',
+  stale: 'warning',
   missing: 'neutral',
 }
 
@@ -29,7 +29,7 @@ export function WorkingBriefPanel() {
   const qc = useQueryClient()
   const [newKey, setNewKey] = useState('')
   const [newValue, setNewValue] = useState('')
-  const [notice, setNotice] = useState<{ tone: 'success' | 'danger' | 'warn'; text: string } | null>(null)
+  const [notice, setNotice] = useState<{ tone: 'success' | 'danger' | 'warning'; text: string } | null>(null)
 
   const queryKey = ['working-brief', baseUrl, token, tenantHint]
   const briefQuery = useQuery({
@@ -43,7 +43,7 @@ export function WorkingBriefPanel() {
     void qc.invalidateQueries({ queryKey })
   }
 
-  const flash = (tone: 'success' | 'danger' | 'warn', text: string) => {
+  const flash = (tone: 'success' | 'danger' | 'warning', text: string) => {
     setNotice({ tone, text })
   }
 
@@ -60,7 +60,7 @@ export function WorkingBriefPanel() {
         flash('danger', 'Bị từ chối: không được lưu thông tin nhạy cảm (PII) vào bộ nhớ.')
       } else if (err instanceof ApiError && err.status === 409) {
         invalidate()
-        flash('warn', 'Giá trị mới mâu thuẫn với tiêu chí đã chốt. Hãy chọn ở mục Xung đột bên dưới.')
+        flash('warning', 'Giá trị mới mâu thuẫn với tiêu chí đã chốt. Hãy chọn ở mục Xung đột bên dưới.')
       } else {
         flash('danger', err instanceof Error ? err.message : 'Không thể lưu tiêu chí.')
       }
@@ -124,7 +124,7 @@ export function WorkingBriefPanel() {
         {notice && <InlineAlert tone={notice.tone}>{notice.text}</InlineAlert>}
 
         {!token.trim() ? (
-          <InlineAlert tone="warn">Hãy đăng nhập để xem và chỉnh sửa bộ nhớ ngữ cảnh của bạn.</InlineAlert>
+          <InlineAlert tone="warning">Hãy đăng nhập để xem và chỉnh sửa bộ nhớ ngữ cảnh của bạn.</InlineAlert>
         ) : briefQuery.isLoading ? (
           <div className="text-xs text-ink-subtle py-6 text-center">Đang tải bộ nhớ ngữ cảnh...</div>
         ) : isDisabledFlag ? (

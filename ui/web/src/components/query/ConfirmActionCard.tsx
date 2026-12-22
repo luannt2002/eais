@@ -38,7 +38,7 @@ export function ConfirmActionCard() {
   ])
   const [issued, setIssued] = useState<{ token: string; expiresAt: string; sig: string } | null>(null)
   const [invalidatedMsg, setInvalidatedMsg] = useState<string | null>(null)
-  const [result, setResult] = useState<{ tone: 'success' | 'danger' | 'warn'; text: string } | null>(null)
+  const [result, setResult] = useState<{ tone: 'success' | 'danger' | 'warning'; text: string } | null>(null)
 
   const current = useMemo(() => serializeParams(action, rows), [action, rows])
 
@@ -60,7 +60,7 @@ export function ConfirmActionCard() {
     onError: (err) => {
       if (err instanceof ApiError && err.status === 404) {
         setResult({
-          tone: 'warn',
+          tone: 'warning',
           text: 'Tính năng ConfirmToken chưa bật trên máy chủ (thiếu EAIS_CONFIRM_TOKEN_SECRET >= 32 byte).',
         })
       } else {
@@ -84,9 +84,9 @@ export function ConfirmActionCard() {
     onError: (err) => {
       setIssued(null)
       if (err instanceof ApiError && err.status === 409) {
-        setResult({ tone: 'warn', text: 'Tham số không khớp chữ ký backend — mã cũ đã bị hủy, hãy xác nhận lại.' })
+        setResult({ tone: 'warning', text: 'Tham số không khớp chữ ký backend — mã cũ đã bị hủy, hãy xác nhận lại.' })
       } else if (err instanceof ApiError && err.status === 410) {
-        setResult({ tone: 'warn', text: 'Mã xác nhận đã hết hạn.' })
+        setResult({ tone: 'warning', text: 'Mã xác nhận đã hết hạn.' })
       } else {
         setResult({ tone: 'danger', text: err instanceof Error ? err.message : 'Xác nhận thất bại.' })
       }
@@ -102,7 +102,7 @@ export function ConfirmActionCard() {
           <ShieldCheck className="h-4 w-4 text-ok shrink-0" />
           <span className="font-semibold text-ink truncate">Thẻ xác nhận hành động (1 lần)</span>
         </div>
-        <StatusBadge tone={tokenMatches ? 'ok' : 'neutral'}>
+        <StatusBadge tone={tokenMatches ? 'success' : 'neutral'}>
           {tokenMatches ? 'Sẵn sàng thực thi' : 'Chưa xác nhận'}
         </StatusBadge>
       </div>
@@ -113,7 +113,7 @@ export function ConfirmActionCard() {
           nào sau khi tạo mã, mã cũ tự động bị vô hiệu.
         </div>
 
-        {invalidatedMsg && <InlineAlert tone="warn">{invalidatedMsg}</InlineAlert>}
+        {invalidatedMsg && <InlineAlert tone="warning">{invalidatedMsg}</InlineAlert>}
         {result && <InlineAlert tone={result.tone}>{result.text}</InlineAlert>}
 
         <div className="space-y-1">

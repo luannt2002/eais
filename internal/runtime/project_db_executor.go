@@ -34,6 +34,7 @@ type ProjectDBExecutor struct {
 	runner      sqlguard.ReadOnlyRunner
 	drivers     *dataguard.DriverRegistry
 	resultCache *nl2sql.TemplateResultCache
+	packCache   *sqlPackCache
 	now         func() time.Time
 }
 
@@ -49,6 +50,7 @@ func NewProjectDBExecutor(st Store, model models.Gateway) *ProjectDBExecutor {
 		audit:       aud,
 		drivers:     NewDefaultDriverRegistry(),
 		resultCache: nl2sql.NewTemplateResultCache(nl2sql.DefaultTemplateResultTTL),
+		packCache:   newSQLPackCache(defaultSQLPackCacheTTL),
 	}
 }
 
@@ -60,17 +62,24 @@ func (e *ProjectDBExecutor) currentTime() time.Time {
 }
 
 func (e *ProjectDBExecutor) InvalidateTenantCache(tenantID contracts.TenantID) {
-	if e == nil || e.resultCache == nil {
+	if e == nil {
 		return
 	}
-	e.resultCache.InvalidateTenant(string(tenantID))
+	if e.resultCache != nil {
+		e.resultCache.InvalidateTenant(string(tenantID))
+	}
+	e.packCache.invalidateTenant(string(tenantID))
 }
 
 func (e *ProjectDBExecutor) InvalidateScopeCache(tenantID contracts.TenantID, ws contracts.WorkspaceID) {
-	if e == nil || e.resultCache == nil {
+	if e == nil {
 		return
 	}
-	e.resultCache.InvalidateScope(nl2sql.ScopeKey(string(tenantID), string(ws)))
+	scope := nl2sql.ScopeKey(string(tenantID), string(ws))
+	if e.resultCache != nil {
+		e.resultCache.InvalidateScope(scope)
+	}
+	e.packCache.invalidateScope(scope)
 }
 
 func (a *App) InvalidateSQLResultCacheTenant(tenantID contracts.TenantID) {
@@ -151,14 +160,10 @@ func (e *ProjectDBExecutor) ShouldPreferStructuredQuery(ctx context.Context, pr 
 	if e == nil || e.st == nil || strings.TrimSpace(question) == "" || !hasSQLReadScope(pr) {
 		return false
 	}
-	pack, ok, err := e.st.GetSQLPack(ctx, pr.TenantID, pr.WorkspaceID)
+	pack, ok, templates, err := e.packCache.load(ctx, e.st, pr.TenantID, pr.WorkspaceID, e.currentTime())
 	if err != nil || !ok || len(pack.AllowedTables) == 0 {
 		return false
 	}
-	stored, _ := e.st.ListSQLTemplates(ctx, pr.TenantID, pr.WorkspaceID)
-	templates := make([]nl2sql.SQLReportTemplate, 0, len(stored)+len(pack.SQLTemplates))
-	templates = append(templates, stored...)
-	templates = append(templates, pack.SQLTemplates...)
 	_, matched := nl2sql.MatchTemplateForQuestion(templates, question)
 	return matched
 }
@@ -167,7 +172,7 @@ func (e *ProjectDBExecutor) TryStructuredQuery(ctx context.Context, pr contracts
 	if e == nil || e.st == nil || strings.TrimSpace(question) == "" || !hasSQLReadScope(pr) {
 		return false, "", nil
 	}
-	pack, ok, err := e.st.GetSQLPack(ctx, pr.TenantID, pr.WorkspaceID)
+	pack, ok, tpls, err := e.packCache.load(ctx, e.st, pr.TenantID, pr.WorkspaceID, e.currentTime())
 	if err != nil || !ok || len(pack.AllowedTables) == 0 {
 		return false, "", nil
 	}
@@ -180,7 +185,6 @@ func (e *ProjectDBExecutor) TryStructuredQuery(ctx context.Context, pr contracts
 			runner = pgstore.ReadOnlySQLRunner{DSNEnv: dsnEnv}
 		}
 	}
-	tpls, _ := e.st.ListSQLTemplates(ctx, pr.TenantID, pr.WorkspaceID)
 	if tpl, matched := nl2sql.MatchTemplateForQuestion(tpls, question); matched {
 		now := e.currentTime()
 		tplValues := map[string]string{"time_text": question}
