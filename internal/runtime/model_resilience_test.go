@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/intelligence/models"
@@ -131,6 +132,36 @@ func TestAnswerFallbackAllowsExtractiveOnTransientAndSecret(t *testing.T) {
 			}
 			if !strings.Contains(d.Model, "extractive") {
 				t.Fatalf("expected extractive model name, got %q", d.Model)
+			}
+		})
+	}
+
+	secretCases := []struct {
+		name   string
+		req    models.Request
+		budget time.Duration
+	}{
+		{"secret flag with nil logger", models.Request{Question: "what is policy?", Evidence: ev, Secret: true}, AnswerBudget},
+		{"secret in evidence with nil logger", models.Request{Question: "what is policy?", Evidence: []contracts.Evidence{{ID: "D#1", Text: "token sk-or-v1-1234567890abcdef1234567890abcdef"}}}, AnswerBudget},
+		{"exhausted budget with nil logger", models.Request{Question: "what is policy?", Evidence: ev}, 0},
+	}
+	for _, tc := range secretCases {
+		t.Run(tc.name, func(t *testing.T) {
+			gw := &stubResilientGateway{name: "llm", text: "should not be called"}
+			fb := AnswerFallback{
+				Model:  gw,
+				Budget: tc.budget,
+				Log:    nil,
+			}
+			d, err := fb.Generate(context.Background(), tc.req)
+			if err != nil {
+				t.Fatalf("expected extractive fallback for %s, got err: %v", tc.name, err)
+			}
+			if gw.calls != 0 {
+				t.Fatalf("expected 0 upstream LLM calls for %s, got %d", tc.name, gw.calls)
+			}
+			if !strings.Contains(d.Model, "extractive") {
+				t.Fatalf("expected extractive model name for %s, got %q", tc.name, d.Model)
 			}
 		})
 	}

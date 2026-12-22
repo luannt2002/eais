@@ -131,13 +131,19 @@ func (f AnswerFallback) Generate(ctx context.Context, req models.Request) (contr
 	switch {
 	case req.Secret || traces.Sanitize(req.Question) != req.Question:
 		reason = "câu có chuỗi giống bí mật, không gửi ra ngoài"
-		f.Log.Warn("model sinh câu: câu hỏi mang chuỗi giống bí mật, không gửi ra ngoài; lượt này trích nguyên văn")
+		if f.Log != nil {
+			f.Log.Warn("model sinh câu: câu hỏi mang chuỗi giống bí mật, không gửi ra ngoài; lượt này trích nguyên văn")
+		}
 	case evidenceHasSecret(req.Evidence):
 		reason = "bằng chứng có chuỗi giống bí mật, không gửi ra ngoài"
-		f.Log.Warn("model sinh câu: bằng chứng mang chuỗi giống bí mật, không gửi ra ngoài; lượt này trích nguyên văn")
+		if f.Log != nil {
+			f.Log.Warn("model sinh câu: bằng chứng mang chuỗi giống bí mật, không gửi ra ngoài; lượt này trích nguyên văn")
+		}
 	case budget <= 0:
 		reason = "hạn lượt không đủ, không gọi model"
-		f.Log.Warn("model sinh câu: hạn lượt còn không đủ, không gọi model; lượt này trích nguyên văn")
+		if f.Log != nil {
+			f.Log.Warn("model sinh câu: hạn lượt còn không đủ, không gọi model; lượt này trích nguyên văn")
+		}
 	default:
 		mctx, cancel := context.WithTimeout(ctx, budget)
 		d, err := f.Model.Generate(mctx, req)

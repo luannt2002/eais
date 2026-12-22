@@ -22,7 +22,9 @@ type Audio struct {
 	APIKey          string
 	Model           string
 	MaxTokens       int
+	Temperature     *float64
 	GatewayProvider string
+	ReasoningEffort string
 	keys            *keyRing
 }
 
@@ -41,7 +43,9 @@ func NewAudio(c ServiceConfig) (*Audio, error) {
 		APIKey:          c.APIKey,
 		Model:           c.Model,
 		MaxTokens:       c.effectiveMaxTokens(2048),
+		Temperature:     c.Temperature,
 		GatewayProvider: c.GatewayProvider,
+		ReasoningEffort: c.ReasoningEffort,
 		keys:            keys,
 	}, nil
 }
@@ -108,18 +112,27 @@ func (a *Audio) Transcribe(ctx context.Context, att contracts.Attachment) (contr
 	if err != nil {
 		return contracts.MediaObservation{}, err
 	}
+	var reasoning *chatReasoning
+	if eff := strings.TrimSpace(a.ReasoningEffort); eff != "" {
+		reasoning = &chatReasoning{Effort: eff}
+	}
 	temp := 0.0
+	if a.Temperature != nil {
+		temp = *a.Temperature
+	}
 	reqBody := struct {
 		Model       string          `json:"model"`
 		Provider    string          `json:"provider,omitempty"`
 		MaxTokens   int             `json:"max_tokens"`
 		Temperature *float64        `json:"temperature,omitempty"`
+		Reasoning   *chatReasoning  `json:"reasoning,omitempty"`
 		Messages    []visionMessage `json:"messages"`
 	}{
 		Model:       a.Model,
 		Provider:    a.GatewayProvider,
 		MaxTokens:   a.MaxTokens,
 		Temperature: &temp,
+		Reasoning:   reasoning,
 		Messages: []visionMessage{
 			{Role: "system", Content: audioSystemPrompt},
 			{
