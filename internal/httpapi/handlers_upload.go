@@ -178,6 +178,9 @@ func (s *server) uploadDocument(w http.ResponseWriter, r *http.Request, pr contr
 		return
 	}
 
+	if t := strings.TrimSpace(streamed.Title); t != "" {
+		md = applyUploadedTitle(md, filename, t)
+	}
 	validFrom := streamed.ValidFrom
 	validTo := streamed.ValidTo
 	if validFrom != "" || validTo != "" {

@@ -67,3 +67,17 @@ func TestInspectDocument_IncludesDocCardAndChunkBreadcrumb(t *testing.T) {
 		t.Fatalf("expected chunk breadcrumb, got %+v", rep.Chunks)
 	}
 }
+
+func TestParseMarkdownDocument_TableFirstLineDoesNotBecomeTitle(t *testing.T) {
+	raw := "| Cột trái | Cột phải |\n|---|---|\n| Nội dung 1 | Nội dung 2 |\n\n## Điều 1. Phạm vi\nQuy định chung."
+	doc, err := ParseMarkdownDocument("thongtu-09-2020.md", raw, "default")
+	if err != nil {
+		t.Fatalf("ParseMarkdownDocument: %v", err)
+	}
+	if doc.Title != "thongtu-09-2020" {
+		t.Fatalf("expected table row not to become Title, got %q", doc.Title)
+	}
+	if !strings.HasPrefix(doc.Body, "| Cột trái | Cột phải |") {
+		t.Fatalf("expected full table preserved in Body, got %q", doc.Body)
+	}
+}

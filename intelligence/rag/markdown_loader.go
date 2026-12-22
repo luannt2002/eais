@@ -98,6 +98,10 @@ func parseDocText(p, raw, tenant string, allowFM, titleLine bool) (d Document, f
 	}
 	trimmed := strings.TrimLeft(text, "\n")
 	title, body, _ := strings.Cut(trimmed, "\n")
+	if strings.HasPrefix(strings.TrimSpace(title), "|") {
+		d.Title, d.Body = d.ID, trimmed
+		return d, fm, nil
+	}
 	if strings.TrimSpace(body) == "" && !strings.HasPrefix(strings.TrimSpace(title), "#") {
 		body = trimmed
 	}

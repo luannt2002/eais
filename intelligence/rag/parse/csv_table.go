@@ -42,14 +42,12 @@ func CSVToMarkdown(csvText, title string, maxRows, maxWords int) string {
 		return "# " + title + "\n"
 	}
 	if hdrIdx := pickCSVHeaderRow(rows); hdrIdx > 0 {
+		if banner := singleNonEmptyCell(rows[0]); banner != "" && strings.EqualFold(strings.TrimSpace(title), "Sheet") {
+			title = banner
+		}
 		rows = rows[hdrIdx:]
 	}
-	for i, h := range rows[0] {
-		if strings.TrimSpace(h) == "" {
-			rows[0][i] = fmt.Sprintf("Col%d", i+1)
-		}
-	}
-	return PartitionMarkdownTable(title, rows[0], rows[1:], maxRows, maxWords)
+	return renderMultiTableCSV(title, rows, maxRows, maxWords)
 }
 
 func readCleanedCSVRows(csvText string) ([][]string, int) {

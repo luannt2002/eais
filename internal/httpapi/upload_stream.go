@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"path/filepath"
 	"strings"
 )
 
@@ -38,6 +39,7 @@ func tryAcquireUploadSlot() (func(), bool) {
 
 type streamedUpload struct {
 	Filename  string
+	Title     string
 	TempPath  string
 	Size      int64
 	ValidFrom string
@@ -119,6 +121,10 @@ func streamMultipartUpload(w http.ResponseWriter, r *http.Request, maxBytes int6
 			out.Filename = part.FileName()
 			out.TempPath = tmpPath
 			out.Size = n
+		case "title":
+			raw, _ := io.ReadAll(io.LimitReader(part, maxFormFieldBytes))
+			_ = part.Close()
+			out.Title = strings.TrimSpace(string(raw))
 		case "valid_from":
 			raw, _ := io.ReadAll(io.LimitReader(part, maxFormFieldBytes))
 			_ = part.Close()
@@ -138,4 +144,23 @@ func streamMultipartUpload(w http.ResponseWriter, r *http.Request, maxBytes int6
 	}
 	out.cleanup = cleanTmp
 	return out, nil
+}
+
+func applyUploadedTitle(md, filename, title string) string {
+	cleanTitle := strings.Join(strings.Fields(title), " ")
+	if cleanTitle == "" {
+		return md
+	}
+	trimmed := strings.TrimLeft(md, "\r\n ")
+	if strings.HasPrefix(trimmed, "# ") {
+		if nl := strings.IndexByte(trimmed, '\n'); nl > 0 {
+			first := strings.TrimSpace(strings.TrimPrefix(trimmed[:nl], "# "))
+			stem := strings.TrimSuffix(filepath.Base(filename), filepath.Ext(filename))
+			if strings.EqualFold(first, stem) || strings.EqualFold(first, filepath.Base(filename)) || strings.EqualFold(first, "Sheet") {
+				return "# " + cleanTitle + trimmed[nl:]
+			}
+		}
+		return md
+	}
+	return "# " + cleanTitle + "\n\n" + md
 }

@@ -47,7 +47,7 @@ func resolveSyncDownloadURL(raw string) (downloadURL, ext string, err error) {
 			return exp, ".csv", nil
 		}
 		if m := googleDocRe.FindStringSubmatch(u.Path); len(m) == 2 {
-			return fmt.Sprintf("https://docs.google.com/document/d/%s/export?format=txt", m[1]), ".txt", nil
+			return fmt.Sprintf("https://docs.google.com/document/d/%s/export?format=docx", m[1]), ".docx", nil
 		}
 	}
 	lowerPath := strings.ToLower(u.Path)

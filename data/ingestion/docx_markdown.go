@@ -174,6 +174,9 @@ func renderDOCXParagraph(raw []byte) string {
 	if level := headingLevelOf(p.Props.Style.Val); level > 0 {
 		return strings.Repeat("#", level) + " " + text
 	}
+	if level := inferStructuralHeadingLevel(text); level > 0 {
+		return strings.Repeat("#", level) + " " + text
+	}
 	return text
 }
 

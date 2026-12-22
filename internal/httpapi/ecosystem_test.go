@@ -22,10 +22,10 @@ func TestResolveSyncDownloadURL(t *testing.T) {
 			wantExt: ".csv",
 		},
 		{
-			name:    "google docs export txt",
+			name:    "google docs export docx",
 			in:      "https://docs.google.com/document/d/9XyZ000/edit",
-			wantURL: "https://docs.google.com/document/d/9XyZ000/export?format=txt",
-			wantExt: ".txt",
+			wantURL: "https://docs.google.com/document/d/9XyZ000/export?format=docx",
+			wantExt: ".docx",
 		},
 		{
 			name:    "direct markdown url",
