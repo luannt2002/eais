@@ -102,6 +102,16 @@ func InitServerStores(a *App, log *slog.Logger) (ServerStores, error) {
 	}, nil
 }
 
+func HasPGMultiPodStores(st Store, jobsStatePath string) (hasPGConfirm, hasPGJobs bool) {
+	if pg, ok := any(st).(interface{ ConfirmTokenStore() approvals.TokenStore }); ok && pg.ConfirmTokenStore() != nil {
+		hasPGConfirm = true
+	}
+	if strings.TrimSpace(jobsStatePath) == "" {
+		_, hasPGJobs = any(st).(*pgstore.Store)
+	}
+	return hasPGConfirm, hasPGJobs
+}
+
 func ResolveConfirmTokenStore(st Store) (approvals.TokenStore, error) {
 	if pg, ok := any(st).(interface{ ConfirmTokenStore() approvals.TokenStore }); ok {
 		store := pg.ConfirmTokenStore()

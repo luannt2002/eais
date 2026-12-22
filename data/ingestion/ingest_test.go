@@ -2,6 +2,7 @@ package ingestion_test
 
 import (
 	"context"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -461,5 +462,18 @@ func TestSummarizeQuarantineGroupsAndSuggestsActions(t *testing.T) {
 	}
 	if !strings.Contains(digest.Groups[0].SuggestedAction, "unit_default") {
 		t.Fatalf("expected actionable unit_default hint, got %q", digest.Groups[0].SuggestedAction)
+	}
+
+	many := make([]ingestion.Quarantine, 65)
+	longKey := strings.Repeat("k", 200)
+	for i := range many {
+		many[i] = ingestion.Quarantine{Key: longKey, Source: "s.csv", Reason: fmt.Sprintf("err_%d", i)}
+	}
+	capped := ingestion.SummarizeQuarantine(many)
+	if capped.Total != 65 || len(capped.Groups) != 50 {
+		t.Fatalf("expected total=65 groups=50, got total=%d groups=%d", capped.Total, len(capped.Groups))
+	}
+	if len([]rune(capped.Groups[0].SampleKeys[0])) != 120 {
+		t.Fatalf("expected sample key clipped to 120 runes, got %d", len([]rune(capped.Groups[0].SampleKeys[0])))
 	}
 }

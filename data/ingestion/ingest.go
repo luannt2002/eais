@@ -55,17 +55,26 @@ var quarantineActionByReason = map[string]string{
 	"invalid_number":     "Kiểm tra ký tự lạ hoặc định dạng số tiền/số lượng trong tệp nguồn",
 }
 
+const (
+	maxQuarantineGroups     = 50
+	maxQuarantineKeyRunes   = 120
+	maxQuarantineSampleKeys = 3
+)
+
 func SummarizeQuarantine(items []Quarantine) QuarantineDigest {
 	digest := QuarantineDigest{Total: len(items)}
 	if len(items) == 0 {
 		return digest
 	}
 	type groupKey struct{ source, reason string }
-	idxMap := make(map[groupKey]int, len(items))
+	idxMap := make(map[groupKey]int, min(len(items), maxQuarantineGroups))
 	for _, it := range items {
 		k := groupKey{source: it.Source, reason: it.Reason}
 		pos, ok := idxMap[k]
 		if !ok {
+			if len(digest.Groups) >= maxQuarantineGroups {
+				continue
+			}
 			action := quarantineActionByReason[strings.ToLower(strings.TrimSpace(it.Reason))]
 			if action == "" {
 				action = "Kiểm tra chi tiết dòng bị cách ly và cập nhật cấu hình ánh xạ nguồn YAML"
@@ -80,11 +89,27 @@ func SummarizeQuarantine(items []Quarantine) QuarantineDigest {
 		}
 		g := &digest.Groups[pos]
 		g.Count++
-		if len(g.SampleKeys) < 3 && strings.TrimSpace(it.Key) != "" {
-			g.SampleKeys = append(g.SampleKeys, it.Key)
+		if len(g.SampleKeys) < maxQuarantineSampleKeys {
+			if key := clipRunes(strings.TrimSpace(it.Key), maxQuarantineKeyRunes); key != "" {
+				g.SampleKeys = append(g.SampleKeys, key)
+			}
 		}
 	}
 	return digest
+}
+
+func clipRunes(s string, maxRunes int) string {
+	if maxRunes <= 0 || len(s) <= maxRunes {
+		return s
+	}
+	n := 0
+	for i := range s {
+		if n == maxRunes {
+			return s[:i]
+		}
+		n++
+	}
+	return s
 }
 
 type Result struct {

@@ -90,6 +90,11 @@ func Serve(parent context.Context, cfg runtime.Config, opts ServeOptions, stdout
 		fmt.Fprintln(stderr, "serve:", traces.Sanitize(err.Error()))
 		return 1
 	}
+	hasPGConfirm, hasPGJobs := runtime.HasPGMultiPodStores(st, appCfg.Paths.JobsStatePath)
+	if err := checkProdMultiPodStores(appCfg, hasPGConfirm, hasPGJobs); err != nil {
+		fmt.Fprintln(stderr, "serve:", err)
+		return 2
+	}
 	srv.tenants = router
 	srv.baseCtx = ctx
 	a := primary

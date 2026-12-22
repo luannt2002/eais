@@ -127,6 +127,9 @@ func ApplyTenantRAGOverrides(base EnterpriseRAGConfig, extra map[string]any) Ent
 	if v, ok := ragFloat(raw["crag_confident_low"]); ok && v >= 0 && v <= out.CRAGConfidentHigh {
 		out.CRAGConfidentLow = v
 	}
+	if out.CRAGConfidentLow > out.CRAGConfidentHigh {
+		out.CRAGConfidentLow = out.CRAGConfidentHigh
+	}
 	if ms, ok := ragInt(raw["crag_timeout_ms"]); ok && ms >= 1000 && ms <= 15000 {
 		out.CRAGTimeout = time.Duration(ms) * time.Millisecond
 	}
@@ -137,16 +140,8 @@ func ApplyTenantRAGOverrides(base EnterpriseRAGConfig, extra map[string]any) Ent
 }
 
 func ragInt(v any) (int, bool) {
-	switch n := v.(type) {
-	case int:
-		return n, true
-	case int64:
-		return int(n), true
-	case float64:
-		return int(n), true
-	default:
-		return 0, false
-	}
+	f, ok := ragFloat(v)
+	return int(f), ok
 }
 
 func ragFloat(v any) (float64, bool) {

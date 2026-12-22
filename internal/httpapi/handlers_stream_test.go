@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/luannt2002/eais/core/auth"
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/intelligence/models"
 	"github.com/luannt2002/eais/internal/packloader"
@@ -146,5 +147,29 @@ func TestAskStreamRejectsUseDraftForNonAdmin(t *testing.T) {
 	}
 	if !strings.Contains(w.Body.String(), "bản nháp") {
 		t.Fatalf("expected draft forbidden message, got %s", w.Body.String())
+	}
+}
+
+func TestConfigDraftGetRejectsNonAdmin(t *testing.T) {
+	s := &server{
+		runtimeState: runtimeState{
+			st:  &failingPersistStore{},
+			app: newTestRuntimeApp("t-1"),
+		},
+		obsState: obsState{
+			log:     slog.New(slog.NewJSONHandler(&bytes.Buffer{}, nil)),
+			metrics: metrics.NewTenantRegistry(64),
+		},
+	}
+	s.principals = map[string]contracts.Principal{
+		"staff-tok": {ID: "staff-1", TenantID: "t-1", Kind: contracts.PrincipalUser, Roles: []string{"staff"}},
+	}
+	s.authenticator = auth.NewStaticAuthenticator(s.principals)
+	req := httptest.NewRequest(http.MethodGet, "/v1/config/draft", nil)
+	req.Header.Set("Authorization", "Bearer staff-tok")
+	w := httptest.NewRecorder()
+	s.handler().ServeHTTP(w, req)
+	if w.Code != http.StatusForbidden {
+		t.Fatalf("GET /v1/config/draft for non-admin status = %d, want 403; body = %s", w.Code, w.Body.String())
 	}
 }

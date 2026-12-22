@@ -119,7 +119,7 @@ func (s *server) registerConfigRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("PUT /v1/config", s.adminOnly(s.tenantConfigUpdate))
 	mux.HandleFunc("GET /v1/config/versions", s.authed(s.tenantConfigVersions))
 	mux.HandleFunc("POST /v1/config/versions/{version}/rollback", s.adminOnly(s.tenantConfigRollback))
-	mux.HandleFunc("GET /v1/config/draft", s.authed(s.tenantConfigDraftGet))
+	mux.HandleFunc("GET /v1/config/draft", s.adminOnly(s.tenantConfigDraftGet))
 	mux.HandleFunc("PUT /v1/config/draft", s.adminOnly(s.tenantConfigDraftSave))
 	mux.HandleFunc("DELETE /v1/config/draft", s.adminOnly(s.tenantConfigDraftDiscard))
 	mux.HandleFunc("POST /v1/config/publish", s.adminOnly(s.tenantConfigDraftPublish))
