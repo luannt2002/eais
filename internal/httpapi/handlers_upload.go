@@ -207,6 +207,9 @@ func (s *server) uploadDocument(w http.ResponseWriter, r *http.Request, pr contr
 				s.jobs.MarkFailed(pr.TenantID, job.ID, msg)
 				return
 			}
+			if s.answerCache != nil {
+				s.answerCache.InvalidateTenant(pr.TenantID)
+			}
 			_, _ = s.jobs.MarkCompleted(pr.TenantID, job.ID, docStem, dryRunRep.TotalChunks)
 		}()
 		writeJSON(w, http.StatusAccepted, map[string]any{"job": job, "async": true, "ingest_report": ingestReportView(dryRunRep)})
@@ -219,6 +222,9 @@ func (s *server) uploadDocument(w http.ResponseWriter, r *http.Request, pr contr
 		s.jobs.MarkFailed(pr.TenantID, job.ID, msg)
 		writeJSON(w, contracts.HTTPStatus(err), errBody{Error: msg, Fault: publicFault(contracts.FaultOf(err))})
 		return
+	}
+	if s.answerCache != nil {
+		s.answerCache.InvalidateTenant(pr.TenantID)
 	}
 
 	doneJob, _ := s.jobs.MarkCompleted(pr.TenantID, job.ID, docStem, dryRunRep.TotalChunks)

@@ -83,3 +83,24 @@ func TestDocumentTitleDeclaredInSource(t *testing.T) {
 		}
 	}
 }
+
+func TestWithBiTemporalFrontmatterStripsBOMAndKeepsSingleFence(t *testing.T) {
+	raw := "\ufeff---\nversion: \"2\"\nstatus: approved\neffective_from: 2025-01-01\n---\n\n# Policy\n\nBody text.\n"
+	got, err := WithBiTemporalFrontmatter(raw, "2026-01-01", "2026-12-31")
+	if err != nil {
+		t.Fatalf("WithBiTemporalFrontmatter failed: %v", err)
+	}
+	if strings.Count(got, "\n---\n") != 1 {
+		t.Fatalf("expected single closing frontmatter fence, got:\n%s", got)
+	}
+	doc, err := ParseMarkdownDocument("policy.md", got, "t1")
+	if err != nil {
+		t.Fatalf("ParseMarkdownDocument failed: %v", err)
+	}
+	if doc.Version != 2 || doc.EffectiveFrom != "2026-01-01" || doc.EffectiveTo != "2026-12-31" {
+		t.Fatalf("unexpected doc metadata: version=%d from=%q to=%q", doc.Version, doc.EffectiveFrom, doc.EffectiveTo)
+	}
+	if strings.Contains(doc.Body, "effective_from:") {
+		t.Fatalf("old frontmatter leaked into body:\n%s", doc.Body)
+	}
+}

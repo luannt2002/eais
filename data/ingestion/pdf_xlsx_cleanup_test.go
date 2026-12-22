@@ -278,3 +278,17 @@ func TestPickXLSXHeaderRowSkipsMergedTitleBanner(t *testing.T) {
 		t.Fatalf("expected merged title skipped and real header rendered, got:\n%s", md)
 	}
 }
+
+func TestLimitedBufferCapsPDFStderrAt64KB(t *testing.T) {
+	lb := &limitedBuffer{limit: maxPDFStderrBytes}
+	chunk := bytes.Repeat([]byte("x"), 20*1024)
+	for i := 0; i < 6; i++ {
+		n, err := lb.Write(chunk)
+		if err != nil || n != len(chunk) {
+			t.Fatalf("Write(%d) = (%d, %v), want (%d, nil)", i, n, err, len(chunk))
+		}
+	}
+	if got := len(lb.String()); got != maxPDFStderrBytes {
+		t.Fatalf("buffered stderr len = %d, want %d", got, maxPDFStderrBytes)
+	}
+}

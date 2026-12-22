@@ -154,19 +154,22 @@ func WithBiTemporalFrontmatter(md, validFrom, validTo string) (string, error) {
 	if vf == "" && vt == "" {
 		return md, nil
 	}
-	normalized := strings.ReplaceAll(md, "\r\n", "\n")
+	normalized := strings.ReplaceAll(strings.TrimPrefix(md, "\ufeff"), "\r\n", "\n")
 	trimmed := strings.TrimLeft(normalized, "\n")
 	var fm frontMatter
 	body := normalized
-	if strings.HasPrefix(trimmed, "---\n") {
-		if idx := strings.Index(trimmed[4:], "\n---"); idx >= 0 {
-			rawHead := trimmed[4 : 4+idx]
+	if rest, ok := strings.CutPrefix(trimmed, "---\n"); ok {
+		rawHead, after, closed := strings.Cut(rest, "\n---\n")
+		if !closed && strings.HasSuffix(rest, "\n---") {
+			rawHead, after, closed = strings.TrimSuffix(rest, "\n---"), "", true
+		}
+		if closed {
 			dec := yaml.NewDecoder(strings.NewReader(rawHead))
 			dec.KnownFields(true)
 			if err := dec.Decode(&fm); err != nil {
 				return "", fmt.Errorf("phần đầu: %w", err)
 			}
-			body = strings.TrimLeft(trimmed[4+idx+4:], "\n")
+			body = strings.TrimLeft(after, "\n")
 		}
 	}
 	if strings.TrimSpace(fm.Version) == "" {

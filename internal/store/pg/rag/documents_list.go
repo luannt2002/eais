@@ -68,6 +68,9 @@ func (s *RAGRepo) UpsertDocument(ctx context.Context, info LoadInfo, d rag.Docum
 		return err
 	}
 	return s.db.InTenant(ctx, tenant, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, "SELECT pg_advisory_xact_lock($1)", loadLockKey(tenant)); err != nil {
+			return err
+		}
 		if _, err := tx.Exec(ctx, `DELETE FROM eais_documents WHERE id = $1`, d.ID); err != nil {
 			return err
 		}
