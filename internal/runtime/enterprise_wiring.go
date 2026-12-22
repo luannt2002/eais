@@ -28,6 +28,11 @@ type EnterpriseRAGConfig struct {
 	FullContextMaxRune  int
 	CRAGEnabled         bool
 	CRAGConfidentHigh   float64
+	CRAGConfidentLow    float64
+	CRAGTimeout         time.Duration
+	TopK                int
+	MMRLambda           float64
+	ChunkMaxRunes       int
 	EgressSSRFGuard     bool
 	ExcludeSheets       []string
 	LayoutMaxBatchBytes int
@@ -43,6 +48,10 @@ func LoadEnterpriseRAGConfig(getenv func(string) string) (EnterpriseRAGConfig, e
 		RetrievalStrategy:  rag.StrategyRAG,
 		FullContextMaxRune: 32000,
 		CRAGConfidentHigh:  0.65,
+		CRAGConfidentLow:   0.35,
+		CRAGTimeout:        5 * time.Second,
+		MMRLambda:          0.7,
+		ChunkMaxRunes:      1200,
 		EgressSSRFGuard:    ParseBoolEnvDefault(getenv("EAIS_EGRESS_SSRF_GUARD"), true),
 	}
 	if raw := strings.ToUpper(strings.TrimSpace(getenv("EAIS_RETRIEVAL_STRATEGY"))); raw != "" {
@@ -106,7 +115,51 @@ func ApplyTenantRAGOverrides(base EnterpriseRAGConfig, extra map[string]any) Ent
 			out.RetrievalStrategy = rag.StrategyFullContext
 		}
 	}
+	if n, ok := ragInt(raw["top_k"]); ok && n >= 1 && n <= 20 {
+		out.TopK = n
+	}
+	if v, ok := ragFloat(raw["mmr_lambda"]); ok && v >= 0.1 && v <= 1.0 {
+		out.MMRLambda = v
+	}
+	if v, ok := ragFloat(raw["crag_confident_high"]); ok && v > 0 && v <= 1.0 {
+		out.CRAGConfidentHigh = v
+	}
+	if v, ok := ragFloat(raw["crag_confident_low"]); ok && v >= 0 && v <= out.CRAGConfidentHigh {
+		out.CRAGConfidentLow = v
+	}
+	if ms, ok := ragInt(raw["crag_timeout_ms"]); ok && ms >= 1000 && ms <= 15000 {
+		out.CRAGTimeout = time.Duration(ms) * time.Millisecond
+	}
+	if n, ok := ragInt(raw["chunk_max_runes"]); ok && n >= 400 && n <= 4000 {
+		out.ChunkMaxRunes = n
+	}
 	return out
+}
+
+func ragInt(v any) (int, bool) {
+	switch n := v.(type) {
+	case int:
+		return n, true
+	case int64:
+		return int(n), true
+	case float64:
+		return int(n), true
+	default:
+		return 0, false
+	}
+}
+
+func ragFloat(v any) (float64, bool) {
+	switch n := v.(type) {
+	case float64:
+		return n, true
+	case int:
+		return float64(n), true
+	case int64:
+		return float64(n), true
+	default:
+		return 0, false
+	}
 }
 
 func BuildTieredParser(cfg EnterpriseRAGConfig, localPDF func(string) (string, error)) *rag.TieredParser {
@@ -148,20 +201,30 @@ func WireKnowledgeRetriever(ix *rag.MemoryIndex, cfg EnterpriseRAGConfig, glossa
 			Base:          base,
 			Rewriter:      rewriter,
 			ConfidentHigh: cfg.CRAGConfidentHigh,
+			ConfidentLow:  cfg.CRAGConfidentLow,
+			Timeout:       cfg.CRAGTimeout,
 		}
 	}
 	return base
 }
 
 func WrapDiverseRetriever(base pipeline.KnowledgeRetriever) pipeline.KnowledgeRetriever {
+	return WrapDiverseRetrieverWithLambda(base, 0.7)
+}
+
+func WrapDiverseRetrieverWithLambda(base pipeline.KnowledgeRetriever, lambda float64) pipeline.KnowledgeRetriever {
 	if base == nil {
 		return nil
 	}
-	return &diverseRetriever{base: base}
+	if lambda < 0.1 || lambda > 1.0 {
+		lambda = 0.7
+	}
+	return &diverseRetriever{base: base, lambda: lambda}
 }
 
 type diverseRetriever struct {
-	base pipeline.KnowledgeRetriever
+	base   pipeline.KnowledgeRetriever
+	lambda float64
 }
 
 func (d *diverseRetriever) Retrieve(ctx context.Context, pr contracts.Principal, query string, k int) ([]contracts.Evidence, error) {
@@ -175,7 +238,11 @@ func (d *diverseRetriever) Retrieve(ctx context.Context, pr contracts.Principal,
 		ranked[i] = retrieve.RankedChunk{ID: e.ID, Content: e.Text, Score: e.Confidence}
 		byID[e.ID] = e
 	}
-	filtered := retrieve.MMRFilter(ranked, 0.7, 0.88, len(ev), 2)
+	lambda := d.lambda
+	if lambda < 0.1 || lambda > 1.0 {
+		lambda = 0.7
+	}
+	filtered := retrieve.MMRFilter(ranked, lambda, 0.88, len(ev), 2)
 	ordered := retrieve.ReorderLostInMiddle(filtered)
 	out := make([]contracts.Evidence, 0, len(ordered))
 	for _, r := range ordered {

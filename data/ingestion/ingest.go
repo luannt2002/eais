@@ -34,6 +34,59 @@ type Quarantine struct {
 	Key, Tenant, Source, Reason, Detail string
 }
 
+type QuarantineGroup struct {
+	Source          string   `json:"source"`
+	Reason          string   `json:"reason"`
+	Count           int      `json:"count"`
+	SampleKeys      []string `json:"sample_keys,omitempty"`
+	SuggestedAction string   `json:"suggested_action"`
+}
+
+type QuarantineDigest struct {
+	Total  int               `json:"total"`
+	Groups []QuarantineGroup `json:"groups,omitempty"`
+}
+
+var quarantineActionByReason = map[string]string{
+	"possible_duplicate": "Kiểm tra bản ghi nghi trùng trong cửa sổ TR3 và xác nhận giữ/bỏ trong mục Duyệt dữ liệu",
+	"missing_unit":       "Bổ sung unit_default hoặc ánh xạ cột đơn vị trong YAML nguồn dữ liệu",
+	"unknown_entity":     "Thêm bí danh (aliases) hoặc mã nguồn (source_ids) vào danh mục thực thể của tenant",
+	"invalid_date":       "Kiểm tra định dạng cột ngày/giờ đầu vào và cấu hình múi giờ của nguồn",
+	"invalid_number":     "Kiểm tra ký tự lạ hoặc định dạng số tiền/số lượng trong tệp nguồn",
+}
+
+func SummarizeQuarantine(items []Quarantine) QuarantineDigest {
+	digest := QuarantineDigest{Total: len(items)}
+	if len(items) == 0 {
+		return digest
+	}
+	type groupKey struct{ source, reason string }
+	idxMap := make(map[groupKey]int, len(items))
+	for _, it := range items {
+		k := groupKey{source: it.Source, reason: it.Reason}
+		pos, ok := idxMap[k]
+		if !ok {
+			action := quarantineActionByReason[strings.ToLower(strings.TrimSpace(it.Reason))]
+			if action == "" {
+				action = "Kiểm tra chi tiết dòng bị cách ly và cập nhật cấu hình ánh xạ nguồn YAML"
+			}
+			pos = len(digest.Groups)
+			idxMap[k] = pos
+			digest.Groups = append(digest.Groups, QuarantineGroup{
+				Source:          it.Source,
+				Reason:          it.Reason,
+				SuggestedAction: action,
+			})
+		}
+		g := &digest.Groups[pos]
+		g.Count++
+		if len(g.SampleKeys) < 3 && strings.TrimSpace(it.Key) != "" {
+			g.SampleKeys = append(g.SampleKeys, it.Key)
+		}
+	}
+	return digest
+}
+
 type Result struct {
 	Observations []Observation
 	Quarantined  []Quarantine

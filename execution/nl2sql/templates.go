@@ -14,6 +14,8 @@ import (
 type SQLReportTemplate struct {
 	ID                 string                      `json:"id"`
 	Name               string                      `json:"name"`
+	Aliases            []string                    `json:"aliases,omitempty"`
+	Keywords           []string                    `json:"keywords,omitempty"`
 	HumanLogicTemplate string                      `json:"human_logic_template"`
 	SQLTemplate        string                      `json:"sql_template"`
 	AllowedTables      []string                    `json:"allowed_tables"`
@@ -109,31 +111,131 @@ func (r *SQLTemplateRegistry) Get(tenant, id string) (SQLReportTemplate, bool) {
 	return v, ok
 }
 
+var templateStopwords = map[string]struct{}{
+	"của": {}, "cho": {}, "tôi": {}, "xem": {}, "với": {}, "các": {},
+	"những": {}, "trong": {}, "được": {}, "là": {}, "có": {}, "bao": {},
+	"nhiêu": {}, "và": {}, "hay": {}, "hoặc": {}, "từ": {}, "đến": {},
+	"the": {}, "of": {}, "for": {}, "and": {}, "in": {}, "to": {},
+}
+
 func MatchTemplateForQuestion(templates []SQLReportTemplate, question string) (SQLReportTemplate, bool) {
-	qList := tokenizeQuestion(question)
+	qList := orderedTokens(question)
 	if len(qList) == 0 || len(templates) == 0 {
 		return SQLReportTemplate{}, false
 	}
 	qTokens := make(map[string]struct{}, len(qList))
 	for _, w := range qList {
-		qTokens[w] = struct{}{}
+		if _, stop := templateStopwords[w]; !stop {
+			qTokens[w] = struct{}{}
+		}
 	}
+	if len(qTokens) == 0 {
+		return SQLReportTemplate{}, false
+	}
+	qJoined := strings.Join(qList, " ")
+	qBigrams := tokenBigrams(qList)
+
 	var best SQLReportTemplate
-	bestScore := 0
+	bestScore, secondScore := 0, 0
 	for _, tpl := range templates {
-		score := 0
-		for _, tok := range tokenizeQuestion(tpl.Name + " " + tpl.ID) {
+		score := scoreTemplateMatch(tpl, qJoined, qTokens, qBigrams)
+		if score > bestScore {
+			secondScore = bestScore
+			bestScore = score
+			best = tpl
+		} else if score > secondScore {
+			secondScore = score
+		}
+	}
+	if bestScore < 2 {
+		return SQLReportTemplate{}, false
+	}
+	if secondScore > 0 && bestScore-secondScore < 2 {
+		return SQLReportTemplate{}, false
+	}
+	return best, true
+}
+
+func scoreTemplateMatch(tpl SQLReportTemplate, qJoined string, qTokens, qBigrams map[string]struct{}) int {
+	score := 0
+	seen := make(map[string]struct{}, 16)
+	seenBigrams := make(map[string]struct{}, 16)
+	phrases := make([]string, 0, 1+len(tpl.Aliases))
+	if strings.TrimSpace(tpl.Name) != "" {
+		phrases = append(phrases, tpl.Name)
+	}
+	phrases = append(phrases, tpl.Aliases...)
+	for _, ph := range phrases {
+		toks := orderedTokens(ph)
+		if len(toks) >= 2 && strings.Contains(qJoined, strings.Join(toks, " ")) {
+			score += 4
+		}
+		for bg := range tokenBigrams(toks) {
+			if _, ok := qBigrams[bg]; ok {
+				if _, dup := seenBigrams[bg]; !dup {
+					seenBigrams[bg] = struct{}{}
+					score += 2
+				}
+			}
+		}
+		for _, tok := range toks {
+			if _, stop := templateStopwords[tok]; stop {
+				continue
+			}
 			if _, ok := qTokens[tok]; ok {
+				if _, dup := seen[tok]; !dup {
+					seen[tok] = struct{}{}
+					score++
+				}
+			}
+		}
+	}
+	for _, kw := range tpl.Keywords {
+		for _, tok := range tokenizeQuestion(kw) {
+			if _, stop := templateStopwords[tok]; stop {
+				continue
+			}
+			if _, ok := qTokens[tok]; ok {
+				if _, dup := seen[tok]; !dup {
+					seen[tok] = struct{}{}
+					score += 2
+				}
+			}
+		}
+	}
+	for _, tok := range tokenizeQuestion(tpl.ID) {
+		if _, stop := templateStopwords[tok]; stop {
+			continue
+		}
+		if _, ok := qTokens[tok]; ok {
+			if _, dup := seen[tok]; !dup {
+				seen[tok] = struct{}{}
 				score++
 			}
 		}
-		if score > bestScore {
-			bestScore = score
-			best = tpl
+	}
+	return score
+}
+
+func orderedTokens(q string) []string {
+	parts := strings.Fields(strings.ToLower(q))
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		clean := strings.Trim(p, `.,?!:;()"'`)
+		if len(clean) >= 2 {
+			out = append(out, clean)
 		}
 	}
-	if bestScore >= 2 {
-		return best, true
+	return out
+}
+
+func tokenBigrams(toks []string) map[string]struct{} {
+	if len(toks) < 2 {
+		return nil
 	}
-	return SQLReportTemplate{}, false
+	out := make(map[string]struct{}, len(toks)-1)
+	for i := 0; i+1 < len(toks); i++ {
+		out[toks[i]+" "+toks[i+1]] = struct{}{}
+	}
+	return out
 }

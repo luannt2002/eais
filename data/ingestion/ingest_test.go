@@ -443,3 +443,23 @@ func seedEmptyInputFiles(t *testing.T, dir string) {
 		}
 	}
 }
+
+func TestSummarizeQuarantineGroupsAndSuggestsActions(t *testing.T) {
+	items := []ingestion.Quarantine{
+		{Key: "r1", Source: "erp.csv", Reason: "missing_unit"},
+		{Key: "r2", Source: "erp.csv", Reason: "missing_unit"},
+		{Key: "r3", Source: "erp.csv", Reason: "missing_unit"},
+		{Key: "r4", Source: "erp.csv", Reason: "missing_unit"},
+		{Key: "r5", Source: "zalo.jsonl", Reason: "possible_duplicate"},
+	}
+	digest := ingestion.SummarizeQuarantine(items)
+	if digest.Total != 5 || len(digest.Groups) != 2 {
+		t.Fatalf("unexpected digest summary: %+v", digest)
+	}
+	if digest.Groups[0].Count != 4 || len(digest.Groups[0].SampleKeys) != 3 {
+		t.Fatalf("expected group 0 count=4 sample_keys=3, got %+v", digest.Groups[0])
+	}
+	if !strings.Contains(digest.Groups[0].SuggestedAction, "unit_default") {
+		t.Fatalf("expected actionable unit_default hint, got %q", digest.Groups[0].SuggestedAction)
+	}
+}

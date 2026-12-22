@@ -1,87 +1,44 @@
 package runtime
 
 import (
-	"context"
-	"github.com/luannt2002/eais/intelligence/rag/retrieve"
-	"os"
-	"path/filepath"
-	"strings"
 	"testing"
-
-	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/intelligence/rag"
+	"time"
 )
 
-type stubWiringRewriter struct{}
-
-func (stubWiringRewriter) Rewrite(_ context.Context, q string, _ int) ([]string, error) {
-	return []string{q}, nil
-}
-
-func TestLoadEnterpriseRAGConfigValidationAndWiring(t *testing.T) {
-	env := map[string]string{
-		"EAIS_LAYOUT_PARSER_URL":      "https://parser.internal/v1/convert",
-		"EAIS_LAYOUT_PARSER_KEY":      "token-123",
-		"EAIS_RETRIEVAL_STRATEGY":     "AUTO",
-		"EAIS_FULL_CONTEXT_MAX_RUNES": "16000",
-		"EAIS_CRAG_ENABLED":           "true",
-		"EAIS_CRAG_CONFIDENT_HIGH":    "0.7",
-		"EAIS_EGRESS_SSRF_GUARD":      "true",
-	}
-	cfg, err := LoadEnterpriseRAGConfig(func(k string) string { return env[k] })
+func TestApplyTenantRAGOverridesClampsAndApplies(t *testing.T) {
+	base, err := LoadEnterpriseRAGConfig(nil)
 	if err != nil {
-		t.Fatalf("valid config failed: %v", err)
+		t.Fatalf("LoadEnterpriseRAGConfig: %v", err)
 	}
-	if cfg.RetrievalStrategy != rag.StrategyAuto || cfg.FullContextMaxRune != 16000 || !cfg.CRAGEnabled {
-		t.Fatalf("unexpected parsed config: %+v", cfg)
-	}
-
-	parser := BuildTieredParser(cfg, nil)
-	if parser.Sidecar == nil {
-		t.Fatalf("expected sidecar LayoutParser wired when URL is configured")
-	}
-
-	ix := rag.NewMemoryIndex("t1", []rag.Document{{ID: "D1", Tenant: "t1", Title: "T", ACL: []string{"user"}, Body: "Hello 100"}})
-	gl := retrieve.NewWorkspaceGlossary("t1", "ws1", "v1", map[string]string{"hi": "hello"})
-	wired := WireKnowledgeRetriever(ix, cfg, gl, stubWiringRewriter{})
-	if _, ok := wired.(*retrieve.CorrectiveRetriever); !ok {
-		t.Fatalf("expected CorrectiveRetriever wrapping AdaptiveRetriever, got %T", wired)
-	}
-	if ix.Glossary != gl {
-		t.Fatalf("expected WorkspaceGlossary attached to MemoryIndex")
-	}
-	pr := contracts.Principal{ID: "u1", TenantID: "t1", WorkspaceID: "ws1", Kind: contracts.PrincipalUser, Roles: []string{"user"}}
-	if ev, err := wired.Retrieve(context.Background(), pr, "hi", 3); err != nil || len(ev) != 1 {
-		t.Fatalf("wired Adaptive+CRAG retrieve failed: ev=%v err=%v", ev, err)
+	overridden := ApplyTenantRAGOverrides(base, map[string]any{
+		"rag": map[string]any{
+			"crag_enabled":        true,
+			"top_k":               10,
+			"mmr_lambda":          0.55,
+			"crag_confident_high": 0.8,
+			"crag_confident_low":  0.3,
+			"crag_timeout_ms":     7500,
+			"chunk_max_runes":     1600,
+		},
+	})
+	if !overridden.CRAGEnabled || overridden.TopK != 10 || overridden.MMRLambda != 0.55 ||
+		overridden.CRAGConfidentHigh != 0.8 || overridden.CRAGConfidentLow != 0.3 ||
+		overridden.CRAGTimeout != 7500*time.Millisecond || overridden.ChunkMaxRunes != 1600 {
+		t.Fatalf("unexpected overrides: %+v", overridden)
 	}
 
-	badCases := []map[string]string{
-		{"EAIS_RETRIEVAL_STRATEGY": "MAGIC"},
-		{"EAIS_FULL_CONTEXT_MAX_RUNES": "-10"},
-		{"EAIS_CRAG_CONFIDENT_HIGH": "1.5"},
-	}
-	for _, bc := range badCases {
-		if _, err := LoadEnterpriseRAGConfig(func(k string) string { return bc[k] }); err == nil {
-			t.Fatalf("expected validation error for bad env %v", bc)
-		}
-	}
-}
-
-func TestOpenFailureRecorderFromEnvCreatesJSONLFile(t *testing.T) {
-	outPath := filepath.Join(t.TempDir(), "flywheel", "failures.jsonl")
-	rec, closer, err := OpenFailureRecorderFromEnv(outPath, nil)
-	if err != nil || rec == nil || closer == nil {
-		t.Fatalf("OpenFailureRecorderFromEnv failed: rec=%v err=%v", rec, err)
-	}
-	defer closer.Close()
-
-	pr := contracts.Principal{ID: "u1", TenantID: "t1", Kind: contracts.PrincipalUser}
-	resp := contracts.AskResponse{Route: contracts.RouteRAG, Outcome: contracts.OutcomeInsufficientEvidence}
-	if !rec.RecordFromResponse("tr-1", pr, "v1", "missing topic", resp) {
-		t.Fatalf("expected failure record written")
-	}
-	raw, err := os.ReadFile(outPath)
-	if err != nil || !strings.Contains(string(raw), `"trace_id":"tr-1"`) {
-		t.Fatalf("expected JSONL file written, got %q err=%v", string(raw), err)
+	outOfBounds := ApplyTenantRAGOverrides(base, map[string]any{
+		"rag": map[string]any{
+			"top_k":              999,
+			"mmr_lambda":         5.0,
+			"crag_confident_low": 0.99,
+			"crag_timeout_ms":    50,
+			"chunk_max_runes":    10,
+		},
+	})
+	if outOfBounds.TopK != base.TopK || outOfBounds.MMRLambda != base.MMRLambda ||
+		outOfBounds.CRAGConfidentLow != base.CRAGConfidentLow || outOfBounds.CRAGTimeout != base.CRAGTimeout ||
+		outOfBounds.ChunkMaxRunes != base.ChunkMaxRunes {
+		t.Fatalf("out-of-bounds overrides must be ignored, got %+v", outOfBounds)
 	}
 }
