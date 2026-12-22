@@ -1,6 +1,7 @@
 package metrics
 
 import (
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -60,5 +61,60 @@ func TestTenantRegistryAndPrometheusEscape(t *testing.T) {
 	}
 	if !strings.Contains(prom, `outcome="ERR\"1"`) {
 		t.Fatalf("expected escaped quote in Prometheus outcome label, got:\n%s", prom)
+	}
+}
+
+func TestMetricsEdgeBranchesAndFormatPrometheusAll(t *testing.T) {
+	var nilAgg *Aggregator
+	nilAgg.Record("OK", time.Millisecond, false)
+	if snap := nilAgg.Snapshot(); snap.TotalRequests != 0 || snap.ByOutcome == nil {
+		t.Fatalf("nil Aggregator snapshot mismatch: %+v", snap)
+	}
+
+	agg := NewAggregator(0)
+	agg.Record("NEG", -5*time.Millisecond, true)
+	if snap := agg.Snapshot(); snap.P50LatencyMs != 0 || snap.ErrorRate != 1 {
+		t.Fatalf("negative latency should clamp to 0: %+v", snap)
+	}
+
+	if got := percentile(nil, 0.5); got != 0 {
+		t.Fatalf("empty percentile=%v want 0", got)
+	}
+	if got := percentile([]float64{10, 20, 30}, 0); got != 10 {
+		t.Fatalf("p<=0 got %v want 10", got)
+	}
+	if got := percentile([]float64{10, 20, 30}, 1.5); got != 30 {
+		t.Fatalf("p>=1 got %v want 30", got)
+	}
+
+	var nilReg *TenantRegistry
+	nilReg.Record("t1", "OK", time.Millisecond, false)
+	if len(nilReg.SnapshotAll()) != 0 || nilReg.Snapshot("t1").TotalRequests != 0 {
+		t.Fatal("nil TenantRegistry must return empty snapshots")
+	}
+
+	reg := NewTenantRegistry(0)
+	reg.Record("", "OK", time.Millisecond, false)
+	if reg.Snapshot("missing").TotalRequests != 0 {
+		t.Fatal("missing tenant must return zero snapshot")
+	}
+	reg.Record("t-b", "RESOLVED", 20*time.Millisecond, false)
+	reg.Record("t-a", "BLOCKED", 10*time.Millisecond, true)
+	all := reg.SnapshotAll()
+	if len(all) != 2 || all["t-a"].ErrorCount != 1 || all["t-b"].TotalRequests != 1 {
+		t.Fatalf("SnapshotAll mismatch: %+v", all)
+	}
+	promAll := FormatPrometheusAll(all)
+	if !strings.Contains(promAll, `eais_requests_total{tenant="t-a"} 1`) ||
+		!strings.Contains(promAll, `eais_outcomes_total{tenant="t-b",outcome="RESOLVED"} 1`) {
+		t.Fatalf("unexpected FormatPrometheusAll:\n%s", promAll)
+	}
+
+	capReg := NewTenantRegistry(2)
+	for i := 0; i < maxTrackedTenants+5; i++ {
+		capReg.Record(fmt.Sprintf("tenant-%04d", i), "OK", time.Millisecond, false)
+	}
+	if got := len(capReg.SnapshotAll()); got != maxTrackedTenants {
+		t.Fatalf("expected tenant cap %d, got %d", maxTrackedTenants, got)
 	}
 }

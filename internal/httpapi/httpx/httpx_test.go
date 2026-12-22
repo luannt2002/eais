@@ -2,10 +2,12 @@ package httpx
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/luannt2002/eais/core/contracts"
 )
@@ -94,4 +96,57 @@ func TestDecodeJSONBodyAndFaultHelpers(t *testing.T) {
 	if got := PublicFault("infra:ratelimit"); got != "infra" {
 		t.Fatalf("unexpected PublicFault: %q", got)
 	}
+}
+
+type errReader struct{}
+
+func (errReader) Read([]byte) (int, error) { return 0, errors.New("boom") }
+
+func TestHTTPXDecodeEdgeBranchesAndStatusWriterDefault200(t *testing.T) {
+	type payload struct {
+		Text string `json:"text"`
+	}
+	var p payload
+
+	if err := DecodeJSONBody(strings.NewReader(`{broken`), 64, &p); err == nil {
+		t.Fatal("expected malformed JSON error")
+	}
+
+	reqEmpty := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(""))
+	reqEmpty.Header.Set("Content-Type", "application/json")
+	if status, err := DecodeStrict(httptest.NewRecorder(), reqEmpty, &p, "text", 64); status != http.StatusBadRequest || err == nil {
+		t.Fatalf("expected 400 on empty body, got status=%d err=%v", status, err)
+	}
+
+	reqUnknown := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"extra":"x"}`))
+	reqUnknown.Header.Set("Content-Type", "application/json")
+	if status, err := DecodeStrict(httptest.NewRecorder(), reqUnknown, &p, "text", 64); status != http.StatusBadRequest || err == nil || !strings.Contains(err.Error(), "extra") {
+		t.Fatalf("expected 400 on unknown field, got status=%d err=%v", status, err)
+	}
+
+	reqBadJSON := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"text":`))
+	reqBadJSON.Header.Set("Content-Type", "application/json")
+	if status, err := DecodeStrict(httptest.NewRecorder(), reqBadJSON, &p, "text", 64); status != http.StatusBadRequest || err == nil {
+		t.Fatalf("expected 400 on truncated JSON, got status=%d err=%v", status, err)
+	}
+
+	reqTrail := httptest.NewRequest(http.MethodPost, "/", strings.NewReader(`{"text":"a"} {"text":"b"}`))
+	reqTrail.Header.Set("Content-Type", "application/json")
+	if status, err := DecodeStrict(httptest.NewRecorder(), reqTrail, &p, "text", 64); status != http.StatusBadRequest || err == nil {
+		t.Fatalf("expected 400 on trailing token, got status=%d err=%v", status, err)
+	}
+
+	reqReadErr := httptest.NewRequest(http.MethodPost, "/", errReader{})
+	reqReadErr.Header.Set("Content-Type", "application/json")
+	if status, err := DecodeStrict(httptest.NewRecorder(), reqReadErr, &p, "text", 64); status != http.StatusBadRequest || err == nil {
+		t.Fatalf("expected 400 on body read error, got status=%d err=%v", status, err)
+	}
+
+	rec := httptest.NewRecorder()
+	sw := &StatusWriter{ResponseWriter: rec}
+	_, _ = sw.Write([]byte("ok"))
+	if sw.Status != http.StatusOK {
+		t.Fatalf("implicit Write must set Status=200, got %d", sw.Status)
+	}
+	Deadline(rec, time.Second)
 }

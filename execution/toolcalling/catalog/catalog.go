@@ -4,7 +4,6 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"regexp"
 	"strings"
 )
 
@@ -24,8 +23,6 @@ var (
 	ErrInUse         = errors.New("catalog: template is still bound to tenants")
 	ErrNotFound      = errors.New("catalog: template or binding not found")
 )
-
-var snakeNameRe = regexp.MustCompile(`^[a-z][a-z0-9_]{0,99}$`)
 
 type Template struct {
 	Name        string         `json:"name"`
@@ -56,7 +53,17 @@ var kindValidators = map[ToolKind]configValidator{
 }
 
 func ValidName(name string) bool {
-	return snakeNameRe.MatchString(strings.TrimSpace(name))
+	s := strings.TrimSpace(name)
+	if len(s) == 0 || len(s) > 100 || s[0] < 'a' || s[0] > 'z' {
+		return false
+	}
+	for i := 1; i < len(s); i++ {
+		c := s[i]
+		if !((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_') {
+			return false
+		}
+	}
+	return true
 }
 
 func ValidKind(kind ToolKind) bool {
