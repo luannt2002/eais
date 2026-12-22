@@ -28,3 +28,29 @@ func TestTablePrefixValidation(t *testing.T) {
 		}
 	}
 }
+
+func TestValidateAgentKeyScopesRejectsWildcardAndEmpty(t *testing.T) {
+	got, err := validateAgentKeyScopes([]string{"documents.read", "sql.read", "documents.read"})
+	if err != nil {
+		t.Fatalf("valid scopes rejected: %v", err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("expected 2 deduplicated scopes, got %v", got)
+	}
+	for _, tc := range []struct {
+		name   string
+		scopes []string
+	}{
+		{"empty", nil},
+		{"blank only", []string{" ", ""}},
+		{"wildcard star", []string{"*"}},
+		{"prefix wildcard", []string{"sql.*"}},
+		{"mixed wildcard", []string{"documents.read", "*"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if _, err := validateAgentKeyScopes(tc.scopes); err == nil {
+				t.Fatalf("expected error for scopes %v", tc.scopes)
+			}
+		})
+	}
+}

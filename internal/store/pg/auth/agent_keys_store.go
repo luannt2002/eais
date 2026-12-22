@@ -31,6 +31,19 @@ func hashAgentKey(raw string) string {
 	return hex.EncodeToString(sum[:])
 }
 
+func validateAgentKeyScopes(scopes []string) ([]string, error) {
+	normScopes := contracts.NormalizeScopes(scopes)
+	if len(normScopes) == 0 {
+		return nil, contracts.Errorf(contracts.FaultInput, "cần ít nhất 1 quyền (scopes) hợp lệ")
+	}
+	for _, sc := range normScopes {
+		if sc == "*" || strings.Contains(sc, "*") {
+			return nil, contracts.Errorf(contracts.FaultPolicy, "cấm cấp quyền wildcard '*' cho khóa Agent")
+		}
+	}
+	return normScopes, nil
+}
+
 func (s *AuthRepo) CreateAgentKey(ctx context.Context, tenantID contracts.TenantID, ownerSub, name string, scopes []string) (CreatedAgentKey, error) {
 	if s == nil || !s.db.Ready() {
 		return CreatedAgentKey{}, fmt.Errorf("pgstore: store is not initialized")
@@ -39,14 +52,9 @@ func (s *AuthRepo) CreateAgentKey(ctx context.Context, tenantID contracts.Tenant
 	if cleanName == "" {
 		return CreatedAgentKey{}, contracts.Errorf(contracts.FaultInput, "tên khóa Agent không được rỗng")
 	}
-	normScopes := contracts.NormalizeScopes(scopes)
-	if len(normScopes) == 0 {
-		return CreatedAgentKey{}, contracts.Errorf(contracts.FaultInput, "cần ít nhất 1 quyền (scopes) hợp lệ")
-	}
-	for _, sc := range normScopes {
-		if sc == "*" || strings.Contains(sc, "*") {
-			return CreatedAgentKey{}, contracts.Errorf(contracts.FaultPolicy, "cấm cấp quyền wildcard '*' cho khóa Agent")
-		}
+	normScopes, err := validateAgentKeyScopes(scopes)
+	if err != nil {
+		return CreatedAgentKey{}, err
 	}
 	buf := make([]byte, 32)
 	if _, err := rand.Read(buf); err != nil {
@@ -156,9 +164,9 @@ func (s *AuthRepo) CreateScopedAgentKey(ctx context.Context, tenantID contracts.
 	if cleanName == "" {
 		return CreatedAgentKey{}, contracts.Errorf(contracts.FaultInput, "tên khóa API không được rỗng")
 	}
-	normScopes := contracts.NormalizeScopes(scopes)
-	if len(normScopes) == 0 {
-		return CreatedAgentKey{}, contracts.Errorf(contracts.FaultInput, "cần ít nhất 1 quyền (scopes) hợp lệ")
+	normScopes, err := validateAgentKeyScopes(scopes)
+	if err != nil {
+		return CreatedAgentKey{}, err
 	}
 	buf := make([]byte, 32)
 	if _, err := rand.Read(buf); err != nil {

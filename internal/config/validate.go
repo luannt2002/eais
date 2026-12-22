@@ -12,6 +12,12 @@ func (c Config) Validate() error {
 	if c.PG.MinConns > c.PG.MaxConns {
 		return fmt.Errorf("EAIS_PG_MIN_CONNS (%d) cannot exceed EAIS_PG_MAX_CONNS (%d)", c.PG.MinConns, c.PG.MaxConns)
 	}
+	if _, _, err := net.SplitHostPort(c.HTTP.ListenAddr); err != nil {
+		return fmt.Errorf("EAIS_LISTEN (%q): invalid host:port: %w", c.HTTP.ListenAddr, err)
+	}
+	if c.HTTP.ReadHeaderTimeout > c.HTTP.ReadTimeout {
+		return fmt.Errorf("EAIS_HTTP_READ_HEADER_TIMEOUT_SECONDS (%s) cannot exceed EAIS_HTTP_READ_TIMEOUT_SECONDS (%s)", c.HTTP.ReadHeaderTimeout, c.HTTP.ReadTimeout)
+	}
 	if c.HTTP.OpsListenAddr != "" {
 		if _, _, err := net.SplitHostPort(c.HTTP.OpsListenAddr); err != nil {
 			return fmt.Errorf("EAIS_OPS_LISTEN (%q): invalid host:port: %w", c.HTTP.OpsListenAddr, err)

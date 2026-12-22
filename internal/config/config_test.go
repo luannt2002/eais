@@ -89,6 +89,8 @@ func TestLoadFailFastOnInvalidValues(t *testing.T) {
 		{"weak byok kek", map[string]string{"EAIS_BYOK_KEK": "short"}, "EAIS_BYOK_KEK"},
 		{"weak sso signing key", map[string]string{"EAIS_SSO_SIGNING_KEY": "short"}, "EAIS_SSO_SIGNING_KEY"},
 		{"bad ops listen", map[string]string{"EAIS_OPS_LISTEN": "invalid-addr"}, "EAIS_OPS_LISTEN"},
+		{"bad listen addr", map[string]string{"EAIS_LISTEN": "invalid-addr"}, "EAIS_LISTEN"},
+		{"read header exceeds read timeout", map[string]string{"EAIS_HTTP_READ_HEADER_TIMEOUT_SECONDS": "30", "EAIS_HTTP_READ_TIMEOUT_SECONDS": "10"}, "EAIS_HTTP_READ_HEADER_TIMEOUT_SECONDS"},
 		{"ops listen collides with listen", map[string]string{"EAIS_LISTEN": ":8080", "EAIS_OPS_LISTEN": ":8080"}, "EAIS_OPS_LISTEN"},
 		{"bad env enum", map[string]string{"EAIS_ENV": "mars"}, "EAIS_ENV"},
 		{"bad brief turns", map[string]string{"EAIS_BRIEF_HISTORY_TURNS": "-1"}, "EAIS_BRIEF_HISTORY_TURNS"},

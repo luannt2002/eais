@@ -101,7 +101,8 @@ func Serve(parent context.Context, cfg runtime.Config, opts ServeOptions, stdout
 			}
 		}
 		if len(opts.StaticPrincipals) > 0 {
-			srv.withDelegation(del, wrapAgentKeyAuth(st, jwtAuth))
+			srv.withDelegation(del, jwtAuth)
+			srv.authenticator = wrapAgentKeyAuth(st, srv.authenticator)
 		} else {
 			srv.authenticator = wrapAgentKeyAuth(st, jwtAuth)
 			srv.delegation = del

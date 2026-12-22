@@ -183,7 +183,10 @@ func (s *server) authRevokeSubjectSessions(w http.ResponseWriter, r *http.Reques
 		writeJSON(w, contracts.HTTPStatus(err), errBody{Error: msg, Fault: publicFault(fault)})
 		return
 	}
-	s.revokedBefore.Store(string(pr.TenantID)+"\x00"+sub, at)
+	s.revokedBefore.Store(string(pr.TenantID)+"\x00"+sub, revocationCacheEntry{
+		at:        at,
+		expiresAt: time.Now().Add(revocationCacheTTL),
+	})
 	s.recordAudit(r.Context(), pr.TenantID, "sess-rev-"+sub, "auth.sessions_revoke", map[string]any{
 		"actor":      pr.ID,
 		"subject":    sub,
