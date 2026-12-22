@@ -3,6 +3,7 @@ services:
   pg:
     image: pgvector/pgvector:pg17
     restart: unless-stopped
+    mem_limit: 2g
     environment:
       POSTGRES_DB: ${EAIS_PG_DB:-eais}
       POSTGRES_USER: ${EAIS_PG_USER:-postgres}
@@ -24,6 +25,9 @@ services:
     depends_on:
       pg:
         condition: service_healthy
+    env_file:
+      - path: .env.prod
+        required: false
     environment:
       EAIS_PG_ADMIN_DSN: ${EAIS_PG_ADMIN_DSN:?set EAIS_PG_ADMIN_DSN}
 
@@ -33,20 +37,36 @@ services:
       dockerfile: Dockerfile
     command: ["serve"]
     restart: unless-stopped
+    mem_limit: 2g
+    cpus: "2.0"
     depends_on:
       pg:
         condition: service_healthy
       migrate:
         condition: service_completed_successfully
+    env_file:
+      - path: .env.prod
+        required: false
     environment:
       EAIS_ENV: "prod"
+      GOMEMLIMIT: "${GOMEMLIMIT:-1600MiB}"
       EAIS_PLATFORM_ADMINS: ${EAIS_PLATFORM_ADMINS:?set EAIS_PLATFORM_ADMINS}
       EAIS_LISTEN: ":8080"
       EAIS_OPS_LISTEN: "${EAIS_OPS_LISTEN:-:9090}"
-      EAIS_DISTRIBUTED_RATELIMIT: "${EAIS_DISTRIBUTED_RATELIMIT:-true}"
+      EAIS_TRUSTED_PROXIES: ${EAIS_TRUSTED_PROXIES:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
       EAIS_PG_DSN: ${EAIS_PG_DSN:?set EAIS_PG_DSN}
       EAIS_SSO_SIGNING_KEY: ${EAIS_SSO_SIGNING_KEY:?set EAIS_SSO_SIGNING_KEY}
-      EAIS_TRUSTED_PROXIES: ${EAIS_TRUSTED_PROXIES:-10.0.0.0/8,172.16.0.0/12,192.168.0.0/16}
+      EAIS_CONFIRM_TOKEN_SECRET: ${EAIS_CONFIRM_TOKEN_SECRET:?set EAIS_CONFIRM_TOKEN_SECRET}
+      EAIS_BYOK_KEK: ${EAIS_BYOK_KEK:?set EAIS_BYOK_KEK}
+      EAIS_ASK_TIMEOUT_SECONDS: "${EAIS_ASK_TIMEOUT_SECONDS:-120}"
+      EAIS_SHUTDOWN_GRACE_SECONDS: "${EAIS_SHUTDOWN_GRACE_SECONDS:-30}"
+      EAIS_MAX_ASK_MEDIA_BYTES: "${EAIS_MAX_ASK_MEDIA_BYTES:-16777216}"
+      EAIS_MAX_ASK_MEDIA_CONCURRENCY: "${EAIS_MAX_ASK_MEDIA_CONCURRENCY:-4}"
+      EAIS_DISTRIBUTED_RATELIMIT: "${EAIS_DISTRIBUTED_RATELIMIT:-false}"
+      EAIS_QUOTA_FAIL_CLOSED: "${EAIS_QUOTA_FAIL_CLOSED:-false}"
+      EAIS_MULTI_POD: "${EAIS_MULTI_POD:-false}"
+      EAIS_REQUIRE_PDFTOTEXT: "${EAIS_REQUIRE_PDFTOTEXT:-true}"
+      EAIS_QA_CONTROLS: "false"
       EAIS_ENABLE_PLUGINS: "${EAIS_ENABLE_PLUGINS:-none}"
       EAIS_ENABLE_EVAL_API: "${EAIS_ENABLE_EVAL_API:-false}"
     ports:
