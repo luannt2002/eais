@@ -44,6 +44,10 @@ type StructuredQueryExecutor interface {
 	TryStructuredQuery(ctx context.Context, pr contracts.Principal, sessionID, question string) (handled bool, answer string, err error)
 }
 
+type StructuredQueryMatcher interface {
+	ShouldPreferStructuredQuery(ctx context.Context, pr contracts.Principal, question string) bool
+}
+
 type Deps struct {
 	Directory       entityresolution.Directory
 	Facts           sourceoftruth.Store

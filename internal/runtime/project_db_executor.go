@@ -147,6 +147,22 @@ func hasSQLReadScope(pr contracts.Principal) bool {
 	return false
 }
 
+func (e *ProjectDBExecutor) ShouldPreferStructuredQuery(ctx context.Context, pr contracts.Principal, question string) bool {
+	if e == nil || e.st == nil || strings.TrimSpace(question) == "" || !hasSQLReadScope(pr) {
+		return false
+	}
+	pack, ok, err := e.st.GetSQLPack(ctx, pr.TenantID, pr.WorkspaceID)
+	if err != nil || !ok || len(pack.AllowedTables) == 0 {
+		return false
+	}
+	stored, _ := e.st.ListSQLTemplates(ctx, pr.TenantID, pr.WorkspaceID)
+	templates := make([]nl2sql.SQLReportTemplate, 0, len(stored)+len(pack.SQLTemplates))
+	templates = append(templates, stored...)
+	templates = append(templates, pack.SQLTemplates...)
+	_, matched := nl2sql.MatchTemplateForQuestion(templates, question)
+	return matched
+}
+
 func (e *ProjectDBExecutor) TryStructuredQuery(ctx context.Context, pr contracts.Principal, sessionID, question string) (bool, string, error) {
 	if e == nil || e.st == nil || strings.TrimSpace(question) == "" || !hasSQLReadScope(pr) {
 		return false, "", nil

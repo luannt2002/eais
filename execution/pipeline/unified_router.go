@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/luannt2002/eais/core/contracts"
+	"github.com/luannt2002/eais/intelligence/intent"
 	"github.com/luannt2002/eais/observability/traces"
 	"github.com/luannt2002/eais/pkg/guardrails"
 	"github.com/luannt2002/eais/reliability/validation"
@@ -12,7 +13,7 @@ import (
 
 const structuredQueryStepName = "structured_query"
 
-func (a *Ask) applyUnifiedRoute(plan *contracts.RoutePlan, mediaCount int) {
+func (a *Ask) applyUnifiedRoute(ctx context.Context, pr contracts.Principal, plan *contracts.RoutePlan, cls intent.Result, question string, mediaCount int) {
 	if plan == nil {
 		return
 	}
@@ -26,6 +27,18 @@ func (a *Ask) applyUnifiedRoute(plan *contracts.RoutePlan, mediaCount int) {
 		}
 		plan.Reason = "định tuyến S4 hợp nhất: không gian tài liệu thuần, chuyển sang truy hồi tri thức RAG"
 		return
+	}
+	if !a.DocsOnly && mediaCount == 0 && a.Deps.StructuredQuery != nil && plan.Route == contracts.RouteRAG && cls.Intent.Rule == "intent:fallback" {
+		if matcher, ok := a.Deps.StructuredQuery.(StructuredQueryMatcher); ok && matcher.ShouldPreferStructuredQuery(ctx, pr, question) {
+			plan.Route = contracts.RouteSQLQuery
+			plan.Outcome = ""
+			plan.Template = ""
+			plan.Steps = []contracts.Step{
+				{Kind: contracts.StepTool, Name: structuredQueryStepName},
+			}
+			plan.Reason = "định tuyến S4 hợp nhất: ưu tiên mẫu truy vấn dữ liệu cấu trúc (Template-First) trước fallback RAG"
+			return
+		}
 	}
 	if mediaCount > 0 && a.Deps.Knowledge != nil && plan.Route == contracts.RouteReject && plan.Outcome == contracts.OutcomeOutOfScope {
 		plan.Route = contracts.RouteRAG

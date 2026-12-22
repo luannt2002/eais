@@ -90,7 +90,7 @@ func (a *Ask) routeWithLineage(ctx context.Context, tr *traces.Trace, pr contrac
 	}
 	plan, _ := traces.Measure(tr, "route", func() (contracts.RoutePlan, error) {
 		p := router.Route(a.RT.Intents, cls, in, pr, a.RT.Policy, a.RT.Router, lineage)
-		a.applyUnifiedRoute(&p, mediaCount)
+		a.applyUnifiedRoute(ctx, pr, &p, cls, in.Raw, mediaCount)
 		return p, nil
 	})
 	if fl.Enabled() {
