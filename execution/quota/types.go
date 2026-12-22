@@ -9,6 +9,7 @@ type ConsumeDecision struct {
 }
 
 type QuotaConfig struct {
-	MonthlyQuota int64
-	OveragePrice int64
+	MonthlyQuota    int64
+	OveragePrice    int64
+	DailyTokenLimit int64
 }

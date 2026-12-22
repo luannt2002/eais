@@ -338,6 +338,7 @@ func (s *server) persist(ctx context.Context, pr contracts.Principal, rec traces
 			"lỗi", msg,
 		)
 	}
+	s.recordTenantTokenUsage(sctx, pr, int64(u.Tokens.InputTokens+u.Tokens.OutputTokens))
 	return nil
 }
 

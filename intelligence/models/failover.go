@@ -89,6 +89,25 @@ type FailoverGateway struct {
 	BYOKStrict bool
 }
 
+func backendAttemptContext(parent context.Context, idx, total int) (context.Context, context.CancelFunc) {
+	if idx >= total-1 {
+		return parent, func() {}
+	}
+	deadline, ok := parent.Deadline()
+	if !ok {
+		return parent, func() {}
+	}
+	rem := time.Until(deadline)
+	if rem <= 50*time.Millisecond {
+		return parent, func() {}
+	}
+	slice := rem * 60 / 100
+	if slice < 25*time.Millisecond {
+		slice = 25 * time.Millisecond
+	}
+	return context.WithTimeout(parent, slice)
+}
+
 func (f *FailoverGateway) Name() string {
 	if f == nil || len(f.Backends) == 0 {
 		return ""
@@ -112,8 +131,11 @@ func (f *FailoverGateway) Generate(ctx context.Context, req Request) (contracts.
 		if b.Gateway == nil {
 			continue
 		}
+		attemptCtx, attemptCancel := backendAttemptContext(ctx, i, len(order))
 		t0 := time.Now()
-		draft, err := b.Gateway.Generate(ctx, req)
+		draft, err := b.Gateway.Generate(attemptCtx, req)
+		attemptTimedOut := attemptCtx.Err() != nil && ctx.Err() == nil
+		attemptCancel()
 		if err == nil {
 			if f.Breaker != nil {
 				f.Breaker.Reset(b.Provider)
@@ -130,7 +152,7 @@ func (f *FailoverGateway) Generate(ctx context.Context, req Request) (contracts.
 		if ctx.Err() != nil {
 			return contracts.Draft{}, err
 		}
-		if !isGatewayOutage(err) {
+		if !attemptTimedOut && !isGatewayOutage(err) {
 			return contracts.Draft{}, err
 		}
 		if f.Breaker != nil {
