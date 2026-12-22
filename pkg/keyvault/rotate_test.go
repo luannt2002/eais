@@ -39,4 +39,24 @@ func TestKeyRingReEncryptRotatesMasterKeyZeroDowntime(t *testing.T) {
 	if err != nil || plain != "sk-live-secret-value" {
 		t.Fatalf("decrypt after dropping v1 failed: plain=%q err=%v", plain, err)
 	}
+
+	unchanged, rotatedAgain, err := ringV2Only.ReEncrypt(ctV2, aad)
+	if err != nil || rotatedAgain || unchanged != ctV2 {
+		t.Fatalf("already-active ciphertext should not rotate: rotated=%v err=%v", rotatedAgain, err)
+	}
+	if _, _, err := ringV2Only.ReEncrypt(ctV2, BuildAAD("other", "p", "c")); err == nil {
+		t.Fatal("ReEncrypt with wrong AAD on active version must fail")
+	}
+	if _, _, err := ringV2Only.ReEncrypt(ctV1, aad); err == nil {
+		t.Fatal("ReEncrypt with retired unknown version must fail")
+	}
+	var nilRing *KeyRing
+	if _, _, err := nilRing.ReEncrypt(ctV2, aad); err == nil {
+		t.Fatal("nil KeyRing.ReEncrypt must fail")
+	}
+	for _, bad := range []string{"", "x1:abc", "v1", "v0:abc", "v-1:abc", "vabc:def"} {
+		if _, ok := CiphertextVersion(bad); ok {
+			t.Errorf("CiphertextVersion(%q) must return false", bad)
+		}
+	}
 }
