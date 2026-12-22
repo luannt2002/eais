@@ -45,3 +45,19 @@ func TestFailoverGatewaySlicesTimeoutBudgetForFallback(t *testing.T) {
 		t.Fatal("expected primary circuit breaker to trip after slice timeout")
 	}
 }
+
+func TestBackendAttemptContextCapsPrimaryAt30s(t *testing.T) {
+	parent, cancel := context.WithTimeout(context.Background(), 120*time.Second)
+	defer cancel()
+
+	attemptCtx, attemptCancel := backendAttemptContext(parent, 0, 2)
+	defer attemptCancel()
+	dl, ok := attemptCtx.Deadline()
+	if !ok {
+		t.Fatal("expected deadline on primary attempt context")
+	}
+	rem := time.Until(dl)
+	if rem > 31*time.Second || rem < 28*time.Second {
+		t.Fatalf("expected primary attempt timeout capped near 30s (not 72s), got %s", rem)
+	}
+}

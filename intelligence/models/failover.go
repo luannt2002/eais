@@ -89,6 +89,8 @@ type FailoverGateway struct {
 	BYOKStrict bool
 }
 
+const maxPrimaryAttemptTimeout = 30 * time.Second
+
 func backendAttemptContext(parent context.Context, idx, total int) (context.Context, context.CancelFunc) {
 	if idx >= total-1 {
 		return parent, func() {}
@@ -102,6 +104,9 @@ func backendAttemptContext(parent context.Context, idx, total int) (context.Cont
 		return parent, func() {}
 	}
 	slice := rem * 60 / 100
+	if slice > maxPrimaryAttemptTimeout {
+		slice = maxPrimaryAttemptTimeout
+	}
 	if slice < 25*time.Millisecond {
 		slice = 25 * time.Millisecond
 	}

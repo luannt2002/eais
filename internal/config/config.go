@@ -158,7 +158,7 @@ func loadHTTP(getenv func(string) string, h *HTTPConfig) error {
 	if h.MaxAskMediaConcurrency, err = ParseInt(getenv, "EAIS_MAX_ASK_MEDIA_CONCURRENCY", 4, 1, 64); err != nil {
 		return err
 	}
-	maxMedia, err := ParseInt(getenv, "EAIS_MAX_ASK_MEDIA_BYTES", 0, 0, 64<<20)
+	maxMedia, err := ParseInt(getenv, "EAIS_MAX_ASK_MEDIA_BYTES", 16<<20, 64<<10, 64<<20)
 	if err != nil {
 		return err
 	}

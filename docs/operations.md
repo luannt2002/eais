@@ -130,3 +130,9 @@ docker compose -f deploy/docker-compose.prod.yml up -d
 1. Kiểm tra `GET /readyz` trả `200 OK`.
 2. Nạp `scripts/uat/pilot_demo_pack.json` qua API quản trị SQL Pack của tenant (`POST /v1/tools/sql/pack`).
 3. Hỏi lặp lại câu thống kê khớp template (ví dụ doanh thu hoặc công nợ quá hạn theo chi nhánh) để xác nhận hit cache kết quả (`<10ms`, `0` token LLM) và tự động cô lập dữ liệu khi đổi `branch_id`.
+
+## Sizing & Khuyến nghị triển khai v1 Pilot
+
+- **Mô hình Pod v1 Pilot:** Chạy **1 Active Pod + 1 Cold Standby** (`EAIS_MULTI_POD=false`), dùng chung PostgreSQL 17 (`eais_app` non-superuser, không có `BYPASSRLS`). Khi scale N-pod (`EAIS_MULTI_POD=true`), preflight sẽ khóa cứng yêu cầu PostgreSQL backing cho `ConfirmToken` và `IngestJobs`.
+- **Trần Media & RAM Container:** Mặc định `EAIS_MAX_ASK_MEDIA_BYTES=16777216` (`16MB`) và `EAIS_MAX_ASK_MEDIA_CONCURRENCY=4`. Lưu ý khi Go đọc JSON + giải mã Base64, bộ nhớ đỉnh thực tế tăng **3×–5×** (buffer body + chuỗi Base64 + mảng byte giải mã + GC), tương đương **~200–320MB peak RAM** cho 4 request media đồng thời — đặt memory limit container tối thiểu **1–2GB**.
+- **Quota & Failover:** `DailyTokenLimit` mặc định chạy **fail-open** khi PG lỗi (`EAIS_QUOTA_FAIL_CLOSED=false`, có `askLimiter` cục bộ và cảnh báo log làm phanh tạm; bật `true` cho tier free/untrusted). `FailoverGateway` giới hạn thời gian chờ Primary tối đa `min(60% budget còn lại, 30s)` trước khi chuyển sang Fallback.
