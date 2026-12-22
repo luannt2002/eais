@@ -5,6 +5,7 @@ import (
 	"os"
 
 	"github.com/luannt2002/eais/core/policy"
+	"github.com/luannt2002/eais/internal/config"
 	"github.com/luannt2002/eais/internal/httpapi/middleware"
 	"github.com/luannt2002/eais/pkg/httpsec"
 )
@@ -88,11 +89,13 @@ func (s *server) registerQueryRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/ask/stream", s.authed(s.limitPrincipal(s.askLimiter, s.askStream)))
 	mux.HandleFunc("POST /v1/evidence", s.authed(s.limitPrincipal(s.askLimiter, s.evidence)))
 	mux.HandleFunc("POST /v1/mcp", s.authed(s.limitPrincipal(s.askLimiter, s.mcpPost)))
-	mux.HandleFunc("POST /v1/eval/grade", s.authed(s.limitPrincipal(s.askLimiter, s.evalGrade)))
-	mux.HandleFunc("GET /v1/eval/readiness", s.authed(s.evalReadiness))
-	mux.HandleFunc("POST /v1/eval/redteam", s.adminOnly(s.limitPrincipal(s.askLimiter, s.evalRedTeamRun)))
-	mux.HandleFunc("POST /v1/eval/mcnemar", s.authed(s.evalMcNemarPost))
-	mux.HandleFunc("POST /v1/eval/compare", s.adminOnly(s.limitPrincipal(s.askLimiter, s.evalComparePost)))
+	if s.features.EnableEvalAPI {
+		mux.HandleFunc("POST /v1/eval/grade", s.authed(s.limitPrincipal(s.askLimiter, s.evalGrade)))
+		mux.HandleFunc("GET /v1/eval/readiness", s.authed(s.evalReadiness))
+		mux.HandleFunc("POST /v1/eval/redteam", s.adminOnly(s.limitPrincipal(s.askLimiter, s.evalRedTeamRun)))
+		mux.HandleFunc("POST /v1/eval/mcnemar", s.authed(s.evalMcNemarPost))
+		mux.HandleFunc("POST /v1/eval/compare", s.adminOnly(s.limitPrincipal(s.askLimiter, s.evalComparePost)))
+	}
 	mux.HandleFunc("GET /v1/channels/status", s.authed(s.channelsStatusGet))
 	mux.HandleFunc("GET /v1/channels/config", s.authed(s.channelsConfigGet))
 	mux.HandleFunc("PUT /v1/channels/config", s.adminOnly(s.channelsConfigPut))
@@ -161,7 +164,9 @@ func (s *server) registerGovernanceRoutes(mux *http.ServeMux) {
 }
 
 func (s *server) registerCommandRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("GET /v1/commands", s.authed(s.commandsList))
+	if s.features.PluginEnabled(config.PluginDiscrepancy) {
+		mux.HandleFunc("GET /v1/commands", s.authed(s.commandsList))
+	}
 	mux.HandleFunc("GET /v1/tools/templates", s.authed(s.toolTemplatesList))
 	mux.HandleFunc("POST /v1/tools/templates", s.adminOnly(s.toolTemplatesUpsert))
 	mux.HandleFunc("POST /v1/tools/templates/{name}/test", s.adminOnly(s.toolTemplatesTest))
@@ -182,15 +187,19 @@ func (s *server) registerCommandRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/tools/sql/connection", s.adminOnly(s.toolSQLConnectionSave))
 	mux.HandleFunc("DELETE /v1/tools/sql/connection", s.adminOnly(s.toolSQLConnectionDelete))
 	mux.HandleFunc("POST /v1/tools/sql/write-preview", s.authed(s.limitPrincipal(s.askLimiter, s.toolSQLWritePreview)))
-	mux.HandleFunc("GET /v1/reports/records", s.authed(s.reportsRecordsList))
-	mux.HandleFunc("POST /v1/reports/records/{unit_key}/decide", s.adminOnly(s.reportsRecordDecide))
-	mux.HandleFunc("GET /v1/reports/tickets", s.authed(s.reportsTicketsList))
-	mux.HandleFunc("POST /v1/reports/tickets/{id}/resolve", s.adminOnly(s.reportsTicketResolve))
-	mux.HandleFunc("POST /v1/reports/reconcile", s.adminOnly(s.reportsReconcileRun))
-	mux.HandleFunc("POST /v1/reports/reconcile/batch", s.adminOnly(s.reportsReconcileBatchRun))
-	for _, name := range s.app.Tools.Names() {
-		if p := s.app.Cmds[name]; p != nil {
-			mux.HandleFunc("POST /v1/commands/"+name, s.authed(s.command(p)))
+	if s.features.PluginEnabled(config.PluginReconcile) {
+		mux.HandleFunc("GET /v1/reports/records", s.authed(s.reportsRecordsList))
+		mux.HandleFunc("POST /v1/reports/records/{unit_key}/decide", s.adminOnly(s.reportsRecordDecide))
+		mux.HandleFunc("GET /v1/reports/tickets", s.authed(s.reportsTicketsList))
+		mux.HandleFunc("POST /v1/reports/tickets/{id}/resolve", s.adminOnly(s.reportsTicketResolve))
+		mux.HandleFunc("POST /v1/reports/reconcile", s.adminOnly(s.reportsReconcileRun))
+		mux.HandleFunc("POST /v1/reports/reconcile/batch", s.adminOnly(s.reportsReconcileBatchRun))
+	}
+	if s.features.PluginEnabled(config.PluginDiscrepancy) {
+		for _, name := range s.app.Tools.Names() {
+			if p := s.app.Cmds[name]; p != nil {
+				mux.HandleFunc("POST /v1/commands/"+name, s.authed(s.command(p)))
+			}
 		}
 	}
 }

@@ -3,6 +3,7 @@ package config
 import (
 	"fmt"
 	"os"
+	"strings"
 	"time"
 )
 
@@ -36,6 +37,11 @@ type RateLimitConfig struct {
 	CoalesceWindow time.Duration
 }
 
+const (
+	PluginReconcile   = "reconcile"
+	PluginDiscrepancy = "discrepancy"
+)
+
 type FeatureConfig struct {
 	EnableWorkingBrief bool
 	BriefHistoryTurns  int
@@ -43,6 +49,18 @@ type FeatureConfig struct {
 	QAControls         bool
 	FlowLog            bool
 	HedgeDelay         time.Duration
+	EnabledPlugins     []string
+	EnableEvalAPI      bool
+}
+
+func (f FeatureConfig) PluginEnabled(name string) bool {
+	target := strings.ToLower(strings.TrimSpace(name))
+	for _, p := range f.EnabledPlugins {
+		if strings.EqualFold(p, target) {
+			return true
+		}
+	}
+	return false
 }
 
 type SecretConfig struct {
@@ -193,6 +211,12 @@ func loadFeatures(getenv func(string) string, f *FeatureConfig) error {
 		return err
 	}
 	if f.HedgeDelay, err = ParseDurationMS(getenv, "EAIS_HEDGE_DELAY_MS", 0, 0, 60000); err != nil {
+		return err
+	}
+	if f.EnabledPlugins, err = ParsePluginList(getenv, "EAIS_ENABLE_PLUGINS", []string{PluginReconcile, PluginDiscrepancy}); err != nil {
+		return err
+	}
+	if f.EnableEvalAPI, err = ParseBool(getenv, "EAIS_ENABLE_EVAL_API", true); err != nil {
 		return err
 	}
 	return nil

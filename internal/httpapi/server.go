@@ -63,6 +63,7 @@ type runtimeState struct {
 	jobs           *ingestion.JobRegistry
 	configLocks    *runtime.KeyedMutex
 	coalescer      *middleware.MessageCoalescer
+	features       config.FeatureConfig
 	tenantLockMu   sync.Mutex
 	tenantIngestMu map[contracts.TenantID]*sync.Mutex
 }
@@ -162,6 +163,7 @@ func newServerWithConfig(a *runtime.App, principals map[string]contracts.Princip
 			jobs:          stores.jobs,
 			configLocks:   runtime.NewKeyedMutex(),
 			coalescer:     coalescer,
+			features:      cfg.Features,
 		},
 		cacheState: cacheState{
 			answerCache: newVerifiedAnswerCache(1024),

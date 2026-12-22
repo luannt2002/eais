@@ -35,6 +35,11 @@ func (c Config) Validate() error {
 	if c.Secrets.SSOSigningKey != "" && len(c.Secrets.SSOSigningKey) < minSecretLength {
 		return fmt.Errorf("EAIS_SSO_SIGNING_KEY must be at least %d bytes", minSecretLength)
 	}
+	for _, p := range c.Features.EnabledPlugins {
+		if p != PluginReconcile && p != PluginDiscrepancy {
+			return fmt.Errorf("EAIS_ENABLE_PLUGINS: invalid plugin %q (allowed: reconcile, discrepancy, none)", p)
+		}
+	}
 	return nil
 }
 

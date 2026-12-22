@@ -27,6 +27,12 @@ func TestLoadDefaultsWhenEmpty(t *testing.T) {
 	if cfg.RateLimit.AskRPM != 120 || cfg.RateLimit.LoginRPM != 20 || cfg.RateLimit.Distributed {
 		t.Errorf("unexpected RateLimit defaults: %+v", cfg.RateLimit)
 	}
+	if !cfg.Features.PluginEnabled(PluginReconcile) || !cfg.Features.PluginEnabled(PluginDiscrepancy) {
+		t.Errorf("expected both plugins enabled by default, got %v", cfg.Features.EnabledPlugins)
+	}
+	if !cfg.Features.EnableEvalAPI {
+		t.Error("expected EnableEvalAPI true by default")
+	}
 }
 
 func TestLoadValidExplicitValues(t *testing.T) {
@@ -50,6 +56,8 @@ func TestLoadValidExplicitValues(t *testing.T) {
 		"EAIS_BYOK_KEK":               secret,
 		"EAIS_SSO_SIGNING_KEY":        secret,
 		"EAIS_HEDGE_DELAY_MS":         "150",
+		"EAIS_ENABLE_PLUGINS":         "reconcile",
+		"EAIS_ENABLE_EVAL_API":        "false",
 	}))
 	if err != nil {
 		t.Fatalf("unexpected error: %v", err)
@@ -68,6 +76,9 @@ func TestLoadValidExplicitValues(t *testing.T) {
 	}
 	if !cfg.Features.EnableWorkingBrief || cfg.Features.BriefHistoryTurns != 6 || !cfg.Features.EnableTelemetry {
 		t.Errorf("unexpected Feature config: %+v", cfg.Features)
+	}
+	if !cfg.Features.PluginEnabled(PluginReconcile) || cfg.Features.PluginEnabled(PluginDiscrepancy) || cfg.Features.EnableEvalAPI {
+		t.Errorf("unexpected Feature plugin/eval config: %+v", cfg.Features)
 	}
 }
 
@@ -95,6 +106,11 @@ func TestLoadFailFastOnInvalidValues(t *testing.T) {
 		{"bad env enum", map[string]string{"EAIS_ENV": "mars"}, "EAIS_ENV"},
 		{"bad brief turns", map[string]string{"EAIS_BRIEF_HISTORY_TURNS": "-1"}, "EAIS_BRIEF_HISTORY_TURNS"},
 		{"bad coalesce ms", map[string]string{"EAIS_COALESCE_WINDOW_MS": "abc"}, "EAIS_COALESCE_WINDOW_MS"},
+		{"invalid plugin name", map[string]string{"EAIS_ENABLE_PLUGINS": "unknown"}, "EAIS_ENABLE_PLUGINS"},
+		{"invalid plugin mixed with valid", map[string]string{"EAIS_ENABLE_PLUGINS": "reconcile,bad"}, "EAIS_ENABLE_PLUGINS"},
+		{"none mixed with plugin", map[string]string{"EAIS_ENABLE_PLUGINS": "none,reconcile"}, "EAIS_ENABLE_PLUGINS"},
+		{"empty commas plugin list", map[string]string{"EAIS_ENABLE_PLUGINS": " , "}, "EAIS_ENABLE_PLUGINS"},
+		{"invalid eval api bool", map[string]string{"EAIS_ENABLE_EVAL_API": "maybe"}, "EAIS_ENABLE_EVAL_API"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -106,5 +122,52 @@ func TestLoadFailFastOnInvalidValues(t *testing.T) {
 				t.Fatalf("error %q does not mention %q", err.Error(), tc.want)
 			}
 		})
+	}
+}
+
+func TestLoadFeatureFlagsPluginsAndEval(t *testing.T) {
+	cases := []struct {
+		name            string
+		plugins         string
+		evalAPI         string
+		wantReconcile   bool
+		wantDiscrepancy bool
+		wantEvalAPI     bool
+	}{
+		{"pilot lean mode", "none", "false", false, false, false},
+		{"reconcile only", "reconcile", "false", true, false, false},
+		{"discrepancy only", "discrepancy", "true", false, true, true},
+		{"both case insensitive and dedup", "RECONCILE, discrepancy, reconcile", "true", true, true, true},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			cfg, err := Load(envMap(map[string]string{
+				"EAIS_ENABLE_PLUGINS":  tc.plugins,
+				"EAIS_ENABLE_EVAL_API": tc.evalAPI,
+			}))
+			if err != nil {
+				t.Fatalf("unexpected error: %v", err)
+			}
+			if got := cfg.Features.PluginEnabled(PluginReconcile); got != tc.wantReconcile {
+				t.Errorf("PluginEnabled(reconcile) = %v, want %v", got, tc.wantReconcile)
+			}
+			if got := cfg.Features.PluginEnabled(PluginDiscrepancy); got != tc.wantDiscrepancy {
+				t.Errorf("PluginEnabled(discrepancy) = %v, want %v", got, tc.wantDiscrepancy)
+			}
+			if cfg.Features.EnableEvalAPI != tc.wantEvalAPI {
+				t.Errorf("EnableEvalAPI = %v, want %v", cfg.Features.EnableEvalAPI, tc.wantEvalAPI)
+			}
+		})
+	}
+}
+
+func TestValidateRejectsInvalidPluginInStruct(t *testing.T) {
+	cfg, err := Load(envMap(map[string]string{}))
+	if err != nil {
+		t.Fatalf("unexpected load error: %v", err)
+	}
+	cfg.Features.EnabledPlugins = []string{"nonexistent"}
+	if err := cfg.Validate(); err == nil || !strings.Contains(err.Error(), "EAIS_ENABLE_PLUGINS") {
+		t.Fatalf("expected EAIS_ENABLE_PLUGINS validation error, got %v", err)
 	}
 }

@@ -105,3 +105,42 @@ func ParseEnum(getenv func(string) string, key, def string, allowed ...string) (
 	}
 	return "", fmt.Errorf("%s: invalid value %q (allowed: %s)", key, raw, strings.Join(allowed, ", "))
 }
+
+func ParsePluginList(getenv func(string) string, key string, def []string) ([]string, error) {
+	raw := strings.TrimSpace(getenv(key))
+	if raw == "" {
+		out := make([]string, len(def))
+		copy(out, def)
+		return out, nil
+	}
+	seen := make(map[string]bool, 2)
+	out := make([]string, 0, 2)
+	hasNone := false
+	for _, part := range strings.Split(raw, ",") {
+		tok := strings.ToLower(strings.TrimSpace(part))
+		if tok == "" {
+			continue
+		}
+		switch tok {
+		case "none":
+			hasNone = true
+		case PluginReconcile, PluginDiscrepancy:
+			if !seen[tok] {
+				seen[tok] = true
+				out = append(out, tok)
+			}
+		default:
+			return nil, fmt.Errorf("%s: invalid plugin %q (allowed: reconcile, discrepancy, none)", key, strings.TrimSpace(part))
+		}
+	}
+	if hasNone && len(out) > 0 {
+		return nil, fmt.Errorf("%s: \"none\" cannot be combined with other plugins", key)
+	}
+	if hasNone {
+		return nil, nil
+	}
+	if len(out) == 0 {
+		return nil, fmt.Errorf("%s: invalid empty plugin list %q", key, raw)
+	}
+	return out, nil
+}
