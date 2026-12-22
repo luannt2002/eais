@@ -67,8 +67,53 @@ func TestDLPGuardTwoStageLuhnAndEntropy(t *testing.T) {
 		t.Fatalf("expected non-Luhn 16-digit ID and low-entropy placeholder to NOT trigger PII")
 	}
 	validCard := "Thẻ test 4111-1111-1111-1111 và key sk-or-v1-a9f8c7b6e5d41234567890abcdef"
+	if !g.HasPII(validCard) {
+		t.Fatal("expected valid Luhn card and secret to report HasPII=true")
+	}
+	if !g.HasPII("Thẻ test 4532 0151 1283 0366") {
+		t.Fatal("expected space-separated valid Luhn card to report HasPII=true")
+	}
+	if !g.HasPII("key sk-or-v1-a9f8c7b6e5d41234567890abcdef") {
+		t.Fatal("expected high-entropy secret to report HasPII=true")
+	}
 	out, changed := g.Scrub(validCard)
 	if !changed || !strings.Contains(out, "[THẺ ĐÃ CHE]") || !strings.Contains(out, "[SECRET ĐÃ CHE]") {
 		t.Fatalf("expected valid Luhn card and high-entropy secret to be scrubbed, got %q", out)
+	}
+}
+
+func TestDLPGuardBoundaryInputs(t *testing.T) {
+	var nilGuard *DLPGuard
+	if nilGuard.HasPII("0912345678") {
+		t.Fatal("nil guard must report HasPII=false")
+	}
+	if out, changed := nilGuard.Scrub("0912345678"); changed || out != "0912345678" {
+		t.Fatalf("nil guard must not modify text: changed=%v out=%q", changed, out)
+	}
+
+	noneGuard, err := NewDLPGuard(DLPProfileNone, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if noneGuard.HasPII("0912345678") {
+		t.Fatal("empty-rule guard must report HasPII=false")
+	}
+
+	stdGuard, err := NewDLPGuard(DLPProfileVNStandard, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if stdGuard.HasPII("") {
+		t.Fatal("empty text must report HasPII=false")
+	}
+
+	if hasSecretEntropy("aB3dE6gH9jK2mN5") {
+		t.Fatal("strings shorter than 16 bytes must fail hasSecretEntropy")
+	}
+	if !isValidLuhn("4532 0151 1283 0366") {
+		t.Fatal("valid Luhn card with spaces must pass isValidLuhn")
+	}
+	if isValidLuhn("4532 0151 1283 0367") {
+		t.Fatal("invalid Luhn card with spaces must fail isValidLuhn")
 	}
 }
