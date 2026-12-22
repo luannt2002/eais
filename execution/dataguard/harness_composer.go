@@ -36,11 +36,12 @@ type BotHarnessSpec struct {
 }
 
 type ComposedBotHarness struct {
-	Engine        EngineKind
-	ActiveSkills  []string
-	Prompt        string
-	PromptChars   int
-	HasGenericCRM bool
+	Engine          EngineKind
+	ActiveSkills    []string
+	Prompt          string
+	PromptChars     int
+	HasGenericCRM   bool
+	SchemaCompacted bool
 }
 
 var builtinDialectSkills = map[EngineKind]BotSkill{
@@ -120,96 +121,30 @@ func ComposeBotHarness(spec BotHarnessSpec, schema LogicalSchema) (ComposedBotHa
 		b.WriteByte('\n')
 	}
 
-	b.WriteString("## LOGICAL_SCHEMA\n")
-	b.WriteString(FormatLogicalSchemaPrompt(schema))
-
-	prompt := strings.TrimSpace(b.String())
+	prefix := b.String()
+	prompt := strings.TrimSpace(prefix + "## LOGICAL_SCHEMA\n" + FormatLogicalSchemaPrompt(schema))
+	compacted := false
 	if len(prompt) > maxChars {
-		return ComposedBotHarness{}, fmt.Errorf(
-			"dataguard: composed bot harness prompt is %d chars, exceeding cap %d (trim always-on prose or prune schema)",
-			len(prompt), maxChars,
-		)
+		compactPrompt := strings.TrimSpace(prefix + "## LOGICAL_SCHEMA_OVERVIEW\n" + FormatLogicalSchemaOverview(schema))
+		if len(compactPrompt) <= maxChars {
+			prompt = compactPrompt
+			compacted = true
+		} else {
+			return ComposedBotHarness{}, fmt.Errorf(
+				"dataguard: composed bot harness prompt is %d chars, exceeding cap %d (trim always-on prose or prune schema)",
+				len(prompt), maxChars,
+			)
+		}
 	}
 
 	return ComposedBotHarness{
-		Engine:        schema.Engine,
-		ActiveSkills:  skillNames,
-		Prompt:        prompt,
-		PromptChars:   len(prompt),
-		HasGenericCRM: hasGeneric,
+		Engine:          schema.Engine,
+		ActiveSkills:    skillNames,
+		Prompt:          prompt,
+		PromptChars:     len(prompt),
+		HasGenericCRM:   hasGeneric,
+		SchemaCompacted: compacted,
 	}, nil
-}
-
-func FormatLogicalSchemaPrompt(schema LogicalSchema) string {
-	var b strings.Builder
-	b.WriteString("engine=")
-	b.WriteString(string(schema.Engine))
-	b.WriteByte('\n')
-	for _, tbl := range schema.Tables {
-		b.WriteString("module=")
-		b.WriteString(tbl.Name)
-		if tbl.PhysicalTable != "" && tbl.PhysicalTable != tbl.Name {
-			b.WriteString(" physical=")
-			b.WriteString(tbl.PhysicalTable)
-		}
-		if tbl.DiscriminatorColumn != "" && tbl.DiscriminatorValue != "" {
-			b.WriteString(" filter=")
-			b.WriteString(tbl.DiscriminatorColumn)
-			b.WriteString("='")
-			b.WriteString(tbl.DiscriminatorValue)
-			b.WriteByte('\'')
-		}
-		b.WriteString(" fields=[")
-		first := true
-		for _, f := range tbl.Fields {
-			if f.Sensitive {
-				continue
-			}
-			if !first {
-				b.WriteString(", ")
-			}
-			first = false
-			b.WriteString(f.Name)
-			b.WriteByte(':')
-			b.WriteString(f.DataType)
-			if f.PhysicalPath != "" && f.PhysicalPath != f.Name {
-				b.WriteString("=>")
-				b.WriteString(f.PhysicalPath)
-			}
-			if len(f.Picklist) > 0 {
-				b.WriteString("{")
-				for pi, opt := range f.Picklist {
-					if pi > 0 {
-						b.WriteByte('|')
-					}
-					b.WriteString(opt.Value)
-					if opt.Label != "" && opt.Label != opt.Value {
-						b.WriteByte('=')
-						b.WriteString(opt.Label)
-					}
-				}
-				b.WriteByte('}')
-			}
-		}
-		b.WriteString("]\n")
-	}
-	if len(schema.Relations) > 0 {
-		b.WriteString("relations=[")
-		for i, r := range schema.Relations {
-			if i > 0 {
-				b.WriteString(", ")
-			}
-			b.WriteString(r.FromTable)
-			b.WriteByte('.')
-			b.WriteString(r.FromField)
-			b.WriteString("->")
-			b.WriteString(r.ToTable)
-			b.WriteByte('.')
-			b.WriteString(r.ToField)
-		}
-		b.WriteString("]\n")
-	}
-	return b.String()
 }
 
 func schemaHasGenericMetadata(schema LogicalSchema) bool {

@@ -169,11 +169,10 @@ func alnumUpper(s string) string {
 	}, s)
 }
 
-func (a *Ask) asksQuantity(in contracts.NormalizedInput) bool {
-	if a.quantityMarker(in.Text) != "" {
+func (a *Ask) asksQuantity(in contracts.NormalizedInput, now time.Time) bool {
+	if a.asksFactQuantity(in, now) {
 		return true
 	}
-
 	fact := a.factDimensions()
 	return slices.ContainsFunc(in.Spans, func(sp contracts.Span) bool {
 		u, ok := a.RT.Normalizer.Unit(sp.Value.Unit)
@@ -202,7 +201,7 @@ func (a *Ask) fallbackIntent(ctx context.Context, now time.Time, pr contracts.Pr
 	switch {
 	case def.Capability != "" && !a.RT.Policy.Allows(pr, def.Capability):
 		return skip("bỏ dò: người hỏi thiếu capability " + def.Capability + " của ý định tri thức"), nil
-	case a.asksQuantity(in):
+	case a.asksQuantity(in, now):
 		return skip("bỏ dò: câu hỏi lượng — tài liệu không phải nguồn của số (P4)"), nil
 	case a.RT.Intents.UnsupportedCue(in.Text):
 		return skip("bỏ dò: câu mang nghĩa pack chưa hỗ trợ"), nil

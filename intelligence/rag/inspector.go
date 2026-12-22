@@ -12,6 +12,7 @@ type ChunkDetail struct {
 	Index          int     `json:"index"`
 	ID             string  `json:"id"`
 	Section        string  `json:"section"`
+	Breadcrumb     string  `json:"breadcrumb,omitempty"`
 	IsTable        bool    `json:"is_table"`
 	CanonicalText  string  `json:"canonical_text"`
 	EmbedText      string  `json:"embed_text"`
@@ -47,6 +48,7 @@ type IngestInspectReport struct {
 	DocumentID   string                `json:"document_id"`
 	Title        string                `json:"title"`
 	Summary      string                `json:"summary"`
+	DocCard      DocCard               `json:"doc_card"`
 	DryRun       IngestDryRunReport    `json:"dry_run"`
 	Scorecard    StageScorecard        `json:"scorecard"`
 	Audit        ChunkAuditCertificate `json:"audit"`
@@ -72,6 +74,7 @@ func InspectDocument(doc Document, maxChunks int) IngestInspectReport {
 		DocumentID: doc.ID,
 		Title:      doc.Title,
 		Summary:    doc.Summary,
+		DocCard:    BuildDocCard(doc),
 		DryRun:     dry,
 		Scorecard: StageScorecard{
 			ParseStatus:       parseStageStatus(dry),
@@ -115,6 +118,7 @@ func InspectDocument(doc Document, maxChunks int) IngestInspectReport {
 			Index:          i,
 			ID:             fmt.Sprintf("%s#%d", c.doc.ID, c.seq),
 			Section:        c.path,
+			Breadcrumb:     BreadcrumbTitle(c.doc.Title, c.path),
 			IsTable:        c.table,
 			CanonicalText:  c.text,
 			EmbedText:      em,

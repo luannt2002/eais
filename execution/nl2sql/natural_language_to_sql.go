@@ -207,12 +207,16 @@ func FormatSchemaPrompt(snap SchemaSnapshot) string {
 					keys = append(keys, k)
 				}
 				slices.Sort(keys)
+				limit := min(len(keys), DefaultMaxEnumSamples)
 				sb.WriteString(" enum:")
-				for i, k := range keys {
+				for i, k := range keys[:limit] {
 					if i > 0 {
 						sb.WriteByte('|')
 					}
 					fmt.Fprintf(&sb, "%s=%s", k, col.EnumValues[k])
+				}
+				if len(keys) > limit {
+					sb.WriteString("|...")
 				}
 			}
 			sb.WriteByte(')')
@@ -273,7 +277,7 @@ func GenerateAndValidateSQL(ctx context.Context, req NL2SQLRequest, snap SchemaS
 		limit = sqlguard.DefaultLimit
 	}
 	sensitiveByTable := sqlguard.CollectSensitiveColumns(schemaTableColumns(snap))
-	sysPrompt := nl2sqlSystemPrompt + "\n\n" + FormatSchemaPrompt(filtered)
+	sysPrompt := nl2sqlSystemPrompt + "\n\n" + FormatSchemaPromptWithBudget(filtered, DefaultMaxSchemaPromptChars)
 	basePrompt := "USER_QUESTION: " + q
 	var prep sqlguard.PreparedQuery
 	var lastErr error

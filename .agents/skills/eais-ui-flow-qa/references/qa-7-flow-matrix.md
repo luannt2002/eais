@@ -1,0 +1,11 @@
+# EAIS UI QA — 7-Flow Verification Matrix
+
+| Flow | Pages / Endpoints | Mandatory Checks & Traps to Catch |
+|---|---|---|
+| **A. Auth & Session** | `LoginPage` (`/login`), SSO `/authorize` | Wrong password returns `401` with friendly error, preserves username, leaks no stack/secret. Valid `admin` login redirects cleanly; `F5` reload preserves session. |
+| **B. Ingest & Dirty Data** | `IngestPage` (`/ingest`), `POST /v1/ingest/upload` | Upload valid CSV/PDF -> `200` + `completed` + dropzone resets automatically. Upload `.exe` -> `400` friendly error. Verify UI notes `/v1/ingest/upload` is RAG ingest while tabular money Quarantine runs via `/v1/ingest` + `sources.yaml`. |
+| **C. Query, SSE & Citations** | `QueryPage` (`/query`), `EvidencePage` (`/evidence`), `/v1/ask/stream` | In-scope question streams smoothly via SSE, shows citations, trace link opens `EvidencePage` `S0`–`S10`. Out-of-scope refuses without hallucinating. Clarification (`CLARIFICATION_REQUIRED`) must NOT duplicate question text twice. |
+| **D. Deep PII Audit in Trace** | `QueryPage` + `TraceXRayDrawer` (`"JSON gốc"`) | Send fake VN PII (`"SDT 0912 345 678, CCCD 079203001234"`). Verify **both** chat reply AND `TraceXRayDrawer` -> `"JSON gốc"` (`decision.normalized` + `S2 normalize`) contain **zero** raw PII and **zero** stripped/split fragments (`79203001234`, `0912`, `345`, `678`). |
+| **E. WorkingBrief (Flag-Aware)** | `QueryPage` (`"Bộ nhớ (Brief)"`), `/v1/brief` | If `GET /v1/brief` returns `404` (`EAIS_ENABLE_WORKING_BRIEF=false`), verify UI explains flag cleanly and mark `BEHIND-FLAG`. If enabled, test 4-turn budget conflict (`500tr` -> `700tr` -> `"giữ mức cũ"`) + PII `422`. |
+| **F. Admin Multi-Tab Crash Sweep** | `AccessPage`, `WorkspacesPage`, `GovernancePage`, `AnalyticsPage`, `OperationsPage` | Click **EVERY** tab (especially `/operations?tab=connectors`, `/governance` 5 tabs, `/access` 4 tabs) and trigger search/filter controls to catch `null.length` / `.map` crashes on empty/null API arrays. |
+| **G. Staff RBAC Isolation** | Logout `admin` -> Login `staff` | Verify tenant switcher hides unauthorized orgs. Navigate directly by URL to `/access`, `/governance`, `/operations`, `/bots`. Verify admin-only controls are hidden (no `"Tạo mới"` workspace sidebar link, no `"Chạy trên bản nháp"` toggle in `EvidencePage`). |

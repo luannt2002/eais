@@ -294,3 +294,22 @@ func TestHasSelectWildcardDetectsAllProjectionForms(t *testing.T) {
 		}
 	}
 }
+
+func TestSensitiveColumnBlocksDefaultPIIColumns(t *testing.T) {
+	piiCols := []string{
+		"phone_number", "customer_phone_number", "mobile", "mobile_number", "sdt",
+		"cccd", "cmnd", "id_card", "citizen_id", "passport", "bank_account", "iban", "tax_code",
+	}
+	for _, col := range piiCols {
+		if !IsSensitiveColumn(col) {
+			t.Errorf("expected IsSensitiveColumn(%q) = true", col)
+		}
+		if _, err := Prepare("SELECT id, "+col+" FROM customers", Options{}); !errors.Is(err, ErrSensitiveColumn) {
+			t.Errorf("Prepare with %q: got err=%v, want ErrSensitiveColumn", col, err)
+		}
+		row := StripSensitiveRow(map[string]any{"id": 1, col: "0912345678"})
+		if _, leaked := row[col]; leaked {
+			t.Errorf("StripSensitiveRow leaked %q", col)
+		}
+	}
+}

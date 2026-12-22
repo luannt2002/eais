@@ -54,7 +54,7 @@ func (a *Ask) rewrite(ctx context.Context, now time.Time, pr contracts.Principal
 	if a.Deps.Rewriter == nil {
 		return out, nil
 	}
-	unknown := cls.Intent.Name == "" && len(cls.NeedMeaning) == 0 && len(cls.Ambiguous) == 0 && !a.asksQuantity(in) && !a.RT.Intents.UnsupportedCue(in.Text)
+	unknown := cls.Intent.Name == "" && len(cls.NeedMeaning) == 0 && len(cls.Ambiguous) == 0 && !a.asksQuantity(in, now) && a.quantityMarker(in.Text) == "" && !a.RT.Intents.UnsupportedCue(in.Text)
 	if !unknown && !a.knowledgeIntent(pr, cls.Intent.Name) {
 		return out, nil
 	}

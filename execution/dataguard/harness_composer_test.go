@@ -153,3 +153,33 @@ func TestComposeBotHarnessEnforcesBudgetCap(t *testing.T) {
 		t.Fatalf("expected budget cap error, got %v", err)
 	}
 }
+
+func TestComposeBotHarnessCompactsSchemaProgressively(t *testing.T) {
+	fields := make([]LogicalField, 0, 25)
+	for i := 0; i < 25; i++ {
+		fields = append(fields, LogicalField{
+			Name:         "field_" + strings.Repeat("x", 10),
+			DataType:     "text",
+			PhysicalPath: "(data->>'very_long_field_name')::text",
+		})
+	}
+	schema := LogicalSchema{
+		Engine: EnginePostgres,
+		Tables: []LogicalTable{
+			{Name: "deals", PhysicalTable: "crm_records", DiscriminatorColumn: "module_code", DiscriminatorValue: "deals", Fields: fields},
+		},
+	}
+	composed, err := ComposeBotHarness(BotHarnessSpec{
+		SystemPrompt:   "CRM assistant.",
+		MaxPromptChars: 1200,
+	}, schema)
+	if err != nil {
+		t.Fatalf("expected progressive compaction to fit budget, got err: %v", err)
+	}
+	if !composed.SchemaCompacted {
+		t.Fatalf("expected SchemaCompacted=true")
+	}
+	if !strings.Contains(composed.Prompt, "LOGICAL_SCHEMA_OVERVIEW") || !strings.Contains(composed.Prompt, "fields=25") {
+		t.Fatalf("expected compact logical schema overview, got:\n%s", composed.Prompt)
+	}
+}

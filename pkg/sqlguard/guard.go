@@ -59,7 +59,7 @@ var (
 	unicodeIdentRe    = regexp.MustCompile(`(?i)\bU&"`)
 	rowCastRe         = regexp.MustCompile(`(?i)(?:::\s*(?:text|json|jsonb|varchar|character\s+varying|character|char|bpchar|name|xml|record)\b|\bcast\s*\([^)]+\bas\s+(?:text|json|jsonb|varchar|character\s+varying|character|char|bpchar|name|xml|record)\b)`)
 	tableRefRe        = regexp.MustCompile(`(?i)\b(?:from|join)\s+(?:only\s+)?((?:"?[a-z_][a-z0-9_."]*"?)(?:\s*(?:as\s+)?[a-z_][a-z0-9_]*)?(?:\s*,\s*(?:only\s+)?(?:"?[a-z_][a-z0-9_."]*"?)(?:\s*(?:as\s+)?[a-z_][a-z0-9_]*)?)*)`)
-	sensitiveColRe    = regexp.MustCompile(`(?i)(?:^|_)(?:password|passwd|pwd|secret|api_key|apikey|access_token|refresh_token|auth_token|private_key|salt|hash|cookie|session_id|credit_card|cvv|ssn|cccd|key_enc)(?:$|_)`)
+	sensitiveColRe    = regexp.MustCompile(`(?i)(?:^|_)(?:password|passwd|pwd|secret|api_key|apikey|access_token|refresh_token|auth_token|private_key|salt|hash|cookie|session_id|credit_card|cvv|ssn|cccd|cmnd|id_card|citizen_id|passport|phone_number|mobile|mobile_number|sdt|bank_account|iban|tax_code|key_enc)(?:$|_)`)
 	safeColAllowlist  = map[string]struct{}{"status_cookie": {}, "total_tokens": {}, "used_tokens": {}}
 	forbiddenKeywords = map[string]struct{}{
 		"insert": {}, "update": {}, "delete": {}, "drop": {}, "alter": {}, "create": {},

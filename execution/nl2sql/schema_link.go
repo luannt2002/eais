@@ -109,25 +109,12 @@ func SelectRelevantTables(snap SchemaSnapshot, question string, maxTables int) S
 		return FilterSchema(snap, expandFKPathForMissingAttrs(snap, exactMatches[0], lowQ))
 	}
 	if len(exactMatches) >= 2 {
-		keep := make(map[string]struct{}, len(exactMatches)+2)
+		seeds := make([]string, 0, len(exactMatches)+2)
 		for _, name := range exactMatches {
-			keep[strings.ToLower(name)] = struct{}{}
-			for _, exp := range expandFKPathForMissingAttrs(snap, name, lowQ) {
-				keep[strings.ToLower(exp)] = struct{}{}
-			}
+			seeds = append(seeds, name)
+			seeds = append(seeds, expandFKPathForMissingAttrs(snap, name, lowQ)...)
 		}
-		for _, rel := range snap.Relationships {
-			f, t := strings.ToLower(rel.FromTable), strings.ToLower(rel.ToTable)
-			if _, okF := keep[f]; okF {
-				keep[t] = struct{}{}
-			}
-		}
-		names := make([]string, 0, len(keep))
-		for k := range keep {
-			names = append(names, k)
-		}
-		slices.Sort(names)
-		return FilterSchema(snap, names)
+		return FilterSchema(snap, ExpandFKBridges(snap, seeds, DefaultMaxFKHops, max(maxTables, len(exactMatches)+2)))
 	}
 	tokens := tokenizeQuestion(question)
 	type scoredTable struct {
@@ -191,28 +178,12 @@ func SelectRelevantTables(snap SchemaSnapshot, question string, maxTables int) S
 		return FilterSchema(snap, names)
 	}
 
-	keep := make(map[string]struct{}, maxTables)
-	for i := 0; i < len(scored) && len(keep) < maxTables; i++ {
-		keep[strings.ToLower(scored[i].tbl.Name)] = struct{}{}
+	seedCap := min(max(3, maxTables-2), len(scored))
+	seeds := make([]string, 0, seedCap)
+	for i := 0; i < seedCap; i++ {
+		seeds = append(seeds, scored[i].tbl.Name)
 	}
-	for _, rel := range snap.Relationships {
-		if len(keep) >= maxTables+2 {
-			break
-		}
-		f := strings.ToLower(rel.FromTable)
-		t := strings.ToLower(rel.ToTable)
-		if _, ok := keep[f]; ok {
-			keep[t] = struct{}{}
-		} else if _, ok := keep[t]; ok {
-			keep[f] = struct{}{}
-		}
-	}
-	names := make([]string, 0, len(keep))
-	for k := range keep {
-		names = append(names, k)
-	}
-	slices.Sort(names)
-	return FilterSchema(snap, names)
+	return FilterSchema(snap, ExpandFKBridges(snap, seeds, DefaultMaxFKHops, maxTables))
 }
 
 var teencodeDateReplacer = strings.NewReplacer(
