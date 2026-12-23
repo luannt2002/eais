@@ -146,11 +146,17 @@ func (s *server) ingestSyncURL(w http.ResponseWriter, r *http.Request, pr contra
 		writeJSON(w, http.StatusUnprocessableEntity, errBody{Error: strings.Join(rep.BlockReasons, "; "), Fault: contracts.FaultInput})
 		return
 	}
+	if t := strings.TrimSpace(req.Title); t != "" {
+		md = applyUploadedTitle(md, stem+ext, t)
+	}
 	mu := s.tenantIngestMutex(pr.TenantID)
 	mu.Lock()
 	defer mu.Unlock()
 	var ingestRep runtime.IngestReport
 	err = s.withTenantIngestLock(r.Context(), pr.TenantID, func(lctx context.Context) error {
+		if pr.WorkspaceID != "" {
+			lctx = contracts.WithWorkspace(lctx, pr.WorkspaceID)
+		}
 		var ierr error
 		ingestRep, ierr = a.IngestUploadedDocument(lctx, stem, md)
 		return ierr

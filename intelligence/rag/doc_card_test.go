@@ -3,6 +3,8 @@ package rag
 import (
 	"strings"
 	"testing"
+
+	"github.com/luannt2002/eais/core/contracts"
 )
 
 func TestBreadcrumbTitle_DeduplicatesDocTitleAndJoinsPath(t *testing.T) {
@@ -79,5 +81,21 @@ func TestParseMarkdownDocument_TableFirstLineDoesNotBecomeTitle(t *testing.T) {
 	}
 	if !strings.HasPrefix(doc.Body, "| Cột trái | Cột phải |") {
 		t.Fatalf("expected full table preserved in Body, got %q", doc.Body)
+	}
+}
+
+func TestMemoryIndex_StrictWorkspaceScopeIsolationEvenForAdmin(t *testing.T) {
+	docs := []Document{
+		{ID: "spa-doc", Tenant: "corp", Title: "Bảng giá Spa", Body: "Triệt lông nách giá 199000.", ACL: []string{"admin"}, Scope: []string{"ws:ws-spa"}},
+		{ID: "tire-doc", Tenant: "corp", Title: "Bảng giá Lốp", Body: "Lốp xe 155/80R13 giá 684000.", ACL: []string{"admin"}, Scope: []string{"ws:ws-tire"}},
+	}
+	ix := NewMemoryIndex("corp", docs)
+	prSpa := contracts.Principal{ID: "u-admin", TenantID: "corp", WorkspaceID: "ws-spa", Roles: []string{"admin"}}
+	prTire := contracts.Principal{ID: "u-admin", TenantID: "corp", WorkspaceID: "ws-tire", Roles: []string{"admin"}}
+	if !ix.visible(ix.docs[0], prSpa) || ix.visible(ix.docs[1], prSpa) {
+		t.Fatalf("ws-spa admin must see only spa-doc, not tire-doc")
+	}
+	if !ix.visible(ix.docs[1], prTire) || ix.visible(ix.docs[0], prTire) {
+		t.Fatalf("ws-tire admin must see only tire-doc, not spa-doc")
 	}
 }

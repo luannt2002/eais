@@ -208,6 +208,9 @@ func (s *server) uploadDocument(w http.ResponseWriter, r *http.Request, pr contr
 			bgCtx, bgCancel := context.WithTimeout(s.shutdownCtx(), ingestTimeout)
 			defer bgCancel()
 			if err := s.withTenantIngestLock(bgCtx, pr.TenantID, func(lctx context.Context) error {
+				if pr.WorkspaceID != "" {
+					lctx = contracts.WithWorkspace(lctx, pr.WorkspaceID)
+				}
 				return persistUploadedMarkdown(lctx, targetApp, docStem, md)
 			}); err != nil {
 				_, msg := traces.SanitizeError(err)
@@ -226,6 +229,9 @@ func (s *server) uploadDocument(w http.ResponseWriter, r *http.Request, pr contr
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), ingestTimeout)
 	defer cancel()
 	if err := s.withTenantIngestLock(ctx, pr.TenantID, func(lctx context.Context) error {
+		if pr.WorkspaceID != "" {
+			lctx = contracts.WithWorkspace(lctx, pr.WorkspaceID)
+		}
 		return persistUploadedMarkdown(lctx, targetApp, docStem, md)
 	}); err != nil {
 		_, msg := traces.SanitizeError(err)

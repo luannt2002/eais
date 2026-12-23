@@ -186,6 +186,15 @@ func (s *server) ingest(w http.ResponseWriter, r *http.Request, pr contracts.Pri
 	defer cancel()
 	var rep runtime.IngestReport
 	err = s.withTenantIngestLock(ctx, pr.TenantID, func(lctx context.Context) error {
+		if strings.TrimSpace(a.DataRoot) == "" {
+			t0 := time.Now()
+			vec, eerr := a.Embed(lctx)
+			if eerr != nil {
+				return eerr
+			}
+			rep = runtime.IngestReport{Vectors: vec, ElapsedMs: time.Since(t0).Milliseconds()}
+			return nil
+		}
 		var ierr error
 		rep, ierr = a.Ingest(lctx)
 		return ierr

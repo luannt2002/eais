@@ -122,8 +122,25 @@ func (ix *MemoryIndex) docHasRole(d *Document, role string) bool {
 	return slices.Contains(d.ACL, role)
 }
 
+const WorkspaceScopePrefix = "ws:"
+
 func (ix *MemoryIndex) visible(d *Document, pr contracts.Principal) bool {
-	if len(d.Scope) == 0 {
+	var wsScopes, entityScopes []string
+	for _, sc := range d.Scope {
+		if ws, ok := strings.CutPrefix(sc, WorkspaceScopePrefix); ok {
+			if ws = strings.TrimSpace(ws); ws != "" {
+				wsScopes = append(wsScopes, ws)
+			}
+			continue
+		}
+		entityScopes = append(entityScopes, sc)
+	}
+	if len(wsScopes) > 0 && strings.TrimSpace(string(pr.WorkspaceID)) != "" {
+		if !slices.Contains(wsScopes, strings.TrimSpace(string(pr.WorkspaceID))) {
+			return false
+		}
+	}
+	if len(entityScopes) == 0 {
 		for _, r := range pr.Roles {
 			if ix.docHasRole(d, r) {
 				return true
@@ -137,7 +154,7 @@ func (ix *MemoryIndex) visible(d *Document, pr contracts.Principal) bool {
 		}
 		one := pr
 		one.Roles = []string{r}
-		if ix.InScope != nil && ix.InScope(one, d.Scope) {
+		if ix.InScope != nil && ix.InScope(one, entityScopes) {
 			return true
 		}
 	}

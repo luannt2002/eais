@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"time"
 
@@ -237,6 +238,14 @@ func (a *App) IngestUploadedDocument(ctx context.Context, docStem, markdown stri
 		return IngestReport{}, contracts.Errorf(contracts.FaultInput, err.Error())
 	}
 	doc = (&rag.AutoContextualizer{}).Enrich(ctx, doc)
+	if ws, ok := contracts.WorkspaceFrom(ctx); ok {
+		if wsTag := strings.TrimSpace(string(ws)); wsTag != "" {
+			tag := rag.WorkspaceScopePrefix + wsTag
+			if !slices.Contains(doc.Scope, tag) {
+				doc.Scope = append(doc.Scope, tag)
+			}
+		}
+	}
 	if len(doc.ACL) == 0 {
 		doc.ACL = a.RT.Policy.RoleNames()
 	}
