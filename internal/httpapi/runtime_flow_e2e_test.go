@@ -82,7 +82,18 @@ func TestRuntimeUploadSanitizeAndAskGuardsEndToEnd(t *testing.T) {
 		body, _ := io.ReadAll(upRes.Body)
 		t.Fatalf("upload status = %d, body = %s", upRes.StatusCode, body)
 	}
-	saved, err := os.ReadFile(filepath.Join(docsDir, "leave_policy.md"))
+	var upPayload struct {
+		Job struct {
+			DocumentID string `json:"document_id"`
+		} `json:"job"`
+	}
+	if err := json.NewDecoder(upRes.Body).Decode(&upPayload); err != nil {
+		t.Fatalf("decode upload response: %v", err)
+	}
+	if upPayload.Job.DocumentID == "" {
+		t.Fatalf("expected non-empty UUIDv7 document_id in upload response")
+	}
+	saved, err := os.ReadFile(filepath.Join(docsDir, upPayload.Job.DocumentID+".md"))
 	if err != nil {
 		t.Fatalf("read uploaded doc: %v", err)
 	}

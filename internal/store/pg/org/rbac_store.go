@@ -199,7 +199,11 @@ func (s *OrgRepo) UpsertResourceShare(ctx context.Context, tenantID contracts.Te
 	}
 	shareID := strings.TrimSpace(sh.ShareID)
 	if shareID == "" {
-		shareID = "shr-" + uuid.NewString()[:12]
+		if u, uerr := uuid.NewV7(); uerr == nil {
+			shareID = u.String()
+		} else {
+			shareID = uuid.NewString()
+		}
 	}
 	var createdAt time.Time
 	err := s.db.RunTenantTx(ctx, tenantID, func(tx pgx.Tx) error {

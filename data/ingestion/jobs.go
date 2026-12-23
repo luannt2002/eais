@@ -1,11 +1,11 @@
 package ingestion
 
 import (
-	"fmt"
 	"sync"
 	"sync/atomic"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/luannt2002/eais/core/contracts"
 )
 
@@ -58,7 +58,11 @@ func (r *JobRegistry) Create(tenant contracts.TenantID, source string) (Job, err
 	if tenant == "" {
 		return Job{}, contracts.Errorf(contracts.FaultPolicy, "ingestion job requires tenant_id")
 	}
-	id := fmt.Sprintf("job_%d_%d", r.now().UnixNano(), r.seq.Add(1))
+	_ = r.seq.Add(1)
+	id := uuid.NewString()
+	if u, err := uuid.NewV7(); err == nil {
+		id = u.String()
+	}
 	job := Job{
 		ID:        id,
 		TenantID:  tenant,

@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { ArrowLeft, ChevronRight, Database, FileText, FolderKanban, Loader2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom'
+import { getWorkspaceAgents } from '../api/agents'
 import { getDocuments } from '../api/documents'
 import { getWorkspaces } from '../api/workspaces'
 import { AgentsStudioPanel } from '../components/AgentsStudioPanel'
@@ -25,11 +26,11 @@ const DETAIL_TABS: { key: DetailTab; label: string }[] = [
 ]
 
 export function WorkspaceDetailPage() {
-  const { workspaceId = '' } = useParams<{ workspaceId: string }>()
+  const { workspaceId = '', botId = '' } = useParams<{ workspaceId: string; botId?: string }>()
   const [searchParams, setSearchParams] = useSearchParams()
   const navigate = useNavigate()
   const { baseUrl, token, tenantHint, workspaceHint, setWorkspaceHint } = useSessionStore()
-  const cfg = { baseUrl, token, tenantHint }
+  const cfg = { baseUrl, token, tenantHint, workspaceHint: workspaceId }
   const [docSearch, setDocSearch] = useState('')
 
   useEffect(() => {
@@ -39,10 +40,17 @@ export function WorkspaceDetailPage() {
   }, [workspaceId, workspaceHint, setWorkspaceHint])
 
   const rawTab = searchParams.get('tab') as DetailTab | null
-  const tab: DetailTab =
-    rawTab && DETAIL_TABS.some((t) => t.key === rawTab) ? rawTab : 'bots'
+  const tab: DetailTab = botId
+    ? 'bots'
+    : rawTab && DETAIL_TABS.some((t) => t.key === rawTab)
+      ? rawTab
+      : 'bots'
 
   const setTab = (next: DetailTab) => {
+    if (botId) {
+      navigate(`/workspaces/${encodeURIComponent(workspaceId)}?tab=${next}`)
+      return
+    }
     setSearchParams({ tab: next }, { replace: true })
   }
 
@@ -57,9 +65,19 @@ export function WorkspaceDetailPage() {
     [wsQuery.data, workspaceId],
   )
 
+  const botAgentsQuery = useQuery({
+    queryKey: ['workspace-agents', workspaceId],
+    queryFn: () => getWorkspaceAgents(cfg, workspaceId),
+    enabled: token.trim().length > 0 && Boolean(workspaceId) && Boolean(botId),
+  })
+  const activeBot = useMemo(
+    () => (botAgentsQuery.data?.agents ?? []).find((a) => a.agent_id === botId),
+    [botAgentsQuery.data, botId],
+  )
+
   const docsQuery = useQuery({
     queryKey: ['workspace-documents', baseUrl, token, tenantHint, workspaceId],
-    queryFn: () => getDocuments(cfg),
+    queryFn: () => getDocuments(cfg, { workspaceId }),
     enabled: token.trim().length > 0 && tab === 'documents',
   })
 
@@ -96,14 +114,26 @@ export function WorkspaceDetailPage() {
 
   return (
     <div className="flex-1 flex flex-col min-h-0">
-      <div className="px-4 sm:px-6 pt-3 pb-1 border-b border-line bg-surface flex items-center gap-1.5 text-xs text-ink-muted">
+      <div className="px-4 sm:px-6 pt-3 pb-1 border-b border-line bg-surface flex flex-wrap items-center gap-1.5 text-xs text-ink-muted">
         <Link to="/workspaces" className="inline-flex items-center gap-1 hover:text-ink transition-colors">
           <ArrowLeft className="h-3.5 w-3.5" />
           Workspaces
         </Link>
         <ChevronRight className="h-3.5 w-3.5 text-ink-subtle" />
-        <span className="font-medium text-ink truncate">{workspace?.name ?? workspaceId}</span>
-        <span className="font-mono text-[11px] text-ink-subtle">({workspaceId})</span>
+        {botId ? (
+          <>
+            <Link
+              to={`/workspaces/${encodeURIComponent(workspaceId)}`}
+              className="hover:text-ink transition-colors truncate"
+            >
+              {workspace?.name ?? 'Workspace'}
+            </Link>
+            <ChevronRight className="h-3.5 w-3.5 text-ink-subtle" />
+            <span className="font-medium text-ink truncate">{activeBot?.name ?? 'Cấu hình Bot'}</span>
+          </>
+        ) : (
+          <span className="font-medium text-ink truncate">{workspace?.name ?? 'Workspace'}</span>
+        )}
         {workspace && (
           <StatusBadge tone={workspace.status === 'active' ? 'success' : 'warning'}>
             {workspace.status}
@@ -113,7 +143,7 @@ export function WorkspaceDetailPage() {
 
       <PageHeader
         icon={FolderKanban}
-        title={workspace?.name ?? workspaceId}
+        title={workspace?.name ?? 'Workspace'}
         subtitle={
           workspace?.description ||
           'Quản lý tập trung toàn bộ Bot AI, thành viên & trần quyền CRUD và tài liệu trong Workspace này.'
@@ -122,14 +152,20 @@ export function WorkspaceDetailPage() {
       />
 
       <div className="flex-1 overflow-y-auto p-4 sm:p-6">
-        <div className="max-w-6xl mx-auto space-y-5">
+        <div className="max-w-7xl w-full mx-auto space-y-5">
           {wsQuery.isSuccess && !workspace && (
             <InlineAlert tone="warning">
-              Không tìm thấy thông tin Workspace <code className="font-mono">{workspaceId}</code> trong danh sách quyền hiện tại.
+              Không tìm thấy thông tin Workspace này trong danh sách quyền hiện tại.
             </InlineAlert>
           )}
 
-          {tab === 'bots' && <AgentsStudioPanel workspaceIdOverride={workspaceId} />}
+          {tab === 'bots' && (
+            <AgentsStudioPanel
+              workspaceIdOverride={workspaceId}
+              workspaceName={workspace?.name}
+              botIdOverride={botId || undefined}
+            />
+          )}
 
           {tab === 'members' && (
             <WorkspaceMembersPanel

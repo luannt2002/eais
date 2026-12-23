@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/data/entityresolution"
 	"github.com/luannt2002/eais/data/sourceoftruth"
@@ -83,7 +84,8 @@ func TestUploadDocumentConvertsToMarkdownAndTracksJob(t *testing.T) {
 	if err := json.NewDecoder(res.Body).Decode(&payload); err != nil {
 		t.Fatal(err)
 	}
-	if payload.Job.Status != "completed" || payload.Job.DocumentID != "price_list" || !strings.Contains(payload.Markdown, "| Pro | 100 |") {
+	parsedDocID, parseErr := uuid.Parse(payload.Job.DocumentID)
+	if payload.Job.Status != "completed" || parseErr != nil || parsedDocID.Version() != 7 || !strings.Contains(payload.Markdown, "| Pro | 100 |") {
 		t.Fatalf("unexpected upload response: %+v", payload)
 	}
 

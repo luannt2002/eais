@@ -39,7 +39,7 @@ func markerRank(line string) int {
 
 const (
 	ChunkerVersion = "v2-coalesce240"
-	MaxGroup       = 1200
+	MaxGroup       = 1000
 	MaxTableRows   = 60
 	MaxTableRunes  = 8000
 )

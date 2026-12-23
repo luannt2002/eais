@@ -230,6 +230,26 @@ type documentLoader interface {
 	LoadDocuments(ctx context.Context, info pgstore.LoadInfo, docs []rag.Document) error
 }
 
+type uploadScopeKey struct{}
+
+func WithUploadScopes(ctx context.Context, scopes ...string) context.Context {
+	clean := make([]string, 0, len(scopes))
+	for _, sc := range scopes {
+		if v := strings.TrimSpace(sc); v != "" {
+			clean = append(clean, v)
+		}
+	}
+	if len(clean) == 0 {
+		return ctx
+	}
+	return context.WithValue(ctx, uploadScopeKey{}, clean)
+}
+
+func uploadScopesFrom(ctx context.Context) []string {
+	v, _ := ctx.Value(uploadScopeKey{}).([]string)
+	return v
+}
+
 func (a *App) IngestUploadedDocument(ctx context.Context, docStem, markdown string) (IngestReport, error) {
 	t0 := time.Now()
 	tid := a.TenantID()
@@ -244,6 +264,11 @@ func (a *App) IngestUploadedDocument(ctx context.Context, docStem, markdown stri
 			if !slices.Contains(doc.Scope, tag) {
 				doc.Scope = append(doc.Scope, tag)
 			}
+		}
+	}
+	for _, tag := range uploadScopesFrom(ctx) {
+		if !slices.Contains(doc.Scope, tag) {
+			doc.Scope = append(doc.Scope, tag)
 		}
 	}
 	if len(doc.ACL) == 0 {

@@ -13,7 +13,7 @@ export async function getHealth(baseUrl: string): Promise<HealthResponse> {
 
 export async function getAuthMe(cfg: ClientConfig): Promise<AuthMeResponse> {
   const res = await fetch(buildUrl(cfg.baseUrl, '/v1/auth/me'), {
-    headers: authHeaders(cfg),
+    headers: authHeaders({ ...cfg, workspaceHint: '' }),
   })
   return parseResponse<AuthMeResponse>(res)
 }

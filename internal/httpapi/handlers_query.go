@@ -5,10 +5,10 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
-	"github.com/google/uuid"
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/core/policy"
 	"github.com/luannt2002/eais/execution/pipeline"
+	"github.com/luannt2002/eais/intelligence/rag"
 	"github.com/luannt2002/eais/internal/runtime"
 	"github.com/luannt2002/eais/observability/traces"
 	"github.com/luannt2002/eais/pkg/metrics"
@@ -120,11 +120,11 @@ func (s *server) ask(w http.ResponseWriter, r *http.Request, pr contracts.Princi
 			}
 		}
 	}
-	cacheKey := ""
-	if !useDraft && !coalescedMerged && !pr.IsDelegated() && strings.TrimSpace(req.ConversationID) == "" && s.answerCache != nil && dv != "" && len(req.Attachments) == 0 && req.RequestedOutput == "" {
+	reqAgentID, cacheKey := resolveRequestAgentID(r, pr), ""
+	if reqAgentID == "" && !useDraft && !coalescedMerged && !pr.IsDelegated() && strings.TrimSpace(req.ConversationID) == "" && s.answerCache != nil && dv != "" && len(req.Attachments) == 0 && req.RequestedOutput == "" {
 		cacheKey = answerCacheKey(pr, dv, targetApp.RT.PackVersion, targetApp.ConfigHash, req.Text)
 		if cached, hit := s.answerCache.Get(cacheKey, time.Now()); hit {
-			cached.TraceID = uuid.NewString()
+			cached.TraceID = newRecordUUIDv7()
 			s.recordAudit(r.Context(), pr.TenantID, cached.TraceID, "ask", map[string]any{
 				"principal": pr.ID,
 				"route":     string(cached.Route),
@@ -138,6 +138,7 @@ func (s *server) ask(w http.ResponseWriter, r *http.Request, pr contracts.Princi
 			return
 		}
 	}
+	ctx = rag.WithAgentID(ctx, reqAgentID)
 	ctx, acc := runtime.WithUsage(ctx)
 	out, err := s.handleWithApp(ctx, targetApp, pr, contracts.AskRequest{
 		ConversationID: req.ConversationID, MessageID: req.MessageID, Text: req.Text,
@@ -321,7 +322,7 @@ func (s *server) handleWithApp(ctx context.Context, target *runtime.App, pr cont
 }
 
 func (s *server) failTurn(w http.ResponseWriter, r *http.Request, pr contracts.Principal, question string, err error, status int, atAccept bool, acc *runtime.UsageAcc, dv string) {
-	traceID := uuid.NewString()
+	traceID := newRecordUUIDv7()
 	appRef := s.app
 	if target, ok := s.appFor(pr); ok {
 		appRef = target

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowLeft, ArrowRight, Bot, Check, FolderKanban, Pencil, Plus, Trash2 } from 'lucide-react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { createWorkspaceAgent, deleteWorkspaceAgent, getWorkspaceAgents, updateWorkspaceAgent } from '../api/agents'
 import type { AgentHarnessConfig, AgentRow, AgentType } from '../api/types'
 import { useCan } from '../hooks/useAccess'
@@ -10,6 +10,7 @@ import { AgentStepBaseInfo } from './AgentStepBaseInfo'
 import { AgentStepHarness } from './AgentStepHarness'
 import { AgentStepKeys } from './AgentStepKeys'
 import { AgentStepSources } from './AgentStepSources'
+import { AgentStepTestChat } from './AgentStepTestChat'
 import { StatusBadge } from './StatusBadge'
 import { Button } from './ui/Button'
 import { ConfirmDialog } from './ui/ConfirmDialog'
@@ -22,12 +23,21 @@ const STEPS = [
   { id: 1 as const, label: '1. Thông tin cơ bản' },
   { id: 2 as const, label: '2. Dữ liệu đầu vào' },
   { id: 3 as const, label: '3. Harness & Kích hoạt' },
-  { id: 4 as const, label: '4. Xuất API Key' },
+  { id: 4 as const, label: '4. Test Bot (Chat thử)' },
+  { id: 5 as const, label: '5. Xuất API Key' },
 ]
 
-type StudioStep = 1 | 2 | 3 | 4
+type StudioStep = 1 | 2 | 3 | 4 | 5
 
-export function AgentsStudioPanel({ workspaceIdOverride }: { workspaceIdOverride?: string } = {}) {
+export function AgentsStudioPanel({
+  workspaceIdOverride,
+  workspaceName,
+  botIdOverride,
+}: {
+  workspaceIdOverride?: string
+  workspaceName?: string
+  botIdOverride?: string
+} = {}) {
   const baseUrl = useSessionStore((s) => s.baseUrl)
   const token = useSessionStore((s) => s.token)
   const tenantHint = useSessionStore((s) => s.tenantHint)
@@ -36,15 +46,25 @@ export function AgentsStudioPanel({ workspaceIdOverride }: { workspaceIdOverride
   const cfg = useMemo(() => ({ baseUrl, token, tenantHint, workspaceHint: activeWorkspaceId }), [baseUrl, token, tenantHint, activeWorkspaceId])
   const qc = useQueryClient()
   const navigate = useNavigate()
+  const [searchParams, setSearchParams] = useSearchParams()
   const canManage = useCan('agents.manage')
 
-  const [view, setView] = useState<'list' | 'studio'>('list')
-  const [step, setStep] = useState<StudioStep>(1)
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const rawStep = Number(searchParams.get('step') || '1')
+  const urlStep: StudioStep = rawStep >= 1 && rawStep <= 5 ? (rawStep as StudioStep) : 1
+
+  const [view, setView] = useState<'list' | 'studio'>(botIdOverride ? 'studio' : 'list')
+  const [step, setStepState] = useState<StudioStep>(urlStep)
+  const [selectedId, setSelectedId] = useState<string | null>(botIdOverride || null)
+
+  const setStep = (next: StudioStep) => {
+    setStepState(next)
+    if (botIdOverride) {
+      setSearchParams({ step: String(next) }, { replace: true })
+    }
+  }
   const [search, setSearch] = useState('')
   const [typeFilter, setTypeFilter] = useState<'all' | AgentType>('all')
 
-  const [newId, setNewId] = useState('')
   const [newName, setNewName] = useState('')
   const [newType, setNewType] = useState<AgentType | ''>('')
   const [newDesc, setNewDesc] = useState('')
@@ -61,13 +81,19 @@ export function AgentsStudioPanel({ workspaceIdOverride }: { workspaceIdOverride
   const [pendingDeleteAgent, setPendingDeleteAgent] = useState<AgentRow | null>(null)
 
   useEffect(() => {
-    setView('list')
-    setSelectedId(null)
-    setStep(1)
+    if (!botIdOverride) {
+      setView('list')
+      setSelectedId(null)
+      setStepState(1)
+    } else {
+      setView('studio')
+      setSelectedId(botIdOverride)
+      setStepState(urlStep)
+    }
     setFeedback(null)
     setErrorMsg(null)
     setSearch('')
-  }, [activeWorkspaceId])
+  }, [activeWorkspaceId, botIdOverride, urlStep])
 
   const agentsQuery = useQuery({
     queryKey: ['workspace-agents', activeWorkspaceId],
@@ -92,6 +118,17 @@ export function AgentsStudioPanel({ workspaceIdOverride }: { workspaceIdOverride
   const callerCRUD = useMemo(() => new Set(agentsQuery.data?.caller_crud_rights ?? ['read']), [agentsQuery.data?.caller_crud_rights])
   const selectedAgent = useMemo(() => agents.find((a) => a.agent_id === selectedId) ?? null, [agents, selectedId])
 
+  useEffect(() => {
+    if (botIdOverride && selectedAgent && editName !== selectedAgent.name && editHarness === null) {
+      setEditName(selectedAgent.name)
+      setEditDesc(selectedAgent.description ?? '')
+      setEditPrompt(selectedAgent.system_prompt ?? '')
+      setEditCRUD(selectedAgent.crud_rights ?? ['read'])
+      setEditStatus(selectedAgent.status)
+      setEditHarness(selectedAgent.harness_config)
+    }
+  }, [botIdOverride, selectedAgent, editName, editHarness])
+
   function hydrateEditor(a: AgentRow) {
     setSelectedId(a.agent_id)
     setEditName(a.name)
@@ -102,16 +139,26 @@ export function AgentsStudioPanel({ workspaceIdOverride }: { workspaceIdOverride
     setEditHarness(a.harness_config)
   }
 
+  function backToList() {
+    setErrorMsg(null)
+    setFeedback(null)
+    if (workspaceIdOverride && botIdOverride) {
+      navigate(`/workspaces/${encodeURIComponent(activeWorkspaceId)}`)
+      return
+    }
+    setView('list')
+    setSelectedId(null)
+  }
+
   function openCreateWizard() {
     setSelectedId(null)
-    setNewId('')
     setNewName('')
     setNewType('')
     setNewDesc('')
     setNewPrompt('')
     setFeedback(null)
     setErrorMsg(null)
-    setStep(1)
+    setStepState(1)
     setView('studio')
   }
 
@@ -119,7 +166,11 @@ export function AgentsStudioPanel({ workspaceIdOverride }: { workspaceIdOverride
     hydrateEditor(a)
     setFeedback(null)
     setErrorMsg(null)
-    setStep(1)
+    if (workspaceIdOverride) {
+      navigate(`/workspaces/${encodeURIComponent(activeWorkspaceId)}/bots/${encodeURIComponent(a.agent_id)}`)
+      return
+    }
+    setStepState(1)
     setView('studio')
   }
 
@@ -127,7 +178,6 @@ export function AgentsStudioPanel({ workspaceIdOverride }: { workspaceIdOverride
     mutationFn: () => {
       if (!newType) throw new Error('Vui lòng chọn loại Bot.')
       return createWorkspaceAgent(cfg, activeWorkspaceId, {
-        agent_id: newId.trim().toLowerCase(),
         name: newName.trim(),
         agent_type: newType,
         description: newDesc.trim() || undefined,
@@ -136,10 +186,14 @@ export function AgentsStudioPanel({ workspaceIdOverride }: { workspaceIdOverride
     },
     onSuccess: (saved) => {
       setErrorMsg(null)
-      setFeedback(`Đã tạo Bot "${saved.name}" (${saved.agent_id}) ở trạng thái nháp. Tiếp tục Bước 2 để gắn dữ liệu đầu vào.`)
+      setFeedback(`Đã tạo Bot "${saved.name}" (${saved.agent_id}) ở trạng thái nháp. Tiếp tục Bước 2 để nạp dữ liệu đầu vào.`)
       hydrateEditor(saved)
-      setStep(2)
       void qc.invalidateQueries({ queryKey: ['workspace-agents', activeWorkspaceId] })
+      if (workspaceIdOverride) {
+        navigate(`/workspaces/${encodeURIComponent(activeWorkspaceId)}/bots/${encodeURIComponent(saved.agent_id)}?step=2`)
+      } else {
+        setStepState(2)
+      }
     },
     onError: (err) => setErrorMsg(err instanceof Error ? err.message : 'Không thể tạo Bot.'),
   })
@@ -199,8 +253,8 @@ export function AgentsStudioPanel({ workspaceIdOverride }: { workspaceIdOverride
     return (
       <>
       <SectionCard
-        title={`Danh sách Bot — Workspace "${activeWorkspaceId}"`}
-        description="Mỗi Bot có quy trình 4 bước: Thông tin cơ bản → Dữ liệu đầu vào → Harness & Kích hoạt → Xuất API Key."
+        title={workspaceName ? `Danh sách Bot — ${workspaceName}` : 'Danh sách Bot'}
+        description="Mỗi Bot có quy trình 5 bước: Thông tin cơ bản → Dữ liệu đầu vào → Harness & Kích hoạt → Test Bot → Xuất API Key."
         actions={
           canManage ? (
             <Button variant="brand" onClick={openCreateWizard}>
@@ -278,13 +332,10 @@ export function AgentsStudioPanel({ workspaceIdOverride }: { workspaceIdOverride
                     <div className="space-y-1 min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
                         <span className="text-sm font-semibold text-ink group-hover:text-accent transition-colors">{a.name}</span>
-                        <span className="text-xs font-mono text-ink-subtle">{a.agent_id}</span>
-                        <StatusBadge tone="info">{a.agent_type}</StatusBadge>
+                        <StatusBadge tone="info">{a.agent_type === 'rag_chatbot' ? 'Hỏi đáp tài liệu' : 'Phân tích DB'}</StatusBadge>
                         <StatusBadge tone={a.status === 'active' ? 'success' : a.status === 'draft' ? 'warning' : 'neutral'}>{a.status}</StatusBadge>
                       </div>
-                      <p className="text-xs text-ink-muted">
-                        Quyền CRUD: <span className="font-mono text-ink">{(a.crud_rights ?? []).join(', ')}</span> · Chủ sở hữu: <span className="font-mono">{a.owner_sub}</span>
-                      </p>
+                      {a.description && <p className="text-xs text-ink-muted line-clamp-1">{a.description}</p>}
                     </div>
                     <div className="flex items-center gap-2 shrink-0" onClick={(e) => e.stopPropagation()}>
                       <Button variant="secondary" size="sm" onClick={() => openEditStudio(a)}>
@@ -333,17 +384,17 @@ export function AgentsStudioPanel({ workspaceIdOverride }: { workspaceIdOverride
 
   return (
     <SectionCard
-      title={isCreating ? `Tạo Bot mới — Workspace "${activeWorkspaceId}"` : `Cấu hình Bot: ${selectedAgent.name} (${selectedAgent.agent_id})`}
-      description={isCreating ? 'Hoàn tất Bước 1 để tạo bản nháp Bot trong hệ thống, sau đó mở khóa Bước 2, 3, 4.' : 'Bấm chuyển tự do giữa 4 bước để cập nhật từng phần cấu hình.'}
+      title={isCreating ? `Tạo Bot mới${workspaceName ? ` — ${workspaceName}` : ''}` : `Cấu hình Bot: ${selectedAgent.name}`}
+      description={isCreating ? 'Hoàn tất Bước 1 để tạo bản nháp Bot trong hệ thống, sau đó mở khóa Bước 2–5.' : 'Bấm chuyển tự do giữa 5 bước để cập nhật cấu hình, nạp tài liệu và test chat trực tiếp.'}
       actions={
-        <Button variant="ghost" onClick={() => { setView('list'); setErrorMsg(null) }}>
+        <Button variant="ghost" onClick={backToList}>
           <ArrowLeft className="w-3.5 h-3.5" />
           Quay lại danh sách
         </Button>
       }
     >
       <div className="space-y-4">
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2">
           {STEPS.map((st) => {
             const locked = isCreating && st.id > 1
             const current = step === st.id
@@ -354,16 +405,16 @@ export function AgentsStudioPanel({ workspaceIdOverride }: { workspaceIdOverride
                 type="button"
                 disabled={locked}
                 onClick={() => !locked && setStep(st.id)}
-                className={`flex items-center justify-between px-3 py-2.5 rounded-control border text-xs font-medium text-left transition-colors ${
+                className={`flex items-center justify-between gap-1.5 px-3 py-2.5 rounded-control border text-xs font-medium text-left transition-colors cursor-pointer ${
                   current
-                    ? 'bg-accent-soft border-accent/30 text-accent'
+                    ? 'bg-accent-soft border-accent/40 text-accent shadow-sm'
                     : locked
                       ? 'bg-surface-muted border-line text-ink-subtle opacity-55 cursor-not-allowed'
-                      : 'bg-surface border-line text-ink-muted hover:bg-surface-muted'
+                      : 'bg-surface border-line text-ink-muted hover:bg-surface-muted hover:text-ink'
                 }`}
               >
-                <span>{st.label}</span>
-                {completed && <Check className="w-3.5 h-3.5 text-ok" />}
+                <span className="truncate">{st.label}</span>
+                {completed && <Check className="w-3.5 h-3.5 text-ok shrink-0" />}
               </button>
             )
           })}
@@ -377,12 +428,10 @@ export function AgentsStudioPanel({ workspaceIdOverride }: { workspaceIdOverride
             selectedAgent={selectedAgent}
             canManage={canManage}
             isPending={createMut.isPending || updateMut.isPending}
-            newId={newId}
             newName={newName}
             newType={newType}
             newDesc={newDesc}
             newPrompt={newPrompt}
-            onNewId={setNewId}
             onNewName={setNewName}
             onNewType={setNewType}
             onNewDesc={setNewDesc}
@@ -417,6 +466,7 @@ export function AgentsStudioPanel({ workspaceIdOverride }: { workspaceIdOverride
 
         {step === 3 && selectedAgent && editHarness && (
           <AgentStepHarness
+            cfg={cfg}
             agent={selectedAgent}
             canManage={canManage}
             isPending={updateMut.isPending}
@@ -437,14 +487,24 @@ export function AgentsStudioPanel({ workspaceIdOverride }: { workspaceIdOverride
         )}
 
         {step === 4 && selectedAgent && (
+          <AgentStepTestChat
+            cfg={cfg}
+            workspaceId={activeWorkspaceId}
+            agent={selectedAgent}
+            onPrevStep={() => setStep(3)}
+            onNextStep={() => setStep(5)}
+          />
+        )}
+
+        {step === 5 && selectedAgent && (
           <div className="space-y-4">
             <AgentStepKeys cfg={cfg} workspaceId={activeWorkspaceId} agent={selectedAgent} canManage={canManage} />
             <div className="flex items-center justify-between pt-2 border-t border-line">
-              <Button variant="ghost" onClick={() => setStep(3)}>
+              <Button variant="ghost" onClick={() => setStep(4)}>
                 <ArrowLeft className="w-3.5 h-3.5" />
-                Quay lại Bước 3
+                Quay lại Bước 4 (Test Bot)
               </Button>
-              <Button variant="primary" onClick={() => setView('list')}>
+              <Button variant="primary" onClick={backToList}>
                 Hoàn tất & Về danh sách Bot
               </Button>
             </div>

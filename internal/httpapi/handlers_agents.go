@@ -138,9 +138,13 @@ func (s *server) agentsCreate(w http.ResponseWriter, r *http.Request, pr contrac
 	if in.HarnessConfig != nil {
 		harness = *in.HarnessConfig
 	}
+	agentID := strings.TrimSpace(in.AgentID)
+	if agentID == "" {
+		agentID = newRecordUUIDv7()
+	}
 	row := storecontracts.AgentRow{
 		WorkspaceID:    wid,
-		AgentID:        in.AgentID,
+		AgentID:        agentID,
 		Name:           in.Name,
 		Description:    in.Description,
 		AgentType:      in.AgentType,

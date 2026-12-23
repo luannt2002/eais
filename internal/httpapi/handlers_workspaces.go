@@ -4,9 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"sort"
+	"strconv"
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/core/policy"
 	storecontracts "github.com/luannt2002/eais/internal/store/contracts"
@@ -63,11 +66,42 @@ func (s *server) workspacesList(w http.ResponseWriter, r *http.Request, pr contr
 		writeJSON(w, contracts.HTTPStatus(err), errBody{Error: msg, Fault: publicFault(fault)})
 		return
 	}
+	sort.Slice(rows, func(i, j int) bool { return rows[i].WorkspaceID < rows[j].WorkspaceID })
+	total := len(rows)
+	cursor := strings.TrimSpace(r.URL.Query().Get("cursor"))
+	if cursor != "" {
+		filtered := rows[:0]
+		for _, row := range rows {
+			if row.WorkspaceID > cursor {
+				filtered = append(filtered, row)
+			}
+		}
+		rows = filtered
+	}
+	hasMore := false
+	nextCursor := ""
+	if limitStr := strings.TrimSpace(r.URL.Query().Get("limit")); limitStr != "" {
+		if limit, err := strconv.Atoi(limitStr); err == nil && limit > 0 && limit <= 100 && len(rows) > limit {
+			rows = rows[:limit]
+			hasMore = true
+			nextCursor = rows[len(rows)-1].WorkspaceID
+		}
+	}
 	writeJSON(w, http.StatusOK, map[string]any{
 		"tenant_id":        pr.TenantID,
 		"actor_role_level": actorLevel,
 		"workspaces":       rows,
+		"total":            total,
+		"has_more":         hasMore,
+		"next_cursor":      nextCursor,
 	})
+}
+
+func newRecordUUIDv7() string {
+	if u, err := uuid.NewV7(); err == nil {
+		return u.String()
+	}
+	return uuid.NewString()
 }
 
 func (s *server) workspacesUpsert(w http.ResponseWriter, r *http.Request, pr contracts.Principal) {
@@ -89,6 +123,9 @@ func (s *server) workspacesUpsert(w http.ResponseWriter, r *http.Request, pr con
 	wid := strings.TrimSpace(r.PathValue("id"))
 	if wid == "" {
 		wid = strings.TrimSpace(in.WorkspaceID)
+	}
+	if wid == "" {
+		wid = newRecordUUIDv7()
 	}
 	actorLevel := a.RT.Policy.RoleLevel(pr)
 	orgPath, _ := ws.LookupMemberOrgPath(r.Context(), pr.TenantID, pr.ID)

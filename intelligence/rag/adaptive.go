@@ -148,7 +148,7 @@ func (a *AdaptiveRetriever) collectVisibleCorpus(ctx context.Context, pr contrac
 	var docs []*Document
 	totalRunes := 0
 	for _, d := range ix.docs {
-		if !ix.visible(d, pr) || !releasable(d) || !servable(d, today) || d.Hold != "" {
+		if !ix.visibleForCtx(ctx, d, pr) || !releasable(d) || !servable(d, today) || d.Hold != "" {
 			continue
 		}
 		serving[d.ID]++

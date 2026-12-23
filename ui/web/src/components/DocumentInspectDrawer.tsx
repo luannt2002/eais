@@ -1,7 +1,9 @@
 import { useMutation, useQuery } from '@tanstack/react-query'
 import {
   AlertTriangle,
+  Check,
   CheckCircle2,
+  Copy,
   Database,
   FileSearch,
   Layers,
@@ -17,36 +19,97 @@ import { StatusBadge } from './StatusBadge'
 
 type InspectTab = 'overview' | 'chunks' | 'vector'
 
+async function copyToClipboard(text: string): Promise<boolean> {
+  if (navigator.clipboard && window.isSecureContext) {
+    try {
+      await navigator.clipboard.writeText(text)
+      return true
+    } catch {
+      // fall through to textarea fallback
+    }
+  }
+  const ta = document.createElement('textarea')
+  ta.value = text
+  ta.setAttribute('readonly', '')
+  ta.style.position = 'fixed'
+  ta.style.top = '-9999px'
+  ta.style.left = '-9999px'
+  document.body.appendChild(ta)
+  ta.focus()
+  ta.select()
+  let ok = false
+  try {
+    ok = document.execCommand('copy')
+  } finally {
+    document.body.removeChild(ta)
+  }
+  return ok
+}
+
 function verdictTone(v: string) {
   if (v === 'PASS' || v === 'GREEN') return 'success' as const
   if (v === 'WARN' || v === 'YELLOW') return 'warning' as const
   return 'danger' as const
 }
 
+function classifyDefectOrigin(code: string): {
+  origin: 'data_input' | 'chunker'
+  label: string
+  hint: string
+} {
+  const c = code.toUpperCase()
+  if (
+    c.includes('DUPLICATE') ||
+    c.includes('FLOOD') ||
+    c.includes('LOW_QUALITY') ||
+    c.includes('EMPTY') ||
+    c.includes('COVERAGE') ||
+    c.includes('NOISE') ||
+    c.includes('GARBAGE') ||
+    c.includes('SCAN')
+  ) {
+    return {
+      origin: 'data_input',
+      label: 'Lỗi Data Input',
+      hint: 'Dữ liệu nguồn có ô lặp, dòng trùng hoặc nội dung trống/rác — nên làm sạch file gốc trước khi nạp lại.',
+    }
+  }
+  return {
+    origin: 'chunker',
+    label: 'Lỗi Cắt Chunk',
+    hint: 'Đoạn bị cắt quá vụn, tách rời tiêu đề hoặc vỡ cấu trúc bảng — cần gộp đoạn hoặc giữ nguyên khối bảng ở tầng chunker.',
+  }
+}
+
 export function DocumentInspectDrawer({
   docId,
+  initialTab = 'overview',
   onClose,
 }: {
   docId: string | null
+  initialTab?: InspectTab
   onClose: () => void
 }) {
   const { baseUrl, token, tenantHint } = useSessionStore()
   const cfg = { baseUrl, token, tenantHint }
-  const [tab, setTab] = useState<InspectTab>('overview')
+  const [tab, setTab] = useState<InspectTab>(initialTab)
   const [onlyDefects, setOnlyDefects] = useState(false)
+  const [chunkSearch, setChunkSearch] = useState('')
+  const [copiedDefects, setCopiedDefects] = useState(false)
   const [probeQuery, setProbeQuery] = useState('')
   const [probeResult, setProbeResult] = useState<Record<string, unknown> | null>(null)
 
   useEffect(() => {
     if (!docId) return
-    setTab('overview')
+    setTab(initialTab)
+    setChunkSearch('')
     setProbeResult(null)
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [docId, onClose])
+  }, [docId, initialTab, onClose])
 
   const inspectQuery = useQuery({
     queryKey: ['doc-inspect', baseUrl, tenantHint, docId],
@@ -66,10 +129,51 @@ export function DocumentInspectDrawer({
   const sc = ins?.scorecard
   const au = ins?.audit
   const defectChunkIds = new Set((au?.defects ?? []).map((d) => d.chunk_id).filter(Boolean))
+  const defectsByChunk = new Map<string, Array<{ code: string; severity: string; detail: string }>>()
+  for (const d of au?.defects ?? []) {
+    if (!d.chunk_id) continue
+    const arr = defectsByChunk.get(d.chunk_id) ?? []
+    arr.push(d)
+    defectsByChunk.set(d.chunk_id, arr)
+  }
   const chunks = ins?.chunks ?? []
-  const filteredChunks = onlyDefects
-    ? chunks.filter((c) => defectChunkIds.has(c.id))
-    : chunks
+  const totalChunks = sc?.total_chunks ?? chunks.length
+  const badChunkCount = defectChunkIds.size
+  const goodChunkCount = Math.max(0, totalChunks - badChunkCount)
+  const goodChunkPct = totalChunks > 0 ? Math.round((goodChunkCount / totalChunks) * 100) : 100
+  const dataInputDefectCount = (au?.defects ?? []).filter((d) => classifyDefectOrigin(d.code).origin === 'data_input').length
+  const chunkerDefectCount = (au?.defects ?? []).length - dataInputDefectCount
+
+  const handleCopyDefects = () => {
+    if (!au || au.defects.length === 0) return
+    const header = [
+      `Tài liệu: ${data?.title || 'Tài liệu'}`,
+      `Chứng chỉ: ${au.verdict} (${au.scores.overall}/100) · Tổng: ${totalChunks} chunks · Đạt chuẩn: ${goodChunkCount}/${totalChunks} (${goodChunkPct}%)`,
+      `Phân loại: Lỗi Data Input = ${dataInputDefectCount} | Lỗi Cắt Chunk = ${chunkerDefectCount}`,
+      '--- Danh sách lỗi chi tiết ---',
+    ]
+    const lines = au.defects.map((d, i) => {
+      const cls = classifyDefectOrigin(d.code)
+      const loc = d.chunk_id ? ` (${d.chunk_id})` : ''
+      return `${i + 1}. [${cls.label}] ${d.code}${loc}: ${d.detail}`
+    })
+    void copyToClipboard([...header, ...lines].join('\n')).then((ok) => {
+      if (ok) {
+        setCopiedDefects(true)
+        window.setTimeout(() => setCopiedDefects(false), 1800)
+      }
+    })
+  }
+  const qChunk = chunkSearch.trim().toLowerCase()
+  const filteredChunks = chunks.filter((c) => {
+    if (onlyDefects && !defectChunkIds.has(c.id)) return false
+    if (!qChunk) return true
+    return (
+      c.id.toLowerCase().includes(qChunk) ||
+      (c.section || '').toLowerCase().includes(qChunk) ||
+      (c.canonical_text || c.preview || '').toLowerCase().includes(qChunk)
+    )
+  })
   const hist = sc?.length_histogram ?? []
   const maxHist = Math.max(1, ...hist.map((h) => h.count))
 
@@ -89,7 +193,7 @@ export function DocumentInspectDrawer({
             <div className="flex items-center gap-2">
               <FileSearch className="h-4 w-4 text-accent shrink-0" />
               <h3 className="text-sm font-semibold text-ink truncate">
-                Kiểm định chuyên sâu tài liệu: {docId}
+                {data?.title || 'Kiểm định chuyên sâu tài liệu'}
               </h3>
             </div>
             <p className="text-[11px] text-ink-subtle mt-0.5">
@@ -237,6 +341,118 @@ export function DocumentInspectDrawer({
 
               {tab === 'chunks' && (
                 <div className="space-y-4">
+                  {/* Deterministic High-Trust Chunk Summary & Verdict ($0 LLM Cost) */}
+                  <div className="rounded-lg border border-line bg-surface p-4 space-y-3">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2">
+                        <ShieldCheck className="h-4 w-4 text-accent shrink-0" />
+                        <span className="text-xs font-semibold text-ink">
+                          Thống kê &amp; Đánh giá High-Trust (Kiểm định bằng code · $0 phí LLM)
+                        </span>
+                      </div>
+                      <StatusBadge tone={verdictTone(au.verdict)}>
+                        {au.verdict} · {au.scores.overall}/100
+                      </StatusBadge>
+                    </div>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5 text-xs">
+                      <div className="rounded-control border border-line bg-surface-muted/50 px-3 py-2">
+                        <div className="text-[11px] text-ink-subtle">Tổng số chunks</div>
+                        <div className="text-base font-bold font-mono tabular-nums text-ink mt-0.5">{totalChunks}</div>
+                        <div className="text-[11px] text-ink-subtle">{sc.table_chunks} dạng bảng</div>
+                      </div>
+                      <div className="rounded-control border border-line bg-surface-muted/50 px-3 py-2">
+                        <div className="text-[11px] text-ink-subtle">Chunk đạt chuẩn</div>
+                        <div className="text-base font-bold font-mono tabular-nums text-ok mt-0.5">
+                          {goodChunkCount}/{totalChunks} ({goodChunkPct}%)
+                        </div>
+                        <div className="text-[11px] text-ink-subtle">Coverage {(sc.coverage * 100).toFixed(0)}%</div>
+                      </div>
+                      <div className="rounded-control border border-line bg-surface-muted/50 px-3 py-2">
+                        <div className="text-[11px] text-ink-subtle">Chunk có vấn đề</div>
+                        <div className={`text-base font-bold font-mono tabular-nums mt-0.5 ${badChunkCount > 0 ? 'text-warn' : 'text-ink'}`}>
+                          {badChunkCount}
+                        </div>
+                        <div className="text-[11px] text-ink-subtle">
+                          {sc.tiny_chunks} ngắn · {sc.low_quality_chunks} chất lượng thấp
+                        </div>
+                      </div>
+                      <div className="rounded-control border border-line bg-surface-muted/50 px-3 py-2">
+                        <div className="text-[11px] text-ink-subtle">Self-Recall@3</div>
+                        <div className="text-base font-bold font-mono tabular-nums text-ink mt-0.5">
+                          {(au.self_recall_at_3 * 100).toFixed(0)}%
+                        </div>
+                        <div className="text-[11px] text-ink-subtle">
+                          {au.probe_count} câu dò tự động
+                        </div>
+                      </div>
+                    </div>
+                    <div
+                      className={`rounded-control border px-3 py-2 text-xs ${
+                        au.defects.length === 0
+                          ? 'border-ok/30 bg-ok/5 text-ink'
+                          : 'border-warn/30 bg-warn-soft/50 text-ink'
+                      }`}
+                    >
+                      {au.defects.length === 0 ? (
+                        <div className="flex items-start gap-2">
+                          <CheckCircle2 className="h-4 w-4 text-ok shrink-0 mt-0.5" />
+                          <span>
+                            <strong>Nhận xét:</strong> Toàn bộ {totalChunks} chunks đều đạt chuẩn High-Trust (độ dài trung vị P50 = {sc.p50_runes} ký tự, không có đoạn mồ côi, vỡ bảng hay lặp rác). Sẵn sàng phục vụ RAG sản xuất.
+                          </span>
+                        </div>
+                      ) : (
+                        <div className="space-y-1.5">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <span className="flex items-center gap-1.5 font-medium text-warn">
+                              <AlertTriangle className="h-3.5 w-3.5 shrink-0" />
+                              Phát hiện {au.defects.length} vấn đề trên {badChunkCount} chunk:
+                            </span>
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <StatusBadge tone={dataInputDefectCount > 0 ? 'danger' : 'neutral'}>
+                                Lỗi Data Input: {dataInputDefectCount}
+                              </StatusBadge>
+                              <StatusBadge tone={chunkerDefectCount > 0 ? 'warning' : 'neutral'}>
+                                Lỗi Cắt Chunk: {chunkerDefectCount}
+                              </StatusBadge>
+                              <button
+                                type="button"
+                                onClick={handleCopyDefects}
+                                className="inline-flex items-center gap-1 rounded-control border border-line-strong bg-surface px-2 py-0.5 text-[11px] font-medium text-ink hover:bg-surface-muted transition-colors cursor-pointer"
+                                title="Copy toàn bộ danh sách lỗi để phân tích hoặc gửi báo cáo"
+                              >
+                                {copiedDefects ? (
+                                  <>
+                                    <Check className="h-3 w-3 text-ok" />
+                                    Đã copy
+                                  </>
+                                ) : (
+                                  <>
+                                    <Copy className="h-3 w-3 text-ink-muted" />
+                                    Copy danh sách lỗi
+                                  </>
+                                )}
+                              </button>
+                            </div>
+                          </div>
+                          <ul className="list-disc pl-5 text-[11px] text-ink-muted space-y-0.5">
+                            {au.defects.slice(0, 3).map((d, i) => {
+                              const cls = classifyDefectOrigin(d.code)
+                              return (
+                                <li key={i}>
+                                  <span className="font-semibold text-ink">[{cls.label}]</span>{' '}
+                                  <span className="font-mono text-ink">{d.code}</span>: {d.detail}
+                                </li>
+                              )
+                            })}
+                            {au.defects.length > 3 && (
+                              <li className="italic">...và {au.defects.length - 3} cảnh báo khác.</li>
+                            )}
+                          </ul>
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
                   <div className="rounded-lg border border-line bg-surface-muted p-4 space-y-2.5">
                     <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
                       <span className="font-semibold text-ink">
@@ -264,24 +480,33 @@ export function DocumentInspectDrawer({
                     )}
                   </div>
 
-                  <div className="flex items-center justify-between gap-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
                     <span className="text-xs font-semibold text-ink">
                       Hiển thị {filteredChunks.length} / {chunks.length} chunks
                     </span>
-                    <label className="inline-flex items-center gap-1.5 text-xs text-ink-muted cursor-pointer">
+                    <div className="flex flex-wrap items-center gap-3">
                       <input
-                        type="checkbox"
-                        checked={onlyDefects}
-                        onChange={(e) => setOnlyDefects(e.target.checked)}
-                        className="h-3.5 w-3.5 rounded border-line-strong"
+                        value={chunkSearch}
+                        onChange={(e) => setChunkSearch(e.target.value)}
+                        placeholder="Lọc nội dung chunk..."
+                        className="rounded-control border border-line bg-surface-muted px-2.5 py-1 text-xs text-ink focus:border-ink focus:bg-surface focus:outline-none w-48"
                       />
-                      Chỉ lọc chunk có cảnh báo ({defectChunkIds.size})
-                    </label>
+                      <label className="inline-flex items-center gap-1.5 text-xs text-ink-muted cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={onlyDefects}
+                          onChange={(e) => setOnlyDefects(e.target.checked)}
+                          className="h-3.5 w-3.5 rounded border-line-strong"
+                        />
+                        Chỉ lọc chunk có cảnh báo ({defectChunkIds.size})
+                      </label>
+                    </div>
                   </div>
 
                   <div className="space-y-2">
                     {filteredChunks.map((ch) => {
-                      const hasDefect = defectChunkIds.has(ch.id)
+                      const chunkDefects = defectsByChunk.get(ch.id) ?? []
+                      const hasDefect = chunkDefects.length > 0
                       const body = ch.canonical_text || ch.preview || ''
                       return (
                         <details
@@ -294,9 +519,13 @@ export function DocumentInspectDrawer({
                         >
                           <summary className="cursor-pointer flex flex-wrap items-center justify-between gap-2">
                             <div className="flex items-center gap-2 min-w-0">
-                              <span className="font-mono font-semibold text-ink">{ch.id}</span>
-                              {ch.is_table && <StatusBadge tone="info">table</StatusBadge>}
-                              {hasDefect && <StatusBadge tone="warning">cảnh báo</StatusBadge>}
+                              <span className="font-mono font-semibold text-ink">#{ch.index + 1}</span>
+                              {ch.is_table && <StatusBadge tone="info">bảng</StatusBadge>}
+                              {hasDefect ? (
+                                <StatusBadge tone="warning">{chunkDefects.length} vấn đề</StatusBadge>
+                              ) : (
+                                <StatusBadge tone="success">chuẩn</StatusBadge>
+                              )}
                               {ch.section && (
                                 <span className="text-[11px] text-ink-subtle truncate max-w-xs">
                                   {ch.section}
@@ -307,9 +536,40 @@ export function DocumentInspectDrawer({
                               {body.length} ký tự
                             </span>
                           </summary>
-                          <pre className="mt-2.5 rounded border border-line bg-surface-muted p-2.5 text-[11px] font-mono text-ink whitespace-pre-wrap overflow-x-auto max-h-64">
-                            {body}
-                          </pre>
+                          <div className="mt-2.5 space-y-2">
+                            {hasDefect && (
+                              <div className="rounded border border-warn/30 bg-warn-soft px-2.5 py-2 space-y-1.5 text-[11px]">
+                                {chunkDefects.map((df, i) => {
+                                  const cls = classifyDefectOrigin(df.code)
+                                  return (
+                                    <div key={i} className="space-y-0.5">
+                                      <div className="flex flex-wrap items-center gap-1.5">
+                                        <StatusBadge tone={cls.origin === 'data_input' ? 'danger' : 'warning'}>
+                                          {cls.label}
+                                        </StatusBadge>
+                                        <strong className="font-mono text-ink">{df.code}</strong>
+                                        <span className="text-ink-muted">— {df.detail}</span>
+                                      </div>
+                                      <div className="text-ink-subtle pl-1">{cls.hint}</div>
+                                    </div>
+                                  )
+                                })}
+                              </div>
+                            )}
+                            <pre className="rounded border border-line bg-surface-muted p-2.5 text-[11px] font-mono text-ink whitespace-pre-wrap overflow-x-auto max-h-64">
+                              {body}
+                            </pre>
+                            {ch.embed_text && ch.embed_text !== body && (
+                              <details className="rounded border border-line/70 bg-surface-muted/40 px-2.5 py-1.5">
+                                <summary className="cursor-pointer text-[11px] text-ink-subtle select-none">
+                                  Xem chuỗi Embed gửi Vector ({ch.embed_text.length} ký tự)
+                                </summary>
+                                <pre className="mt-1.5 text-[11px] font-mono text-ink-muted whitespace-pre-wrap overflow-x-auto max-h-48">
+                                  {ch.embed_text}
+                                </pre>
+                              </details>
+                            )}
+                          </div>
                         </details>
                       )
                     })}

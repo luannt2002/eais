@@ -60,7 +60,7 @@ func (ix *MemoryIndex) retrieveUncached(ctx context.Context, pr contracts.Princi
 	vis := map[*Document]struct{}{}
 	seen, totalLen := 0, 0
 	for _, d := range ix.docs {
-		if !ix.visible(d, pr) {
+		if !ix.visibleForCtx(ctx, d, pr) {
 			continue
 		}
 		vis[d] = struct{}{}

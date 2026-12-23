@@ -24,7 +24,7 @@ export async function getWorkspaceAgents(
 export async function createWorkspaceAgent(
   cfg: ClientConfig,
   workspaceId: string,
-  payload: { agent_id: string; name: string; agent_type: AgentType; description?: string; system_prompt?: string },
+  payload: { agent_id?: string; name: string; agent_type: AgentType; description?: string; system_prompt?: string },
 ): Promise<AgentRow> {
   const res = await fetch(buildUrl(cfg.baseUrl, `/v1/workspaces/${encodeURIComponent(workspaceId)}/agents`), {
     method: 'POST',

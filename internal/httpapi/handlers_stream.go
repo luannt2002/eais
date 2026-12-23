@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/luannt2002/eais/core/contracts"
+	"github.com/luannt2002/eais/intelligence/rag"
 	"github.com/luannt2002/eais/internal/runtime"
 	"github.com/luannt2002/eais/observability/traces"
 )
@@ -78,6 +78,7 @@ func (s *server) askStream(w http.ResponseWriter, r *http.Request, pr contracts.
 	flusher, _ := w.(http.Flusher)
 
 	writeSSE(w, flusher, "status", map[string]string{"stage": "s0_s3_guard"})
+	ctx = rag.WithAgentID(ctx, resolveRequestAgentID(r, pr))
 	ctx, acc := runtime.WithUsage(ctx)
 	writeSSE(w, flusher, "status", map[string]string{"stage": "s4_s9_pipeline"})
 	out, err := s.handleWithApp(ctx, targetApp, pr, contracts.AskRequest{
@@ -86,7 +87,7 @@ func (s *server) askStream(w http.ResponseWriter, r *http.Request, pr contracts.
 	}, dv)
 	if err != nil {
 		s.metrics.Record(tenantKey, "ERROR", time.Since(start), true)
-		traceID := uuid.NewString()
+		traceID := newRecordUUIDv7()
 		rec := traces.NewErrorRecord(traceID, pr, req.Text, targetApp.Now(), targetApp.Versions(dv), err)
 		body := errBody{Error: publicMessage(rec.Fault, rec.Error), Fault: publicFault(rec.Fault)}
 		if s.persist(r.Context(), pr, rec, acc) == nil {

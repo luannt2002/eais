@@ -4,15 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"github.com/luannt2002/eais/core/contracts"
+	"github.com/luannt2002/eais/execution/approvals"
+	"github.com/luannt2002/eais/internal/runtime"
 	"net/http"
 	"os"
 	"strings"
 	"time"
-
-	"github.com/google/uuid"
-	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/execution/approvals"
-	"github.com/luannt2002/eais/internal/runtime"
 )
 
 func (s *server) buildConfirmService() (*approvals.ConfirmService, error) {
@@ -34,7 +32,7 @@ func (s *server) buildConfirmService() (*approvals.ConfirmService, error) {
 func (s *server) confirmAudit(e approvals.ConfirmEvent) {
 	ctx, cancel := context.WithTimeout(context.Background(), saveTimeout)
 	defer cancel()
-	s.recordAudit(ctx, contracts.TenantID(e.Tenant), uuid.NewString(), "confirm."+e.Kind, map[string]any{
+	s.recordAudit(ctx, contracts.TenantID(e.Tenant), newRecordUUIDv7(), "confirm."+e.Kind, map[string]any{
 		"actor": e.User, "action": e.Action,
 	}, e.At.UTC())
 }
@@ -114,7 +112,7 @@ func (s *server) confirmRedeem(w http.ResponseWriter, r *http.Request, pr contra
 			}
 			execOut = out
 		}
-		s.recordAudit(ctx, pr.TenantID, uuid.NewString(), "confirm.executed", map[string]any{
+		s.recordAudit(ctx, pr.TenantID, newRecordUUIDv7(), "confirm.executed", map[string]any{
 			"actor":  pr.ID,
 			"action": in.Action,
 		}, time.Now().UTC())

@@ -3,12 +3,34 @@ import type { WorkspaceMemberRow, WorkspaceRow } from './types'
 
 export async function getWorkspaces(
   cfg: ClientConfig,
-): Promise<{ tenant_id: string; workspaces: WorkspaceRow[] }> {
-  const res = await fetch(buildUrl(cfg.baseUrl, '/v1/workspaces'), { headers: authHeaders(cfg) })
-  return parseResponse<{ tenant_id: string; workspaces: WorkspaceRow[] }>(res)
+  opts?: { limit?: number; cursor?: string },
+): Promise<{
+  tenant_id: string
+  workspaces: WorkspaceRow[]
+  total?: number
+  has_more?: boolean
+  next_cursor?: string
+}> {
+  const params = new URLSearchParams()
+  if (opts?.limit && opts.limit > 0) params.set('limit', String(opts.limit))
+  if (opts?.cursor?.trim()) params.set('cursor', opts.cursor.trim())
+  const qs = params.toString()
+  const res = await fetch(buildUrl(cfg.baseUrl, qs ? `/v1/workspaces?${qs}` : '/v1/workspaces'), {
+    headers: authHeaders({ ...cfg, workspaceHint: '' }),
+  })
+  return parseResponse<{
+    tenant_id: string
+    workspaces: WorkspaceRow[]
+    total?: number
+    has_more?: boolean
+    next_cursor?: string
+  }>(res)
 }
 
-export async function saveWorkspace(cfg: ClientConfig, ws: WorkspaceRow): Promise<WorkspaceRow> {
+export async function saveWorkspace(
+  cfg: ClientConfig,
+  ws: Omit<WorkspaceRow, 'workspace_id'> & { workspace_id?: string },
+): Promise<WorkspaceRow> {
   const res = await fetch(buildUrl(cfg.baseUrl, '/v1/workspaces'), {
     method: 'POST',
     headers: authHeaders(cfg, { 'Content-Type': 'application/json' }),

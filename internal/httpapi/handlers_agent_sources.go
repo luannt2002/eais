@@ -163,6 +163,9 @@ func (s *server) agentSourcesUpsert(w http.ResponseWriter, r *http.Request, pr c
 		}
 		rawSecret = dsn
 	}
+	if strings.TrimSpace(in.SourceID) == "" {
+		in.SourceID = newRecordUUIDv7()
+	}
 	var encryptedSecret string
 	if rawSecret != "" {
 		ring, _, err := byokKeyRingFromEnv()

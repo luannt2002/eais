@@ -4,16 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"math"
-	"net/http"
-	"strings"
-	"time"
-
-	"github.com/google/uuid"
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/internal/runtime"
 	"github.com/luannt2002/eais/observability/traces"
 	"github.com/luannt2002/eais/reliability/grader"
+	"math"
+	"net/http"
+	"strings"
+	"time"
 )
 
 const maxEvalGradeCases = 20
@@ -106,8 +104,8 @@ func (s *server) evalGrade(w http.ResponseWriter, r *http.Request, pr contracts.
 		t0 := time.Now()
 		turnCtx, acc := runtime.WithUsage(ctx)
 		out, err := s.handleWithApp(turnCtx, targetApp, pr, contracts.AskRequest{
-			ConversationID: "eval-" + uuid.NewString(),
-			MessageID:      uuid.NewString(),
+			ConversationID: newRecordUUIDv7(),
+			MessageID:      newRecordUUIDv7(),
 			Text:           q,
 		}, dv)
 		latMs := time.Since(t0).Milliseconds()

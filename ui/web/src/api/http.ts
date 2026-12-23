@@ -18,6 +18,7 @@ export interface ClientConfig {
   token: string
   tenantHint: string
   workspaceHint?: string
+  agentHint?: string
 }
 
 export function buildUrl(baseUrl: string, path: string): string {
@@ -35,9 +36,17 @@ export function authHeaders(cfg: ClientConfig, extra?: Record<string, string>): 
   if (hint) {
     headers['X-Tenant-Hint'] = hint
   }
-  const ws = (cfg.workspaceHint ?? useSessionStore.getState().workspaceHint ?? '').trim()
+  const ws = (
+    cfg.workspaceHint !== undefined
+      ? cfg.workspaceHint
+      : (useSessionStore.getState().workspaceHint ?? '')
+  ).trim()
   if (ws) {
     headers['X-Workspace-Hint'] = ws
+  }
+  const ag = (cfg.agentHint ?? '').trim()
+  if (ag) {
+    headers['X-Agent-Hint'] = ag
   }
   return headers
 }

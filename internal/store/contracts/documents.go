@@ -13,6 +13,7 @@ type DocumentSummary struct {
 	Status        string   `json:"status"`
 	EffectiveFrom string   `json:"effective_from,omitempty"`
 	ACL           []string `json:"acl,omitempty"`
+	Scope         []string `json:"scope,omitempty"`
 }
 
 type VectorSpaceStats struct {

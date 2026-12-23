@@ -4,7 +4,7 @@ import { authHeaders, buildUrl, type ClientConfig, parseResponse } from './http'
 export async function postUploadDocument(
   cfg: ClientConfig,
   file: File,
-  opts?: { validFrom?: string; validTo?: string },
+  opts?: { validFrom?: string; validTo?: string; agentId?: string },
 ): Promise<UploadResponse> {
   const form = new FormData()
   form.append('file', file)
@@ -14,9 +14,13 @@ export async function postUploadDocument(
   if (opts?.validTo?.trim()) {
     form.append('valid_to', opts.validTo.trim())
   }
+  const extra: Record<string, string> = {}
+  if (opts?.agentId?.trim()) {
+    extra['X-Agent-Hint'] = opts.agentId.trim()
+  }
   const res = await fetch(buildUrl(cfg.baseUrl, '/v1/ingest/upload'), {
     method: 'POST',
-    headers: authHeaders(cfg),
+    headers: authHeaders(cfg, extra),
     body: form,
   })
   return parseResponse<UploadResponse>(res)
@@ -38,10 +42,24 @@ export interface DocumentSummary {
   status: string
   effective_from?: string
   acl?: string[]
+  scope?: string[]
+  workspace_id?: string
+  agent_id?: string
+  source_kind?: 'url' | 'file'
+  source_url?: string
+  source_filename?: string
+  chunk_count?: number
 }
 
-export async function getDocuments(cfg: ClientConfig): Promise<{ documents: DocumentSummary[] }> {
-  const res = await fetch(buildUrl(cfg.baseUrl, '/v1/documents'), {
+export async function getDocuments(
+  cfg: ClientConfig,
+  opts?: { workspaceId?: string; agentId?: string },
+): Promise<{ documents: DocumentSummary[] }> {
+  const params = new URLSearchParams()
+  if (opts?.workspaceId?.trim()) params.set('workspace_id', opts.workspaceId.trim())
+  if (opts?.agentId?.trim()) params.set('agent_id', opts.agentId.trim())
+  const qs = params.toString()
+  const res = await fetch(buildUrl(cfg.baseUrl, qs ? `/v1/documents?${qs}` : '/v1/documents'), {
     method: 'GET',
     headers: authHeaders(cfg),
   })
@@ -170,12 +188,42 @@ export async function getJob(cfg: ClientConfig, jobId: string): Promise<IngestJo
 
 export async function postSyncDocumentUrl(
   cfg: ClientConfig,
-  req: { name: string; url: string },
+  req: { name: string; title?: string; url: string; agent_id?: string },
 ): Promise<{ document_id: string; status: string; total_chunks: number }> {
+  const extra: Record<string, string> = { 'Content-Type': 'application/json' }
+  if (req.agent_id?.trim()) {
+    extra['X-Agent-Hint'] = req.agent_id.trim()
+  }
   const res = await fetch(buildUrl(cfg.baseUrl, '/v1/ingest/sync-url'), {
     method: 'POST',
-    headers: authHeaders(cfg, { 'Content-Type': 'application/json' }),
+    headers: authHeaders(cfg, extra),
     body: JSON.stringify(req),
   })
   return parseResponse<{ document_id: string; status: string; total_chunks: number }>(res)
+}
+
+export interface RuntimeModelsInfo {
+  answer_model: string
+  answer_fallback_model: string
+  answer_reasoning_effort: string
+  answer_max_tokens: number
+  rerank_provider: string
+  rerank_model: string
+  embed_provider: string
+  embed_model: string
+  embed_dim: number
+  vision_provider: string
+  vision_model: string
+  rewrite_provider: string
+  rewrite_model: string
+  vector_backend: string
+  working_brief_enabled: boolean
+}
+
+export async function getRuntimeModels(cfg: ClientConfig): Promise<RuntimeModelsInfo> {
+  const res = await fetch(buildUrl(cfg.baseUrl, '/v1/runtime/models'), {
+    method: 'GET',
+    headers: authHeaders(cfg),
+  })
+  return parseResponse<RuntimeModelsInfo>(res)
 }

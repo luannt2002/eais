@@ -205,18 +205,32 @@ func scoreChunkAndEmbedStages(ix *MemoryIndex, defects *[]ChunkDefect) (int, int
 func runSelfRetrievalSmoke(doc Document, ix *MemoryIndex, defects *[]ChunkDefect) (float64, int) {
 	maxProbes := 5
 	step := max(1, len(ix.chunks)/maxProbes)
+	var wsID contracts.WorkspaceID
+	for _, sc := range doc.Scope {
+		if ws, ok := strings.CutPrefix(sc, WorkspaceScopePrefix); ok && strings.TrimSpace(ws) != "" {
+			wsID = contracts.WorkspaceID(strings.TrimSpace(ws))
+			break
+		}
+	}
 	pr := contracts.Principal{
-		ID:       "audit-probe",
-		TenantID: contracts.TenantID(doc.Tenant),
-		Kind:     contracts.PrincipalUser,
-		Roles:    doc.ACL,
+		ID:          "audit-probe",
+		TenantID:    contracts.TenantID(doc.Tenant),
+		WorkspaceID: wsID,
+		Kind:        contracts.PrincipalUser,
+		Roles:       doc.ACL,
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	var probes, hits int
 	for i := 0; i < len(ix.chunks) && probes < maxProbes; i += step {
 		c := &ix.chunks[i]
-		query := extractAnchorQuery(c.text)
+		probeText := c.text
+		if c.table {
+			if nl := strings.LastIndexByte(probeText, '\n'); nl >= 0 && nl+1 < len(probeText) {
+				probeText = probeText[nl+1:]
+			}
+		}
+		query := extractAnchorQuery(probeText)
 		if query == "" {
 			continue
 		}

@@ -68,9 +68,10 @@ func (s *server) ingestSyncURL(w http.ResponseWriter, r *http.Request, pr contra
 		return
 	}
 	var req struct {
-		Name  string `json:"name"`
-		Title string `json:"title"`
-		URL   string `json:"url"`
+		Name    string `json:"name"`
+		Title   string `json:"title"`
+		URL     string `json:"url"`
+		AgentID string `json:"agent_id"`
 	}
 	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 8<<10)).Decode(&req); err != nil {
 		writeJSON(w, http.StatusBadRequest, errBody{Error: "JSON đồng bộ URL không hợp lệ", Fault: contracts.FaultInput})
@@ -84,6 +85,7 @@ func (s *server) ingestSyncURL(w http.ResponseWriter, r *http.Request, pr contra
 		writeJSON(w, http.StatusBadRequest, errBody{Error: "cần nhập tên tài liệu hợp lệ", Fault: contracts.FaultInput})
 		return
 	}
+	docID := newRecordUUIDv7()
 	stem := sanitizeDocStem(rawName)
 	dlURL, ext, err := resolveSyncDownloadURL(req.URL)
 	if err != nil {
@@ -146,19 +148,23 @@ func (s *server) ingestSyncURL(w http.ResponseWriter, r *http.Request, pr contra
 		writeJSON(w, http.StatusUnprocessableEntity, errBody{Error: strings.Join(rep.BlockReasons, "; "), Fault: contracts.FaultInput})
 		return
 	}
-	if t := strings.TrimSpace(req.Title); t != "" {
-		md = applyUploadedTitle(md, stem+ext, t)
+	title := strings.TrimSpace(req.Title)
+	if title == "" {
+		title = rawName
 	}
+	md = applyUploadedTitle(md, stem+ext, title)
 	mu := s.tenantIngestMutex(pr.TenantID)
 	mu.Lock()
 	defer mu.Unlock()
 	var ingestRep runtime.IngestReport
+	extraScopes := uploadExtraScopes(r, req.AgentID, req.URL, "")
 	err = s.withTenantIngestLock(r.Context(), pr.TenantID, func(lctx context.Context) error {
 		if pr.WorkspaceID != "" {
 			lctx = contracts.WithWorkspace(lctx, pr.WorkspaceID)
 		}
+		lctx = runtime.WithUploadScopes(lctx, extraScopes...)
 		var ierr error
-		ingestRep, ierr = a.IngestUploadedDocument(lctx, stem, md)
+		ingestRep, ierr = a.IngestUploadedDocument(lctx, docID, md)
 		return ierr
 	})
 	if err != nil {
@@ -170,11 +176,11 @@ func (s *server) ingestSyncURL(w http.ResponseWriter, r *http.Request, pr contra
 		s.answerCache.InvalidateTenant(pr.TenantID)
 	}
 	s.notifyTenantIngest(pr.TenantID)
-	s.recordAudit(r.Context(), pr.TenantID, "sync-"+stem, "document.sync_url", map[string]any{
-		"actor": pr.ID, "document_id": stem, "chunks": rep.TotalChunks, "vectors": ingestRep.Vectors,
+	s.recordAudit(r.Context(), pr.TenantID, newRecordUUIDv7(), "document.sync_url", map[string]any{
+		"actor": pr.ID, "document_id": docID, "chunks": rep.TotalChunks, "vectors": ingestRep.Vectors,
 	}, time.Now().UTC())
 	writeJSON(w, http.StatusOK, map[string]any{
-		"document_id":  stem,
+		"document_id":  docID,
 		"status":       rep.Status,
 		"total_chunks": rep.TotalChunks,
 		"vectors":      ingestRep.Vectors,

@@ -1,6 +1,7 @@
 package rag
 
 import (
+	"context"
 	ragchunk "github.com/luannt2002/eais/intelligence/rag/chunk"
 	"slices"
 	"strings"
@@ -97,7 +98,7 @@ func NewMemoryIndex(tenant string, docs []Document) *MemoryIndex {
 				}
 				add(it.Seq, pre+it.Text+it.Tail, it.Path+" "+it.Text, whole, it.Path, "", false)
 			case it.Text == "":
-				add(it.Seq, pre+it.Header, it.Path+" "+it.Header, nil, it.Path, "", true)
+				add(it.Seq, pre+it.Header, it.Path+" "+it.Header, nil, it.Path, "", false)
 			default:
 
 				add(it.Seq, pre+it.Header+"\n"+it.Text, it.Text, tables[it.HSeq], it.Path, ragchunk.Cells(it.Text)[0], true)
@@ -122,7 +123,45 @@ func (ix *MemoryIndex) docHasRole(d *Document, role string) bool {
 	return slices.Contains(d.ACL, role)
 }
 
-const WorkspaceScopePrefix = "ws:"
+const (
+	WorkspaceScopePrefix = "ws:"
+	BotScopePrefix       = "bot:"
+	URLScopePrefix       = "url:"
+	FileScopePrefix      = "file:"
+)
+
+type agentIDCtxKey struct{}
+
+func WithAgentID(ctx context.Context, agentID string) context.Context {
+	id := strings.TrimSpace(agentID)
+	if id == "" {
+		return ctx
+	}
+	return context.WithValue(ctx, agentIDCtxKey{}, id)
+}
+
+func AgentIDFrom(ctx context.Context) string {
+	if ctx == nil {
+		return ""
+	}
+	id, _ := ctx.Value(agentIDCtxKey{}).(string)
+	return strings.TrimSpace(id)
+}
+
+func (ix *MemoryIndex) visibleForCtx(ctx context.Context, d *Document, pr contracts.Principal) bool {
+	if wantBot := AgentIDFrom(ctx); wantBot != "" {
+		var botScopes []string
+		for _, sc := range d.Scope {
+			if b, ok := strings.CutPrefix(sc, BotScopePrefix); ok && strings.TrimSpace(b) != "" {
+				botScopes = append(botScopes, strings.TrimSpace(b))
+			}
+		}
+		if len(botScopes) > 0 && !slices.Contains(botScopes, wantBot) {
+			return false
+		}
+	}
+	return ix.visible(d, pr)
+}
 
 func (ix *MemoryIndex) visible(d *Document, pr contracts.Principal) bool {
 	var wsScopes, entityScopes []string
@@ -131,6 +170,9 @@ func (ix *MemoryIndex) visible(d *Document, pr contracts.Principal) bool {
 			if ws = strings.TrimSpace(ws); ws != "" {
 				wsScopes = append(wsScopes, ws)
 			}
+			continue
+		}
+		if strings.HasPrefix(sc, BotScopePrefix) || strings.HasPrefix(sc, URLScopePrefix) || strings.HasPrefix(sc, FileScopePrefix) {
 			continue
 		}
 		entityScopes = append(entityScopes, sc)

@@ -247,7 +247,13 @@ export function decodeJwtPayload(rawToken: string): DecodedJwtClaims | null {
   }
 }
 
-const initial = loadPersisted()
+const rawInitial = loadPersisted()
+const devAutoToken = import.meta.env.DEV ? String(import.meta.env.VITE_DEV_AUTO_TOKEN || '').trim() : ''
+const devAutoTenant = import.meta.env.DEV ? String(import.meta.env.VITE_DEV_AUTO_TENANT || '').trim() : ''
+const initial =
+  !rawInitial.token && devAutoToken
+    ? { ...rawInitial, token: devAutoToken, tenantHint: rawInitial.tenantHint || devAutoTenant }
+    : rawInitial
 
 export const useSessionStore = create<SessionState>((set, get) => ({
   baseUrl: initial.baseUrl,

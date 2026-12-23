@@ -70,31 +70,82 @@ export function PaginationBar({
       <span className="tabular-nums">
         Hiển thị <strong className="text-ink">{startIndex}–{endIndex}</strong> / <strong className="text-ink">{totalItems}</strong> mục
       </span>
-      {totalPages > 1 && (
-        <div className="flex items-center gap-1.5">
-          <Button
-            variant="secondary"
-            size="sm"
-            disabled={page <= 1}
-            icon={<ChevronLeft className="h-3.5 w-3.5" />}
-            onClick={() => onPageChange(page - 1)}
-          >
-            Trước
-          </Button>
-          <span className="px-2 tabular-nums text-ink">
-            Trang {page} / {totalPages}
-          </span>
-          <Button
-            variant="secondary"
-            size="sm"
-            disabled={page >= totalPages}
-            onClick={() => onPageChange(page + 1)}
-          >
-            Sau
-            <ChevronRight className="h-3.5 w-3.5" />
-          </Button>
-        </div>
-      )}
+      <div className="flex items-center gap-1.5">
+        <Button
+          variant="secondary"
+          size="sm"
+          disabled={page <= 1}
+          icon={<ChevronLeft className="h-3.5 w-3.5" />}
+          onClick={() => onPageChange(page - 1)}
+        >
+          Trước
+        </Button>
+        <span className="px-2 tabular-nums text-ink">
+          Trang {page} / {totalPages}
+        </span>
+        <Button
+          variant="secondary"
+          size="sm"
+          disabled={page >= totalPages}
+          onClick={() => onPageChange(page + 1)}
+        >
+          Sau
+          <ChevronRight className="h-3.5 w-3.5" />
+        </Button>
+      </div>
+    </div>
+  )
+}
+
+export function CursorPaginationBar({
+  itemCount,
+  total,
+  pageIndex,
+  hasPrev,
+  hasNext,
+  loading,
+  onPrev,
+  onNext,
+}: {
+  itemCount: number
+  total?: number
+  pageIndex: number
+  hasPrev: boolean
+  hasNext: boolean
+  loading?: boolean
+  onPrev: () => void
+  onNext: () => void
+}) {
+  if (itemCount === 0 && !hasPrev) return null
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-line text-xs text-ink-muted">
+      <span className="tabular-nums">
+        Hiển thị <strong className="text-ink">{itemCount}</strong>
+        {typeof total === 'number' && total > 0 ? (
+          <>
+            {' '}
+            / <strong className="text-ink">{total}</strong> mục
+          </>
+        ) : (
+          ' mục'
+        )}
+      </span>
+      <div className="flex items-center gap-1.5">
+        <Button
+          variant="secondary"
+          size="sm"
+          disabled={!hasPrev || loading}
+          icon={<ChevronLeft className="h-3.5 w-3.5" />}
+          onClick={onPrev}
+        >
+          Trang trước
+        </Button>
+        <span className="px-2 tabular-nums text-ink">Trang {pageIndex + 1}</span>
+        <Button variant="secondary" size="sm" disabled={!hasNext || loading} onClick={onNext}>
+          Trang sau
+          <ChevronRight className="h-3.5 w-3.5" />
+        </Button>
+      </div>
     </div>
   )
 }

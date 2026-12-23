@@ -1,9 +1,13 @@
-import { ArrowLeft, ArrowRight, Save, Shield } from 'lucide-react'
+import { useQuery } from '@tanstack/react-query'
+import { ArrowLeft, ArrowRight, Cpu, Save, Shield } from 'lucide-react'
+import { getRuntimeModels } from '../api/documents'
+import type { ClientConfig } from '../api/http'
 import type { AgentHarnessConfig, AgentRow } from '../api/types'
+import { StatusBadge } from './StatusBadge'
 import { Button } from './ui/Button'
 
 const INPUT_CLS =
-  'w-full rounded-control border border-line bg-surface-muted px-3 py-1.5 text-xs text-ink focus:border-ink focus:bg-surface focus:outline-none'
+  'w-full rounded-control border border-line bg-surface-muted px-3 py-2 text-xs text-ink focus:border-ink focus:bg-surface focus:outline-none'
 
 const CRUD_OPTIONS: { code: string; label: string }[] = [
   { code: 'read', label: 'Đọc' },
@@ -14,6 +18,7 @@ const CRUD_OPTIONS: { code: string; label: string }[] = [
 ]
 
 interface AgentStepHarnessProps {
+  cfg: ClientConfig
   agent: AgentRow
   canManage: boolean
   isPending: boolean
@@ -37,62 +42,84 @@ const parseLines = (raw: string): string[] =>
 
 export function AgentStepHarness(p: AgentStepHarnessProps) {
   const isDBBot = p.agent.agent_type === 'db_analyst'
+
+  const modelsQuery = useQuery({
+    queryKey: ['runtime-models', p.cfg.baseUrl, p.cfg.tenantHint],
+    queryFn: () => getRuntimeModels(p.cfg),
+    staleTime: 60_000,
+  })
+  const m = modelsQuery.data
+
   return (
-    <div className="space-y-4 rounded-card border border-line bg-surface p-4">
-      <div className="space-y-1.5">
-        <p className="text-xs text-ink-muted">Quyền CRUD của Bot (khóa trần theo quyền hiện tại của bạn trong Workspace)</p>
-        <div className="flex flex-wrap gap-1.5">
-          {CRUD_OPTIONS.map((opt) => {
-            const allowed = p.callerCRUD.has(opt.code)
-            const active = p.editCRUD.includes(opt.code)
-            return (
-              <button
-                key={opt.code}
-                type="button"
-                disabled={!allowed || !p.canManage}
-                onClick={() => p.onToggleCRUD(opt.code)}
-                className={`px-2.5 py-1.5 rounded-control text-xs border transition-colors ${
-                  active ? 'bg-accent-soft text-accent border-accent/30 font-medium' : 'bg-surface-muted text-ink-muted border-line'
-                } ${!allowed ? 'opacity-40 cursor-not-allowed' : ''}`}
-              >
-                {opt.label}
-              </button>
-            )
-          })}
+    <div className="space-y-4 rounded-card border border-line bg-surface p-4 sm:p-5">
+      {/* System Runtime Models — Read-Only View */}
+      <div className="rounded-control border border-line bg-surface-muted/50 p-3.5 space-y-2.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Cpu className="w-4 h-4 text-accent" />
+            <span className="text-xs font-semibold text-ink">Cấu hình Model Hệ Thống (Runtime ENV — Chỉ xem)</span>
+          </div>
+          <StatusBadge tone="info">Mặc định toàn hệ thống</StatusBadge>
         </div>
+        {m ? (
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 text-xs">
+            <div className="rounded-control border border-line bg-surface px-3 py-2">
+              <div className="text-[11px] text-ink-subtle">LLM Trả lời chính</div>
+              <div className="font-mono font-medium text-ink truncate mt-0.5">{m.answer_model || 'Chưa cấu hình'}</div>
+              <div className="text-[11px] text-ink-subtle mt-0.5">
+                max_tokens: {m.answer_max_tokens || 'auto'} · reasoning: {m.answer_reasoning_effort || 'default'}
+              </div>
+            </div>
+            <div className="rounded-control border border-line bg-surface px-3 py-2">
+              <div className="text-[11px] text-ink-subtle">LLM Dự phòng (Fallback)</div>
+              <div className="font-mono font-medium text-ink truncate mt-0.5">{m.answer_fallback_model || 'Không bật'}</div>
+              <div className="text-[11px] text-ink-subtle mt-0.5">
+                Tự chuyển khi model chính lỗi / 429
+              </div>
+            </div>
+            <div className="rounded-control border border-line bg-surface px-3 py-2">
+              <div className="text-[11px] text-ink-subtle">Rerank (Xếp hạng lại)</div>
+              <div className="font-mono font-medium text-ink truncate mt-0.5">
+                {m.rerank_provider ? (m.rerank_model || m.rerank_provider) : 'Đang tắt'}
+              </div>
+              <div className="text-[11px] text-ink-subtle mt-0.5">
+                Provider: {m.rerank_provider || 'off'}
+              </div>
+            </div>
+            <div className="rounded-control border border-line bg-surface px-3 py-2">
+              <div className="text-[11px] text-ink-subtle">Embedding &amp; Vector DB</div>
+              <div className="font-mono font-medium text-ink truncate mt-0.5">{m.embed_model || 'Chưa cấu hình'}</div>
+              <div className="text-[11px] text-ink-subtle mt-0.5">
+                {m.embed_dim ? `${m.embed_dim}d` : 'auto'} · backend: {m.vector_backend || 'memory'}
+              </div>
+            </div>
+            <div className="rounded-control border border-line bg-surface px-3 py-2">
+              <div className="text-[11px] text-ink-subtle">Vision (Đọc ảnh)</div>
+              <div className="font-mono font-medium text-ink truncate mt-0.5">
+                {m.vision_provider ? (m.vision_model || m.vision_provider) : 'Đang tắt'}
+              </div>
+              <div className="text-[11px] text-ink-subtle mt-0.5">
+                Rewrite LLM: {m.rewrite_provider ? (m.rewrite_model || m.rewrite_provider) : 'Tắt (dùng room_context)'}
+              </div>
+            </div>
+            <div className="rounded-control border border-line bg-surface px-3 py-2">
+              <div className="text-[11px] text-ink-subtle">Trạng thái Bot &amp; Bộ nhớ phiên</div>
+              <div className="flex items-center gap-2 mt-1">
+                <StatusBadge tone={m.working_brief_enabled ? 'success' : 'neutral'}>
+                  WorkingBrief: {m.working_brief_enabled ? 'Bật' : 'Tắt'}
+                </StatusBadge>
+              </div>
+            </div>
+          </div>
+        ) : (
+          <p className="text-xs text-ink-subtle">Đang tải thông số model hệ thống...</p>
+        )}
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+      {/* Status + PII + Refusal Messages */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
         <label className="space-y-1 text-xs text-ink-muted">
-          <span>Tầng Model</span>
-          <select
-            className={INPUT_CLS}
-            value={p.editHarness.model_tier}
-            disabled={!p.canManage}
-            onChange={(e) => p.onChangeHarness({ ...p.editHarness, model_tier: e.target.value as AgentHarnessConfig['model_tier'] })}
-          >
-            <option value="auto">Tự động (Fast → Strong)</option>
-            <option value="fast">Nhanh (Tiết kiệm)</option>
-            <option value="strong">Mạnh (Phân tích sâu)</option>
-          </select>
-        </label>
-        <label className="space-y-1 text-xs text-ink-muted">
-          <span>Giới hạn số dòng (max_rows)</span>
-          <input
-            className={INPUT_CLS}
-            type="number"
-            min={1}
-            max={5000}
-            value={p.editHarness.max_rows > 0 ? String(p.editHarness.max_rows) : ''}
-            disabled={!p.canManage}
-            onChange={(e) => {
-              const parsed = Number(e.target.value)
-              p.onChangeHarness({ ...p.editHarness, max_rows: Number.isFinite(parsed) && parsed > 0 ? Math.trunc(parsed) : 0 })
-            }}
-          />
-        </label>
-        <label className="space-y-1 text-xs text-ink-muted">
-          <span>Trạng thái Bot</span>
+          <span className="font-medium text-ink">Trạng thái Bot</span>
           <select
             className={INPUT_CLS}
             value={p.editStatus}
@@ -105,96 +132,176 @@ export function AgentStepHarness(p: AgentStepHarnessProps) {
             <option value="archived">Lưu trữ (archived)</option>
           </select>
         </label>
+        <label className="space-y-1 text-xs text-ink-muted">
+          <span className="font-medium text-ink">Chế độ che PII (SĐT / CCCD)</span>
+          <select
+            className={INPUT_CLS}
+            value={p.editHarness.pii_mask_mode || 'partial'}
+            disabled={!p.canManage}
+            onChange={(e) =>
+              p.onChangeHarness({
+                ...p.editHarness,
+                pii_mask_mode: e.target.value as AgentHarnessConfig['pii_mask_mode'],
+              })
+            }
+          >
+            <option value="partial">Che 1 nửa (035****280 — Mặc định)</option>
+            <option value="full">Che toàn bộ ([REDACTED])</option>
+            <option value="off">Không che SĐT (CRM/Nội bộ)</option>
+          </select>
+        </label>
+        <label className="space-y-1 text-xs text-ink-muted">
+          <span className="font-medium text-ink">Câu từ chối ngoài phạm vi (OUT_OF_SCOPE)</span>
+          <input
+            className={INPUT_CLS}
+            placeholder="Mặc định: Câu hỏi này nằm ngoài phạm vi..."
+            value={p.editHarness.out_of_scope_message ?? ''}
+            disabled={!p.canManage}
+            onChange={(e) => p.onChangeHarness({ ...p.editHarness, out_of_scope_message: e.target.value })}
+          />
+        </label>
+        <label className="space-y-1 text-xs text-ink-muted">
+          <span className="font-medium text-ink">Câu từ chối khi thiếu dữ liệu (NO_KNOWLEDGE)</span>
+          <input
+            className={INPUT_CLS}
+            placeholder="Mặc định: Chưa có tài liệu trả lời được..."
+            value={p.editHarness.no_knowledge_message ?? ''}
+            disabled={!p.canManage}
+            onChange={(e) => p.onChangeHarness({ ...p.editHarness, no_knowledge_message: e.target.value })}
+          />
+        </label>
       </div>
 
+      {/* DB Analyst-only Controls (Hidden for rag_chatbot) */}
       {isDBBot && (
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3 pt-2 border-t border-line">
-          <label className="space-y-1 text-xs text-ink-muted">
-            <span>Engine CSDL (Plugin c8)</span>
-            <select
-              className={INPUT_CLS}
-              value={p.editHarness.engine ?? ''}
+        <div className="space-y-4 pt-3 border-t border-line">
+          <div className="space-y-1.5">
+            <p className="text-xs font-medium text-ink">Quyền CRUD của Bot Database (khóa trần theo quyền hiện tại của bạn)</p>
+            <div className="flex flex-wrap gap-1.5">
+              {CRUD_OPTIONS.map((opt) => {
+                const allowed = p.callerCRUD.has(opt.code)
+                const active = p.editCRUD.includes(opt.code)
+                return (
+                  <button
+                    key={opt.code}
+                    type="button"
+                    disabled={!allowed || !p.canManage}
+                    onClick={() => p.onToggleCRUD(opt.code)}
+                    className={`px-3 py-1.5 rounded-control text-xs border transition-colors cursor-pointer ${
+                      active ? 'bg-accent-soft text-accent border-accent/30 font-medium' : 'bg-surface-muted text-ink-muted border-line'
+                    } ${!allowed ? 'opacity-40 cursor-not-allowed' : ''}`}
+                  >
+                    {opt.label}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+            <label className="space-y-1 text-xs text-ink-muted">
+              <span>Engine CSDL (Plugin c8)</span>
+              <select
+                className={INPUT_CLS}
+                value={p.editHarness.engine ?? ''}
+                disabled={!p.canManage}
+                onChange={(e) =>
+                  p.onChangeHarness({ ...p.editHarness, engine: e.target.value as AgentHarnessConfig['engine'] })
+                }
+              >
+                <option value="">Chọn engine CSDL...</option>
+                <option value="postgres">PostgreSQL (SQL AST)</option>
+                <option value="mysql">MySQL (SQL AST)</option>
+                <option value="mongodb">MongoDB (Aggregation Pipeline)</option>
+              </select>
+            </label>
+            <label className="space-y-1 text-xs text-ink-muted">
+              <span>Chế độ Schema</span>
+              <select
+                className={INPUT_CLS}
+                value={p.editHarness.schema_mode ?? 'physical'}
+                disabled={!p.canManage}
+                onChange={(e) =>
+                  p.onChangeHarness({ ...p.editHarness, schema_mode: e.target.value as AgentHarnessConfig['schema_mode'] })
+                }
+              >
+                <option value="physical">Bảng vật lý (information_schema)</option>
+                <option value="generic_metadata">CRM Generic / Seed (JSONB / EAV)</option>
+              </select>
+            </label>
+            <label className="space-y-1 text-xs text-ink-muted">
+              <span>Giới hạn số dòng (max_rows)</span>
+              <input
+                className={INPUT_CLS}
+                type="number"
+                min={1}
+                max={5000}
+                value={p.editHarness.max_rows > 0 ? String(p.editHarness.max_rows) : ''}
+                disabled={!p.canManage}
+                onChange={(e) => {
+                  const parsed = Number(e.target.value)
+                  p.onChangeHarness({ ...p.editHarness, max_rows: Number.isFinite(parsed) && parsed > 0 ? Math.trunc(parsed) : 0 })
+                }}
+              />
+            </label>
+            <label className="space-y-1 text-xs text-ink-muted">
+              <span>Trần ký tự Prompt</span>
+              <input
+                className={INPUT_CLS}
+                type="number"
+                min={2000}
+                max={24000}
+                value={p.editHarness.max_prompt_chars ? String(p.editHarness.max_prompt_chars) : '12000'}
+                disabled={!p.canManage}
+                onChange={(e) => {
+                  const parsed = Number(e.target.value)
+                  p.onChangeHarness({
+                    ...p.editHarness,
+                    max_prompt_chars: Number.isFinite(parsed) && parsed > 0 ? Math.trunc(parsed) : 12000,
+                  })
+                }}
+              />
+            </label>
+          </div>
+
+          <label className="block space-y-1 text-xs text-ink-muted">
+            <span>Hướng dẫn gọi Tool / SQL (Tool Guidance c4 — mỗi dòng 1 quy tắc)</span>
+            <textarea
+              className={`${INPUT_CLS} min-h-[84px] resize-y font-mono`}
+              placeholder="Ví dụ: Luôn lọc deleted_at IS NULL và dùng Template duyệt sẵn trước khi sinh truy vấn mới"
+              value={(p.editHarness.tool_guidance ?? []).join('\n')}
               disabled={!p.canManage}
-              onChange={(e) =>
-                p.onChangeHarness({
-                  ...p.editHarness,
-                  engine: e.target.value as AgentHarnessConfig['engine'],
-                })
-              }
-            >
-              <option value="">Chọn engine CSDL...</option>
-              <option value="postgres">PostgreSQL (SQL AST)</option>
-              <option value="mysql">MySQL (SQL AST)</option>
-              <option value="mongodb">MongoDB (Aggregation Pipeline)</option>
-            </select>
-          </label>
-          <label className="space-y-1 text-xs text-ink-muted">
-            <span>Chế độ Schema</span>
-            <select
-              className={INPUT_CLS}
-              value={p.editHarness.schema_mode ?? 'physical'}
-              disabled={!p.canManage}
-              onChange={(e) =>
-                p.onChangeHarness({
-                  ...p.editHarness,
-                  schema_mode: e.target.value as AgentHarnessConfig['schema_mode'],
-                })
-              }
-            >
-              <option value="physical">Bảng vật lý (information_schema)</option>
-              <option value="generic_metadata">CRM Generic / Seed (JSONB / EAV)</option>
-            </select>
-          </label>
-          <label className="space-y-1 text-xs text-ink-muted">
-            <span>Trần ký tự Prompt (max_prompt_chars)</span>
-            <input
-              className={INPUT_CLS}
-              type="number"
-              min={2000}
-              max={24000}
-              value={p.editHarness.max_prompt_chars ? String(p.editHarness.max_prompt_chars) : '12000'}
-              disabled={!p.canManage}
-              onChange={(e) => {
-                const parsed = Number(e.target.value)
-                p.onChangeHarness({
-                  ...p.editHarness,
-                  max_prompt_chars: Number.isFinite(parsed) && parsed > 0 ? Math.trunc(parsed) : 12000,
-                })
-              }}
+              onChange={(e) => p.onChangeHarness({ ...p.editHarness, tool_guidance: parseLines(e.target.value) })}
             />
           </label>
         </div>
       )}
 
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-2 border-t border-line">
-        <label className="space-y-1 text-xs text-ink-muted">
-          <span>Bộ nhớ Workspace đã kiểm chứng (Memory c3 — mỗi dòng 1 sự thật)</span>
+      {/* Collapsible Advanced Memory c3 */}
+      <details className="rounded-control border border-line bg-surface-muted/40 px-3.5 py-2.5">
+        <summary className="text-xs font-medium text-ink-muted cursor-pointer select-none">
+          Cấu hình nâng cao — Bộ nhớ Workspace đã kiểm chứng (Memory c3, tùy chọn)
+        </summary>
+        <div className="mt-2.5 space-y-1.5">
+          <p className="text-[11px] text-ink-subtle">
+            Chỉ dùng khi cần ghim vài sự thật cố định ngoài tài liệu (vd: địa chỉ cơ sở, giờ làm việc, quy ước nội bộ). Mỗi dòng 1 sự thật ngắn.
+          </p>
           <textarea
-            className={`${INPUT_CLS} min-h-[76px] resize-y`}
-            placeholder="Ví dụ: Trong workspace này, hợp đồng chốt có stage='won' trên crm_records (module_code='deals')"
+            className={`${INPUT_CLS} min-h-[84px] resize-y`}
+            placeholder="Ví dụ: Cơ sở 1 tại 123 Nguyễn Huệ, mở cửa 09:00 - 20:00 hàng ngày."
             value={(p.editHarness.workspace_facts ?? []).join('\n')}
             disabled={!p.canManage}
             onChange={(e) => p.onChangeHarness({ ...p.editHarness, workspace_facts: parseLines(e.target.value) })}
           />
-        </label>
-        <label className="space-y-1 text-xs text-ink-muted">
-          <span>Hướng dẫn gọi Tool (Tool Guidance c4 — mỗi dòng 1 quy tắc)</span>
-          <textarea
-            className={`${INPUT_CLS} min-h-[76px] resize-y`}
-            placeholder="Ví dụ: Luôn lọc deleted_at IS NULL và dùng Template duyệt sẵn trước khi sinh truy vấn mới"
-            value={(p.editHarness.tool_guidance ?? []).join('\n')}
-            disabled={!p.canManage}
-            onChange={(e) => p.onChangeHarness({ ...p.editHarness, tool_guidance: parseLines(e.target.value) })}
-          />
-        </label>
-      </div>
+        </div>
+      </details>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-line">
+      <div className="flex flex-wrap items-center justify-between gap-2 pt-3 border-t border-line">
         <Button variant="ghost" onClick={p.onPrevStep}>
           <ArrowLeft className="w-3.5 h-3.5" />
           Quay lại Bước 2
         </Button>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {p.canManage && (
             <Button variant="secondary" disabled={p.isPending} onClick={() => p.onSave(undefined)}>
               <Save className="w-3.5 h-3.5" />
@@ -207,8 +314,8 @@ export function AgentStepHarness(p: AgentStepHarnessProps) {
               Kích hoạt Bot (Readiness Gate)
             </Button>
           )}
-          <Button variant="secondary" onClick={p.onNextStep}>
-            Bước 4 (API Key)
+          <Button variant="primary" onClick={p.onNextStep}>
+            Bước 4 (Test Bot)
             <ArrowRight className="w-3.5 h-3.5" />
           </Button>
         </div>

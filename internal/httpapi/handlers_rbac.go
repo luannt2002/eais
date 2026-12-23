@@ -74,8 +74,12 @@ func (s *server) rbacOrgUnitsUpsert(w http.ResponseWriter, r *http.Request, pr c
 		writeJSON(w, status, errBody{Error: err.Error(), Fault: contracts.FaultInput})
 		return
 	}
+	unitID := strings.TrimSpace(in.UnitID)
+	if unitID == "" {
+		unitID = newRecordUUIDv7()
+	}
 	row := storecontracts.OrgUnitRow{
-		UnitID:            in.UnitID,
+		UnitID:            unitID,
 		Name:              in.Name,
 		ParentID:          in.ParentID,
 		MaterializedPath:  in.MaterializedPath,
@@ -157,8 +161,12 @@ func (s *server) rbacSharesUpsert(w http.ResponseWriter, r *http.Request, pr con
 		writeJSON(w, status, errBody{Error: err.Error(), Fault: contracts.FaultInput})
 		return
 	}
+	shareID := strings.TrimSpace(in.ShareID)
+	if shareID == "" {
+		shareID = newRecordUUIDv7()
+	}
 	row := storecontracts.ResourceShareRow{
-		ShareID:      in.ShareID,
+		ShareID:      shareID,
 		ResourceType: in.ResourceType,
 		ResourceID:   in.ResourceID,
 		GranteeSub:   in.GranteeSub,

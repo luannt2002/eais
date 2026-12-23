@@ -178,8 +178,10 @@ func (s *server) uploadDocument(w http.ResponseWriter, r *http.Request, pr contr
 		return
 	}
 
-	if t := strings.TrimSpace(streamed.Title); t != "" {
-		md = applyUploadedTitle(md, filename, t)
+	if title := strings.TrimSpace(streamed.Title); title != "" {
+		md = applyUploadedTitle(md, filename, title)
+	} else if baseTitle := strings.TrimSuffix(filepath.Base(strings.TrimSpace(filename)), filepath.Ext(filename)); baseTitle != "" {
+		md = applyUploadedTitle(md, filename, baseTitle)
 	}
 	validFrom := streamed.ValidFrom
 	validTo := streamed.ValidTo
@@ -192,7 +194,8 @@ func (s *server) uploadDocument(w http.ResponseWriter, r *http.Request, pr contr
 		}
 		md = withFM
 	}
-	docStem := sanitizeDocStem(filename)
+	docStem := newRecordUUIDv7()
+	extraScopes := uploadExtraScopes(r, "", "", filepath.Base(strings.TrimSpace(filename)))
 	if strings.EqualFold(strings.TrimSpace(r.URL.Query().Get("async")), "true") {
 		unlockSync = false
 		s.bgWG.Add(1)
@@ -211,6 +214,7 @@ func (s *server) uploadDocument(w http.ResponseWriter, r *http.Request, pr contr
 				if pr.WorkspaceID != "" {
 					lctx = contracts.WithWorkspace(lctx, pr.WorkspaceID)
 				}
+				lctx = runtime.WithUploadScopes(lctx, extraScopes...)
 				return persistUploadedMarkdown(lctx, targetApp, docStem, md)
 			}); err != nil {
 				_, msg := traces.SanitizeError(err)
@@ -232,6 +236,7 @@ func (s *server) uploadDocument(w http.ResponseWriter, r *http.Request, pr contr
 		if pr.WorkspaceID != "" {
 			lctx = contracts.WithWorkspace(lctx, pr.WorkspaceID)
 		}
+		lctx = runtime.WithUploadScopes(lctx, extraScopes...)
 		return persistUploadedMarkdown(lctx, targetApp, docStem, md)
 	}); err != nil {
 		_, msg := traces.SanitizeError(err)

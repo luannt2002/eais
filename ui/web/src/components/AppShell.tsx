@@ -2,19 +2,19 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Activity,
   AlertTriangle,
-  BarChart3,
-  Bot,
-  Compass,
-  Database,
-  FileSearch,
-  FlaskConical,
+  // BarChart3,
+  // Bot,
+  // Compass,
+  // Database,
+  // FileSearch,
+  // FlaskConical,
   FolderKanban,
-  KeyRound,
-  Layers,
+  // KeyRound,
+  // Layers,
   LogOut,
   Menu,
-  MessageSquareText,
-  Scale,
+  // MessageSquareText,
+  // Scale,
   Search,
   ShieldCheck,
   X,
@@ -50,16 +50,17 @@ interface NavGroup {
 
 const NAV_GROUPS: NavGroup[] = [
   {
-    label: 'Không gian & Quyền',
+    label: 'Không gian làm việc',
     items: [
       {
         to: '/workspaces',
         label: 'Workspaces',
-        desc: 'Không gian dự án, Bot & thành viên',
-        group: 'Không gian & Quyền',
+        desc: 'Không gian dự án, Bot AI & tài liệu',
+        group: 'Không gian làm việc',
         icon: FolderKanban,
         end: false,
       },
+      /* Temporarily hidden to focus 100% on Workspace -> Bot Studio flow
       {
         to: '/access',
         label: 'Tổ chức & Phân quyền',
@@ -69,89 +70,39 @@ const NAV_GROUPS: NavGroup[] = [
         end: false,
         anyCapabilities: ['members.manage', 'rbac.manage', 'keys.manage'],
       },
+      */
     ],
   },
+  /* Temporarily hidden to focus 100% on Workspace -> Bot Studio flow
   {
     label: 'Dữ liệu & Bot',
     items: [
-      {
-        to: '/ingest',
-        label: 'Kho tài liệu',
-        desc: 'Tải lên & kiểm định tài liệu',
-        group: 'Dữ liệu & Bot',
-        icon: Database,
-        end: false,
-      },
-      {
-        to: '/bots',
-        label: 'Bot Studio',
-        desc: 'Tạo Bot, Dữ liệu & API Key',
-        group: 'Dữ liệu & Bot',
-        icon: Bot,
-        end: false,
-        anyCapabilities: ['agents.manage', 'workspaces.manage'],
-      },
+      { to: '/ingest', label: 'Kho tài liệu', desc: 'Tải lên & kiểm định tài liệu', group: 'Dữ liệu & Bot', icon: Database, end: false },
+      { to: '/bots', label: 'Bot Studio', desc: 'Tạo Bot, Dữ liệu & API Key', group: 'Dữ liệu & Bot', icon: Bot, end: false, anyCapabilities: ['agents.manage', 'workspaces.manage'] },
     ],
   },
   {
     label: 'Hỏi Đáp',
     items: [
-      {
-        to: '/query',
-        label: 'Bot Playground',
-        desc: 'Kiểm thử Bot, RAG/SQL & X-Ray Trace',
-        group: 'Hỏi Đáp',
-        icon: MessageSquareText,
-        end: false,
-        anyCapabilities: ['agents.manage', 'workspaces.manage', 'config.manage'],
-      },
+      { to: '/query', label: 'Bot Playground', desc: 'Kiểm thử Bot, RAG/SQL & X-Ray Trace', group: 'Hỏi Đáp', icon: MessageSquareText, end: false, anyCapabilities: ['agents.manage', 'workspaces.manage', 'config.manage'] },
     ],
   },
   {
     label: 'Quản trị & Duyệt',
     items: [
-      {
-        to: '/governance',
-        label: 'Duyệt & Kiểm toán',
-        desc: 'Cấu hình, 4 mắt & C0–C7',
-        group: 'Quản trị & Duyệt',
-        icon: Scale,
-        end: false,
-        anyCapabilities: ['approvals.decide', 'compliance.export', 'config.manage'],
-      },
+      { to: '/governance', label: 'Duyệt & Kiểm toán', desc: 'Cấu hình, 4 mắt & C0–C7', group: 'Quản trị & Duyệt', icon: Scale, end: false, anyCapabilities: ['approvals.decide', 'compliance.export', 'config.manage'] },
     ],
   },
   {
     label: 'Kỹ sư / Lab',
     labOnly: true,
     items: [
-      {
-        to: '/analytics',
-        label: 'Thống kê & Chi phí',
-        desc: 'Bot, WS, Token & Độ trễ',
-        group: 'Kỹ sư / Lab',
-        icon: BarChart3,
-        end: false,
-      },
-      {
-        to: '/evidence',
-        label: 'Bằng chứng',
-        desc: 'Nguồn trích & X-Ray Trace',
-        group: 'Kỹ sư / Lab',
-        icon: FileSearch,
-        end: false,
-      },
-      {
-        to: '/operations',
-        label: 'Đối soát & Kết nối',
-        desc: 'Báo cáo, Connectors & Gate',
-        group: 'Kỹ sư / Lab',
-        icon: Layers,
-        end: false,
-        anyCapabilities: ['reports.manage', 'sql.admin', 'tools.manage'],
-      },
+      { to: '/analytics', label: 'Thống kê & Chi phí', desc: 'Bot, WS, Token & Độ trễ', group: 'Kỹ sư / Lab', icon: BarChart3, end: false },
+      { to: '/evidence', label: 'Bằng chứng', desc: 'Nguồn trích & X-Ray Trace', group: 'Kỹ sư / Lab', icon: FileSearch, end: false },
+      { to: '/operations', label: 'Đối soát & Kết nối', desc: 'Báo cáo, Connectors & Gate', group: 'Kỹ sư / Lab', icon: Layers, end: false, anyCapabilities: ['reports.manage', 'sql.admin', 'tools.manage'] },
     ],
   },
+  */
 ]
 
 export function AppShell() {
@@ -162,17 +113,8 @@ export function AppShell() {
   const navigate = useNavigate()
   const [mobileOpen, setMobileOpen] = useState(false)
   const [paletteOpen, setPaletteOpen] = useState(false)
-  const [navMode, setNavMode] = useState<ConsoleNavMode>(readNavMode)
+  const [navMode] = useState<ConsoleNavMode>(readNavMode)
   const [tenantAccessWarning, setTenantAccessWarning] = useState<string | null>(null)
-
-  const handleSetNavMode = useCallback((next: ConsoleNavMode) => {
-    setNavMode(next)
-    try {
-      localStorage.setItem(NAV_MODE_STORAGE_KEY, next)
-    } catch {
-      void 0
-    }
-  }, [])
   const sidebarResize = useResizableWidth({
     storageKey: 'eais.sidebar.width',
     defaultWidth: 256,
@@ -346,42 +288,7 @@ export function AppShell() {
             Ctrl K
           </kbd>
         </button>
-        <div
-          role="radiogroup"
-          aria-label="Chế độ hiển thị điều hướng"
-          className="grid grid-cols-2 gap-0.5 rounded-control border border-line bg-surface-muted p-0.5"
-        >
-          <button
-            type="button"
-            role="radio"
-            aria-checked={navMode === 'pilot'}
-            title="Chế độ Pilot (mặc định) — 4 nhóm điều hướng lõi"
-            onClick={() => handleSetNavMode('pilot')}
-            className={`inline-flex items-center justify-center gap-1.5 rounded px-2 py-1 text-[11px] font-medium transition-colors duration-150 cursor-pointer ${
-              navMode === 'pilot'
-                ? 'bg-surface text-ink shadow-sm'
-                : 'text-ink-subtle hover:text-ink'
-            }`}
-          >
-            <Compass className="h-3 w-3 shrink-0" />
-            <span className="truncate">Pilot</span>
-          </button>
-          <button
-            type="button"
-            role="radio"
-            aria-checked={navMode === 'lab'}
-            title="Chế độ Kỹ sư / Lab — hiển thị đầy đủ phân tích, bằng chứng và vận hành"
-            onClick={() => handleSetNavMode('lab')}
-            className={`inline-flex items-center justify-center gap-1.5 rounded px-2 py-1 text-[11px] font-medium transition-colors duration-150 cursor-pointer ${
-              navMode === 'lab'
-                ? 'bg-surface text-accent shadow-sm'
-                : 'text-ink-subtle hover:text-ink'
-            }`}
-          >
-            <FlaskConical className="h-3 w-3 shrink-0" />
-            <span className="truncate">Kỹ sư / Lab</span>
-          </button>
-        </div>
+        {/* Temporarily hidden Pilot/Lab switcher while focusing on Workspace -> Bot flow */}
       </div>
 
       <nav className="px-3 py-2 flex-1 min-h-0 space-y-3 overflow-y-auto" aria-label="Điều hướng chính">

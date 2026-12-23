@@ -21,7 +21,7 @@ func (s *RAGRepo) ListDocuments(ctx context.Context) ([]DocumentSummary, error) 
 	var out []DocumentSummary
 	err = s.db.InTenant(ctx, tenant, func(tx pgx.Tx) error {
 		rows, err := tx.Query(ctx, `
-			SELECT id, title, version, status, effective_from, acl
+			SELECT id, title, version, status, effective_from, acl, scope
 			FROM eais_documents
 			ORDER BY id ASC, version DESC
 			LIMIT 200`)
@@ -31,7 +31,7 @@ func (s *RAGRepo) ListDocuments(ctx context.Context) ([]DocumentSummary, error) 
 		defer rows.Close()
 		for rows.Next() {
 			var d DocumentSummary
-			if err := rows.Scan(&d.ID, &d.Title, &d.Version, &d.Status, &d.EffectiveFrom, &d.ACL); err != nil {
+			if err := rows.Scan(&d.ID, &d.Title, &d.Version, &d.Status, &d.EffectiveFrom, &d.ACL, &d.Scope); err != nil {
 				return err
 			}
 			out = append(out, d)

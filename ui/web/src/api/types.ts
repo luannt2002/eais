@@ -130,6 +130,7 @@ export interface AskResponse {
   citations?: Citation[]
   conflicts?: Conflict[]
   clarification?: Clarification
+  quick_replies?: string[]
   observations?: MediaObservation[]
   artifacts?: GeneratedArtifact[]
   verdict: Verdict
@@ -313,6 +314,9 @@ export interface AgentHarnessConfig {
   tool_guidance?: string[]
   enabled_skills?: string[]
   max_prompt_chars?: number
+  pii_mask_mode?: '' | 'partial' | 'full' | 'off'
+  out_of_scope_message?: string
+  no_knowledge_message?: string
 }
 
 export interface AgentRow {

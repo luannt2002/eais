@@ -132,6 +132,7 @@ export function App() {
               <Route path="/" element={<Navigate to="/workspaces" replace />} />
               <Route path="/workspaces" element={<WorkspacesPage />} />
               <Route path="/workspaces/:workspaceId" element={<WorkspaceDetailPage />} />
+              <Route path="/workspaces/:workspaceId/bots/:botId" element={<WorkspaceDetailPage />} />
               <Route
                 path="/bots"
                 element={

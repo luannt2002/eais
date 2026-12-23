@@ -125,6 +125,7 @@ func (s *server) registerConfigRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/config/publish", s.adminOnly(s.tenantConfigDraftPublish))
 	mux.HandleFunc("GET /v1/config/diff", s.authed(s.tenantConfigDiff))
 	mux.HandleFunc("POST /v1/config/lint", s.authed(s.tenantConfigLint))
+	mux.HandleFunc("GET /v1/runtime/models", s.authed(s.runtimeModelsGet))
 	mux.HandleFunc("GET /v1/byok/keys", s.humanAdminOnly(s.byokKeysList))
 	mux.HandleFunc("POST /v1/byok/keys", s.humanAdminOnly(s.byokKeysUpsert))
 	mux.HandleFunc("DELETE /v1/byok/keys/{provider}", s.humanAdminOnly(s.byokKeysDelete))

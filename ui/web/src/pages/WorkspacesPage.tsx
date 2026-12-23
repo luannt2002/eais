@@ -25,10 +25,9 @@ import { EmptyState } from '../components/ui/EmptyState'
 import { Field, SelectInput, TextInput } from '../components/ui/Field'
 import { InlineAlert } from '../components/ui/InlineAlert'
 import { PageHeader } from '../components/ui/PageHeader'
-import { ListSearchBar, PaginationBar, useClientPagination } from '../components/ui/PaginationBar'
+import { CursorPaginationBar, ListSearchBar } from '../components/ui/PaginationBar'
 import { SectionCard } from '../components/ui/SectionCard'
 import { useCan } from '../hooks/useAccess'
-import { toSlug } from '../lib/slug'
 import { useSessionStore } from '../store/session'
 
 function errMsg(err: unknown, fallback: string): string {
@@ -44,17 +43,19 @@ export function WorkspacesPage() {
 
   const [showCreate, setShowCreate] = useState(false)
   const [wsName, setWsName] = useState('')
-  const [wsId, setWsId] = useState('')
   const [wsDesc, setWsDesc] = useState('')
   const [wsOrgPath, setWsOrgPath] = useState('')
 
   const [search, setSearch] = useState('')
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'archived'>('all')
   const [pendingDeleteWs, setPendingDeleteWs] = useState<WorkspaceRow | null>(null)
+  const [cursorStack, setCursorStack] = useState<string[]>([])
+  const activeCursor = cursorStack.length > 0 ? cursorStack[cursorStack.length - 1] : ''
+  const PAGE_LIMIT = 9
 
   const wsQuery = useQuery({
-    queryKey: ['workspaces', baseUrl, token, tenantHint],
-    queryFn: () => getWorkspaces(cfg),
+    queryKey: ['workspaces', baseUrl, token, tenantHint, activeCursor],
+    queryFn: () => getWorkspaces(cfg, { limit: PAGE_LIMIT, cursor: activeCursor || undefined }),
     enabled: token.trim().length > 0,
   })
 
@@ -67,7 +68,6 @@ export function WorkspacesPage() {
   const createWs = useMutation({
     mutationFn: () =>
       saveWorkspace(cfg, {
-        workspace_id: wsId.trim(),
         name: wsName.trim(),
         description: wsDesc.trim(),
         owner_org_path: wsOrgPath.trim(),
@@ -75,7 +75,6 @@ export function WorkspacesPage() {
       }),
     onSuccess: (created) => {
       setWsName('')
-      setWsId('')
       setWsDesc('')
       setWsOrgPath('')
       setShowCreate(false)
@@ -115,13 +114,12 @@ export function WorkspacesPage() {
       if (!q) return true
       return (
         w.name.toLowerCase().includes(q) ||
-        w.workspace_id.toLowerCase().includes(q) ||
         (w.description || '').toLowerCase().includes(q)
       )
     })
   }, [workspaces, search, statusFilter])
 
-  const pager = useClientPagination(filtered, 9)
+  const resetCursor = () => setCursorStack([])
 
   function openWorkspace(w: WorkspaceRow) {
     if (w.status === 'active') {
@@ -164,26 +162,12 @@ export function WorkspacesPage() {
                 title="Khởi tạo Workspace mới"
                 description="Mỗi Workspace cô lập Bot, nguồn dữ liệu và trần quyền CRUD của từng dự án hoặc phòng ban."
               >
-                <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                   <Field label="Tên Workspace" required>
                     <TextInput
                       value={wsName}
-                      onChange={(e) => {
-                        const nextName = e.target.value
-                        setWsName(nextName)
-                        if (!wsId || wsId === toSlug(wsName)) {
-                          setWsId(toSlug(nextName))
-                        }
-                      }}
+                      onChange={(e) => setWsName(e.target.value)}
                       placeholder="vd: Kinh doanh 2026"
-                    />
-                  </Field>
-                  <Field label="Mã định danh (tự sinh)" required>
-                    <TextInput
-                      value={wsId}
-                      onChange={(e) => setWsId(e.target.value)}
-                      placeholder="vd: kinh-doanh-2026"
-                      className="font-mono"
                     />
                   </Field>
                   <Field label="Mô tả ngắn">
@@ -204,6 +188,9 @@ export function WorkspacesPage() {
                     </SelectInput>
                   </Field>
                 </div>
+                <p className="text-[11px] text-ink-subtle">
+                  Record ID của Workspace sẽ được hệ thống tự động sinh chuẩn UUIDv7 khi khởi tạo.
+                </p>
                 <div className="flex justify-end gap-2 pt-2">
                   <Button variant="ghost" size="sm" onClick={() => setShowCreate(false)}>
                     Hủy
@@ -212,7 +199,7 @@ export function WorkspacesPage() {
                     variant="brand"
                     size="sm"
                     loading={createWs.isPending}
-                    disabled={!wsId.trim() || !wsName.trim() || createWs.isPending}
+                    disabled={!wsName.trim() || createWs.isPending}
                     onClick={() => createWs.mutate()}
                   >
                     Tạo &amp; Mở Workspace
@@ -226,9 +213,9 @@ export function WorkspacesPage() {
             value={search}
             onChange={(v) => {
               setSearch(v)
-              pager.resetPage()
+              resetCursor()
             }}
-            placeholder="Tìm Workspace theo tên, mã hoặc mô tả..."
+            placeholder="Tìm Workspace theo tên hoặc mô tả..."
             right={
               <div className="flex items-center gap-1 rounded-control border border-line bg-surface p-0.5 text-xs">
                 {(
@@ -243,7 +230,7 @@ export function WorkspacesPage() {
                     type="button"
                     onClick={() => {
                       setStatusFilter(item.key)
-                      pager.resetPage()
+                      resetCursor()
                     }}
                     className={`rounded px-2.5 py-1 font-medium transition-colors cursor-pointer ${
                       statusFilter === item.key
@@ -293,7 +280,7 @@ export function WorkspacesPage() {
           ) : (
             <div className="space-y-4">
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-                {pager.pageItems.map((w) => {
+                {filtered.map((w) => {
                   const inUse = w.workspace_id === workspaceHint
                   return (
                     <div
@@ -314,7 +301,6 @@ export function WorkspacesPage() {
                               </h3>
                               {inUse && <CheckCircle2 className="h-3.5 w-3.5 text-ok shrink-0" />}
                             </div>
-                            <div className="font-mono text-xs text-ink-subtle truncate">{w.workspace_id}</div>
                           </div>
                           <div className="flex items-center gap-0.5 shrink-0" onClick={(e) => e.stopPropagation()}>
                             {canManage && (
@@ -373,13 +359,18 @@ export function WorkspacesPage() {
                 })}
               </div>
 
-              <PaginationBar
-                page={pager.page}
-                totalPages={pager.totalPages}
-                totalItems={pager.totalItems}
-                startIndex={pager.startIndex}
-                endIndex={pager.endIndex}
-                onPageChange={pager.setPage}
+              <CursorPaginationBar
+                itemCount={filtered.length}
+                total={wsQuery.data?.total}
+                pageIndex={cursorStack.length}
+                hasPrev={cursorStack.length > 0}
+                hasNext={Boolean(wsQuery.data?.has_more && wsQuery.data?.next_cursor)}
+                loading={wsQuery.isFetching}
+                onPrev={() => setCursorStack((prev) => prev.slice(0, -1))}
+                onNext={() => {
+                  const next = wsQuery.data?.next_cursor
+                  if (next) setCursorStack((prev) => [...prev, next])
+                }}
               />
             </div>
           )}
