@@ -9,7 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/intelligence/rag"
+	"github.com/luannt2002/eais/data/documents"
 	"github.com/luannt2002/eais/observability/traces"
 )
 
@@ -78,7 +78,7 @@ func TestTraceS8KeyVatViaForTrimViaHandle(t *testing.T) {
 	eng := contracts.Principal{ID: "u-eng", TenantID: "abc-infra", Kind: contracts.PrincipalUser, Roles: []string{"site_engineer"}, Attributes: map[string]string{"entity_scope": "PRJ-A"}}
 	for _, pad := range []int{68, 72, 76} {
 		a := vetAsk(t)
-		a.Deps.Knowledge = rag.NewMemoryIndex("abc-infra", []rag.Document{{ID: "SOP-FUEL-03", Tenant: "abc-infra", Title: "Quy trình xử lý chênh lệch nhiên liệu của máy 03",
+		a.Deps.Knowledge = documents.NewCorpusIndex("abc-infra", []documents.Document{{ID: "SOP-FUEL-03", Tenant: "abc-infra", Title: "Quy trình xử lý chênh lệch nhiên liệu của máy 03",
 			ACL: []string{"director", "site_engineer"}, Body: strings.Repeat("x", pad) + " " + name + " lập biên bản đối soát nhiên liệu trong vòng hai ngày."}})
 		out, rec := vetTurn(t, a, eng, "Quy trình xử lý chênh lệch nhiên liệu của máy 03 là gì?")
 		if out.Plan.Route != contracts.RouteRAG || out.Response.Outcome != contracts.OutcomeResolved {

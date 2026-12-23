@@ -9,19 +9,19 @@ import (
 
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/execution/pipeline"
-	"github.com/luannt2002/eais/intelligence/rag"
+	"github.com/luannt2002/eais/data/documents"
 	"github.com/luannt2002/eais/observability/traces"
 )
 
-func askDocs(t testing.TB, docs ...rag.Document) *pipeline.Ask {
+func askDocs(t testing.TB, docs ...documents.Document) *pipeline.Ask {
 	t.Helper()
 	a := realAsk(t)
-	a.Deps.Knowledge = rag.NewMemoryIndex("abc-infra", docs)
+	a.Deps.Knowledge = documents.NewCorpusIndex("abc-infra", docs)
 	return a
 }
 
-func sopDoc(id, title, body string) rag.Document {
-	return rag.Document{ID: id, Tenant: "abc-infra", Title: title, ACL: []string{"director"}, Body: body}
+func sopDoc(id, title, body string) documents.Document {
+	return documents.Document{ID: id, Tenant: "abc-infra", Title: title, ACL: []string{"director"}, Body: body}
 }
 
 func whyOfTurn(t testing.TB, a *pipeline.Ask, pr contracts.Principal, q string) traces.Why {

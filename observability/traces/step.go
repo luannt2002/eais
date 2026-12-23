@@ -119,7 +119,7 @@ var stageSpans = map[string][]string{
 	StageIntent:    {"intent"},
 	StageRoute:     {"route"},
 	StageExecute:   {"execute", "retrieve"},
-	StageGenerate:  {"generate", "generate_escalate"},
+	StageGenerate:  {"generate", "generate_escalate", "generate_repair"},
 	StageValidate:  {"validate"},
 }
 

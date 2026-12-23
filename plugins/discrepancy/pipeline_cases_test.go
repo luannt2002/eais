@@ -10,7 +10,7 @@ import (
 	"github.com/luannt2002/eais/data/sourceoftruth"
 	"github.com/luannt2002/eais/execution/pipeline"
 	"github.com/luannt2002/eais/intelligence/models"
-	"github.com/luannt2002/eais/intelligence/rag"
+	"github.com/luannt2002/eais/data/documents"
 	"math/rand"
 	"reflect"
 	"runtime"
@@ -27,7 +27,7 @@ func TestA25_QueryPipeline_DoesNotClaimTicketCreated(t *testing.T) {
 	wd := loadDevWorld(t)
 	td := wd.tenants["abc-infra"]
 	ask := &pipeline.Ask{RT: wd.rt, Deps: pipeline.Deps{
-		Directory: td.dir, Facts: td.facts, Knowledge: rag.NewMemoryIndex("abc-infra", nil), Model: &models.Extractive{},
+		Directory: td.dir, Facts: td.facts, Knowledge: documents.NewCorpusIndex("abc-infra", nil), Model: &models.Extractive{},
 		DataVersion: "a25", Now: func() time.Time { return wd.now },
 	}}
 	store := newMemStore()

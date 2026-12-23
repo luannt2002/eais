@@ -49,12 +49,25 @@ export interface DocumentSummary {
   source_url?: string
   source_filename?: string
   chunk_count?: number
+  structure_status?: 'structured_ok' | 'flat_large_table' | 'unstructured_long'
+  structure_advice?: string
+  near_duplicate_of?: string
+  near_duplicate_id?: string
+}
+
+export interface DocumentsListResponse {
+  documents: DocumentSummary[]
+  corpus_mode?: 'empty' | 'direct_cached' | 'over_limit'
+  corpus_bytes?: number
+  corpus_est_tokens?: number
+  corpus_warn_bytes?: number
+  corpus_limit_bytes?: number
 }
 
 export async function getDocuments(
   cfg: ClientConfig,
   opts?: { workspaceId?: string; agentId?: string },
-): Promise<{ documents: DocumentSummary[] }> {
+): Promise<DocumentsListResponse> {
   const params = new URLSearchParams()
   if (opts?.workspaceId?.trim()) params.set('workspace_id', opts.workspaceId.trim())
   if (opts?.agentId?.trim()) params.set('agent_id', opts.agentId.trim())
@@ -63,7 +76,7 @@ export async function getDocuments(
     method: 'GET',
     headers: authHeaders(cfg),
   })
-  return parseResponse<{ documents: DocumentSummary[] }>(res)
+  return parseResponse<DocumentsListResponse>(res)
 }
 
 export async function deleteDocument(
@@ -84,9 +97,11 @@ export interface DocumentInspectResponse {
   version: number
   status: string
   acl?: string[]
+  body?: string
+  body_bytes?: number
   body_runes: number
   elapsed_ms: number
-  inspect: {
+  inspect?: {
     document_id: string
     title: string
     summary: string
@@ -207,16 +222,12 @@ export interface RuntimeModelsInfo {
   answer_fallback_model: string
   answer_reasoning_effort: string
   answer_max_tokens: number
-  rerank_provider: string
-  rerank_model: string
-  embed_provider: string
-  embed_model: string
-  embed_dim: number
   vision_provider: string
   vision_model: string
-  rewrite_provider: string
-  rewrite_model: string
-  vector_backend: string
+  audio_provider?: string
+  audio_model?: string
+  knowledge_mode?: string
+  corpus_limit_bytes?: number
   working_brief_enabled: boolean
 }
 

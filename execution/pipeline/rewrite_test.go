@@ -6,7 +6,7 @@ import (
 	"fmt"
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/data/normalization"
-	"github.com/luannt2002/eais/intelligence/rag"
+	"github.com/luannt2002/eais/data/documents"
 	"github.com/luannt2002/eais/observability/traces"
 	"slices"
 	"strings"
@@ -527,8 +527,8 @@ func TestNoteExecute(t *testing.T) {
 func TestKnowledgeWholeTableS9ThayNumberOfRowUnscored(t *testing.T) {
 	a, _ := soTayAsk(t)
 	a.RT.Meta.WholeTables = true
-	a.Deps.Knowledge = rag.NewMemoryIndex(a.RT.Meta.Tenant, []rag.Document{{ID: "QD-PHU-CAP", Tenant: a.RT.Meta.Tenant, Version: 1,
-		Status: rag.StatusApproved, Title: "Quy định phụ cấp công tác", ACL: []string{"nhan-vien"},
+	a.Deps.Knowledge = documents.NewCorpusIndex(a.RT.Meta.Tenant, []documents.Document{{ID: "QD-PHU-CAP", Tenant: a.RT.Meta.Tenant, Version: 1,
+		Status: documents.StatusApproved, Title: "Quy định phụ cấp công tác", ACL: []string{"nhan-vien"},
 		Body: "| Nơi đến | Mức phụ cấp |\n|---|---|\n| Hà Nội | 300 |\n| Đà Nẵng | 250 |\n| Cần Thơ | 200 |\n| Huế | 180 |"}})
 	a.Deps.Model = modelCauSan{cau: "Mức phụ cấp ở Cần Thơ là 200.", ten: "gia"}
 	out := hoiSoTay(t, a, "nhan-vien", "c1", "Theo quy định, phụ cấp công tác đi Huế thế nào?")
@@ -543,8 +543,8 @@ func TestKnowledgeWholeTableS9ThayNumberOfRowUnscored(t *testing.T) {
 
 func TestKnowledgeNoWholeTableWhenPackDisabled(t *testing.T) {
 	a, _ := soTayAsk(t)
-	a.Deps.Knowledge = rag.NewMemoryIndex(a.RT.Meta.Tenant, []rag.Document{{ID: "QD-PHU-CAP", Tenant: a.RT.Meta.Tenant, Version: 1,
-		Status: rag.StatusApproved, Title: "Quy định phụ cấp công tác", ACL: []string{"nhan-vien"},
+	a.Deps.Knowledge = documents.NewCorpusIndex(a.RT.Meta.Tenant, []documents.Document{{ID: "QD-PHU-CAP", Tenant: a.RT.Meta.Tenant, Version: 1,
+		Status: documents.StatusApproved, Title: "Quy định phụ cấp công tác", ACL: []string{"nhan-vien"},
 		Body: "| Nơi đến | Mức phụ cấp |\n|---|---|\n| Hà Nội | 300 |\n| Đà Nẵng | 250 |\n| Cần Thơ | 200 |\n| Huế | 180 |"}})
 	a.Deps.Model = modelCauSan{cau: "Mức phụ cấp ở Cần Thơ là 200.", ten: "gia"}
 	out := hoiSoTay(t, a, "nhan-vien", "c1", "Theo quy định, phụ cấp công tác đi Huế thế nào?")

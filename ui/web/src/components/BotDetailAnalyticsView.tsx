@@ -106,8 +106,7 @@ export function BotDetailAnalyticsView({
         </div>
         {d && (
           <span className="text-xs text-ink-subtle">
-            Kho dữ liệu: <strong>{d.summary.doc_count}</strong> tài liệu ·{' '}
-            <strong>{d.summary.vector_count}</strong> vector
+            Kho dữ liệu: <strong>{d.summary.doc_count}</strong> tài liệu · Full-Text Prompt Cache
           </span>
         )}
       </div>
@@ -273,7 +272,7 @@ export function BotDetailAnalyticsView({
                   className="rounded-md border border-line bg-surface px-2 py-1 text-xs"
                 >
                   <option value="">Tất cả luồng</option>
-                  <option value="RAG">RAG</option>
+                  <option value="RAG">Tri thức (Full-Text)</option>
                   <option value="REJECT">REJECT</option>
                   <option value="CLARIFICATION">CLARIFICATION</option>
                   <option value="SQL">SQL</option>

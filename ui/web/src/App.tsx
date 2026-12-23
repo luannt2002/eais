@@ -3,36 +3,27 @@ import { lazy, Suspense, useEffect } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { ApiError, getAuthMe } from './api/client'
 import { AppShell } from './components/AppShell'
-import { RequireCapability } from './components/RequireCapability'
+// import { RequireCapability } from './components/RequireCapability'
 import { Button } from './components/ui/Button'
 import { isTokenExpired, useSessionStore } from './store/session'
 
-const AccessPage = lazy(() => import('./pages/AccessPage').then((m) => ({ default: m.AccessPage })))
-const BotsPage = lazy(() => import('./pages/BotsPage').then((m) => ({ default: m.BotsPage })))
 const WorkspacesPage = lazy(() =>
   import('./pages/WorkspacesPage').then((m) => ({ default: m.WorkspacesPage })),
 )
 const WorkspaceDetailPage = lazy(() =>
   import('./pages/WorkspaceDetailPage').then((m) => ({ default: m.WorkspaceDetailPage })),
 )
-const AnalyticsPage = lazy(() =>
-  import('./pages/AnalyticsPage').then((m) => ({ default: m.AnalyticsPage })),
-)
-const AuthCallbackPage = lazy(() =>
-  import('./pages/AuthCallbackPage').then((m) => ({ default: m.AuthCallbackPage })),
-)
-const EvidencePage = lazy(() =>
-  import('./pages/EvidencePage').then((m) => ({ default: m.EvidencePage })),
-)
-const IngestPage = lazy(() => import('./pages/IngestPage').then((m) => ({ default: m.IngestPage })))
-const LoginPage = lazy(() => import('./pages/LoginPage').then((m) => ({ default: m.LoginPage })))
-const QueryPage = lazy(() => import('./pages/QueryPage').then((m) => ({ default: m.QueryPage })))
 const GovernancePage = lazy(() =>
   import('./pages/GovernancePage').then((m) => ({ default: m.GovernancePage })),
 )
-const OperationsPage = lazy(() =>
-  import('./pages/OperationsPage').then((m) => ({ default: m.OperationsPage })),
+const AnalyticsPage = lazy(() =>
+  import('./pages/AnalyticsPage').then((m) => ({ default: m.AnalyticsPage })),
 )
+const AccessPage = lazy(() => import('./pages/AccessPage').then((m) => ({ default: m.AccessPage })))
+const AuthCallbackPage = lazy(() =>
+  import('./pages/AuthCallbackPage').then((m) => ({ default: m.AuthCallbackPage })),
+)
+const LoginPage = lazy(() => import('./pages/LoginPage').then((m) => ({ default: m.LoginPage })))
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -133,49 +124,9 @@ export function App() {
               <Route path="/workspaces" element={<WorkspacesPage />} />
               <Route path="/workspaces/:workspaceId" element={<WorkspaceDetailPage />} />
               <Route path="/workspaces/:workspaceId/bots/:botId" element={<WorkspaceDetailPage />} />
-              <Route
-                path="/bots"
-                element={
-                  <RequireCapability anyOf={['agents.manage', 'workspaces.manage']}>
-                    <BotsPage />
-                  </RequireCapability>
-                }
-              />
-              <Route
-                path="/query"
-                element={
-                  <RequireCapability anyOf={['agents.manage', 'workspaces.manage', 'config.manage']}>
-                    <QueryPage />
-                  </RequireCapability>
-                }
-              />
-              <Route path="/ingest" element={<IngestPage />} />
-              <Route path="/evidence" element={<EvidencePage />} />
-              <Route
-                path="/operations"
-                element={
-                  <RequireCapability anyOf={['reports.manage', 'sql.admin', 'tools.manage']}>
-                    <OperationsPage />
-                  </RequireCapability>
-                }
-              />
+              <Route path="/governance" element={<GovernancePage />} />
               <Route path="/analytics" element={<AnalyticsPage />} />
-              <Route
-                path="/governance"
-                element={
-                  <RequireCapability anyOf={['approvals.decide', 'compliance.export', 'config.manage']}>
-                    <GovernancePage />
-                  </RequireCapability>
-                }
-              />
-              <Route
-                path="/access"
-                element={
-                  <RequireCapability anyOf={['members.manage', 'rbac.manage', 'keys.manage']}>
-                    <AccessPage />
-                  </RequireCapability>
-                }
-              />
+              <Route path="/access" element={<AccessPage />} />
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>

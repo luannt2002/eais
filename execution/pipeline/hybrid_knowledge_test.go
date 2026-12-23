@@ -8,12 +8,12 @@ import (
 
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/intelligence/models"
-	"github.com/luannt2002/eais/intelligence/rag"
+	"github.com/luannt2002/eais/data/documents"
 	"github.com/luannt2002/eais/internal/packloader"
 	"github.com/luannt2002/eais/simulations/fixtures"
 )
 
-func congTrinhHoi(t *testing.T, now time.Time, cau string, docs ...rag.Document) (Outcome, *models.Extractive) {
+func congTrinhHoi(t *testing.T, now time.Time, cau string, docs ...documents.Document) (Outcome, *models.Extractive) {
 	t.Helper()
 	rt, err := packloader.Load("../../internal/testkit/pack")
 	if err != nil {
@@ -28,7 +28,7 @@ func congTrinhHoi(t *testing.T, now time.Time, cau string, docs ...rag.Document)
 		t.Fatal(err)
 	}
 	m := &models.Extractive{}
-	a := &Ask{RT: rt, Deps: Deps{Directory: dir, Facts: facts, Knowledge: rag.NewMemoryIndex("abc-infra", docs), Model: m, Now: func() time.Time { return now }}}
+	a := &Ask{RT: rt, Deps: Deps{Directory: dir, Facts: facts, Knowledge: documents.NewCorpusIndex("abc-infra", docs), Model: m, Now: func() time.Time { return now }}}
 	pr := contracts.Principal{ID: "u-director", TenantID: "abc-infra", Kind: contracts.PrincipalUser, Roles: []string{"director"}}
 	out, err := a.Handle(context.Background(), pr, contracts.AskRequest{ConversationID: "c1", MessageID: "m1", Text: cau})
 	if err != nil {
@@ -37,9 +37,9 @@ func congTrinhHoi(t *testing.T, now time.Time, cau string, docs ...rag.Document)
 	return out, m
 }
 
-func sopNhienLieu(v int, from, to, body string) rag.Document {
-	return rag.Document{ID: "SOP-FUEL-01", Tenant: "abc-infra", Title: "Quy trình xử lý chênh lệch nhiên liệu", ACL: []string{"director"}, Version: v,
-		Status: rag.StatusApproved, EffectiveFrom: from, EffectiveTo: to, Body: body}
+func sopNhienLieu(v int, from, to, body string) documents.Document {
+	return documents.Document{ID: "SOP-FUEL-01", Tenant: "abc-infra", Title: "Quy trình xử lý chênh lệch nhiên liệu", ACL: []string{"director"}, Version: v,
+		Status: documents.StatusApproved, EffectiveFrom: from, EffectiveTo: to, Body: body}
 }
 
 func TestHybridKnowledgeOnlyReturnsKnowledge(t *testing.T) {

@@ -97,7 +97,12 @@ func (s *ObsRepo) getBotOverviewWithPricing(ctx context.Context, tenantID contra
 		out.EstimatedCostVND = totalVND
 
 		_ = tx.QueryRow(ctx, `SELECT COUNT(*) FROM eais_documents`).Scan(&out.DocCount)
-		_ = tx.QueryRow(ctx, `SELECT COUNT(*) FROM eais_document_vectors`).Scan(&out.VectorCount)
+		var pgvCount int
+		if err := tx.QueryRow(ctx, `SELECT COUNT(*) FROM eais_document_vectors_pgv`).Scan(&pgvCount); err == nil && pgvCount > 0 {
+			out.VectorCount = pgvCount
+		} else {
+			_ = tx.QueryRow(ctx, `SELECT COUNT(*) FROM eais_document_vectors`).Scan(&out.VectorCount)
+		}
 		return nil
 	})
 	return out, err

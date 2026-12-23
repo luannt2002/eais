@@ -15,7 +15,7 @@ import (
 	"github.com/luannt2002/eais/evals"
 	"github.com/luannt2002/eais/execution/pipeline"
 	"github.com/luannt2002/eais/intelligence/models"
-	"github.com/luannt2002/eais/intelligence/rag"
+	"github.com/luannt2002/eais/data/documents"
 	"github.com/luannt2002/eais/internal/packloader"
 	pgstore "github.com/luannt2002/eais/internal/store/pg"
 	"github.com/luannt2002/eais/observability/traces"
@@ -165,14 +165,14 @@ func Run(cfg Config) (Result, error) {
 	if err != nil {
 		return out, err
 	}
-	docs, err := rag.LoadMarkdown(filepath.Join(dir, "docs"), cfg.Tenant)
+	docs, err := documents.LoadMarkdown(filepath.Join(dir, "docs"), cfg.Tenant)
 	if err != nil {
 		return out, err
 	}
 	model := &models.Extractive{}
 	now := ref.Add(10 * time.Hour)
 	deps := pipeline.Deps{
-		Directory: directory, Facts: res.Facts(), Knowledge: rag.NewMemoryIndex(cfg.Tenant, docs), Model: model,
+		Directory: directory, Facts: res.Facts(), Knowledge: documents.NewCorpusIndex(cfg.Tenant, docs), Model: model,
 		DataVersion: out.DataVersion, Now: func() time.Time { return now },
 	}
 	if cfg.PG != nil {

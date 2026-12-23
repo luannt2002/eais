@@ -5,7 +5,7 @@ description: End-to-end onboarding harness, system prompt, and configuration pro
 
 # EAIS Tenant & Workspace Bot Onboarding (Layer 1 Router)
 
-**Core Principle:** 1 Locked Engine (`core/auth`, `core/policy`, `pkg/sqlguard`, `pkg/guardrails`, `execution/dataguard`), N Declarative Harnesses (`ConfigBundle` + `instructions` + Project Pack). Never hardcode customer logic in Go.
+**Core Principle:** 1 Locked Engine (`core/auth`, `core/policy`, `pkg/sqlguard`, `pkg/guardrails`, `execution/dataguard`), N Declarative Harnesses (`ConfigBundle` + `instructions` + Project Pack). Never hardcode customer logic, industry vocabulary, or open-ended natural-language `strings.Contains` keyword-list intent guessers in Go — route human speech understanding through Always-Available Context or a Type-Safe JSON Decision Model (`EAIS_REWRITE_*`, e.g. `google/gemini-2.5-flash-lite` / `openai/gpt-4.1-nano`).
 
 ## 6-Step Onboarding Workflow (Run in Order)
 1. **Classify Bot Mode & Lane (Do Not Mix Lanes):**

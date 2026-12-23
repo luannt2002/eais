@@ -7,7 +7,7 @@ import (
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/data/entityresolution"
 	"github.com/luannt2002/eais/data/sourceoftruth"
-	"github.com/luannt2002/eais/intelligence/rag"
+	"github.com/luannt2002/eais/data/documents"
 	pgstore "github.com/luannt2002/eais/internal/store/pg"
 	"net/url"
 	"os"
@@ -44,7 +44,7 @@ func seed(t *testing.T, s *pgstore.Store, tenant contracts.TenantID, name, value
 	fs := []sourceoftruth.Fact{{ID: "R-1", Metric: "issued_fuel", EntityID: "EX-03", OccurredOn: day,
 		Value:  contracts.Value{Kind: contracts.ValueQuantity, Number: value, Unit: "L"},
 		Source: sourceoftruth.Observation{ID: "R-1", SourceType: "warehouse_slip", SourceRef: "R-1"}}}
-	ds := []rag.Document{{ID: "SOP", Title: "Quy trình xử lý chênh lệch nhiên liệu", ACL: []string{"director"},
+	ds := []documents.Document{{ID: "SOP", Title: "Quy trình xử lý chênh lệch nhiên liệu", ACL: []string{"director"},
 		Body: "1. Lập biên bản đối soát trong vòng 24 giờ. " + secret}}
 	if err := s.Load(ctx, es, fs, ds); err != nil {
 		t.Fatalf("nạp %s: %v", tenant, err)

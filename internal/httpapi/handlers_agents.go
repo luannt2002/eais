@@ -257,6 +257,10 @@ func (s *server) agentsUpdate(w http.ResponseWriter, r *http.Request, pr contrac
 		writeJSON(w, contracts.HTTPStatus(err), errBody{Error: msg, Fault: publicFault(fault)})
 		return
 	}
+	if s.answerCache != nil {
+		s.answerCache.InvalidateTenant(pr.TenantID)
+	}
+	invalidateCatalogCacheForTenant(pr.TenantID)
 	s.recordAudit(r.Context(), pr.TenantID, "agent-upd-"+wid+"-"+saved.AgentID, "agent.update", map[string]any{
 		"actor": pr.ID, "workspace_id": wid, "agent_id": saved.AgentID, "status": saved.Status, "crud_rights": saved.CRUDRights,
 	}, time.Now().UTC())
@@ -306,6 +310,10 @@ func (s *server) agentsDelete(w http.ResponseWriter, r *http.Request, pr contrac
 		writeJSON(w, contracts.HTTPStatus(err), errBody{Error: msg, Fault: publicFault(fault)})
 		return
 	}
+	if s.answerCache != nil {
+		s.answerCache.InvalidateTenant(pr.TenantID)
+	}
+	invalidateCatalogCacheForTenant(pr.TenantID)
 	s.recordAudit(r.Context(), pr.TenantID, "agent-del-"+wid+"-"+aid, "agent.delete", map[string]any{
 		"actor": pr.ID, "workspace_id": wid, "agent_id": aid,
 	}, time.Now().UTC())

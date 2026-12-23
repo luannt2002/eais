@@ -1,91 +1,197 @@
 import { useQuery } from '@tanstack/react-query'
-import { AlertTriangle, CheckCircle2, ChevronDown, ChevronRight, Layers, Loader2, ShieldCheck } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, ChevronDown, ChevronRight, Eye, Layers, Loader2, ShieldCheck } from 'lucide-react'
 import { useState } from 'react'
+import { getDocumentInspect } from '../api/client'
 import type { ClientConfig } from '../api/http'
 import { getTrace } from '../api/query'
 import type { AskResponse } from '../api/types'
 import { StatusBadge } from './StatusBadge'
 
+function ChunkTextPreview({ cfg, chunkId }: { cfg: ClientConfig; chunkId: string }) {
+  const cleanDocId = chunkId.startsWith('doc:')
+    ? chunkId.slice(4)
+    : chunkId.includes('#')
+      ? chunkId.slice(0, chunkId.lastIndexOf('#'))
+      : ''
+
+  const inspectQuery = useQuery({
+    queryKey: ['doc-inspect-fulltext', cfg.baseUrl, cfg.tenantHint, cleanDocId],
+    queryFn: () => getDocumentInspect(cfg, cleanDocId),
+    enabled: Boolean(cleanDocId),
+    staleTime: 300_000,
+  })
+
+  if (!cleanDocId) {
+    return <p className="text-[11px] text-ink-subtle italic">Nguồn hệ thống ({chunkId}).</p>
+  }
+  if (inspectQuery.isLoading) {
+    return (
+      <div className="flex items-center gap-1.5 text-[11px] text-ink-subtle py-1">
+        <Loader2 className="w-3 h-3 animate-spin" />
+        Đang tải văn bản sạch nguyên văn của tài liệu...
+      </div>
+    )
+  }
+  if (inspectQuery.isError) {
+    return <p className="text-[11px] text-danger">Không tải được nội dung tài liệu.</p>
+  }
+  const body = inspectQuery.data?.body ?? ''
+  if (!body) {
+    return <p className="text-[11px] text-ink-subtle">Tài liệu rỗng hoặc đã bị xóa.</p>
+  }
+  const bytes = inspectQuery.data?.body_bytes ?? body.length
+  const estTokens = Math.round(bytes / 4).toLocaleString('vi-VN')
+  return (
+    <div className="mt-1.5 rounded-control border border-line bg-surface p-2.5 space-y-1.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-ink-subtle">
+        <span className="font-mono">
+          Full-Text UTF-8 · {(bytes / 1024).toFixed(1)} KB (~{estTokens} tokens)
+        </span>
+      </div>
+      <pre className="text-[11px] text-ink whitespace-pre-wrap break-words font-sans leading-relaxed max-h-[240px] overflow-y-auto">
+        {body}
+      </pre>
+    </div>
+  )
+}
+
+interface ParsedSpan {
+  name: string
+  ms: number
+  startMs?: number
+  endMs?: number
+}
+
+const SPAN_LABELS: Record<string, string> = {
+  normalize: 'S0 Chuẩn hóa đầu vào',
+  resolve: 'S1 Nhận diện thực thể',
+  intent: 'S4 Phân loại ý định',
+  route: 'S5 Định tuyến',
+  retrieve: 'S6 Nạp Full-Text Corpus',
+  generate: 'S8 Sinh câu trả lời (LLM)',
+  validate: 'S9 Kiểm định số liệu & PII',
+  generate_repair: 'S9 Tự sửa bản nháp (LLM)',
+}
+
 interface ParsedChunk {
   id: string
   title: string
-  text: string
+  rank?: number
   score?: number
+  detail?: string
   cited: boolean
-}
-
-function extractNumbers(s: string): string[] {
-  const matches = s.match(/\d[\d.,]*\d|\d+/g) ?? []
-  const uniq = new Set<string>()
-  for (const m of matches) {
-    const clean = m.replace(/[.,]/g, '')
-    if (clean.length >= 2) uniq.add(clean)
-  }
-  return Array.from(uniq)
 }
 
 function parseTraceEvidence(
   record: Record<string, unknown> | undefined,
   citedIds: Set<string>,
-): { chunks: ParsedChunk[]; s9Verdict: string; s9Detail: string; usedFallback: boolean } {
+): {
+  chunks: ParsedChunk[]
+  spans: ParsedSpan[]
+  totalMs: number
+  actualModel: string
+  payloadSummary: string
+  s8Reason: string
+  s9Reason: string
+  usedFallback: boolean
+} {
   const chunks: ParsedChunk[] = []
-  let s9Verdict = ''
-  let s9Detail = ''
+  const spans: ParsedSpan[] = []
+  let totalMs = 0
+  let actualModel = ''
+  let payloadSummary = ''
+  let s8Reason = ''
+  let s9Reason = ''
   let usedFallback = false
-  if (!record) return { chunks, s9Verdict, s9Detail, usedFallback }
+  if (!record) return { chunks, spans, totalMs, actualModel, payloadSummary, s8Reason, s9Reason, usedFallback }
 
-  const steps = Array.isArray(record.steps) ? (record.steps as Array<Record<string, unknown>>) : []
-  const seen = new Set<string>()
-
-  const pushChunk = (raw: Record<string, unknown>) => {
-    const id = String(raw.id ?? raw.evidence_id ?? '').trim()
-    const text = String(raw.text ?? raw.snippet ?? raw.content ?? '').trim()
-    if (!text && !id) return
-    const key = id || text.slice(0, 48)
-    if (seen.has(key)) return
-    seen.add(key)
-    const src = (raw.source && typeof raw.source === 'object' ? (raw.source as Record<string, unknown>) : {})
-    const title = String(src.name ?? raw.title ?? raw.doc_title ?? 'Tài liệu').trim()
-    const scoreVal = typeof raw.confidence === 'number' ? raw.confidence : typeof raw.score === 'number' ? raw.score : undefined
-    chunks.push({
-      id: id || `chunk-${chunks.length + 1}`,
-      title,
-      text,
-      score: scoreVal,
-      cited: citedIds.has(id),
-    })
+  totalMs = Number(record.total_ms ?? 0)
+  if (Array.isArray(record.spans)) {
+    for (const raw of record.spans as Array<Record<string, unknown>>) {
+      const name = String(raw.name ?? '')
+      if (!name) continue
+      spans.push({
+        name,
+        ms: Number(raw.ms ?? 0),
+        startMs: typeof raw.start_ms === 'number' ? raw.start_ms : undefined,
+        endMs: typeof raw.end_ms === 'number' ? raw.end_ms : undefined,
+      })
+    }
   }
 
-  const decision = record.decision && typeof record.decision === 'object' ? (record.decision as Record<string, unknown>) : {}
-  if (Array.isArray(decision.evidence)) {
-    for (const item of decision.evidence) {
-      if (item && typeof item === 'object') pushChunk(item as Record<string, unknown>)
+  const steps = Array.isArray(record.steps) ? (record.steps as Array<Record<string, unknown>>) : []
+  const byId = new Map<string, ParsedChunk>()
+
+  const upsert = (id: string, patch: Partial<ParsedChunk>) => {
+    const clean = id.trim()
+    if (!clean) return
+    const existing = byId.get(clean)
+    if (existing) {
+      Object.assign(existing, patch, { cited: existing.cited || Boolean(patch.cited) || citedIds.has(clean) })
+      return
     }
+    const created: ParsedChunk = {
+      id: clean,
+      title: patch.title || 'Tài liệu',
+      rank: patch.rank,
+      score: patch.score,
+      detail: patch.detail,
+      cited: Boolean(patch.cited) || citedIds.has(clean),
+    }
+    byId.set(clean, created)
+    chunks.push(created)
   }
 
   for (const st of steps) {
-    const name = String(st.stage ?? st.name ?? '').toLowerCase()
-    const out = st.output && typeof st.output === 'object' ? (st.output as Record<string, unknown>) : {}
-    if (name.includes('s6') || name.includes('s7') || name.includes('retrieve') || name.includes('rerank') || name.includes('evidence')) {
-      for (const field of ['evidence', 'items', 'chunks', 'kept', 'selected']) {
-        const list = out[field]
-        if (Array.isArray(list)) {
-          for (const item of list) {
-            if (item && typeof item === 'object') pushChunk(item as Record<string, unknown>)
-          }
+    const stage = String(st.stage ?? '').toUpperCase()
+    const reason = String(st.reason ?? '').trim()
+    const out = st.output
+
+    if (stage === 'S6' && reason) {
+      const rankRe = /([a-zA-Z0-9_-]+#\d+)\s*\(([^)]+)\):\s*hạng\s*(\d+),\s*điểm\s*([0-9.]+)/g
+      let m: RegExpExecArray | null
+      while ((m = rankRe.exec(reason)) !== null) {
+        if (m[1] && m[2]) {
+          upsert(m[1], { title: m[2].trim(), rank: Number(m[3]), score: Number(m[4]) })
+        }
+      }
+      const expRe = /([a-zA-Z0-9_-]+#\d+):\s*(mở rộng[^;]+)/g
+      while ((m = expRe.exec(reason)) !== null) {
+        if (m[1] && m[2]) {
+          upsert(m[1], { detail: m[2].trim() })
         }
       }
     }
-    if (name.includes('s9') || name.includes('verify')) {
-      s9Verdict = String(out.status ?? st.status ?? out.verdict ?? '').trim()
-      s9Detail = String(out.reason ?? out.detail ?? out.note ?? '').trim()
-      if (Boolean(out.fallback) || String(out.mode ?? '').includes('fallback')) {
+
+    if (stage === 'S7' && Array.isArray(out)) {
+      for (const rawId of out) {
+        if (typeof rawId === 'string' && rawId.includes('#')) {
+          upsert(rawId, { cited: true })
+        }
+      }
+    }
+
+    if (stage === 'S8') {
+      s8Reason = reason
+      const pm = reason.match(/PRE_LLM_PAYLOAD:\s*([^;]+)/)
+      if (pm && pm[1]) payloadSummary = pm[1].trim()
+      const mm = reason.match(/bản nháp do model\s+([^\s]+)\s+diễn đạt/)
+      if (mm && mm[1]) actualModel = mm[1].trim()
+      if (reason.includes('extractive (dự phòng') || reason.includes('CLAIM_UNBOUND')) {
+        usedFallback = true
+      }
+    }
+
+    if (stage === 'S9') {
+      s9Reason = reason
+      if (Array.isArray(out) && out.some((x) => String(x).includes('fallback'))) {
         usedFallback = true
       }
     }
   }
 
-  return { chunks, s9Verdict, s9Detail, usedFallback }
+  chunks.sort((a, b) => (a.rank ?? 999) - (b.rank ?? 999))
+  return { chunks, spans, totalMs, actualModel, payloadSummary, s8Reason, s9Reason, usedFallback }
 }
 
 export function TurnEvidencePanel({
@@ -96,8 +202,9 @@ export function TurnEvidencePanel({
   response: AskResponse
 }) {
   const [open, setOpen] = useState(false)
+  const [expandedChunkId, setExpandedChunkId] = useState<string | null>(null)
   const citedIds = new Set((response.citations ?? []).map((c) => c.evidence_id))
-  const looksLikeS9Fallback = response.answer.startsWith('Theo tài liệu (')
+  const looksLikeFallback = response.answer.startsWith('Theo tài liệu (')
 
   const traceQuery = useQuery({
     queryKey: ['turn-trace-evidence', cfg.baseUrl, cfg.tenantHint, response.trace_id],
@@ -107,11 +214,7 @@ export function TurnEvidencePanel({
   })
 
   const parsed = parseTraceEvidence(traceQuery.data?.record, citedIds)
-  const isFallback = parsed.usedFallback || looksLikeS9Fallback
-
-  const answerNums = extractNumbers(response.answer)
-  const allChunkTextClean = parsed.chunks.map((c) => c.text.replace(/[.,]/g, '')).join(' ')
-  const matchedNums = answerNums.filter((n) => allChunkTextClean.includes(n))
+  const isFallback = parsed.usedFallback || looksLikeFallback
 
   return (
     <div className="pt-1.5 border-t border-line/60 space-y-2">
@@ -123,7 +226,7 @@ export function TurnEvidencePanel({
         {open ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
         <Layers className="w-3.5 h-3.5 text-accent" />
         <span>
-          Xem chunks đưa vào LLM &amp; Kiểm chứng nhanh ($0 phí LLM)
+          Xem nguồn tài liệu nạp LLM &amp; Kiểm chứng nhanh ($0 phí LLM)
           {response.citations && response.citations.length > 0 ? ` · ${response.citations.length} trích dẫn` : ''}
         </span>
       </button>
@@ -133,13 +236,12 @@ export function TurnEvidencePanel({
           {traceQuery.isLoading ? (
             <div className="flex items-center gap-2 text-ink-subtle py-2">
               <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              Đang đọc dấu vết truy xuất &amp; danh sách chunks sau Rerank...
+              Đang đọc dấu vết xử lý &amp; danh sách tài liệu trong Prompt Cache...
             </div>
           ) : traceQuery.isError ? (
             <p className="text-danger text-[11px]">Không tải được chi tiết trace cho lượt hỏi này.</p>
           ) : (
             <>
-              {/* Deterministic Diagnosis Banner ($0 cost) */}
               <div
                 className={`rounded-control border px-3 py-2 space-y-1 text-[11px] ${
                   parsed.chunks.length === 0
@@ -158,68 +260,104 @@ export function TurnEvidencePanel({
                     )}
                     Chẩn đoán nhanh (Code đối chiếu · $0)
                   </span>
-                  <div className="flex items-center gap-1.5">
-                    <StatusBadge tone="info">{parsed.chunks.length} chunks nạp LLM</StatusBadge>
-                    {answerNums.length > 0 && parsed.chunks.length > 0 && (
-                      <StatusBadge tone={matchedNums.length === answerNums.length ? 'success' : 'warning'}>
-                        Số liệu khớp: {matchedNums.length}/{answerNums.length}
-                      </StatusBadge>
-                    )}
-                  </div>
+                  <StatusBadge tone="info">{parsed.chunks.length} nguồn nạp LLM</StatusBadge>
                 </div>
+                {parsed.payloadSummary && (
+                  <p className="font-mono text-[10px] text-ink-subtle">{parsed.payloadSummary}</p>
+                )}
                 <p className="text-ink-muted leading-relaxed">
                   {parsed.chunks.length === 0 ? (
-                    <>Không có chunk nào vượt qua ngưỡng truy xuất/Rerank. Kiểm tra lại cách cắt chunk ở Bước 2 hoặc bổ sung tài liệu.</>
+                    <>Chưa có tài liệu nào được nạp vào Prompt Cache cho lượt hỏi này.</>
                   ) : isFallback ? (
                     <>
-                      <strong>S9 Fallback:</strong> Chunks có dữ liệu, nhưng bản nháp LLM bị cổng S9 chặn {parsed.s9Detail ? `(${parsed.s9Detail})` : '(lệch số hoặc sai định dạng)'} nên hệ thống trích nguyên văn chunk để bảo toàn độ chính xác.
+                      <strong>Fallback Extractive:</strong> Tài liệu có dữ liệu nhưng bản nháp LLM bị chặn hoặc rơi dự phòng ({parsed.s9Reason || 'kiểm định S8/S9'}).
                     </>
                   ) : (
                     <>
                       <ShieldCheck className="w-3 h-3 inline mr-1 text-ok" />
-                      LLM đã tổng hợp trực tiếp từ {parsed.chunks.length} chunk sau Rerank và vượt qua cổng đối chiếu số liệu S9.
+                      {parsed.s9Reason || `LLM đã tổng hợp trực tiếp từ ${parsed.chunks.length} tài liệu nguyên văn trong Prompt Cache và vượt qua cổng đối chiếu số liệu S9.`}
                     </>
                   )}
                 </p>
               </div>
 
-              {/* Post-Rerank Chunks List */}
-              {parsed.chunks.length > 0 ? (
+              {parsed.spans.length > 0 && (
                 <div className="space-y-1.5">
-                  <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-subtle">
-                    Top Chunks sau Rerank đã đưa qua LLM ({parsed.chunks.length})
-                  </p>
-                  <div className="space-y-1.5 max-h-64 overflow-y-auto pr-1">
-                    {parsed.chunks.map((ch, idx) => (
-                      <details
-                        key={`${ch.id}-${idx}`}
-                        open={idx === 0}
-                        className="rounded-control border border-line bg-surface-muted/40 px-2.5 py-2"
-                      >
-                        <summary className="cursor-pointer flex flex-wrap items-center justify-between gap-2 text-[11px]">
-                          <div className="flex items-center gap-1.5 min-w-0">
-                            <span className="font-mono font-semibold text-ink">#{idx + 1}</span>
-                            <span className="font-medium text-ink truncate">{ch.title}</span>
-                            {ch.cited && <StatusBadge tone="success">Được trích dẫn</StatusBadge>}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-subtle">
+                      Timeline từng bước (Start → End · Tổng {parsed.totalMs}ms)
+                    </p>
+                    {parsed.actualModel && (
+                      <span className="font-mono text-[10px] text-ink-muted bg-surface-muted px-1.5 py-0.5 rounded border border-line">
+                        model: {parsed.actualModel}
+                      </span>
+                    )}
+                  </div>
+                  <div className="rounded-control border border-line bg-surface-muted/40 p-2 space-y-1.5">
+                    {parsed.spans.map((sp, i) => {
+                      const pct = parsed.totalMs > 0 ? Math.min(100, Math.round((sp.ms / parsed.totalMs) * 100)) : 0
+                      const isHeavy = sp.name === 'retrieve' || sp.name === 'generate' || sp.name === 'generate_repair'
+                      return (
+                        <div key={`${sp.name}-${i}`} className="space-y-0.5 text-[11px]">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-ink truncate">{SPAN_LABELS[sp.name] ?? sp.name}</span>
+                            <span className="font-mono text-[10px] text-ink-subtle shrink-0">
+                              {typeof sp.startMs === 'number' && typeof sp.endMs === 'number'
+                                ? `${sp.startMs}→${sp.endMs}ms · `
+                                : ''}
+                              <strong className="text-ink">{sp.ms}ms</strong> ({pct}%)
+                            </span>
                           </div>
-                          {typeof ch.score === 'number' && ch.score > 0 && (
-                            <span className="font-mono text-ink-subtle">score: {ch.score.toFixed(2)}</span>
-                          )}
-                        </summary>
-                        <pre className="mt-2 rounded border border-line bg-surface p-2 text-[11px] font-mono text-ink whitespace-pre-wrap overflow-x-auto max-h-44">
-                          {ch.text}
-                        </pre>
-                      </details>
-                    ))}
+                          <div className="h-1.5 w-full rounded-full bg-surface overflow-hidden border border-line/50">
+                            <div
+                              className={`h-full rounded-full ${isHeavy ? 'bg-accent' : 'bg-ok'}`}
+                              style={{ width: `${Math.max(pct, sp.ms > 0 ? 2 : 0)}%` }}
+                            />
+                          </div>
+                        </div>
+                      )
+                    })}
                   </div>
                 </div>
-              ) : (
-                response.citations &&
-                response.citations.length > 0 && (
-                  <div className="text-[11px] text-ink-muted">
-                    Nguồn trích dẫn: {response.citations.map((c) => c.source?.name || 'Tài liệu').join(', ')}
+              )}
+
+              {parsed.chunks.length > 0 && (
+                <div className="space-y-1.5">
+                  <p className="text-[11px] font-semibold uppercase tracking-wide text-ink-subtle">
+                    Nguồn tài liệu đã đưa qua LLM ({parsed.chunks.length})
+                  </p>
+                  <div className="divide-y divide-line rounded-control border border-line bg-surface-muted/40">
+                    {parsed.chunks.map((ch, idx) => {
+                      const isExpanded = expandedChunkId === ch.id
+                      return (
+                        <div key={`${ch.id}-${idx}`} className="px-2.5 py-2 space-y-1 text-[11px]">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span className="font-mono font-semibold text-ink">#{ch.rank ?? idx + 1}</span>
+                              <span className="font-medium text-ink truncate">{ch.title}</span>
+                              {ch.cited && <StatusBadge tone="success">Được trích dẫn</StatusBadge>}
+                            </div>
+                            <div className="flex items-center gap-2 shrink-0">
+                              {typeof ch.score === 'number' && (
+                                <span className="font-mono text-ink-subtle">rerank: {ch.score.toFixed(3)}</span>
+                              )}
+                              <button
+                                type="button"
+                                onClick={() => setExpandedChunkId(isExpanded ? null : ch.id)}
+                                className="inline-flex items-center gap-1 rounded border border-line bg-surface px-2 py-0.5 text-[10px] font-medium text-accent hover:bg-accent-soft transition-colors cursor-pointer"
+                              >
+                                <Eye className="w-3 h-3" />
+                                {isExpanded ? 'Ẩn nội dung' : 'Xem data chunk'}
+                              </button>
+                            </div>
+                          </div>
+                          {ch.detail && <p className="text-[10px] text-ink-subtle pl-5">{ch.detail}</p>}
+                          {isExpanded && <ChunkTextPreview cfg={cfg} chunkId={ch.id} />}
+                        </div>
+                      )
+                    })}
                   </div>
-                )
+                </div>
               )}
             </>
           )}

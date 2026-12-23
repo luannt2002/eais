@@ -14,7 +14,7 @@ import (
 
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/data/ingestion"
-	"github.com/luannt2002/eais/intelligence/rag"
+	"github.com/luannt2002/eais/data/documents"
 	"github.com/luannt2002/eais/internal/runtime"
 	storecontracts "github.com/luannt2002/eais/internal/store/contracts"
 	"github.com/luannt2002/eais/observability/traces"
@@ -136,7 +136,7 @@ func (s *server) ingestSyncURL(w http.ResponseWriter, r *http.Request, pr contra
 		return
 	}
 	pdfReader := ingestion.PdfToText{}
-	parser := runtime.BuildTieredParser(s.enterpriseCfg, func(p string) (string, error) {
+	parser := runtime.BuildTieredParser(s.parserCfg, func(p string) (string, error) {
 		return pdfReader.PDFTextContext(r.Context(), p)
 	})
 	md, rep, err := parser.Parse(r.Context(), stem+ext, raw)
@@ -144,7 +144,7 @@ func (s *server) ingestSyncURL(w http.ResponseWriter, r *http.Request, pr contra
 		writeJSON(w, http.StatusUnprocessableEntity, errBody{Error: err.Error(), Fault: contracts.FaultInput})
 		return
 	}
-	if rep.Status == rag.IngestRed {
+	if rep.Status == documents.IngestRed {
 		writeJSON(w, http.StatusUnprocessableEntity, errBody{Error: strings.Join(rep.BlockReasons, "; "), Fault: contracts.FaultInput})
 		return
 	}
@@ -156,15 +156,13 @@ func (s *server) ingestSyncURL(w http.ResponseWriter, r *http.Request, pr contra
 	mu := s.tenantIngestMutex(pr.TenantID)
 	mu.Lock()
 	defer mu.Unlock()
-	var ingestRep runtime.IngestReport
 	extraScopes := uploadExtraScopes(r, req.AgentID, req.URL, "")
 	err = s.withTenantIngestLock(r.Context(), pr.TenantID, func(lctx context.Context) error {
 		if pr.WorkspaceID != "" {
 			lctx = contracts.WithWorkspace(lctx, pr.WorkspaceID)
 		}
 		lctx = runtime.WithUploadScopes(lctx, extraScopes...)
-		var ierr error
-		ingestRep, ierr = a.IngestUploadedDocument(lctx, docID, md)
+		_, ierr := a.IngestUploadedDocument(lctx, docID, md)
 		return ierr
 	})
 	if err != nil {
@@ -175,15 +173,17 @@ func (s *server) ingestSyncURL(w http.ResponseWriter, r *http.Request, pr contra
 	if s.answerCache != nil {
 		s.answerCache.InvalidateTenant(pr.TenantID)
 	}
+	invalidateCatalogCacheForTenant(pr.TenantID)
+	invalidateDocAdvisoryCacheForTenant(pr.TenantID)
 	s.notifyTenantIngest(pr.TenantID)
 	s.recordAudit(r.Context(), pr.TenantID, newRecordUUIDv7(), "document.sync_url", map[string]any{
-		"actor": pr.ID, "document_id": docID, "chunks": rep.TotalChunks, "vectors": ingestRep.Vectors,
+		"actor": pr.ID, "document_id": docID, "body_bytes": rep.BodyBytes, "est_tokens": rep.EstTokens,
 	}, time.Now().UTC())
 	writeJSON(w, http.StatusOK, map[string]any{
-		"document_id":  docID,
-		"status":       rep.Status,
-		"total_chunks": rep.TotalChunks,
-		"vectors":      ingestRep.Vectors,
+		"document_id": docID,
+		"status":      rep.Status,
+		"body_bytes":  rep.BodyBytes,
+		"est_tokens":  rep.EstTokens,
 	})
 }
 

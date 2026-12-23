@@ -18,7 +18,8 @@ type parsedTableRow struct {
 }
 
 type parsedTable struct {
-	rows []parsedTableRow
+	headerNums []*big.Rat
+	rows       []parsedTableRow
 }
 
 var minCrossRowNumber = big.NewRat(10, 1)
@@ -51,7 +52,7 @@ func TableRowBinding(draft contracts.Draft, ev []contracts.Evidence) []contracts
 				if !ok || nr.Cmp(minCrossRowNumber) < 0 {
 					continue
 				}
-				if hasRat(row.nums, nr) {
+				if hasRat(row.nums, nr) || hasRat(tbl.headerNums, nr) {
 					continue
 				}
 				if owner, found := findOwnerInOtherRows(tbl.rows, matched[0], nr); found {
@@ -78,11 +79,13 @@ func extractEvidenceTables(ev []contracts.Evidence) []parsedTable {
 	for _, e := range ev {
 		lines := strings.Split(e.Text, "\n")
 		var cur []parsedTableRow
+		var curHeaderNums []*big.Rat
 		flush := func() {
 			if len(cur) >= 2 {
-				tables = append(tables, parsedTable{rows: cur})
+				tables = append(tables, parsedTable{headerNums: curHeaderNums, rows: cur})
 			}
 			cur = nil
+			curHeaderNums = nil
 		}
 		headerSkipped := false
 		for _, line := range lines {
@@ -101,14 +104,15 @@ func extractEvidenceTables(ev []contracts.Evidence) []parsedTable {
 				continue
 			}
 			if !headerSkipped && len(cur) == 0 {
+				curHeaderNums = parseRowNumbers(cells, 0)
 				headerSkipped = true
 				continue
 			}
-			subj := pickRowSubject(cells)
+			subj, subjIdx := pickRowSubject(cells)
 			if subj == "" {
 				continue
 			}
-			rowNums := parseRowNumbers(cells)
+			rowNums := parseRowNumbers(cells, subjIdx)
 			if len(rowNums) == 0 {
 				continue
 			}
@@ -143,15 +147,15 @@ func isMarkdownSeparator(cells []string) bool {
 	return true
 }
 
-func pickRowSubject(cells []string) string {
+func pickRowSubject(cells []string) (string, int) {
 	for i := 0; i < len(cells) && i < 2; i++ {
 		c := strings.TrimSpace(cells[i])
 		if len([]rune(c)) < 4 || !containsLetter(c) {
 			continue
 		}
-		return c
+		return c, i
 	}
-	return ""
+	return "", -1
 }
 
 func containsLetter(s string) bool {
@@ -163,10 +167,13 @@ func containsLetter(s string) bool {
 	return false
 }
 
-func parseRowNumbers(cells []string) []*big.Rat {
+func parseRowNumbers(cells []string, startIdx int) []*big.Rat {
 	var out []*big.Rat
-	for _, c := range cells {
-		nums, _ := CountNumbers(c)
+	if startIdx < 0 {
+		startIdx = 0
+	}
+	for i := startIdx; i < len(cells); i++ {
+		nums, _ := CountNumbers(cells[i])
 		for _, n := range nums {
 			if r, ok := decimal.Parse(n); ok {
 				out = append(out, r)

@@ -36,6 +36,14 @@ func newVerifiedAnswerCache(maxSize int) *verifiedAnswerCache {
 }
 
 func answerCacheKey(pr contracts.Principal, dataVersion, packVersion, configHash, question string) string {
+	return answerCacheKeyForAgent(pr, "", dataVersion, packVersion, configHash, question)
+}
+
+func answerCacheKeyForAgent(pr contracts.Principal, agentID, dataVersion, packVersion, configHash, question string) string {
+	return answerCacheKeyForAgentConfig(pr, agentID, "", dataVersion, packVersion, configHash, question)
+}
+
+func answerCacheKeyForAgentConfig(pr contracts.Principal, agentID, agentConfigHash, dataVersion, packVersion, configHash, question string) string {
 	sortedRoles := slices.Clone(pr.Roles)
 	slices.Sort(sortedRoles)
 	attrPairs := make([]string, 0, len(pr.Attributes))
@@ -50,7 +58,7 @@ func answerCacheKey(pr contracts.Principal, dataVersion, packVersion, configHash
 		scopePart = "delegated:" + strings.Join(sc, ",")
 	}
 	normQ := strings.ToLower(strings.Join(strings.Fields(strings.TrimSpace(question)), " "))
-	raw := string(pr.TenantID) + "\x00" + string(pr.WorkspaceID) + "\x00" + dataVersion + "\x00" + packVersion + "\x00" + configHash + "\x00" + strings.Join(sortedRoles, ",") + "\x00" + strings.Join(attrPairs, ",") + "\x00" + scopePart + "\x00" + normQ
+	raw := string(pr.TenantID) + "\x00" + string(pr.WorkspaceID) + "\x00" + strings.ToLower(strings.TrimSpace(agentID)) + "\x00" + agentConfigHash + "\x00" + dataVersion + "\x00" + packVersion + "\x00" + configHash + "\x00" + strings.Join(sortedRoles, ",") + "\x00" + strings.Join(attrPairs, ",") + "\x00" + scopePart + "\x00" + normQ
 	sum := sha256.Sum256([]byte(raw))
 	return hex.EncodeToString(sum[:])
 }

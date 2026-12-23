@@ -179,8 +179,8 @@ func (b *Brief) Snapshot() []Slot {
 func (b *Brief) SetResultRefs(ids []string) { b.LastResultRefs = append([]string(nil), ids...) }
 
 var (
-	firstOrdinalMarkers = []string{"đầu tiên", "dau tien", "cái đầu", "cai dau", "mục đầu", "muc dau", "dòng đầu", "dong dau", "căn đầu", "can dau", "thứ nhất", "thu nhat"}
-	lastOrdinalMarkers  = []string{"cuối cùng", "cuoi cung", "cái cuối", "cai cuoi", "mục cuối", "muc cuoi", "dòng cuối", "dong cuoi", "căn cuối", "can cuoi"}
+	firstOrdinalMarkers = []string{"đầu tiên", "dau tien", "cái đầu", "cai dau", "mục đầu", "muc dau", "dòng đầu", "dong dau", "thứ nhất", "thu nhat"}
+	lastOrdinalMarkers  = []string{"cuối cùng", "cuoi cung", "cái cuối", "cai cuoi", "mục cuối", "muc cuoi", "dòng cuối", "dong cuoi"}
 )
 
 func containsAnyMarker(s string, markers []string) bool {

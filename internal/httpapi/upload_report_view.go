@@ -1,15 +1,14 @@
 package httpapi
 
-import "github.com/luannt2002/eais/intelligence/rag"
+import "github.com/luannt2002/eais/data/documents"
 
-func ingestReportView(rep rag.IngestDryRunReport) map[string]any {
+func ingestReportView(rep documents.IngestReport) map[string]any {
 	return map[string]any{
-		"status":             rep.Status,
-		"total_chunks":       rep.TotalChunks,
-		"tiny_chunks":        rep.TinyChunks,
-		"low_quality_chunks": rep.LowQualityChunks,
-		"coverage":           rep.Coverage,
-		"warnings":           rep.Warnings,
-		"block_reasons":      rep.BlockReasons,
+		"status":        rep.Status,
+		"body_bytes":    rep.BodyBytes,
+		"body_runes":    rep.BodyRunes,
+		"est_tokens":    rep.EstTokens,
+		"warnings":      rep.Warnings,
+		"block_reasons": rep.BlockReasons,
 	}
 }

@@ -19,7 +19,7 @@ import (
 	"github.com/luannt2002/eais/core/tenant/overlay"
 	"github.com/luannt2002/eais/data/ingestion"
 	"github.com/luannt2002/eais/intelligence/models"
-	"github.com/luannt2002/eais/intelligence/rag"
+	"github.com/luannt2002/eais/data/documents"
 	"github.com/luannt2002/eais/internal/packloader"
 	pgstore "github.com/luannt2002/eais/internal/store/pg"
 	"github.com/luannt2002/eais/plugins/discrepancy"
@@ -208,26 +208,17 @@ func (a *App) configureAnswerAndKnowledge(cfg Config, label string) error {
 		a.Log.Warn("BẬT model sinh câu S8: câu hỏi + các đoạn bằng chứng người hỏi được đọc gửi ra dịch vụ ngoài")
 	}
 	if err := a.ConfigureKnowledge(); err != nil {
-		return fmt.Errorf("cấu hình truy hồi tri thức (pack.yaml): %w", err)
-	}
-	switch embed := os.Getenv("EAIS_EMBED_PROVIDER") != ""; {
-	case embed != a.RT.Meta.HybridRetrieval:
-		a.Log.Warn("truy hồi lai TẮT: cần cả pack bật hybrid_retrieval lẫn EAIS_EMBED_PROVIDER", "pack", label, "hybrid_retrieval", a.RT.Meta.HybridRetrieval,
-			"EAIS_EMBED_PROVIDER", embed)
-	case embed:
-		if err := a.EnableHybrid(); err != nil {
-			return fmt.Errorf("cấu hình truy hồi lai (EAIS_EMBED_* / EAIS_RERANK_* / EAIS_RAG_*): %w", err)
-		}
+		return fmt.Errorf("cấu hình kho tri thức (pack.yaml): %w", err)
 	}
 	return nil
 }
 
 type documentUpserter interface {
-	UpsertDocument(ctx context.Context, info pgstore.LoadInfo, doc rag.Document) error
+	UpsertDocument(ctx context.Context, info pgstore.LoadInfo, doc documents.Document) error
 }
 
 type documentLoader interface {
-	LoadDocuments(ctx context.Context, info pgstore.LoadInfo, docs []rag.Document) error
+	LoadDocuments(ctx context.Context, info pgstore.LoadInfo, docs []documents.Document) error
 }
 
 type uploadScopeKey struct{}
@@ -253,14 +244,13 @@ func uploadScopesFrom(ctx context.Context) []string {
 func (a *App) IngestUploadedDocument(ctx context.Context, docStem, markdown string) (IngestReport, error) {
 	t0 := time.Now()
 	tid := a.TenantID()
-	doc, err := rag.ParseMarkdownDocument(docStem+".md", markdown, tid)
+	doc, err := documents.ParseMarkdownDocument(docStem+".md", markdown, tid)
 	if err != nil {
 		return IngestReport{}, contracts.Errorf(contracts.FaultInput, err.Error())
 	}
-	doc = (&rag.AutoContextualizer{}).Enrich(ctx, doc)
 	if ws, ok := contracts.WorkspaceFrom(ctx); ok {
 		if wsTag := strings.TrimSpace(string(ws)); wsTag != "" {
-			tag := rag.WorkspaceScopePrefix + wsTag
+			tag := documents.WorkspaceScopePrefix + wsTag
 			if !slices.Contains(doc.Scope, tag) {
 				doc.Scope = append(doc.Scope, tag)
 			}
@@ -284,25 +274,20 @@ func (a *App) IngestUploadedDocument(ctx context.Context, docStem, markdown stri
 			return IngestReport{}, err
 		}
 	} else if dl, ok := any(a.Store).(documentLoader); ok {
-		if err := dl.LoadDocuments(tctx, info, []rag.Document{doc}); err != nil {
+		if err := dl.LoadDocuments(tctx, info, []documents.Document{doc}); err != nil {
 			return IngestReport{}, err
 		}
 	} else {
-		if err := a.loadInto(tctx, info, nil, nil, []rag.Document{doc}); err != nil {
+		if err := a.loadInto(tctx, info, nil, nil, []documents.Document{doc}); err != nil {
 			return IngestReport{}, err
 		}
 	}
 	a.SetAsk(dv)
-	vec, err := a.Embed(ctx)
-	if err != nil {
-		return IngestReport{}, err
-	}
 	return IngestReport{
 		LoadID:      loadID,
 		DataVersion: dv,
 		PackVersion: a.RT.PackVersion,
 		Documents:   1,
-		Vectors:     vec,
 		ElapsedMs:   time.Since(t0).Milliseconds(),
 	}, nil
 }

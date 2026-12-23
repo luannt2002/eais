@@ -204,7 +204,7 @@ export function TenantConfigEditor({
 
             <div className="space-y-1.5">
               <div className="flex items-center justify-between text-xs">
-                <label className="font-semibold text-ink">Ngưỡng phủ tri thức RAG (Min Cover)</label>
+                <label className="font-semibold text-ink">Ngưỡng phủ ngữ cảnh (Min Cover)</label>
                 <span className="font-mono font-semibold text-accent">{minCover.toFixed(2)}</span>
               </div>
               <input
@@ -217,7 +217,7 @@ export function TenantConfigEditor({
                 className="w-full accent-accent cursor-pointer"
               />
               <div className="flex justify-between text-[10px] text-ink-subtle">
-                <span>0.10 (Mở rộng RAG)</span>
+                <span>0.10 (Mở rộng)</span>
                 <span>0.90 (Chặt chẽ)</span>
               </div>
             </div>

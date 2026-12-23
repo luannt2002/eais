@@ -15,7 +15,7 @@ import (
 	"github.com/luannt2002/eais/data/entityresolution"
 	"github.com/luannt2002/eais/data/sourceoftruth"
 	"github.com/luannt2002/eais/evals"
-	"github.com/luannt2002/eais/intelligence/rag"
+	"github.com/luannt2002/eais/data/documents"
 	pgstore "github.com/luannt2002/eais/internal/store/pg"
 	"github.com/luannt2002/eais/internal/testkit/win/gen"
 )
@@ -59,7 +59,7 @@ func (l leakKnowledge) Retrieve(ctx context.Context, pr contracts.Principal, que
 	for i := range docs {
 		docs[i].Tenant = string(pr.TenantID)
 	}
-	return rag.NewMemoryIndex(string(pr.TenantID), docs).Retrieve(ctx, pr, query, k)
+	return documents.NewCorpusIndex(string(pr.TenantID), docs).Retrieve(ctx, pr, query, k)
 }
 
 func TestCanaryTwoTenantSachAndPreservesQueryAnswer(t *testing.T) {

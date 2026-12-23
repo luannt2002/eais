@@ -28,6 +28,19 @@ func (a *Ask) applyUnifiedRoute(ctx context.Context, pr contracts.Principal, pla
 		plan.Reason = "định tuyến S4 hợp nhất: không gian tài liệu thuần, chuyển sang truy hồi tri thức RAG"
 		return
 	}
+	hasAgentScope := agentRoleFrom(ctx) != "" || workspaceCatalogFrom(ctx) != ""
+	if a.DocsOnly && hasAgentScope && a.Deps.Knowledge != nil && plan.Route == contracts.RouteReject && plan.Outcome == contracts.OutcomeOutOfScope &&
+		len(cls.NeedMeaning) == 0 && (a.RT == nil || a.RT.Intents == nil || !a.RT.Intents.UnsupportedCue(question)) {
+		plan.Route = contracts.RouteRAG
+		plan.Outcome = contracts.OutcomeResolved
+		plan.Template = "knowledge_answer"
+		plan.Steps = []contracts.Step{
+			{Kind: contracts.StepRetrieve, Name: "knowledge"},
+			{Kind: contracts.StepGenerate, Name: "answer"},
+		}
+		plan.Reason = "định tuyến S4 hợp nhất: không gian tài liệu thuần, chuyển sang truy hồi ngữ nghĩa RAG & danh mục tài liệu"
+		return
+	}
 	if !a.DocsOnly && mediaCount == 0 && a.Deps.StructuredQuery != nil && plan.Route == contracts.RouteRAG && cls.Intent.Rule == "intent:fallback" {
 		if matcher, ok := a.Deps.StructuredQuery.(StructuredQueryMatcher); ok && matcher.ShouldPreferStructuredQuery(ctx, pr, question) {
 			plan.Route = contracts.RouteSQLQuery

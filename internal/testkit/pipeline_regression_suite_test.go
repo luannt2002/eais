@@ -8,7 +8,7 @@ import (
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/execution/pipeline"
 	"github.com/luannt2002/eais/intelligence/models"
-	"github.com/luannt2002/eais/intelligence/rag"
+	"github.com/luannt2002/eais/data/documents"
 	"github.com/luannt2002/eais/observability/traces"
 )
 
@@ -403,7 +403,7 @@ func chuBuoc(s traces.Step) string {
 }
 
 func TestOverlapHoursCountIsDeadlineOfProcedure(t *testing.T) {
-	a, _ := newAskPhienBan(t, sopBan(2, rag.StatusApproved, "2026-03-01", "", "48 giờ"))
+	a, _ := newAskPhienBan(t, sopBan(2, documents.StatusApproved, "2026-03-01", "", "48 giờ"))
 	for _, q := range []string{"Theo quy trình, lệch dầu thì bao lâu phải lập biên bản?", "Theo quy trình, lệch dầu thì mấy tiếng phải lập biên bản?"} {
 		if r := ask(t, a, user("director", ""), q).Response; r.Outcome != contracts.OutcomeResolved || !strings.Contains(r.Answer, "48 giờ") {
 			t.Errorf("%q: muốn trả lời từ quy trình (48 giờ), được %s → %q", q, r.Outcome, r.Answer)
@@ -427,7 +427,7 @@ func TestOverlapCommandWriteUnaccentedWordMay(t *testing.T) {
 
 func TestOverlapTraceErrorToKnowledge(t *testing.T) {
 
-	a, _ := newAskPhienBan(t, sopBan(2, rag.StatusApproved, "2026-03-01", "", "48 giờ"))
+	a, _ := newAskPhienBan(t, sopBan(2, documents.StatusApproved, "2026-03-01", "", "48 giờ"))
 	a.Deps.Model = modelTuChoi{}
 	b := buocCua(ask(t, a, user("director", ""), cauQuyTrinh))
 	if s := b[traces.StageGenerate]; s.Status != traces.StatusDeviant || !strings.Contains(s.Decision, "từ chối") {
@@ -440,7 +440,7 @@ func TestOverlapTraceErrorToKnowledge(t *testing.T) {
 		t.Errorf("S10 không được nói câu giao chứa bản nháp rỗng: %q", s)
 	}
 
-	a, _ = newAskPhienBan(t, sopBan(1, rag.StatusApproved, "2025-01-01", "", "24 giờ"), sopBan(2, rag.StatusApproved, "2026-03-01", "", "48 giờ"))
+	a, _ = newAskPhienBan(t, sopBan(1, documents.StatusApproved, "2025-01-01", "", "24 giờ"), sopBan(2, documents.StatusApproved, "2026-03-01", "", "48 giờ"))
 	b = buocCua(ask(t, a, user("director", ""), cauQuyTrinh))
 	if s := chuBuoc(b[traces.StageGenerate]); !strings.Contains(s, "knowledge_version_conflict") || strings.Contains(s, traces.NotRecorded) {
 		t.Errorf("thông báo phiên bản: S8 phải nêu mẫu knowledge_version_conflict, không có ô chưa ghi: %q", s)
@@ -449,7 +449,7 @@ func TestOverlapTraceErrorToKnowledge(t *testing.T) {
 		t.Errorf("thông báo phiên bản: S10 phải đối chiếu được câu giao với bản nháp mẫu câu ở S8: %q", s)
 	}
 
-	a, _ = newAskPhienBan(t, sopBan(2, rag.StatusApproved, "2026-03-01", "", "48 giờ"))
+	a, _ = newAskPhienBan(t, sopBan(2, documents.StatusApproved, "2026-03-01", "", "48 giờ"))
 	a.Deps.Model = modelLoi{}
 	if s := b2s(buocCua(ask(t, a, user("director", ""), cauGhep)), traces.StageGenerate); !strings.Contains(s, traces.ModelFailed) {
 		t.Errorf("HYBRID + model lỗi: S8 phải nói model lỗi: %q", s)
@@ -463,7 +463,7 @@ func TestOverlapTraceErrorToKnowledge(t *testing.T) {
 func b2s(b map[string]traces.Step, stage string) string { return chuBuoc(b[stage]) }
 
 func TestOverlapFallbackNoRescueMeaningUnsupported(t *testing.T) {
-	a, _ := newAskPhienBan(t, sopBan(2, rag.StatusApproved, "2026-03-01", "", "48 giờ"))
+	a, _ := newAskPhienBan(t, sopBan(2, documents.StatusApproved, "2026-03-01", "", "48 giờ"))
 	cau := []string{"Nhắc tôi khi tổ trưởng kho đối soát", "Dự báo tổ trưởng kho đối soát khi nào?"}
 	truoc := map[string]contracts.Outcome{}
 	for _, q := range cau {

@@ -33,6 +33,22 @@ type Request struct {
 	ForceStrong bool
 
 	RawPrompt bool
+
+	DirectCorpus bool
+}
+
+type Turn struct{ Question, Answer string }
+
+type RewriteRequest struct {
+	Question   string
+	History    []Turn
+	Brief      []string
+	Vocabulary []string
+}
+
+type RewriteResult struct {
+	Questions []string
+	Usage     contracts.Usage
 }
 
 type Gateway interface {

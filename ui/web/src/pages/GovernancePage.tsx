@@ -3,7 +3,6 @@ import { Loader2, RefreshCw, Scale, ShieldCheck } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { ApiError, getAuditChain, getAuthMe, getMetrics } from '../api/client'
-import { CommandsPanel } from '../components/CommandsPanel'
 import { ConsentLogCard } from '../components/ConsentLogCard'
 import { ApprovalsTabPanel } from '../components/governance/ApprovalsTabPanel'
 import { ConfigStudioTabPanel } from '../components/governance/ConfigStudioTabPanel'
@@ -21,11 +20,10 @@ import { StatCard } from '../components/ui/StatCard'
 import { TabNav } from '../components/ui/TabNav'
 import { useSessionStore } from '../store/session'
 
-type GovernanceTab = 'approvals' | 'commands' | 'audit' | 'config' | 'metrics'
+type GovernanceTab = 'approvals' | 'audit' | 'config' | 'metrics'
 
 const ALL_TABS: { key: GovernanceTab; label: string; anyCapabilities: string[] }[] = [
   { key: 'approvals', label: 'Phê duyệt 4 mắt', anyCapabilities: ['approvals.decide'] },
-  { key: 'commands', label: 'Thực thi lệnh', anyCapabilities: ['approvals.decide', 'tools.manage'] },
   { key: 'audit', label: 'Chuỗi kiểm toán', anyCapabilities: ['compliance.export', 'metrics.read'] },
   { key: 'config', label: 'Cấu hình Bot', anyCapabilities: ['config.manage'] },
   { key: 'metrics', label: 'Chỉ số vận hành', anyCapabilities: ['metrics.read'] },
@@ -95,7 +93,7 @@ export function GovernancePage() {
       <PageHeader
         icon={Scale}
         title="Duyệt & Kiểm toán"
-        subtitle="Phê duyệt 4 mắt, thực thi lệnh có kiểm soát, chuỗi kiểm toán SHA-256 và cấu hình Bot DB-First."
+        subtitle="Phê duyệt 4 mắt, chuỗi kiểm toán SHA-256, cấu hình Bot và chỉ số vận hành."
         actions={visibleTabs.length > 0 ? <TabNav items={visibleTabs} value={tab} onChange={setTab} /> : undefined}
       />
 
@@ -109,7 +107,6 @@ export function GovernancePage() {
 
           {actionError && <InlineAlert tone="danger">{actionError}</InlineAlert>}
 
-          {tab === 'commands' && token.trim() && <CommandsPanel />}
           {tab === 'approvals' && token.trim() && (
             <div className="space-y-6">
               <ApprovalsTabPanel onError={setActionError} />

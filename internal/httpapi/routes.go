@@ -26,7 +26,6 @@ func (s *server) handler() http.Handler {
 	s.registerCommandRoutes(mux)
 	s.registerBriefRoutes(mux)
 	s.registerConfirmRoutes(mux)
-	mux.HandleFunc("GET /v1/telemetry", s.adminOnly(s.telemetryExport))
 
 	return s.logged(s.recoverPanic(httpsec.SecurityHeaders(os.Getenv("EAIS_CORS_ORIGINS"), s.guardHost(middleware.QA(middleware.QAControlsEnabled(os.Getenv), mux)))))
 }
@@ -44,23 +43,7 @@ func (s *server) registerAuthRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/auth/me", s.authed(s.authMe))
 	mux.HandleFunc("POST /v1/auth/session-cookie", s.authed(s.authSessionCookieSet))
 	mux.HandleFunc("POST /v1/auth/logout", s.authSessionCookieClear)
-	if s.delegation != nil {
-		mux.HandleFunc("POST /v1/auth/delegate", s.authed(s.authDelegate))
-		mux.HandleFunc("POST /v1/auth/delegate/revoke", s.authed(s.authRevokeDelegation))
-	}
-	mux.HandleFunc("POST /v1/auth/sessions/revoke", s.adminOnly(s.authRevokeSubjectSessions))
-	mux.HandleFunc("GET /v1/auth/keyvault/status", s.authed(s.authKeyVaultStatus))
-	mux.HandleFunc("POST /v1/auth/keyvault/rotate-check", s.adminOnly(s.authKeyVaultRotateCheck))
 	mux.HandleFunc("GET /v1/members", s.authed(s.tenantMembersList))
-	mux.HandleFunc("PUT /v1/members", s.requireHumanCap(policy.CapMembersManage, s.tenantMembersUpsert))
-	mux.HandleFunc("DELETE /v1/members/{sub}", s.requireHumanCap(policy.CapMembersManage, s.tenantMembersDelete))
-	mux.HandleFunc("GET /v1/rbac/org-units", s.authed(s.rbacOrgUnitsList))
-	mux.HandleFunc("PUT /v1/rbac/org-units", s.requireCap(policy.CapRBACManage, s.rbacOrgUnitsUpsert))
-	mux.HandleFunc("DELETE /v1/rbac/org-units/{id}", s.requireCap(policy.CapRBACManage, s.rbacOrgUnitsDelete))
-	mux.HandleFunc("GET /v1/rbac/shares", s.authed(s.rbacSharesList))
-	mux.HandleFunc("POST /v1/rbac/shares", s.requireCap(policy.CapRBACManage, s.rbacSharesUpsert))
-	mux.HandleFunc("DELETE /v1/rbac/shares/{id}", s.requireCap(policy.CapRBACManage, s.rbacSharesDelete))
-	mux.HandleFunc("POST /v1/rbac/explain", s.authed(s.rbacExplainRecord))
 	mux.HandleFunc("GET /v1/workspaces", s.authed(s.workspacesList))
 	mux.HandleFunc("POST /v1/workspaces", s.requireCap(policy.CapWorkspacesManage, s.workspacesUpsert))
 	mux.HandleFunc("PUT /v1/workspaces/{id}", s.requireCap(policy.CapWorkspacesManage, s.workspacesUpsert))
@@ -71,14 +54,37 @@ func (s *server) registerAuthRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/workspaces/{id}/agents", s.authed(s.agentsList))
 	mux.HandleFunc("POST /v1/workspaces/{id}/agents", s.requireHumanCap(policy.CapAgentsManage, s.agentsCreate))
 	mux.HandleFunc("PUT /v1/workspaces/{id}/agents/{agent_id}", s.requireHumanCap(policy.CapAgentsManage, s.agentsUpdate))
+	mux.HandleFunc("POST /v1/workspaces/{id}/agents/{agent_id}/draft-prompt", s.requireHumanCap(policy.CapAgentsManage, s.agentDraftPrompt))
 	mux.HandleFunc("DELETE /v1/workspaces/{id}/agents/{agent_id}", s.requireHumanCap(policy.CapAgentsManage, s.agentsDelete))
+	mux.HandleFunc("GET /v1/workspaces/{id}/agents/{agent_id}/keys", s.authed(s.scopedAgentKeysList))
+	mux.HandleFunc("POST /v1/workspaces/{id}/agents/{agent_id}/keys", s.requireHumanCap(policy.CapAgentsManage, s.scopedAgentKeysCreate))
+	mux.HandleFunc("DELETE /v1/workspaces/{id}/agents/{agent_id}/keys/{key_id}", s.requireHumanCap(policy.CapAgentsManage, s.scopedAgentKeysRevoke))
+	mux.HandleFunc("GET /v1/workspaces/{id}/agents/{agent_id}/qa-feedback", s.authed(s.qaFeedbackList))
+	mux.HandleFunc("POST /v1/workspaces/{id}/agents/{agent_id}/qa-feedback", s.requireHumanCap(policy.CapAgentsManage, s.qaFeedbackCreate))
+	mux.HandleFunc("POST /v1/workspaces/{id}/agents/{agent_id}/qa-feedback/replay", s.requireHumanCap(policy.CapAgentsManage, s.qaFeedbackReplay))
+	mux.HandleFunc("PATCH /v1/workspaces/{id}/agents/{agent_id}/qa-feedback/{feedback_id}", s.requireHumanCap(policy.CapAgentsManage, s.qaFeedbackUpdate))
+	mux.HandleFunc("DELETE /v1/workspaces/{id}/agents/{agent_id}/qa-feedback/{feedback_id}", s.requireHumanCap(policy.CapAgentsManage, s.qaFeedbackDelete))
+	mux.HandleFunc("GET /v1/workspaces/{id}/agents/{agent_id}/audit-rooms", s.authed(s.agentAuditRooms))
+	if s.delegation != nil {
+		mux.HandleFunc("POST /v1/auth/delegate", s.authed(s.authDelegate))
+		mux.HandleFunc("POST /v1/auth/delegate/revoke", s.authed(s.authRevokeDelegation))
+	}
+	mux.HandleFunc("POST /v1/auth/sessions/revoke", s.adminOnly(s.authRevokeSubjectSessions))
+	mux.HandleFunc("GET /v1/auth/keyvault/status", s.authed(s.authKeyVaultStatus))
+	mux.HandleFunc("POST /v1/auth/keyvault/rotate-check", s.adminOnly(s.authKeyVaultRotateCheck))
+	mux.HandleFunc("PUT /v1/members", s.requireHumanCap(policy.CapMembersManage, s.tenantMembersUpsert))
+	mux.HandleFunc("DELETE /v1/members/{sub}", s.requireHumanCap(policy.CapMembersManage, s.tenantMembersDelete))
+	mux.HandleFunc("GET /v1/rbac/org-units", s.authed(s.rbacOrgUnitsList))
+	mux.HandleFunc("PUT /v1/rbac/org-units", s.requireCap(policy.CapRBACManage, s.rbacOrgUnitsUpsert))
+	mux.HandleFunc("DELETE /v1/rbac/org-units/{id}", s.requireCap(policy.CapRBACManage, s.rbacOrgUnitsDelete))
+	mux.HandleFunc("GET /v1/rbac/shares", s.authed(s.rbacSharesList))
+	mux.HandleFunc("POST /v1/rbac/shares", s.requireCap(policy.CapRBACManage, s.rbacSharesUpsert))
+	mux.HandleFunc("DELETE /v1/rbac/shares/{id}", s.requireCap(policy.CapRBACManage, s.rbacSharesDelete))
+	mux.HandleFunc("POST /v1/rbac/explain", s.authed(s.rbacExplainRecord))
 	mux.HandleFunc("GET /v1/workspaces/{id}/agents/{agent_id}/sources", s.authed(s.agentSourcesList))
 	mux.HandleFunc("POST /v1/workspaces/{id}/agents/{agent_id}/sources", s.requireHumanCap(policy.CapAgentsManage, s.agentSourcesUpsert))
 	mux.HandleFunc("POST /v1/workspaces/{id}/agents/{agent_id}/sources/test-db", s.requireHumanCap(policy.CapAgentsManage, s.agentSourcesTestDB))
 	mux.HandleFunc("DELETE /v1/workspaces/{id}/agents/{agent_id}/sources/{source_id}", s.requireHumanCap(policy.CapAgentsManage, s.agentSourcesDelete))
-	mux.HandleFunc("GET /v1/workspaces/{id}/agents/{agent_id}/keys", s.authed(s.scopedAgentKeysList))
-	mux.HandleFunc("POST /v1/workspaces/{id}/agents/{agent_id}/keys", s.requireHumanCap(policy.CapAgentsManage, s.scopedAgentKeysCreate))
-	mux.HandleFunc("DELETE /v1/workspaces/{id}/agents/{agent_id}/keys/{key_id}", s.requireHumanCap(policy.CapAgentsManage, s.scopedAgentKeysRevoke))
 	mux.HandleFunc("GET /v1/agent-keys", s.humanAdminOnly(s.agentKeysList))
 	mux.HandleFunc("POST /v1/agent-keys", s.humanAdminOnly(s.agentKeysCreate))
 	mux.HandleFunc("DELETE /v1/agent-keys/{id}", s.humanAdminOnly(s.agentKeysRevoke))
@@ -87,6 +93,9 @@ func (s *server) registerAuthRoutes(mux *http.ServeMux) {
 func (s *server) registerQueryRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/ask", s.authed(s.limitPrincipal(s.askLimiter, s.ask)))
 	mux.HandleFunc("POST /v1/ask/stream", s.authed(s.limitPrincipal(s.askLimiter, s.askStream)))
+	mux.HandleFunc("GET /v1/rooms/{room_id}/context", s.authed(s.roomContextGet))
+	mux.HandleFunc("DELETE /v1/rooms/{room_id}/context", s.authed(s.roomContextReset))
+	mux.HandleFunc("POST /v1/rooms/{room_id}/summarize", s.authed(s.roomSummarize))
 	mux.HandleFunc("POST /v1/evidence", s.authed(s.limitPrincipal(s.askLimiter, s.evidence)))
 	mux.HandleFunc("POST /v1/mcp", s.authed(s.limitPrincipal(s.askLimiter, s.mcpPost)))
 	if s.features.EnableEvalAPI {
@@ -99,8 +108,6 @@ func (s *server) registerQueryRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/channels/status", s.authed(s.channelsStatusGet))
 	mux.HandleFunc("GET /v1/channels/config", s.authed(s.channelsConfigGet))
 	mux.HandleFunc("PUT /v1/channels/config", s.adminOnly(s.channelsConfigPut))
-	mux.HandleFunc("GET /v1/rooms/{room_id}/context", s.authed(s.roomContextGet))
-	mux.HandleFunc("DELETE /v1/rooms/{room_id}/context", s.authed(s.roomContextReset))
 }
 
 func (s *server) registerDocumentRoutes(mux *http.ServeMux) {
@@ -139,12 +146,6 @@ func (s *server) registerObservabilityRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/analytics/bot/timeline", s.authed(s.analyticsBotTimeline))
 	mux.HandleFunc("GET /v1/analytics/bot/gaps", s.authed(s.analyticsBotGaps))
 	mux.HandleFunc("GET /v1/analytics/quota", s.authed(s.analyticsQuota))
-	if s.inspectorEnabled {
-		mux.HandleFunc("GET /debug/inspector", s.inspectorUI)
-		mux.HandleFunc("POST /v1/inspect/ingest", s.authed(s.inspectIngest))
-		mux.HandleFunc("POST /v1/inspect/evidence", s.authed(s.limitPrincipal(s.askLimiter, s.inspectEvidence)))
-		mux.HandleFunc("POST /v1/inspect/verify", s.authed(s.inspectVerify))
-	}
 }
 
 func (s *server) registerGovernanceRoutes(mux *http.ServeMux) {

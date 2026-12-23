@@ -3,7 +3,7 @@ package contracts
 import (
 	"context"
 
-	"github.com/luannt2002/eais/intelligence/rag"
+	"github.com/luannt2002/eais/data/documents"
 )
 
 type DocumentSummary struct {
@@ -16,13 +16,6 @@ type DocumentSummary struct {
 	Scope         []string `json:"scope,omitempty"`
 }
 
-type VectorSpaceStats struct {
-	Space      string `json:"space"`
-	VectorRows int    `json:"vector_rows"`
-	MinDim     int    `json:"min_dim"`
-	MaxDim     int    `json:"max_dim"`
-}
-
 type DocumentLister interface {
 	ListDocuments(ctx context.Context) ([]DocumentSummary, error)
 }
@@ -32,6 +25,5 @@ type DocumentDeleter interface {
 }
 
 type DocumentInspectorStore interface {
-	GetDocument(ctx context.Context, docID string) (rag.Document, bool, error)
-	ListVectorStats(ctx context.Context) ([]VectorSpaceStats, error)
+	GetDocument(ctx context.Context, docID string) (documents.Document, bool, error)
 }

@@ -7,7 +7,7 @@ import (
 	"testing"
 
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/intelligence/rag"
+	"github.com/luannt2002/eais/data/documents"
 	pgstore "github.com/luannt2002/eais/internal/store/pg"
 	"github.com/luannt2002/eais/observability/traces"
 )
@@ -57,7 +57,7 @@ func TestTraceDiffReportCommandCheckQuarantineAndUsageFormat(t *testing.T) {
 		t.Fatalf("unexpected populated formatUsage:\n%s", got)
 	}
 
-	if probes := defaultSmokeProbes(rag.Document{ID: "d1", Title: "Chính sách", Body: "Nghỉ phép năm 12 ngày."}); len(probes) == 0 {
+	if probes := defaultSmokeProbes(documents.Document{ID: "d1", Title: "Chính sách", Body: "Nghỉ phép năm 12 ngày."}); len(probes) == 0 {
 		t.Fatal("defaultSmokeProbes must return non-empty smoke suite")
 	}
 

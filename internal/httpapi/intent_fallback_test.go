@@ -11,13 +11,13 @@ import (
 
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/intelligence/models"
-	"github.com/luannt2002/eais/intelligence/rag"
+	"github.com/luannt2002/eais/data/documents"
 	"github.com/luannt2002/eais/internal/packloader"
 )
 
 func exampleApp(t *testing.T, st runtime.Store, rt *packloader.Runtime, docsDir string) *runtime.App {
 	t.Helper()
-	docs, err := rag.LoadMarkdown(docsDir, rt.Meta.Tenant)
+	docs, err := documents.LoadMarkdown(docsDir, rt.Meta.Tenant)
 	if err != nil {
 		t.Fatal(err)
 	}

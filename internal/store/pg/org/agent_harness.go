@@ -75,6 +75,23 @@ func normalizeHarnessConfig(cfg AgentHarnessConfig) (AgentHarnessConfig, error) 
 		return AgentHarnessConfig{}, err
 	}
 
+	piiMode := strings.ToLower(strings.TrimSpace(cfg.PIIMaskMode))
+	switch piiMode {
+	case "", "off", "partial", "strict", "full":
+	default:
+		return AgentHarnessConfig{}, contracts.Errorf(contracts.FaultInput, "pii_mask_mode không hợp lệ (off, partial, strict)")
+	}
+	verificationMode := strings.ToLower(strings.TrimSpace(cfg.VerificationMode))
+	switch verificationMode {
+	case "", "strict_audit", "commercial_grounded":
+	default:
+		return AgentHarnessConfig{}, contracts.Errorf(contracts.FaultInput, "verification_mode không hợp lệ (strict_audit, commercial_grounded)")
+	}
+	catalogOverride := strings.TrimSpace(cfg.CatalogOverride)
+	if r := []rune(catalogOverride); len(r) > 4000 {
+		catalogOverride = string(r[:4000])
+	}
+
 	return AgentHarnessConfig{
 		ModelTier:          tier,
 		MaxRows:            maxRows,
@@ -86,6 +103,12 @@ func normalizeHarnessConfig(cfg AgentHarnessConfig) (AgentHarnessConfig, error) 
 		ToolGuidance:       guidance,
 		EnabledSkills:      skills,
 		MaxPromptChars:     maxPromptChars,
+		PIIMaskMode:        piiMode,
+		OutOfScopeMessage:  strings.TrimSpace(cfg.OutOfScopeMessage),
+		NoKnowledgeMessage: strings.TrimSpace(cfg.NoKnowledgeMessage),
+		CatalogOverride:    catalogOverride,
+		VerificationMode:   verificationMode,
+		NoCJKLeak:          cfg.NoCJKLeak,
 	}, nil
 }
 

@@ -11,7 +11,7 @@ import (
 	"github.com/luannt2002/eais/data/normalization"
 	"github.com/luannt2002/eais/execution/pipeline"
 	"github.com/luannt2002/eais/intelligence/intent"
-	"github.com/luannt2002/eais/intelligence/rag"
+	"github.com/luannt2002/eais/data/documents"
 )
 
 const giaDinhChung = "Hiểu là dầu kho xuất; nếu bạn hỏi tiêu thụ / đội báo / hoá đơn thì nói rõ."
@@ -1179,7 +1179,7 @@ func TestA2MeaningUnsupported(t *testing.T) {
 }
 
 func TestDuPhongS4DoChiMuc(t *testing.T) {
-	a, _ := newAskPhienBan(t, sopBan(2, rag.StatusApproved, "2026-03-01", "", "48 giờ"))
+	a, _ := newAskPhienBan(t, sopBan(2, documents.StatusApproved, "2026-03-01", "", "48 giờ"))
 	tat := map[string]contracts.Outcome{}
 	cau := []string{"Kế toán đối chiếu hoá đơn lúc nào?", "Tổ trưởng kho phải đối soát khi nào?",
 
@@ -1214,7 +1214,7 @@ func TestDuPhongS4DoChiMuc(t *testing.T) {
 }
 
 func TestDuPhongS4ThongBaoPhienBan(t *testing.T) {
-	a, m := newAskPhienBan(t, sopBan(1, rag.StatusApproved, "2025-01-01", "", "24 giờ"), sopBan(2, rag.StatusApproved, "2026-03-01", "", "48 giờ"))
+	a, m := newAskPhienBan(t, sopBan(1, documents.StatusApproved, "2025-01-01", "", "24 giờ"), sopBan(2, documents.StatusApproved, "2026-03-01", "", "48 giờ"))
 	q := "Tổ trưởng kho phải đối soát khi nào?"
 	if r := ask(t, a, user("director", ""), q).Response; r.Outcome != contracts.OutcomeOutOfScope {
 		t.Fatalf("mốc B0: muốn OUT_OF_SCOPE, được %s", r.Outcome)
@@ -1226,7 +1226,7 @@ func TestDuPhongS4ThongBaoPhienBan(t *testing.T) {
 }
 
 func TestDuPhongS4Moc(t *testing.T) {
-	a, _ := newAskPhienBan(t, sopBan(2, rag.StatusApproved, "2026-03-01", "", "48 giờ"))
+	a, _ := newAskPhienBan(t, sopBan(2, documents.StatusApproved, "2026-03-01", "", "48 giờ"))
 	q := "Tổ trưởng kho phải đối soát khi nào?"
 	do := &duPhongDem{ten: "sop_question", dung: true}
 	a.Deps.IntentFallback = do

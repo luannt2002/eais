@@ -6,7 +6,7 @@ import (
 	"errors"
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/execution/pipeline"
-	"github.com/luannt2002/eais/intelligence/rag"
+	"github.com/luannt2002/eais/data/documents"
 	"strings"
 	"sync"
 	"testing"
@@ -25,12 +25,12 @@ func TestMCPAdapterListsBuiltinsAndEnforcesPrincipalValidation(t *testing.T) {
 }
 
 func TestMCPAdapterSearchAndExactTableCalculationRespectACL(t *testing.T) {
-	docs := []rag.Document{
+	docs := []documents.Document{
 		{
 			ID:      "PRICE-1",
 			Tenant:  "t1",
 			Version: 1,
-			Status:  rag.StatusApproved,
+			Status:  documents.StatusApproved,
 			ACL:     []string{"sales"},
 			Title:   "Price Sheet",
 			Body:    "| Item | Region | Price |\n| --- | --- | --- |\n| A | North | 1.500.000 |\n| B | North | 2.500.000 |\n| C | South | 9.000.000 |",
@@ -39,15 +39,14 @@ func TestMCPAdapterSearchAndExactTableCalculationRespectACL(t *testing.T) {
 			ID:      "SECRET-1",
 			Tenant:  "t1",
 			Version: 1,
-			Status:  rag.StatusApproved,
+			Status:  documents.StatusApproved,
 			ACL:     []string{"exec"},
 			Title:   "Exec Bonus",
 			Body:    "| Name | Bonus |\n| --- | --- |\n| CEO | 500.000.000 |",
 		},
 	}
-	ix := rag.NewMemoryIndex("t1", docs)
+	ix := documents.NewCorpusIndex("t1", docs)
 	ix.Now = func() time.Time { return time.Date(2026, 12, 10, 0, 0, 0, 0, time.UTC) }
-	ix.MinScore = 0.1
 
 	ad := NewAdapter(ix, nil)
 	sales := contracts.Principal{ID: "u1", TenantID: "t1", Kind: contracts.PrincipalUser, Roles: []string{"sales"}}

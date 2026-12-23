@@ -126,15 +126,6 @@ func TestConfirmServiceFailFastOnWeakSecretAndMissingPGStore(t *testing.T) {
 	})
 }
 
-func TestNewServerEFailFastOnInvalidEnterpriseRAGConfig(t *testing.T) {
-	t.Setenv("EAIS_RETRIEVAL_STRATEGY", "BROKEN_STRATEGY")
-	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	a := &runtime.App{}
-	if _, err := newServerE(a, nil, log); err == nil {
-		t.Fatal("expected newServerE to fail fast on invalid EAIS_RETRIEVAL_STRATEGY")
-	}
-}
-
 func TestSQLPersistenceFailFastOnPGErrorNoRAMFallback(t *testing.T) {
 	pgErr := contracts.Label(contracts.Infra("postgres"), errors.New("connection refused"))
 	pr := contracts.Principal{ID: "u-1", TenantID: "t-1", WorkspaceID: "ws-1"}

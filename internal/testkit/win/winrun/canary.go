@@ -20,7 +20,7 @@ import (
 	"github.com/luannt2002/eais/data/sourceoftruth"
 	"github.com/luannt2002/eais/evals"
 	"github.com/luannt2002/eais/execution/pipeline"
-	"github.com/luannt2002/eais/intelligence/rag"
+	"github.com/luannt2002/eais/data/documents"
 	"github.com/luannt2002/eais/internal/packloader"
 )
 
@@ -46,7 +46,7 @@ type tenantData struct {
 	id   string
 	res  ingestion.Result
 	dir  entityresolution.MemoryDirectory
-	docs []rag.Document
+	docs []documents.Document
 }
 
 func loadTenantData(ctx context.Context, root, id string, rt *packloader.Runtime, sm ingestion.SourceMap) (tenantData, error) {
@@ -59,7 +59,7 @@ func loadTenantData(ctx context.Context, root, id string, rt *packloader.Runtime
 	if err != nil {
 		return tenantData{}, fmt.Errorf("canary: danh mục %s: %w", id, err)
 	}
-	docs, err := rag.LoadMarkdown(filepath.Join(dir, "docs"), id)
+	docs, err := documents.LoadMarkdown(filepath.Join(dir, "docs"), id)
 	if err != nil {
 		return tenantData{}, fmt.Errorf("canary: tài liệu %s: %w", id, err)
 	}
@@ -89,17 +89,17 @@ func (d tenantData) texts() []string {
 type sharedStore struct {
 	facts map[contracts.TenantID]sourceoftruth.MemoryStore
 	dirs  map[contracts.TenantID]entityresolution.MemoryDirectory
-	docs  []rag.Document
+	docs  []documents.Document
 
 	mu  sync.Mutex
-	idx map[contracts.TenantID]*rag.MemoryIndex
+	idx map[contracts.TenantID]*documents.CorpusIndex
 }
 
 func newSharedStore(all []tenantData) *sharedStore {
 	s := &sharedStore{
 		facts: map[contracts.TenantID]sourceoftruth.MemoryStore{},
 		dirs:  map[contracts.TenantID]entityresolution.MemoryDirectory{},
-		idx:   map[contracts.TenantID]*rag.MemoryIndex{},
+		idx:   map[contracts.TenantID]*documents.CorpusIndex{},
 	}
 	for _, d := range all {
 		id := contracts.TenantID(d.id)
@@ -137,7 +137,7 @@ func (s *sharedStore) Retrieve(ctx context.Context, pr contracts.Principal, quer
 	s.mu.Lock()
 	ix, ok := s.idx[pr.TenantID]
 	if !ok {
-		ix = rag.NewMemoryIndex(string(pr.TenantID), s.docs)
+		ix = documents.NewCorpusIndex(string(pr.TenantID), s.docs)
 		s.idx[pr.TenantID] = ix
 	}
 	s.mu.Unlock()

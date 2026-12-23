@@ -15,7 +15,7 @@ export function SyncUrlCard({ onSynced }: { onSynced: () => void }) {
     onSuccess: (res) => {
       setName('')
       setUrl('')
-      setNotice(`Đã đồng bộ "${res.document_id}" (${res.total_chunks} đoạn, trạng thái ${res.status}) vào PostgreSQL.`)
+      setNotice(`Đã đồng bộ "${res.document_id}" (trạng thái ${res.status}) vào kho Full-Text Prompt Cache.`)
       onSynced()
     },
   })

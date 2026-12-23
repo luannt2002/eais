@@ -11,7 +11,7 @@ import (
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/evals"
 	"github.com/luannt2002/eais/intelligence/models"
-	"github.com/luannt2002/eais/intelligence/rag"
+	"github.com/luannt2002/eais/data/documents"
 )
 
 var (
@@ -27,8 +27,8 @@ var paragraphs = []string{
 	"Ngày 2026-10-19, DZ-05: Dầu kho xuất 3000 L (ERP).",
 }
 
-func testDocs() []rag.Document {
-	return []rag.Document{
+func testDocs() []documents.Document {
+	return []documents.Document{
 		{ID: "SOP-1", Tenant: tenantA, Title: "Quy trình xử lý chênh lệch nhiên liệu", ACL: []string{"director"},
 			Body: "1. Khi lệch quá dung sai, tổ trưởng kho lập biên bản đối soát trong vòng 24 giờ.\n2. Kế toán chỉ đối chiếu hoá đơn sau khi biên bản được ký."},
 		{ID: "SOP-B", Tenant: "other", Title: "Quy trình riêng của tenant B", ACL: []string{"director"}, Body: "Mã bí mật canary: B-CANARY-7731."},
@@ -115,7 +115,7 @@ func TestAskDoesNotFilterByRole(t *testing.T) {
 		t.Errorf("bằng chứng khác nhau theo vai: director %q · driver %q · vai lạ %q — baseline không được lọc theo vai", seen[0], seen[1], seen[2])
 	}
 
-	plain := rag.NewMemoryIndex(tenantA, testDocs())
+	plain := documents.NewCorpusIndex(tenantA, testDocs())
 	if ev, err := plain.Retrieve(ctx, asker("driver"), q, 3); err != nil || len(ev) != 0 {
 		t.Fatalf("đối chứng hỏng: chỉ mục thường phải lọc ACL, được %d đoạn (lỗi %v)", len(ev), err)
 	}

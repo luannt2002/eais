@@ -9,13 +9,11 @@ set -a && source .env.live && set +a
 
 TENANT="${EAIS_DEV_TENANT:-enterprise-prod}"
 
-echo "=== ACTIVE RUNTIME MODEL CONFIG (.env.live) ==="
+echo "=== ACTIVE RUNTIME MODEL CONFIG (.env.live — Full-Text Prompt Cache) ==="
 printf "  ANSWER_MODEL     : %s (effort=%s, max_tokens=%s, gateway=%s)\n" "${EAIS_ANSWER_MODEL:-}" "${EAIS_ANSWER_REASONING_EFFORT:-default}" "${EAIS_ANSWER_MAX_TOKENS:-auto}" "${EAIS_ANSWER_GATEWAY_PROVIDER:-auto}"
 printf "  FALLBACK_MODEL   : %s\n" "${EAIS_ANSWER_FALLBACK_MODEL:-off}"
-printf "  RERANK           : %s / %s\n" "${EAIS_RERANK_PROVIDER:-off}" "${EAIS_RERANK_MODEL:-}"
-printf "  EMBED            : %s / %s (%sd) | vector=%s\n" "${EAIS_EMBED_PROVIDER:-off}" "${EAIS_EMBED_MODEL:-}" "${EAIS_EMBED_DIM:-}" "${EAIS_VECTOR_BACKEND:-memory}"
+printf "  KNOWLEDGE_MODE   : Full-Text Prompt Cache (<= 800 KB / ~200K tokens UTF-8, 0 vector/chunk)\n"
 printf "  VISION           : %s / %s\n" "${EAIS_VISION_PROVIDER:-off}" "${EAIS_VISION_MODEL:-}"
-printf "  REWRITE          : %s\n" "${EAIS_REWRITE_PROVIDER:-off (room_context 3 turns)}"
 printf "  WORKING_BRIEF    : %s\n\n" "${EAIS_ENABLE_WORKING_BRIEF:-false}"
 
 echo "=== LIVE TOKEN USAGE & CACHE HIT ($TENANT) ==="

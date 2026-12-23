@@ -24,8 +24,16 @@ func (a *Ask) answerParts(ctx context.Context, tr *traces.Trace, now time.Time, 
 	var lead *contracts.AskResponse
 	resolved, seen := false, map[string]bool{}
 	for i, p := range parts {
+		queryPart := p
+		if i > 0 && len(strings.Fields(p)) <= 7 && len(parts[0]) > 0 {
+			anchor := strings.TrimRight(parts[0], " ?.,;:")
+			if words := strings.Fields(anchor); len(words) > 6 {
+				anchor = strings.Join(words[:6], " ")
+			}
+			queryPart = p + " (chỉ trả lời riêng ý này, không lặp lại ý trước; ngữ cảnh: " + anchor + ")"
+		}
 		r := contracts.AskResponse{Route: resp.Route, Intent: resp.Intent}
-		in := a.RT.Normalizer.Normalize(p, normalization.Options{Now: now})
+		in := a.RT.Normalizer.Normalize(queryPart, normalization.Options{Now: now})
 		if err := a.answerKnowledge(ctx, tr, now, pr, in, in, tmpl, &r, false, fmt.Sprintf("ý %d: ", i+1), why); err != nil {
 			return err
 		}

@@ -1,7 +1,6 @@
 package httpapi
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"go/ast"
@@ -11,8 +10,6 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
-	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -21,13 +18,10 @@ import (
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/core/policy"
 	"github.com/luannt2002/eais/core/tenant/meta"
-	evalrag "github.com/luannt2002/eais/evals/rag"
 	"github.com/luannt2002/eais/execution/approvals"
-	"github.com/luannt2002/eais/execution/pipeline"
 	"github.com/luannt2002/eais/internal/packloader"
 	"github.com/luannt2002/eais/internal/runtime"
 	pgstore "github.com/luannt2002/eais/internal/store/pg"
-	"github.com/luannt2002/eais/observability/traces"
 )
 
 func buildMinimalTenantApp(t *testing.T, tenantID string, st *memStore) *runtime.App {
@@ -237,58 +231,6 @@ func TestPrometheusMetricsAndAuditChainVerification(t *testing.T) {
 	}
 }
 
-func TestFailureFlywheelToVerifyRelease(t *testing.T) {
-	dir := t.TempDir()
-	failPath := filepath.Join(dir, "failures.jsonl")
-	var buf bytes.Buffer
-	rec := traces.NewFailureRecorder(&buf, nil)
-	pr := contracts.Principal{ID: "u1", TenantID: "t1"}
-	rec.RecordFromResponse("tr-1", pr, "v1", "Giá gói chăm sóc da bao nhiêu?", contracts.AskResponse{Outcome: contracts.OutcomeInsufficientEvidence})
-	rec.RecordFromResponse("tr-2", pr, "v1", "Giá gói chăm sóc da bao nhiêu?", contracts.AskResponse{Outcome: contracts.OutcomeInsufficientEvidence})
-	rec.RecordFromResponse("tr-3", pr, "v1", "Chính sách bảo hành lốp xe?", contracts.AskResponse{Outcome: contracts.OutcomeSystemFailure})
-	if err := os.WriteFile(failPath, buf.Bytes(), 0o600); err != nil {
-		t.Fatalf("write failures: %v", err)
-	}
-	probes, err := evalrag.LoadFailureProbes(failPath)
-	if err != nil {
-		t.Fatalf("loadFailureProbes: %v", err)
-	}
-	if len(probes) != 2 {
-		t.Fatalf("got %d deduplicated probes, want 2: %+v", len(probes), probes)
-	}
-	if probes[0].Category != "failure_flywheel" {
-		t.Fatalf("unexpected probe category: %s", probes[0].Category)
-	}
-}
-
-type stubPipelineRewriter struct{ rewritten string }
-
-func (s stubPipelineRewriter) Rewrite(_ context.Context, _ pipeline.RewriteRequest) (pipeline.RewriteResult, error) {
-	return pipeline.RewriteResult{Questions: []string{s.rewritten}}, nil
-}
-
-type stubLowThenHighRetriever struct{ calls int }
-
-func (s *stubLowThenHighRetriever) Retrieve(_ context.Context, _ contracts.Principal, query string, _ int) ([]contracts.Evidence, error) {
-	s.calls++
-	if strings.Contains(query, "expanded") {
-		return []contracts.Evidence{{ID: "ev-high", Text: "matched", Confidence: 0.92}}, nil
-	}
-	return []contracts.Evidence{{ID: "ev-low", Text: "weak", Confidence: 0.30}}, nil
-}
-
-func TestWrapKnowledgeWithCRAG(t *testing.T) {
-	base := &stubLowThenHighRetriever{}
-	wrapped := runtime.WrapKnowledgeWithCRAG(base, runtime.EnterpriseRAGConfig{CRAGEnabled: true, CRAGConfidentHigh: 0.65}, stubPipelineRewriter{rewritten: "expanded query"})
-	ev, err := wrapped.Retrieve(context.Background(), contracts.Principal{ID: "u1", TenantID: "t1"}, "vague query", 3)
-	if err != nil {
-		t.Fatalf("Retrieve: %v", err)
-	}
-	if base.calls < 2 || len(ev) == 0 || ev[0].ID != "ev-high" {
-		t.Fatalf("expected CRAG 1-hop recovery, calls=%d ev=%+v", base.calls, ev)
-	}
-}
-
 func TestMutatingRoutesEnforceRBACMiddleware(t *testing.T) {
 	nonAdminAllowed := map[string]bool{
 		"POST /v1/auth/delegate":                 true,
@@ -305,6 +247,7 @@ func TestMutatingRoutesEnforceRBACMiddleware(t *testing.T) {
 		"POST /v1/eval/mcnemar":                  true,
 		"POST /v1/eval/compare":                  true,
 		"DELETE /v1/rooms/{room_id}/context":     true,
+		"POST /v1/rooms/{room_id}/summarize":     true,
 		"POST /v1/ingest":                        true,
 		"POST /v1/ingest/upload":                 true,
 		"POST /v1/config/lint":                   true,

@@ -60,21 +60,6 @@ export function RetrievalAndPresetCard({ bundleJson, onChangeBundle }: Props) {
   } catch {
     return null
   }
-  const extra = (parsed.extra && typeof parsed.extra === 'object' ? parsed.extra : {}) as Record<string, unknown>
-  const ragCfg = (extra.rag && typeof extra.rag === 'object' ? extra.rag : {}) as Record<string, unknown>
-  const cragEnabled = Boolean(ragCfg.crag_enabled)
-  const strategy = typeof ragCfg.retrieval_strategy === 'string' ? ragCfg.retrieval_strategy : 'rag'
-
-  function patchRag(patch: Record<string, unknown>) {
-    const next = {
-      ...parsed,
-      extra: {
-        ...extra,
-        rag: { ...ragCfg, ...patch },
-      },
-    }
-    onChangeBundle(JSON.stringify(next, null, 2))
-  }
 
   function applyPreset(p: IndustryPreset) {
     const next = {
@@ -89,34 +74,14 @@ export function RetrievalAndPresetCard({ bundleJson, onChangeBundle }: Props) {
 
   return (
     <div className="rounded-card border border-line bg-surface p-4 shadow-card space-y-4">
-      <div className="space-y-2">
+      <div className="space-y-1.5">
         <div className="flex items-center gap-1.5 text-xs font-semibold text-ink">
           <Sliders className="h-3.5 w-3.5 text-accent" />
-          Chiến lược Truy hồi &amp; CRAG theo Tenant (P3.1)
+          Chế độ Tri thức Hệ thống (Full-Text Prompt Cache)
         </div>
-        <div className="flex flex-wrap items-center gap-4 text-xs">
-          <label className="inline-flex items-center gap-2 cursor-pointer text-ink">
-            <input
-              type="checkbox"
-              checked={cragEnabled}
-              onChange={(e) => patchRag({ crag_enabled: e.target.checked })}
-              className="rounded border-line"
-            />
-            Bật CRAG tự viết lại truy vấn yếu (Corrective RAG)
-          </label>
-          <div className="flex items-center gap-1.5">
-            <span className="text-ink-subtle">Chiến lược:</span>
-            <select
-              value={strategy}
-              onChange={(e) => patchRag({ retrieval_strategy: e.target.value })}
-              className="rounded-control border border-line bg-surface px-2 py-1 text-xs font-mono text-ink"
-            >
-              <option value="rag">rag (Hybrid Vector + BM25)</option>
-              <option value="auto">auto (Tự chọn Full-Context / RAG)</option>
-              <option value="full_context">full_context (Nạp toàn văn kho nhỏ)</option>
-            </select>
-          </div>
-        </div>
+        <p className="text-xs text-ink-muted">
+          Toàn bộ Bot tài liệu chạy chuẩn <strong className="text-ink">Full-Text Prompt Cache</strong> (ngưỡng Short-Tier 800 KB / ~200K tokens chữ thuần UTF-8, 0 ms truy hồi, không Vector/Chunk/CRAG).
+        </p>
       </div>
 
       <div className="border-t border-line pt-3 space-y-2">

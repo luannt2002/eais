@@ -317,6 +317,9 @@ export interface AgentHarnessConfig {
   pii_mask_mode?: '' | 'partial' | 'full' | 'off'
   out_of_scope_message?: string
   no_knowledge_message?: string
+  catalog_override?: string
+  verification_mode?: '' | 'strict_audit' | 'commercial_grounded'
+  no_cjk_leak?: boolean
 }
 
 export interface AgentRow {

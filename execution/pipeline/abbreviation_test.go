@@ -8,7 +8,7 @@ import (
 
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/data/normalization"
-	"github.com/luannt2002/eais/intelligence/rag"
+	"github.com/luannt2002/eais/data/documents"
 )
 
 func TestExpandAbbr(t *testing.T) {
@@ -30,8 +30,8 @@ func TestExpandAbbr(t *testing.T) {
 
 func TestAbbreviationRetrieval(t *testing.T) {
 	a, m := soTayAsk(t)
-	a.Deps.Knowledge = rag.NewMemoryIndex(a.RT.Meta.Tenant, []rag.Document{{ID: "TT-MAU", Tenant: a.RT.Meta.Tenant, Title: "Thông tư mẫu",
-		ACL: []string{"nhan-vien"}, Version: 1, Status: rag.StatusApproved, EffectiveFrom: "2021-01-01",
+	a.Deps.Knowledge = documents.NewCorpusIndex(a.RT.Meta.Tenant, []documents.Document{{ID: "TT-MAU", Tenant: a.RT.Meta.Tenant, Title: "Thông tư mẫu",
+		ACL: []string{"nhan-vien"}, Version: 1, Status: documents.StatusApproved, EffectiveFrom: "2021-01-01",
 		Body: "## Điều 5. Phân loại hệ thống thông tin\n1. Hệ thống thông tin được phân loại theo năm cấp độ.\n2. Tổ chức tự xác định cấp độ.\n" +
 			"## Điều 6. Quy chế an toàn thông tin\n1. Quy chế quy định việc quản lý tài sản theo quy định của tổ chức.\n2. Quy chế quy định chế độ báo cáo.\n"}})
 	out := hoiSoTay(t, a, "nhan-vien", "c1", "Đ 5 K 1 quy định gì?")
@@ -46,8 +46,8 @@ func TestAbbreviationRetrieval(t *testing.T) {
 
 func TestAbbreviationRetrievalCorpusFourDieu(t *testing.T) {
 	a, m := soTayAsk(t)
-	a.Deps.Knowledge = rag.NewMemoryIndex(a.RT.Meta.Tenant, []rag.Document{{ID: "TT-MAU", Tenant: a.RT.Meta.Tenant, Title: "Thông tư mẫu",
-		ACL: []string{"nhan-vien"}, Version: 1, Status: rag.StatusApproved, EffectiveFrom: "2021-01-01",
+	a.Deps.Knowledge = documents.NewCorpusIndex(a.RT.Meta.Tenant, []documents.Document{{ID: "TT-MAU", Tenant: a.RT.Meta.Tenant, Title: "Thông tư mẫu",
+		ACL: []string{"nhan-vien"}, Version: 1, Status: documents.StatusApproved, EffectiveFrom: "2021-01-01",
 		Body: "## Điều 5. Phân loại hệ thống thông tin\n1. Hệ thống thông tin được phân loại theo năm cấp độ.\n2. Tổ chức tự xác định cấp độ.\n" +
 			"## Điều 6. Quy chế an toàn thông tin\n1. Quy chế quy định việc quản lý tài sản theo quy định của tổ chức.\n2. Quy chế quy định chế độ báo cáo.\n" +
 			"## Điều 7. Quản lý tài sản\n1. Tổ chức quy định việc kiểm kê tài sản.\n2. Tổ chức quy định việc thanh lý tài sản.\n" +

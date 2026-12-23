@@ -125,12 +125,3 @@ func ResolveConfirmTokenStore(st Store) (approvals.TokenStore, error) {
 	}
 	return approvals.NewTokenMemoryStore(), nil
 }
-
-func ActiveEmbedSpace(st Store, tenantID contracts.TenantID) string {
-	if ps, ok := any(st).(*pgstore.Store); ok {
-		if sem := ps.TenantRAG(tenantID).Semantic; sem != nil && sem.Embedder != nil {
-			return sem.Embedder.Name()
-		}
-	}
-	return ""
-}

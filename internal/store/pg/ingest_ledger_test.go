@@ -14,7 +14,7 @@ import (
 	"github.com/luannt2002/eais/data/entityresolution"
 	"github.com/luannt2002/eais/data/sourceoftruth"
 	"github.com/luannt2002/eais/db"
-	"github.com/luannt2002/eais/intelligence/rag"
+	"github.com/luannt2002/eais/data/documents"
 	pgstore "github.com/luannt2002/eais/internal/store/pg"
 )
 
@@ -26,7 +26,7 @@ func loadV(s *pgstore.Store, tenant contracts.TenantID, n int) error {
 	fs := []sourceoftruth.Fact{{ID: "R-1", Metric: "issued_fuel", EntityID: "EX-03", OccurredOn: day,
 		Value:  contracts.Value{Kind: contracts.ValueQuantity, Number: fmt.Sprint(n), Unit: "L"},
 		Source: sourceoftruth.Observation{ID: "R-1", SourceType: "warehouse_slip", SourceRef: "R-1"}}}
-	return s.LoadWithVersion(ctx, pgstore.LoadInfo{LoadID: fmt.Sprintf("load-%d", n), DataVersion: ver(n)}, es, fs, []rag.Document{})
+	return s.LoadWithVersion(ctx, pgstore.LoadInfo{LoadID: fmt.Sprintf("load-%d", n), DataVersion: ver(n)}, es, fs, []documents.Document{})
 }
 
 func liveValue(t *testing.T, s *pgstore.Store, tenant contracts.TenantID) string {

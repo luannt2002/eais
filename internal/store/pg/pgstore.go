@@ -9,10 +9,10 @@ import (
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/internal/store/pg/auth"
 	"github.com/luannt2002/eais/internal/store/pg/governance"
+	"github.com/luannt2002/eais/internal/store/pg/knowledge"
 	"github.com/luannt2002/eais/internal/store/pg/obs"
 	"github.com/luannt2002/eais/internal/store/pg/org"
 	"github.com/luannt2002/eais/internal/store/pg/pgtx"
-	"github.com/luannt2002/eais/internal/store/pg/rag"
 	"github.com/luannt2002/eais/internal/store/pg/reports"
 	"github.com/luannt2002/eais/internal/store/pg/sqlagent"
 )
@@ -21,7 +21,7 @@ type Store struct {
 	db *pgtx.DB
 	auth.AuthRepo
 	org.OrgRepo
-	rag.RAGRepo
+	knowledge.KnowledgeRepo
 	sqlagent.SQLRepo
 	governance.GovRepo
 	obs.ObsRepo
@@ -77,10 +77,10 @@ func OpenWithOptions(ctx context.Context, dsn string, opts PoolOptions) (*Store,
 	db := pgtx.New(pool)
 	return &Store{
 		db:         db,
-		AuthRepo:   auth.New(db),
-		OrgRepo:    org.New(db),
-		RAGRepo:    rag.New(db),
-		SQLRepo:    sqlagent.New(db),
+		AuthRepo:      auth.New(db),
+		OrgRepo:       org.New(db),
+		KnowledgeRepo: knowledge.New(db),
+		SQLRepo:       sqlagent.New(db),
 		GovRepo:    governance.New(db),
 		ObsRepo:    obs.New(db),
 		ReportRepo: reports.New(db),

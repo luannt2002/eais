@@ -12,7 +12,7 @@ import (
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/data/entityresolution"
 	"github.com/luannt2002/eais/data/sourceoftruth"
-	"github.com/luannt2002/eais/intelligence/rag"
+	"github.com/luannt2002/eais/data/documents"
 )
 
 type PGTicketTestStore interface {
@@ -23,7 +23,7 @@ type PGTicketTestStore interface {
 type PGAppTestStore interface {
 	sourceoftruth.Store
 	entityresolution.Directory
-	Load(ctx context.Context, entities []entityresolution.Entity, facts []sourceoftruth.Fact, docs []rag.Document) error
+	Load(ctx context.Context, entities []entityresolution.Entity, facts []sourceoftruth.Fact, docs []documents.Document) error
 	QueryTicketCount(ctx context.Context, id string) (int, error)
 	CrossRows(ctx context.Context) (int, error)
 }

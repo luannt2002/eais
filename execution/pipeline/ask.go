@@ -143,6 +143,9 @@ func (a *Ask) Handle(ctx context.Context, pr contracts.Principal, req contracts.
 		d := a.decision(pr, now, a.scrubText(req.Text), contracts.NormalizedInput{Raw: a.scrubText(effectiveText)}, contracts.Resolution{}, contracts.Intent{}, resp)
 		return Outcome{Response: resp, Decision: d, Spans: tr.Spans(), TotalMs: tr.TotalMs()}, nil
 	}
+	if out, invalid := a.checkInvalidPhoneInput(pr, req.Text, effectiveText, traceID, tr, now); invalid {
+		return out, nil
+	}
 	ctx, briefObs := a.observeBrief(ctx, pr, effectiveText, now)
 	if briefObs.Question != nil {
 		return a.briefConflictOutcome(pr, req.Text, traceID, tr, now, briefObs), nil

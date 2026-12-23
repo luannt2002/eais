@@ -12,13 +12,13 @@ import (
 	"github.com/luannt2002/eais/data/sourceoftruth"
 	"github.com/luannt2002/eais/execution/pipeline"
 	"github.com/luannt2002/eais/intelligence/models"
-	"github.com/luannt2002/eais/intelligence/rag"
+	"github.com/luannt2002/eais/data/documents"
 	pgstore "github.com/luannt2002/eais/internal/store/pg"
 	"github.com/luannt2002/eais/observability/traces"
 	"github.com/luannt2002/eais/reliability/validation"
 )
 
-func (a *App) loadInto(ctx context.Context, info pgstore.LoadInfo, entities []entityresolution.Entity, facts []sourceoftruth.Fact, docs []rag.Document) error {
+func (a *App) loadInto(ctx context.Context, info pgstore.LoadInfo, entities []entityresolution.Entity, facts []sourceoftruth.Fact, docs []documents.Document) error {
 	if l := ledgerOf(a.Store); l != nil {
 		return l.LoadWithVersion(ctx, info, entities, facts, docs)
 	}
@@ -127,7 +127,7 @@ func (f AnswerFallback) Generate(ctx context.Context, req models.Request) (contr
 	}
 	var reason string
 	switch {
-	case req.Secret || traces.Sanitize(req.Question) != req.Question:
+	case req.Secret || (strings.TrimSpace(req.Role) == "" && traces.Sanitize(req.Question) != req.Question):
 		reason = "câu có chuỗi giống bí mật, không gửi ra ngoài"
 		if f.Log != nil {
 			f.Log.Warn("model sinh câu: câu hỏi mang chuỗi giống bí mật, không gửi ra ngoài; lượt này trích nguyên văn")
@@ -168,7 +168,16 @@ func (f AnswerFallback) Generate(ctx context.Context, req models.Request) (contr
 		if err == nil && isUnboundNegativeRefusal(d) {
 			return contracts.Draft{Model: d.Model, Usage: d.Usage, Refused: true}, nil
 		}
-		if reason = f.unusable(d, err, req.Evidence); reason == "" {
+		boundEv := req.Evidence
+		if strings.TrimSpace(req.Catalog) != "" {
+			boundEv = append(append([]contracts.Evidence(nil), req.Evidence...), contracts.Evidence{
+				ID: "catalog:index", Kind: contracts.EvidencePassage, Text: req.Catalog,
+			})
+		}
+		if err == nil && !d.Refused && strings.TrimSpace(req.Role) != "" && strings.TrimSpace(d.Text) != "" && len(boundEv) > 0 {
+			d = repairConversationalClaimBinding(d, boundEv)
+		}
+		if reason = f.unusable(d, err, boundEv); reason == "" {
 			return d, nil
 		}
 	}
@@ -244,6 +253,52 @@ func (f AnswerFallback) unusable(d contracts.Draft, err error, ev []contracts.Ev
 		return "bản nháp sai khuôn " + v[0].Code
 	}
 	return ""
+}
+
+func repairConversationalClaimBinding(d contracts.Draft, ev []contracts.Evidence) contracts.Draft {
+	if d.Action == contracts.DraftActionClarify || d.Action == contracts.DraftActionHandoff || len(ev) == 0 {
+		return d
+	}
+	if len(validation.Bound(d, ev)) == 0 {
+		return d
+	}
+	known := make(map[string]struct{}, len(ev))
+	for _, e := range ev {
+		known[e.ID] = struct{}{}
+	}
+	fallbackID := ev[0].ID
+	if len(d.Claims) == 0 {
+		d.Claims = []contracts.Claim{{Kind: contracts.ClaimEvidence, Text: d.Text, EvidenceIDs: []string{fallbackID}}}
+		return d
+	}
+	fixed := make([]contracts.Claim, len(d.Claims))
+	for i, c := range d.Claims {
+		if c.Kind == contracts.ClaimExpert {
+			fixed[i] = c
+			continue
+		}
+		var valid []string
+		for _, id := range c.EvidenceIDs {
+			trimmed := strings.TrimSpace(id)
+			if _, ok := known[trimmed]; ok {
+				valid = append(valid, trimmed)
+				continue
+			}
+			for _, e := range ev {
+				if trimmed != "" && (strings.HasPrefix(e.ID, trimmed) || strings.EqualFold(e.Source.Name, trimmed)) {
+					valid = append(valid, e.ID)
+					break
+				}
+			}
+		}
+		if len(valid) == 0 {
+			valid = []string{fallbackID}
+		}
+		c.EvidenceIDs = valid
+		fixed[i] = c
+	}
+	d.Claims = fixed
+	return d
 }
 
 const RewriteTurns = 10

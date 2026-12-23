@@ -11,7 +11,7 @@ import (
 
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/intelligence/models"
-	"github.com/luannt2002/eais/intelligence/rag"
+	"github.com/luannt2002/eais/data/documents"
 	"github.com/luannt2002/eais/internal/packloader"
 	"github.com/luannt2002/eais/observability/traces"
 	"github.com/luannt2002/eais/simulations/fixtures"
@@ -32,7 +32,7 @@ func TestTraceDoesNotChangeDecision(t *testing.T) {
 	}
 	now := time.Date(2026, 10, 19, 10, 0, 0, 0, time.FixedZone("ICT", 7*3600))
 	with := &Ask{RT: rt, Deps: Deps{Directory: dir, Facts: facts, Now: func() time.Time { return now }, DataVersion: "seed-test",
-		Knowledge: rag.NewMemoryIndex("abc-infra", []rag.Document{{ID: "SOP-FUEL-01", Tenant: "abc-infra", Title: "Quy trình xử lý chênh lệch nhiên liệu",
+		Knowledge: documents.NewCorpusIndex("abc-infra", []documents.Document{{ID: "SOP-FUEL-01", Tenant: "abc-infra", Title: "Quy trình xử lý chênh lệch nhiên liệu",
 			ACL: []string{"director"}, Body: "1. Khi lượng xuất kho và lượng tiêu thụ đo được lệch quá dung sai, tổ trưởng kho lập biên bản đối soát."}}),
 		Model: &models.Extractive{}}}
 	without := *with

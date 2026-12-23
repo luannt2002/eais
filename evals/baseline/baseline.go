@@ -11,7 +11,7 @@ import (
 
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/intelligence/models"
-	"github.com/luannt2002/eais/intelligence/rag"
+	"github.com/luannt2002/eais/data/documents"
 )
 
 const DefaultTopK = 10
@@ -23,23 +23,23 @@ type RAG struct {
 
 	Preamble string
 
-	index *rag.MemoryIndex
+	index *documents.CorpusIndex
 	model models.Gateway
 	calls atomic.Int64
 }
 
-func New(tenant string, paragraphs []string, docs []rag.Document, model models.Gateway) *RAG {
-	all := make([]rag.Document, 0, len(paragraphs)+len(docs))
+func New(tenant string, paragraphs []string, docs []documents.Document, model models.Gateway) *RAG {
+	all := make([]documents.Document, 0, len(paragraphs)+len(docs))
 	for _, p := range paragraphs {
 		if p = strings.Join(strings.Fields(p), " "); p != "" {
-			all = append(all, rag.Document{ID: fmt.Sprintf("P-%06d", len(all)+1), Tenant: tenant, Body: p, ACL: []string{openRole}})
+			all = append(all, documents.Document{ID: fmt.Sprintf("P-%06d", len(all)+1), Tenant: tenant, Body: p, ACL: []string{openRole}})
 		}
 	}
 	for _, d := range docs {
 		d.ACL = []string{openRole}
 		all = append(all, d)
 	}
-	return &RAG{TopK: DefaultTopK, index: rag.NewMemoryIndex(tenant, all), model: model}
+	return &RAG{TopK: DefaultTopK, index: documents.NewCorpusIndex(tenant, all), model: model}
 }
 
 func (b *RAG) Ask(ctx context.Context, pr contracts.Principal, question string) (contracts.AskResponse, error) {

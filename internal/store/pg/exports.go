@@ -9,10 +9,10 @@ import (
 	"github.com/luannt2002/eais/execution/quota"
 	"github.com/luannt2002/eais/internal/store/pg/auth"
 	"github.com/luannt2002/eais/internal/store/pg/governance"
+	"github.com/luannt2002/eais/internal/store/pg/knowledge"
 	"github.com/luannt2002/eais/internal/store/pg/obs"
 	"github.com/luannt2002/eais/internal/store/pg/org"
 	"github.com/luannt2002/eais/internal/store/pg/pgtx"
-	"github.com/luannt2002/eais/internal/store/pg/rag"
 	"github.com/luannt2002/eais/internal/store/pg/reports"
 	"github.com/luannt2002/eais/internal/store/pg/sqlagent"
 	"github.com/luannt2002/eais/plugins/reconcile"
@@ -30,14 +30,9 @@ type (
 	AgentRow           = org.AgentRow
 	DataSourceRow      = org.DataSourceRow
 
-	LoadInfo              = rag.LoadInfo
-	LoadRecord            = rag.LoadRecord
-	TenantRAGConfig       = rag.TenantRAGConfig
-	VectorBackend         = rag.VectorBackend
-	ArrayVectorBackend    = rag.ArrayVectorBackend
-	PgVectorBackend       = rag.PgVectorBackend
-	VectorHit             = rag.VectorHit
-	PGConversationHistory = rag.PGConversationHistory
+	LoadInfo              = knowledge.LoadInfo
+	LoadRecord            = knowledge.LoadRecord
+	PGConversationHistory = knowledge.PGConversationHistory
 
 	PGApprovalStore   = governance.PGApprovalStore
 	PGAuditChainStore = governance.PGAuditChainStore
@@ -53,7 +48,6 @@ type (
 )
 
 var (
-	KnowledgeSQL                = rag.KnowledgeSQL
 	ListTablesFromDSN           = org.ListTablesFromDSN
 	TestReadOnlyDSN             = sqlagent.TestReadOnlyDSN
 	IntrospectSchemaFromEnv     = sqlagent.IntrospectSchemaFromEnv
@@ -83,7 +77,7 @@ func NewPGConversationHistory(st *Store) (*PGConversationHistory, error) {
 	if st != nil {
 		db = st.db
 	}
-	return rag.NewPGConversationHistory(db)
+	return knowledge.NewPGConversationHistory(db)
 }
 
 func NewPGJobStore(st *Store, tenantID contracts.TenantID) (*PGJobStore, error) {
@@ -135,11 +129,4 @@ func (s *Store) PublishConfigDraft(ctx context.Context, tenantID contracts.Tenan
 		return overlay.VersionSnapshot{}, fmt.Errorf("pgstore: store is not initialized")
 	}
 	return s.GovRepo.PublishConfigDraft(ctx, tenantID, expectedVersion)
-}
-
-func (s *Store) SearchVectorsTopK(ctx context.Context, tenantID contracts.TenantID, space string, queryVec []float32, k int) ([]VectorHit, error) {
-	if s == nil {
-		return nil, fmt.Errorf("pgstore: store is not initialized")
-	}
-	return s.RAGRepo.SearchVectorsTopK(ctx, tenantID, space, queryVec, k)
 }

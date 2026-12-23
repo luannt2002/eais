@@ -6,6 +6,7 @@ import { createWorkspaceAgent, deleteWorkspaceAgent, getWorkspaceAgents, updateW
 import type { AgentHarnessConfig, AgentRow, AgentType } from '../api/types'
 import { useCan } from '../hooks/useAccess'
 import { useSessionStore } from '../store/session'
+import type { BotDomainPreset } from '../config/botPresets'
 import { AgentStepBaseInfo } from './AgentStepBaseInfo'
 import { AgentStepHarness } from './AgentStepHarness'
 import { AgentStepKeys } from './AgentStepKeys'
@@ -69,6 +70,16 @@ export function AgentsStudioPanel({
   const [newType, setNewType] = useState<AgentType | ''>('')
   const [newDesc, setNewDesc] = useState('')
   const [newPrompt, setNewPrompt] = useState('')
+  const [selectedPresetId, setSelectedPresetId] = useState<BotDomainPreset['id'] | ''>('')
+  const [newHarness, setNewHarness] = useState<Partial<AgentHarnessConfig> | undefined>(undefined)
+
+  const handleSelectPreset = (preset: BotDomainPreset) => {
+    setSelectedPresetId(preset.id)
+    setNewType(preset.agentType)
+    if (!newDesc.trim()) setNewDesc(preset.description)
+    setNewPrompt(preset.systemPrompt)
+    setNewHarness(preset.harnessPatch)
+  }
 
   const [editName, setEditName] = useState('')
   const [editDesc, setEditDesc] = useState('')
@@ -182,6 +193,7 @@ export function AgentsStudioPanel({
         agent_type: newType,
         description: newDesc.trim() || undefined,
         system_prompt: newPrompt.trim() || undefined,
+        harness_config: newHarness,
       })
     },
     onSuccess: (saved) => {
@@ -280,7 +292,7 @@ export function AgentsStudioPanel({
                   {(
                     [
                       { key: 'all', label: 'Tất cả' },
-                      { key: 'rag_chatbot', label: 'RAG' },
+                      { key: 'rag_chatbot', label: 'Tài liệu (Full-Text)' },
                       { key: 'db_analyst', label: 'DB Analyst' },
                     ] as const
                   ).map((item) => (
@@ -308,7 +320,7 @@ export function AgentsStudioPanel({
             <EmptyState
               icon={Bot}
               title="Chưa có Bot nào trong Workspace này"
-              description="Bấm Tạo Bot mới để khởi tạo Bot hỏi đáp tài liệu (RAG) hoặc phân tích dữ liệu Database theo quy trình 4 bước."
+              description="Bấm Tạo Bot mới để khởi tạo Bot tư vấn tri thức (Full Payload Caching) theo quy trình 4 bước."
               action={
                 canManage ? (
                   <Button variant="brand" onClick={openCreateWizard}>
@@ -425,6 +437,8 @@ export function AgentsStudioPanel({
 
         {step === 1 && (
           <AgentStepBaseInfo
+            cfg={cfg}
+            workspaceId={activeWorkspaceId}
             selectedAgent={selectedAgent}
             canManage={canManage}
             isPending={createMut.isPending || updateMut.isPending}
@@ -432,6 +446,8 @@ export function AgentsStudioPanel({
             newType={newType}
             newDesc={newDesc}
             newPrompt={newPrompt}
+            selectedPresetId={selectedPresetId}
+            onSelectPreset={handleSelectPreset}
             onNewName={setNewName}
             onNewType={setNewType}
             onNewDesc={setNewDesc}

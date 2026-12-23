@@ -58,7 +58,7 @@ func TestChatGateway(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got.Model != "model-cau-hinh" || got.MaxTokens != 256 || got.Temperature != nil || len(got.Messages) != 2 ||
-		got.Messages[0].Role != "system" || got.Messages[1].Role != "user" || !strings.Contains(got.Messages[1].Content, `<bang_chung id="SOP@v2#3"`) {
+		got.Messages[0].Role != "system" || got.Messages[1].Role != "user" || !strings.Contains(got.Messages[1].Content.(string), `<bang_chung id="SOP@v2#3"`) {
 		t.Errorf("thân yêu cầu sai: %+v", got)
 	}
 	if d.Text != "Lập biên bản trong vòng 24 giờ." || len(d.Claims) != 1 || d.Claims[0].EvidenceIDs[0] != "SOP@v2#3" ||
@@ -346,7 +346,7 @@ func TestChatGeneratePerRequestOverrides(t *testing.T) {
 	if got.MaxTokens != 1024 {
 		t.Fatalf("expected max_tokens=1024, got %d", got.MaxTokens)
 	}
-	if len(got.Messages) == 0 || !strings.Contains(got.Messages[0].Content, "Giọng điệu tư vấn doanh nghiệp chuyên nghiệp.") {
+	if len(got.Messages) == 0 || !strings.Contains(got.Messages[0].Content.(string), "Giọng điệu tư vấn doanh nghiệp chuyên nghiệp.") {
 		t.Fatalf("expected tenant role instructions in system prompt, got %+v", got.Messages)
 	}
 }

@@ -13,7 +13,7 @@ Tách hoàn toàn quy trình dọn Git và cổng AST Go dùng chung khỏi logi
 3. **Deterministic AST Gate (`ROLE.md`):**
    `go run ./.agents/skills/repo-quality-gate/scripts/gatecheck -config .repo-gates.json`
    *(No-SKIP gate: `go test -json -count=1 ./... > test-events.json && go run ./.agents/skills/repo-quality-gate/scripts/gatecheck -skip-json test-events.json`.)*
-4. **Sửa đúng nguyên nhân gốc (cấm nới lỏng config):** Tách SRP khi vượt `max_prod_lines`; xóa comment thừa; rút interface cho DIP; chuyển đọc ENV về `cmd/`; không hardcode tên hãng.
+4. **Sửa đúng nguyên nhân gốc (cấm nới lỏng config):** Tách SRP khi vượt `max_prod_lines`; xóa comment thừa; rút interface cho DIP; chuyển đọc ENV về `cmd/`; không hardcode tên hãng; **CẤM dùng mảng từ khóa `strings.Contains` để đoán ý định ngôn ngữ tự nhiên mở hoặc từ khóa ngành nghề trong Go** — thay bằng ngữ cảnh luôn sẵn sàng, quy tắc cấu trúc thuần, hoặc **Type-Safe JSON Decision Model** (VD `google/gemini-2.5-flash-lite` / `openai/gpt-4.1-nano` qua `EAIS_REWRITE_*`).
 5. **Bất biến & Runtime Proof:** Chạy `go test -count=1 ./internal/gates/...` + package đã sửa; đính kèm bằng chứng chạy thật cho thay đổi API/CLI/UI; đánh dấu human approval nếu chạm **Core Codeowners** (`core/policy/`, `core/contracts/`, `core/auth/`, `pkg/httpsec/`, `pkg/keyvault/`, `internal/store/pg/`, `db/migrations/`, `.repo-gates.json`, `internal/gates/`).
 
 ## On-Demand Reference

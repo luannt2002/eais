@@ -95,6 +95,9 @@ type AgentHarnessConfig struct {
 	PIIMaskMode        string   `json:"pii_mask_mode,omitempty"`
 	OutOfScopeMessage  string   `json:"out_of_scope_message,omitempty"`
 	NoKnowledgeMessage string   `json:"no_knowledge_message,omitempty"`
+	CatalogOverride    string   `json:"catalog_override,omitempty"`
+	VerificationMode   string   `json:"verification_mode,omitempty"`
+	NoCJKLeak          bool     `json:"no_cjk_leak,omitempty"`
 }
 
 type AgentRow struct {

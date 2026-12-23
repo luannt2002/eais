@@ -10,7 +10,7 @@ import (
 	"github.com/luannt2002/eais/data/entityresolution"
 	"github.com/luannt2002/eais/data/sourceoftruth"
 	"github.com/luannt2002/eais/intelligence/models"
-	"github.com/luannt2002/eais/intelligence/rag"
+	"github.com/luannt2002/eais/data/documents"
 	"github.com/luannt2002/eais/internal/packloader"
 )
 
@@ -20,14 +20,14 @@ func soTayAsk(t *testing.T) (*Ask, *models.Extractive) {
 	if err != nil {
 		t.Fatalf("nạp pack: %v", err)
 	}
-	docs, err := rag.LoadMarkdown("../../internal/testkit/kb/docs", rt.Meta.Tenant)
+	docs, err := documents.LoadMarkdown("../../internal/testkit/kb/docs", rt.Meta.Tenant)
 	if err != nil {
 		t.Fatalf("nạp tài liệu: %v", err)
 	}
 	m := &models.Extractive{}
 	now := time.Date(2026, 10, 20, 10, 0, 0, 0, time.FixedZone("ICT", 7*3600))
 	return &Ask{RT: rt, Deps: Deps{Directory: entityresolution.MemoryDirectory{}, Facts: sourceoftruth.MemoryStore{},
-		Knowledge: rag.NewMemoryIndex(rt.Meta.Tenant, docs), Model: m, Now: func() time.Time { return now }}}, m
+		Knowledge: documents.NewCorpusIndex(rt.Meta.Tenant, docs), Model: m, Now: func() time.Time { return now }}}, m
 }
 
 func soTayNguoi(a *Ask, vai string) contracts.Principal {

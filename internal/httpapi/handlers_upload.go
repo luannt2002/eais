@@ -16,8 +16,7 @@ import (
 	"github.com/luannt2002/eais/core/policy"
 	"github.com/luannt2002/eais/data/ingestion"
 	"github.com/luannt2002/eais/data/normalization"
-	"github.com/luannt2002/eais/intelligence/rag"
-	storecontracts "github.com/luannt2002/eais/internal/store/contracts"
+	"github.com/luannt2002/eais/data/documents"
 	"github.com/luannt2002/eais/observability/traces"
 )
 
@@ -148,7 +147,7 @@ func (s *server) uploadDocument(w http.ResponseWriter, r *http.Request, pr contr
 	s.jobs.MarkRunning(pr.TenantID, job.ID)
 
 	pdfReader := ingestion.PdfToText{}
-	parser := runtime.BuildTieredParser(s.enterpriseCfg, func(p string) (string, error) {
+	parser := runtime.BuildTieredParser(s.parserCfg, func(p string) (string, error) {
 		return pdfReader.PDFTextContext(r.Context(), p)
 	})
 	md, dryRunRep, err := parser.Parse(r.Context(), filename, data)
@@ -157,7 +156,7 @@ func (s *server) uploadDocument(w http.ResponseWriter, r *http.Request, pr contr
 		writeJSON(w, http.StatusBadRequest, errBody{Error: err.Error(), Fault: contracts.FaultInput})
 		return
 	}
-	if dryRunRep.Status == rag.IngestRed {
+	if dryRunRep.Status == documents.IngestRed {
 		reason := strings.Join(dryRunRep.BlockReasons, "; ")
 		if reason == "" {
 			reason = "tệp không đạt cổng kiểm tra chất lượng đầu vào"
@@ -186,7 +185,7 @@ func (s *server) uploadDocument(w http.ResponseWriter, r *http.Request, pr contr
 	validFrom := streamed.ValidFrom
 	validTo := streamed.ValidTo
 	if validFrom != "" || validTo != "" {
-		withFM, fmErr := rag.WithBiTemporalFrontmatter(md, validFrom, validTo)
+		withFM, fmErr := documents.WithBiTemporalFrontmatter(md, validFrom, validTo)
 		if fmErr != nil {
 			s.jobs.MarkFailed(pr.TenantID, job.ID, fmErr.Error())
 			writeJSON(w, http.StatusBadRequest, errBody{Error: fmErr.Error(), Fault: contracts.FaultInput})
@@ -196,6 +195,16 @@ func (s *server) uploadDocument(w http.ResponseWriter, r *http.Request, pr contr
 	}
 	docStem := newRecordUUIDv7()
 	extraScopes := uploadExtraScopes(r, "", "", filepath.Base(strings.TrimSpace(filename)))
+	uploadTitle := strings.TrimSpace(streamed.Title)
+	if uploadTitle == "" {
+		uploadTitle = strings.TrimSuffix(filepath.Base(strings.TrimSpace(filename)), filepath.Ext(filename))
+	}
+	uploadAgentID := sanitizeAgentHint(r.Header.Get("X-Agent-Hint"))
+	if uploadAgentID == "" {
+		uploadAgentID = sanitizeAgentHint(r.URL.Query().Get("agent_id"))
+	}
+	replaceDocID := strings.TrimSpace(r.URL.Query().Get("replace_document_id"))
+	suspectedDups := s.findSuspectedUploadDuplicates(r.Context(), pr, uploadTitle, md, string(pr.WorkspaceID), uploadAgentID, replaceDocID)
 	if strings.EqualFold(strings.TrimSpace(r.URL.Query().Get("async")), "true") {
 		unlockSync = false
 		s.bgWG.Add(1)
@@ -224,10 +233,17 @@ func (s *server) uploadDocument(w http.ResponseWriter, r *http.Request, pr contr
 			if s.answerCache != nil {
 				s.answerCache.InvalidateTenant(pr.TenantID)
 			}
+			invalidateCatalogCacheForTenant(pr.TenantID)
+			invalidateDocAdvisoryCacheForTenant(pr.TenantID)
 			s.notifyTenantIngest(pr.TenantID)
-			_, _ = s.jobs.MarkCompleted(pr.TenantID, job.ID, docStem, dryRunRep.TotalChunks)
+			_, _ = s.jobs.MarkCompleted(pr.TenantID, job.ID, docStem, dryRunRep.EstTokens)
 		}()
-		writeJSON(w, http.StatusAccepted, map[string]any{"job": job, "async": true, "ingest_report": ingestReportView(dryRunRep)})
+		writeJSON(w, http.StatusAccepted, map[string]any{
+			"job":                  job,
+			"async":                true,
+			"ingest_report":        ingestReportView(dryRunRep),
+			"suspected_duplicates": suspectedDups,
+		})
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(r.Context()), ingestTimeout)
@@ -244,17 +260,34 @@ func (s *server) uploadDocument(w http.ResponseWriter, r *http.Request, pr contr
 		writeJSON(w, contracts.HTTPStatus(err), errBody{Error: msg, Fault: publicFault(contracts.FaultOf(err))})
 		return
 	}
+	replacedOld := false
+	if replaceDocID != "" && s.fullAccess(pr) {
+		if dd, okDel := any(s.st).(documentDeleter); okDel {
+			if n, derr := dd.DeleteDocument(contracts.WithTenant(ctx, pr.TenantID), replaceDocID); derr == nil && n > 0 {
+				replacedOld = true
+			}
+		}
+	}
 	if s.answerCache != nil {
 		s.answerCache.InvalidateTenant(pr.TenantID)
 	}
+	invalidateCatalogCacheForTenant(pr.TenantID)
+	invalidateDocAdvisoryCacheForTenant(pr.TenantID)
 	s.notifyTenantIngest(pr.TenantID)
 
-	doneJob, _ := s.jobs.MarkCompleted(pr.TenantID, job.ID, docStem, dryRunRep.TotalChunks)
+	doneJob, _ := s.jobs.MarkCompleted(pr.TenantID, job.ID, docStem, dryRunRep.EstTokens)
 	writeJSON(w, http.StatusOK, map[string]any{
-		"job":           doneJob,
-		"markdown":      md,
-		"reloaded":      true,
-		"ingest_report": ingestReportView(dryRunRep),
+		"job":      doneJob,
+		"markdown": md,
+		"reloaded": true,
+		"replaced_document_id": func() string {
+			if replacedOld {
+				return replaceDocID
+			}
+			return ""
+		}(),
+		"ingest_report":        ingestReportView(dryRunRep),
+		"suspected_duplicates": suspectedDups,
 	})
 }
 
@@ -288,62 +321,4 @@ func (s *server) jobGet(w http.ResponseWriter, r *http.Request, pr contracts.Pri
 		return
 	}
 	writeJSON(w, http.StatusOK, job)
-}
-
-type documentLister = storecontracts.DocumentLister
-
-type documentDeleter = storecontracts.DocumentDeleter
-
-func (s *server) documentDelete(w http.ResponseWriter, r *http.Request, pr contracts.Principal) {
-	if _, ok := s.appFor(pr); !ok || !s.fullAccess(pr) {
-		writeJSON(w, http.StatusForbidden, errBody{Error: "cần quyền quản trị toàn phạm vi để xóa tài liệu", Fault: contracts.FaultPolicy})
-		return
-	}
-	docID := strings.TrimSpace(r.PathValue("id"))
-	if docID == "" {
-		writeJSON(w, http.StatusBadRequest, errBody{Error: "thiếu mã tài liệu cần xóa", Fault: contracts.FaultInput})
-		return
-	}
-	dd, ok := any(s.st).(documentDeleter)
-	if !ok {
-		writeJSON(w, http.StatusNotImplemented, errBody{Error: "kho lưu trữ hiện tại chưa hỗ trợ xóa tài liệu", Fault: contracts.FaultCode})
-		return
-	}
-	deleted, err := dd.DeleteDocument(contracts.WithTenant(r.Context(), pr.TenantID), docID)
-	if err != nil {
-		fault, msg := traces.SanitizeError(err)
-		writeJSON(w, contracts.HTTPStatus(err), errBody{Error: msg, Fault: publicFault(fault)})
-		return
-	}
-	if deleted == 0 {
-		writeJSON(w, http.StatusNotFound, errBody{Error: "không tìm thấy tài liệu với mã này", Fault: contracts.FaultInput})
-		return
-	}
-	if s.answerCache != nil {
-		s.answerCache.InvalidateTenant(pr.TenantID)
-	}
-	s.notifyTenantIngest(pr.TenantID)
-	s.recordAudit(r.Context(), pr.TenantID, "doc-delete:"+docID, "document.delete", map[string]any{
-		"principal":   pr.ID,
-		"document_id": docID,
-		"rows":        deleted,
-	}, time.Now().UTC())
-	writeJSON(w, http.StatusOK, map[string]any{"deleted": true, "document_id": docID, "rows": deleted})
-}
-
-func canReadDocumentACL(pr contracts.Principal, acl []string, full bool) bool {
-	if full || len(acl) == 0 {
-		return true
-	}
-	for _, allowed := range acl {
-		if allowed == "*" {
-			return true
-		}
-		for _, role := range pr.Roles {
-			if role == allowed {
-				return true
-			}
-		}
-	}
-	return false
 }

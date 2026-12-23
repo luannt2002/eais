@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/intelligence/rag"
+	"github.com/luannt2002/eais/data/documents"
 	"github.com/luannt2002/eais/internal/runtime"
 	"github.com/luannt2002/eais/observability/traces"
 )
@@ -77,9 +77,32 @@ func (s *server) askStream(w http.ResponseWriter, r *http.Request, pr contracts.
 	w.Header().Set("X-Accel-Buffering", "no")
 	flusher, _ := w.(http.Flusher)
 
+	reqAgentID, cacheKey := resolveRequestAgentID(r, pr), ""
+	ctx = documents.WithAgentID(ctx, reqAgentID)
+	if !useDraft && !pr.IsDelegated() && strings.TrimSpace(req.ConversationID) == "" && s.answerCache != nil && dv != "" && len(req.Attachments) == 0 && req.RequestedOutput == "" {
+		acfgHash := s.resolveWorkspaceAgentConfig(ctx, pr).configHash()
+		cacheKey = answerCacheKeyForAgentConfig(pr, reqAgentID, acfgHash, dv, targetApp.RT.PackVersion, targetApp.ConfigHash, req.Text)
+		if cached, hit := s.answerCache.Get(cacheKey, time.Now()); hit {
+			cached.TraceID = newRecordUUIDv7()
+			s.recordAudit(r.Context(), pr.TenantID, cached.TraceID, "ask", map[string]any{
+				"principal": pr.ID,
+				"route":     string(cached.Route),
+				"outcome":   string(cached.Outcome),
+				"stream":    true,
+				"cache_hit": true,
+			}, time.Now().UTC())
+			s.metrics.Record(tenantKey, string(cached.Outcome), time.Since(start), false)
+			writeSSE(w, flusher, "status", map[string]string{"stage": "cache_hit"})
+			writeSSE(w, flusher, "result", cached)
+			return
+		}
+	}
+
 	writeSSE(w, flusher, "status", map[string]string{"stage": "s0_s3_guard"})
-	ctx = rag.WithAgentID(ctx, resolveRequestAgentID(r, pr))
 	ctx, acc := runtime.WithUsage(ctx)
+	ctx = contracts.WithTokenStream(ctx, func(delta string) {
+		writeSSE(w, flusher, "delta", map[string]string{"text": delta})
+	})
 	writeSSE(w, flusher, "status", map[string]string{"stage": "s4_s9_pipeline"})
 	out, err := s.handleWithApp(ctx, targetApp, pr, contracts.AskRequest{
 		ConversationID: req.ConversationID, MessageID: req.MessageID, Text: req.Text,
@@ -101,7 +124,8 @@ func (s *server) askStream(w http.ResponseWriter, r *http.Request, pr contracts.
 	out.Decision.CodeVersion = runtime.BuildRevision()
 	rec := traces.NewRecord(traces.Turn{Decision: out.Decision, Spans: out.Spans, TotalMs: out.TotalMs,
 		UnaccountedMs: out.UnaccountedMs, Plan: out.Plan, Response: out.Response})
-	if err := s.persist(r.Context(), pr, rec, acc); err != nil {
+	persistCtx := traces.WithConversationID(documents.WithAgentID(contracts.WithWorkspace(r.Context(), pr.WorkspaceID), resolveRequestAgentID(r, pr)), req.ConversationID)
+	if err := s.persist(persistCtx, pr, rec, acc); err != nil {
 		s.metrics.Record(tenantKey, "PERSIST_ERROR", time.Since(start), true)
 		fault, _ := traces.SanitizeError(err)
 		writeSSE(w, flusher, "error", errBody{Error: "không lưu được vết của lượt này nên không giao câu trả lời", Fault: publicFault(fault)})
@@ -122,6 +146,9 @@ func (s *server) askStream(w http.ResponseWriter, r *http.Request, pr contracts.
 		"stream":    true,
 	}, time.Now().UTC())
 	s.metrics.Record(tenantKey, string(out.Response.Outcome), time.Since(start), out.Response.Outcome == contracts.OutcomeSystemFailure)
+	if cacheKey != "" && s.answerCache != nil {
+		s.answerCache.Put(pr.TenantID, cacheKey, out.Response, defaultAnswerCacheTTL, time.Now())
+	}
 	s.recordRoomTurnForPrincipal(r.Context(), pr, req.ConversationID, req.Text, safeQuestion, out.Response.Answer, out.Response.TraceID)
 	writeSSE(w, flusher, "result", out.Response)
 }

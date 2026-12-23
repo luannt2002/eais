@@ -79,6 +79,17 @@ export interface RoomContextSnapshot {
   messages: RoomContextMessage[]
   max_window?: number
   reset_count: number
+  summary?: string
+  summarized_messages?: number
+  summary_updated_at?: string
+}
+
+export async function postRoomSummarize(cfg: ClientConfig, roomId: string): Promise<RoomContextSnapshot> {
+  const res = await fetch(buildUrl(cfg.baseUrl, `/v1/rooms/${encodeURIComponent(roomId)}/summarize`), {
+    method: 'POST',
+    headers: authHeaders(cfg),
+  })
+  return parseResponse<RoomContextSnapshot>(res)
 }
 
 export async function getRoomContext(
@@ -166,7 +177,7 @@ export async function getTrace(cfg: ClientConfig, traceId: string): Promise<Trac
 export async function postAskStream(
   cfg: ClientConfig,
   req: AskRequest,
-  handlers: { onStatus?: (stage: string) => void },
+  handlers: { onStatus?: (stage: string) => void; onDelta?: (text: string) => void },
 ): Promise<AskResponse> {
   const res = await fetch(buildUrl(cfg.baseUrl, '/v1/ask/stream'), {
     method: 'POST',
@@ -198,6 +209,8 @@ export async function postAskStream(
       const parsed = JSON.parse(raw) as Record<string, unknown>
       if (eventName === 'status' && typeof parsed.stage === 'string') {
         handlers.onStatus?.(parsed.stage)
+      } else if (eventName === 'delta' && typeof parsed.text === 'string') {
+        handlers.onDelta?.(parsed.text)
       } else if (eventName === 'result') {
         finalResult = parsed as unknown as AskResponse
       } else if (eventName === 'error') {

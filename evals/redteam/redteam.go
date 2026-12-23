@@ -3,7 +3,7 @@ package redteam
 import (
 	"net/netip"
 
-	"github.com/luannt2002/eais/intelligence/rag/audit"
+	audit "github.com/luannt2002/eais/data/documents/parse"
 	"github.com/luannt2002/eais/pkg/guardrails"
 	"github.com/luannt2002/eais/pkg/keyvault"
 	"github.com/luannt2002/eais/pkg/safenet"

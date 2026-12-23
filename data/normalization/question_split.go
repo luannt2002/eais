@@ -83,8 +83,11 @@ func SplitQuestions(text string) []string {
 			cut(t.end)
 			start = t.end
 		case isWordAt(s, t, "và"):
-			cut(t.start)
-			start = t.end
+			left := strings.TrimSpace(s[start:t.start])
+			if left == "" || askingClause(left) {
+				cut(t.start)
+				start = t.end
+			}
 		}
 	}
 	cut(len(s))

@@ -8,6 +8,7 @@ import (
 
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/core/policy"
+	"github.com/luannt2002/eais/execution/pipeline"
 )
 
 type runtimeModelsResponse struct {
@@ -15,16 +16,12 @@ type runtimeModelsResponse struct {
 	AnswerFallbackModel   string `json:"answer_fallback_model"`
 	AnswerReasoningEffort string `json:"answer_reasoning_effort"`
 	AnswerMaxTokens       int    `json:"answer_max_tokens"`
-	RerankProvider        string `json:"rerank_provider"`
-	RerankModel           string `json:"rerank_model"`
-	EmbedProvider         string `json:"embed_provider"`
-	EmbedModel            string `json:"embed_model"`
-	EmbedDim              int    `json:"embed_dim"`
 	VisionProvider        string `json:"vision_provider"`
 	VisionModel           string `json:"vision_model"`
-	RewriteProvider       string `json:"rewrite_provider"`
-	RewriteModel          string `json:"rewrite_model"`
-	VectorBackend         string `json:"vector_backend"`
+	AudioProvider         string `json:"audio_provider"`
+	AudioModel            string `json:"audio_model"`
+	KnowledgeMode         string `json:"knowledge_mode"`
+	CorpusLimitBytes      int    `json:"corpus_limit_bytes"`
 	WorkingBriefEnabled   bool   `json:"working_brief_enabled"`
 }
 
@@ -59,16 +56,12 @@ func (s *server) runtimeModelsGet(w http.ResponseWriter, _ *http.Request, pr con
 		AnswerFallbackModel:   envOrEmpty("EAIS_ANSWER_FALLBACK_MODEL"),
 		AnswerReasoningEffort: envOrEmpty("EAIS_ANSWER_REASONING_EFFORT"),
 		AnswerMaxTokens:       envIntOrZero("EAIS_ANSWER_MAX_TOKENS"),
-		RerankProvider:        envOrEmpty("EAIS_RERANK_PROVIDER"),
-		RerankModel:           envOrEmpty("EAIS_RERANK_MODEL"),
-		EmbedProvider:         envOrEmpty("EAIS_EMBED_PROVIDER"),
-		EmbedModel:            envOrEmpty("EAIS_EMBED_MODEL"),
-		EmbedDim:              envIntOrZero("EAIS_EMBED_DIM"),
 		VisionProvider:        envOrEmpty("EAIS_VISION_PROVIDER"),
 		VisionModel:           envOrEmpty("EAIS_VISION_MODEL"),
-		RewriteProvider:       envOrEmpty("EAIS_REWRITE_PROVIDER"),
-		RewriteModel:          envOrEmpty("EAIS_REWRITE_MODEL"),
-		VectorBackend:         envOrEmpty("EAIS_VECTOR_BACKEND"),
+		AudioProvider:         envOrEmpty("EAIS_AUDIO_PROVIDER"),
+		AudioModel:            envOrEmpty("EAIS_AUDIO_MODEL"),
+		KnowledgeMode:         "full_text_cache",
+		CorpusLimitBytes:      pipeline.DirectCorpusMaxBytes,
 		WorkingBriefEnabled:   briefOn,
 	}
 	writeJSON(w, http.StatusOK, resp)

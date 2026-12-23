@@ -26,7 +26,7 @@ function buildAgentMarkdown(apiOrigin: string, tenant: string): string {
 \`\`\`
 
 ## 2. REST Control Plane Endpoints
-- \`POST ${apiOrigin}/v1/ask\` — Controlled Q&A through S0–S10 (RBAC, Hybrid RAG, S9 Numeric Fidelity & DLP Guard)
+- \`POST ${apiOrigin}/v1/ask\` — Controlled Q&A (RBAC, Full Payload Caching, Numeric Fidelity & DLP Guard)
 - \`POST ${apiOrigin}/v1/evidence\` — Retrieve raw cited evidence passages
 - \`GET ${apiOrigin}/v1/documents\` — List tenant documents in PostgreSQL
 - \`GET ${apiOrigin}/v1/audit/chain\` — Verify SHA-256 tamper-evident audit log

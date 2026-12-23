@@ -2,19 +2,12 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Activity,
   AlertTriangle,
-  // BarChart3,
-  // Bot,
-  // Compass,
-  // Database,
-  // FileSearch,
-  // FlaskConical,
+  BarChart3,
   FolderKanban,
-  // KeyRound,
-  // Layers,
+  KeyRound,
   LogOut,
   Menu,
-  // MessageSquareText,
-  // Scale,
+  Scale,
   Search,
   ShieldCheck,
   X,
@@ -50,59 +43,49 @@ interface NavGroup {
 
 const NAV_GROUPS: NavGroup[] = [
   {
-    label: 'Không gian làm việc',
+    label: 'Không gian & Bot AI',
     items: [
       {
         to: '/workspaces',
-        label: 'Workspaces',
-        desc: 'Không gian dự án, Bot AI & tài liệu',
-        group: 'Không gian làm việc',
+        label: 'Workspaces & Bot Studio',
+        desc: 'Bot Full-Text Cache, DB Analyst & Test Chat',
+        group: 'Không gian & Bot AI',
         icon: FolderKanban,
         end: false,
       },
-      /* Temporarily hidden to focus 100% on Workspace -> Bot Studio flow
+    ],
+  },
+  {
+    label: 'Kiểm soát & Vận hành',
+    items: [
+      {
+        to: '/governance',
+        label: 'Duyệt 4 mắt & Kiểm toán',
+        desc: '4-Eyes Approvals, Audit Chain SHA-256 & DLP',
+        group: 'Kiểm soát & Vận hành',
+        icon: Scale,
+        end: false,
+        anyCapabilities: ['approvals.decide', 'compliance.export', 'config.manage', 'metrics.read'],
+      },
+      {
+        to: '/analytics',
+        label: 'Thống kê & Chi phí',
+        desc: 'Bot, Token, Prompt Cache Hit & Độ trễ',
+        group: 'Kiểm soát & Vận hành',
+        icon: BarChart3,
+        end: false,
+      },
       {
         to: '/access',
-        label: 'Tổ chức & Phân quyền',
-        desc: 'Thành viên, Cây tổ chức & API Key',
-        group: 'Không gian & Quyền',
+        label: 'Tổ chức, RBAC & Keys',
+        desc: 'Thành viên, Cây tổ chức, API Key & BYOK',
+        group: 'Kiểm soát & Vận hành',
         icon: KeyRound,
         end: false,
         anyCapabilities: ['members.manage', 'rbac.manage', 'keys.manage'],
       },
-      */
     ],
   },
-  /* Temporarily hidden to focus 100% on Workspace -> Bot Studio flow
-  {
-    label: 'Dữ liệu & Bot',
-    items: [
-      { to: '/ingest', label: 'Kho tài liệu', desc: 'Tải lên & kiểm định tài liệu', group: 'Dữ liệu & Bot', icon: Database, end: false },
-      { to: '/bots', label: 'Bot Studio', desc: 'Tạo Bot, Dữ liệu & API Key', group: 'Dữ liệu & Bot', icon: Bot, end: false, anyCapabilities: ['agents.manage', 'workspaces.manage'] },
-    ],
-  },
-  {
-    label: 'Hỏi Đáp',
-    items: [
-      { to: '/query', label: 'Bot Playground', desc: 'Kiểm thử Bot, RAG/SQL & X-Ray Trace', group: 'Hỏi Đáp', icon: MessageSquareText, end: false, anyCapabilities: ['agents.manage', 'workspaces.manage', 'config.manage'] },
-    ],
-  },
-  {
-    label: 'Quản trị & Duyệt',
-    items: [
-      { to: '/governance', label: 'Duyệt & Kiểm toán', desc: 'Cấu hình, 4 mắt & C0–C7', group: 'Quản trị & Duyệt', icon: Scale, end: false, anyCapabilities: ['approvals.decide', 'compliance.export', 'config.manage'] },
-    ],
-  },
-  {
-    label: 'Kỹ sư / Lab',
-    labOnly: true,
-    items: [
-      { to: '/analytics', label: 'Thống kê & Chi phí', desc: 'Bot, WS, Token & Độ trễ', group: 'Kỹ sư / Lab', icon: BarChart3, end: false },
-      { to: '/evidence', label: 'Bằng chứng', desc: 'Nguồn trích & X-Ray Trace', group: 'Kỹ sư / Lab', icon: FileSearch, end: false },
-      { to: '/operations', label: 'Đối soát & Kết nối', desc: 'Báo cáo, Connectors & Gate', group: 'Kỹ sư / Lab', icon: Layers, end: false, anyCapabilities: ['reports.manage', 'sql.admin', 'tools.manage'] },
-    ],
-  },
-  */
 ]
 
 export function AppShell() {

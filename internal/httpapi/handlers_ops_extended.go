@@ -11,7 +11,7 @@ import (
 	"github.com/luannt2002/eais/core/tenant/overlay"
 	"github.com/luannt2002/eais/evals/baseline"
 	"github.com/luannt2002/eais/intelligence/models"
-	"github.com/luannt2002/eais/intelligence/rag"
+	"github.com/luannt2002/eais/data/documents"
 	"github.com/luannt2002/eais/internal/packloader"
 	"github.com/luannt2002/eais/observability/traces"
 	"github.com/luannt2002/eais/pkg/safenet"
@@ -225,9 +225,9 @@ func (s *server) evalComparePost(w http.ResponseWriter, r *http.Request, pr cont
 	eaisMs := time.Since(eaisStart).Milliseconds()
 
 	ev, _ := targetApp.Store.Retrieve(r.Context(), pr, q, 6)
-	docs := make([]rag.Document, 0, len(ev))
+	docs := make([]documents.Document, 0, len(ev))
 	for _, item := range ev {
-		docs = append(docs, rag.Document{ID: item.ID, Tenant: string(pr.TenantID), Body: item.Text, ACL: []string{"*"}})
+		docs = append(docs, documents.Document{ID: item.ID, Tenant: string(pr.TenantID), Body: item.Text, ACL: []string{"*"}})
 	}
 	baseStart := time.Now()
 	baseRAG := baseline.New(string(pr.TenantID), nil, docs, &models.Extractive{})

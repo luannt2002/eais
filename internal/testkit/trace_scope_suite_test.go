@@ -12,7 +12,7 @@ import (
 	"github.com/luannt2002/eais/data/entityresolution"
 	"github.com/luannt2002/eais/execution/pipeline"
 	"github.com/luannt2002/eais/intelligence/models"
-	"github.com/luannt2002/eais/intelligence/rag"
+	"github.com/luannt2002/eais/data/documents"
 	"github.com/luannt2002/eais/observability/traces"
 	"github.com/luannt2002/eais/simulations/fixtures"
 	"go.yaml.in/yaml/v3"
@@ -232,7 +232,7 @@ func TestTraceQuetScopeThayLineS8AndS10(t *testing.T) {
 
 func TestTraceS8MaskKeyOutOfScope(t *testing.T) {
 	a := newAsk(t)
-	a.Deps.Knowledge = rag.NewMemoryIndex("abc-infra", []rag.Document{{ID: "SOP-FUEL-03", Tenant: "abc-infra", Title: "Quy trình xử lý chênh lệch nhiên liệu của máy 03",
+	a.Deps.Knowledge = documents.NewCorpusIndex("abc-infra", []documents.Document{{ID: "SOP-FUEL-03", Tenant: "abc-infra", Title: "Quy trình xử lý chênh lệch nhiên liệu của máy 03",
 		ACL: []string{"director", "site_engineer"}, Body: "Máy ủi DZ-03 lập biên bản đối soát nhiên liệu trong vòng 24 giờ."}})
 	a.Deps.Model = &models.Extractive{}
 	const q = "Quy trình xử lý chênh lệch nhiên liệu của máy 03 là gì?"
@@ -262,7 +262,7 @@ func TestTraceS8KeyVatViaForTrimBlocked(t *testing.T) {
 	straddled := 0
 	for pad := 56; pad <= 84; pad++ {
 		a := newAsk(t)
-		a.Deps.Knowledge = rag.NewMemoryIndex("abc-infra", []rag.Document{{ID: "SOP-FUEL-03", Tenant: "abc-infra", Title: "Quy trình xử lý chênh lệch nhiên liệu của máy 03",
+		a.Deps.Knowledge = documents.NewCorpusIndex("abc-infra", []documents.Document{{ID: "SOP-FUEL-03", Tenant: "abc-infra", Title: "Quy trình xử lý chênh lệch nhiên liệu của máy 03",
 			ACL: []string{"director", "site_engineer"}, Body: strings.Repeat("x", pad) + " " + name + tail}})
 		a.Deps.Model = &models.Extractive{}
 		eng, dir := ask(t, a, user("site_engineer", "PRJ-A"), q), ask(t, a, user("director", ""), q)

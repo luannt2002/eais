@@ -247,7 +247,7 @@ export function AnalyticsPage() {
                             <thead className="bg-surface-muted text-ink-muted border-b border-line">
                               <tr>
                                 <th className="py-2.5 px-3 font-medium">Bot / Workspace</th>
-                                <th className="py-2.5 px-3 font-medium">Tri thức (Docs/Vec)</th>
+                                <th className="py-2.5 px-3 font-medium">Tài liệu</th>
                                 <th className="py-2.5 px-3 font-medium">Requests</th>
                                 <th className="py-2.5 px-3 font-medium">Đã trả lời / Đã chặn</th>
                                 <th className="py-2.5 px-3 font-medium">Độ trễ (TB / P95)</th>
@@ -264,7 +264,7 @@ export function AnalyticsPage() {
                                     <div className="text-[10px] text-ink-subtle">{b.workspace_id}</div>
                                   </td>
                                   <td className="py-2.5 px-3 font-mono text-[11px] text-ink-muted tabular-nums">
-                                    {b.doc_count} docs · {b.vector_count} vec
+                                    {b.doc_count} tài liệu
                                   </td>
                                   <td className="py-2.5 px-3 font-semibold text-ink tabular-nums">
                                     {b.total_requests}

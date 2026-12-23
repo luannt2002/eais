@@ -56,7 +56,7 @@ func extractSpecificAnchors(q string) []string {
 		}
 	}
 	for _, loc := range asciiProperNounRe.FindAllStringIndex(q, -1) {
-		if loc[0] == 0 || isAfterSentenceBoundary(q, loc[0]) {
+		if loc[0] == 0 || isAfterSentenceBoundary(q, loc[0]) || isAfterSelfIntro(q, loc[0]) {
 			continue
 		}
 		tok := q[loc[0]:loc[1]]
@@ -85,6 +85,21 @@ func isAfterSentenceBoundary(s string, idx int) bool {
 		return true
 	}
 	return s[i] == '.' || s[i] == '?' || s[i] == '!' || s[i] == '\n'
+}
+
+func isAfterSelfIntro(s string, idx int) bool {
+	before := strings.TrimSpace(normalization.Fold(s[:idx]))
+	before = strings.TrimRight(before, ":,;-")
+	before = strings.TrimSpace(before)
+	for _, marker := range []string{
+		"toi la", "minh la", "em la", "anh la", "chi la",
+		"ten la", "ten", "my name is", "i am", "i'm",
+	} {
+		if before == marker || strings.HasSuffix(before, " "+marker) {
+			return true
+		}
+	}
+	return false
 }
 
 func isASCIIOnly(s string) bool {

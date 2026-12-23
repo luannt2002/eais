@@ -52,41 +52,75 @@ func (a *Ask) answerKnowledge(ctx context.Context, tr *traces.Trace, now time.Ti
 
 	var recentTurns []Turn
 	if conv, _ := ctx.Value(conversationKey{}).(string); conv != "" {
-		recentTurns, _ = a.recentHistory(ctx, pr, conv)
+		recentTurns = roomHistoryFrom(ctx)
 		if len(recentTurns) == 0 {
-			recentTurns = roomHistoryFrom(ctx)
+			recentTurns, _ = a.recentHistory(ctx, pr, conv)
 		}
 	}
-	searchQuery := query
-	if len(recentTurns) > 0 {
-		enriched := enrichRetrievalQueryWithHistory(query.Raw, recentTurns, a.scrubText)
-		if enriched != query.Raw {
-			searchQuery.Raw = enriched
-		}
-	}
-	ev, handled, err := a.retrieveKnowledgeEvidence(ctx, tr, pr, searchQuery, now, asOf, mark, hybrid, prefix, resp, why)
-	if err != nil || handled {
-		return err
-	}
+	var (
+		ev           []contracts.Evidence
+		directCorpus bool
+	)
 	agentRole := agentRoleFrom(ctx)
-	if len(ev) == 0 && !expert && agentRole == "" {
-		a.noteNoEvidence(why, prefix)
-		fail("no_knowledge", contracts.OutcomeInsufficientEvidence, nil)
-		return nil
-	}
-
-	ev, ok := a.filterKnowledgeEvidence(in, ev, now, hybrid, expert, prefix, why)
-	if !ok && agentRole == "" {
-		fail("no_knowledge", contracts.OutcomeInsufficientEvidence, nil)
-		return nil
-	}
-	if !ok {
+	catalogText := workspaceCatalogFrom(ctx)
+	if directEv := directCorpusFrom(ctx); len(directEv) > 0 {
+		directCorpus = true
+		ev = make([]contracts.Evidence, len(directEv))
+		copy(ev, directEv)
+		for i := range ev {
+			ev[i].Values = a.knowledgeValues(ev[i], now)
+		}
+		catalogText = ""
+	} else if fullTextOnlyFrom(ctx) {
+		directCorpus = true
 		ev = nil
+		catalogText = ""
+		if !expert && agentRole == "" {
+			a.noteNoEvidence(why, prefix)
+			fail("no_knowledge", contracts.OutcomeInsufficientEvidence, nil)
+			return nil
+		}
+	} else {
+		searchQuery := query
+		roomSum := roomSummaryFrom(ctx)
+		if len(recentTurns) > 0 || roomSum != "" {
+			enriched := enrichRetrievalQueryWithContext(query.Raw, recentTurns, roomSum, a.scrubText)
+			if enriched != query.Raw {
+				searchQuery.Raw = enriched
+			}
+		}
+		var handled bool
+		var err error
+		ev, handled, err = a.retrieveKnowledgeEvidence(ctx, tr, pr, searchQuery, now, asOf, mark, hybrid, prefix, resp, why)
+		if err != nil || handled {
+			return err
+		}
+		hasCatalog := catalogText != ""
+		if len(ev) == 0 && !expert && agentRole == "" && !hasCatalog {
+			a.noteNoEvidence(why, prefix)
+			fail("no_knowledge", contracts.OutcomeInsufficientEvidence, nil)
+			return nil
+		}
+
+		var ok bool
+		ev, ok = a.filterKnowledgeEvidence(in, ev, now, hybrid, expert, prefix, why)
+		if !ok && agentRole == "" && !hasCatalog {
+			fail("no_knowledge", contracts.OutcomeInsufficientEvidence, nil)
+			return nil
+		}
+		if !ok {
+			ev = nil
+		}
+		if agentRole != "" && len(ev) > 1 {
+			ev = capLeanEvidenceChars(ev, LeanEvidenceMaxChars)
+		}
+		if hasCatalog {
+			ev = pinCatalogEvidence(ev, catalogText)
+		}
 	}
 	a.recordBriefResultRefs(ctx, pr, ev)
 
 	typed := askedText(ctx)
-	secret := traces.Sanitize(in.Raw) != in.Raw || traces.Sanitize(typed) != typed
 	if expert && len(ev) == 0 && !a.noWhy {
 		why.Generate.Reason("%skhông có bằng chứng đạt (S6 / S7): chế độ %s — gọi model không kèm bằng chứng, chỉ nhận ý kiến thức nghề có nhãn", prefix, a.RT.Meta.AnswerMode)
 	}
@@ -105,8 +139,7 @@ func (a *Ask) answerKnowledge(ctx context.Context, tr *traces.Trace, now time.Ti
 			role = role + "\n\n" + agentRole
 		}
 	}
-	histText := formatRecentHistory(recentTurns, a.scrubText)
-	catalogText := workspaceCatalogFrom(ctx)
+	histText := formatRecentHistory(recentTurns, roomSummaryFrom(ctx), a.scrubText)
 	genQuestion := in.Raw
 	var fullScrub func(string) (string, bool)
 	if a.Deps.DLP != nil {
@@ -118,14 +151,27 @@ func (a *Ask) answerKnowledge(ctx context.Context, tr *traces.Trace, now time.Ti
 			why.Generate.Reason("%sche PII đầu vào trước khi gọi model sinh câu (mode=%s)", prefix, NormalizePIIMaskMode(piiMaskModeFrom(ctx)))
 		}
 	}
-	genQuestion = rolemask.Mask(genQuestion, false)
+	if piiMaskModeFrom(ctx) != PIIMaskOff {
+		genQuestion = rolemask.Mask(genQuestion, false)
+	}
+	maskedTyped := typed
+	if scrubbed, changed := ApplyBotPIIMask(ctx, maskedTyped, fullScrub); changed {
+		maskedTyped = scrubbed
+	}
+	checkQ := genQuestion
+	checkT := maskedTyped
+	if piiMaskModeFrom(ctx) == PIIMaskOff {
+		checkQ = MaskPIIPartial(checkQ)
+		checkT = MaskPIIPartial(checkT)
+	}
+	secret := traces.Sanitize(checkQ) != checkQ || traces.Sanitize(checkT) != checkT
 	llmEv := maskEvidenceForLLM(ev)
 	if !a.noWhy {
 		notePreLLMPayload(why, prefix, genQuestion, llmEv, role, a.RT.Meta.Temperature, a.RT.Meta.MaxTokens)
 	}
 	genReq := models.Request{
 		Question: genQuestion, Evidence: llmEv, Hybrid: hybrid, Secret: secret, Expert: expert,
-		Role: role, History: histText, Catalog: catalogText,
+		Role: role, History: histText, Catalog: catalogText, DirectCorpus: directCorpus,
 		Temperature: a.RT.Meta.Temperature, MaxTokens: a.RT.Meta.MaxTokens,
 	}
 	draft, err := traces.Measure(tr, "generate", func() (contracts.Draft, error) {
@@ -140,6 +186,12 @@ func (a *Ask) answerKnowledge(ctx context.Context, tr *traces.Trace, now time.Ti
 		return err
 	}
 	evidence.ApplyDraftGuards(&draft)
+	if noCJKLeakFrom(ctx) && draft.Text != "" {
+		draft.Text = StripCJKRunes(draft.Text)
+		for i := range draft.Claims {
+			draft.Claims[i].Text = StripCJKRunes(draft.Claims[i].Text)
+		}
+	}
 
 	if draft.Refused {
 		why.Generate.Reason("%s%s (model %s) — không có bản nháp", prefix, traces.ModelRefused, draft.Model)
@@ -169,17 +221,11 @@ func (a *Ask) answerKnowledge(ctx context.Context, tr *traces.Trace, now time.Ti
 			fail("fallback_unverified", contracts.OutcomeSystemFailure, leaks)
 			return nil
 		}
-		if scrubbed, changed := ApplyBotPIIMask(ctx, draft.Text, fullScrub); changed {
-			draft.Text = scrubbed
-		}
-		why.Validate.Reason("%sS8 chọn hành động %s theo vai trò bot (đã qua kiểm DLP/rò rỉ)", prefix, draft.Action)
+		why.Validate.Reason("%sS8 chọn hành động %s theo vai trò bot (đã qua kiểm rò rỉ)", prefix, draft.Action)
 		resp.Answer = draft.Text
 		if len(draft.QuickReplies) > 0 {
 			qrs := make([]string, 0, len(draft.QuickReplies))
 			for _, qr := range draft.QuickReplies {
-				if scrubbed, changed := ApplyBotPIIMask(ctx, qr, fullScrub); changed {
-					qr = scrubbed
-				}
 				if qr = strings.TrimSpace(qr); qr != "" {
 					qrs = append(qrs, qr)
 				}
@@ -197,6 +243,14 @@ func (a *Ask) answerKnowledge(ctx context.Context, tr *traces.Trace, now time.Ti
 	if len(ev) == 0 && !expert {
 		fail("no_knowledge", contracts.OutcomeInsufficientEvidence, nil)
 		return nil
+	}
+	if catalogText != "" {
+		ev = append(append([]contracts.Evidence(nil), ev...), contracts.Evidence{
+			ID:     "catalog:index",
+			Kind:   contracts.EvidencePassage,
+			Text:   catalogText,
+			Source: contracts.SourceRef{Name: "Danh mục tài liệu"},
+		})
 	}
 
 	violations := a.validateKnowledgeDraft(ctx, tr, now, draft, ev, typedDraft, prefix, why)
@@ -244,6 +298,20 @@ func (a *Ask) answerKnowledge(ctx context.Context, tr *traces.Trace, now time.Ti
 		return nil
 	}
 
-	a.deliverKnowledgeAnswer(draft, ev, tmpl, hybrid, typedDraft, doc, mark, asOf, prefix, resp, why)
+	a.deliverKnowledgeAnswer(ctx, draft, ev, tmpl, hybrid, typedDraft, doc, mark, asOf, prefix, resp, why)
+	if len(draft.QuickReplies) > 0 && len(resp.QuickReplies) == 0 {
+		resp.QuickReplies = draft.QuickReplies
+	}
 	return nil
+}
+
+func draftUsesCatalogEvidence(d contracts.Draft) bool {
+	for _, c := range d.Claims {
+		for _, id := range c.EvidenceIDs {
+			if id == "catalog:index" {
+				return true
+			}
+		}
+	}
+	return false
 }

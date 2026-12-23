@@ -1,8 +1,9 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { ExternalLink, FileText, Globe, Layers, Loader2, Trash2, Upload } from 'lucide-react'
+import { AlertTriangle, ExternalLink, FileText, Globe, Layers, Loader2, Trash2, Upload } from 'lucide-react'
 import { deleteDocument, getDocuments, postSyncDocumentUrl, postUploadDocument, type DocumentSummary } from '../api/documents'
 import type { ClientConfig } from '../api/http'
+import type { AgentHarnessConfig } from '../api/types'
 import { DocumentInspectDrawer } from './DocumentInspectDrawer'
 import { StatusBadge } from './StatusBadge'
 import { Button } from './ui/Button'
@@ -17,6 +18,7 @@ interface AgentSourceRagFormProps {
   workspaceId: string
   agentId: string
   agentName?: string
+  agentHarness?: AgentHarnessConfig
   canManage: boolean
   onFeedback: (msg: string) => void
   onError: (msg: string) => void
@@ -38,9 +40,8 @@ export function AgentSourceRagForm({ cfg, workspaceId, agentId, agentName, canMa
 
   const uploadMut = useMutation({
     mutationFn: (file: File) => postUploadDocument(cfg, file, { agentId }),
-    onSuccess: (res, file) => {
-      const totalChunks = res.ingest_report?.total_chunks ?? 0
-      onFeedback(`Đã tải lên "${file.name}" vào Bot "${agentId}" (${totalChunks} chunks).`)
+    onSuccess: (_res, file) => {
+      onFeedback(`Đã tải lên "${file.name}" vào kho tri thức Bot "${agentId}".`)
       void qc.invalidateQueries({ queryKey })
       void qc.invalidateQueries({ queryKey: ['workspace-documents'] })
     },
@@ -55,8 +56,8 @@ export function AgentSourceRagForm({ cfg, workspaceId, agentId, agentName, canMa
         url: urlValue.trim(),
         agent_id: agentId,
       }),
-    onSuccess: (res) => {
-      onFeedback(`Đã đồng bộ "${docName.trim()}" (${res.total_chunks} chunks) vào Bot "${agentId}".`)
+    onSuccess: () => {
+      onFeedback(`Đã đồng bộ "${docName.trim()}" vào kho tri thức Bot "${agentId}".`)
       setDocName('')
       setUrlValue('')
       void qc.invalidateQueries({ queryKey })
@@ -76,9 +77,64 @@ export function AgentSourceRagForm({ cfg, workspaceId, agentId, agentName, canMa
   })
 
   const docs = docsQuery.data?.documents ?? []
+  const corpusMode = docsQuery.data?.corpus_mode
+  const corpusBytes = docsQuery.data?.corpus_bytes ?? 0
+  const corpusWarnBytes = docsQuery.data?.corpus_warn_bytes ?? 600 * 1024
+  const corpusLimitBytes = docsQuery.data?.corpus_limit_bytes ?? 800 * 1024
+  const corpusKB = (corpusBytes / 1024).toFixed(1)
+  const rawEstTokens = docsQuery.data?.corpus_est_tokens ?? Math.round(corpusBytes / 4)
+  const estTokens = rawEstTokens.toLocaleString('vi-VN')
+  const usagePct = corpusLimitBytes > 0 ? Math.min(100, Math.round((corpusBytes / corpusLimitBytes) * 100)) : 0
+  const isOverflow = corpusMode === 'over_limit' || corpusBytes > corpusLimitBytes
+  const isNearLimit = !isOverflow && corpusBytes >= corpusWarnBytes
 
   return (
     <div className="space-y-4">
+      {corpusMode && corpusMode !== 'empty' && (
+        <div
+          className={`rounded-control border px-3.5 py-2.5 text-xs text-ink space-y-2 ${
+            isOverflow
+              ? 'border-danger/40 bg-danger-soft/30'
+              : isNearLimit
+                ? 'border-warn/30 bg-warn-soft/25'
+                : 'border-ok/30 bg-ok/5'
+          }`}
+        >
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <StatusBadge tone={isOverflow ? 'danger' : isNearLimit ? 'warning' : 'success'}>
+                {isOverflow
+                  ? 'Vượt trần 200K tokens (800 KB)'
+                  : isNearLimit
+                    ? 'Full-Text Cache · Gần trần 200K'
+                    : 'Full-Text + Prompt Cache'}
+              </StatusBadge>
+              <span className="text-ink-muted">
+                Chữ thuần UTF-8: <strong className="text-ink">{corpusKB} KB</strong> (~{estTokens} tokens)
+                {isOverflow
+                  ? ' — hệ thống chỉ nạp tối đa 800 KB (~200K tokens) vào Prompt Cache để khóa Short-Tier (tránh nhân 2x giá); hãy xóa bớt tài liệu cũ/trùng.'
+                  : isNearLimit
+                    ? ' — sắp chạm trần 800 KB (~200K tokens), nên giữ kho gọn để tránh Context Rot.'
+                    : ' — nạp nguyên văn 100% vào Prompt Cache (0 ms truy hồi, không cắt chunk, không Vector/Rerank).'}
+              </span>
+            </div>
+            <span className="font-mono text-[11px] text-ink-subtle shrink-0">
+              {usagePct}% / 800 KB (~200K tokens)
+            </span>
+          </div>
+          <div className="h-1.5 w-full rounded-full bg-surface-muted overflow-hidden">
+            <div
+              className={`h-full rounded-full transition-all ${
+                isOverflow ? 'bg-danger' : isNearLimit ? 'bg-warn' : 'bg-ok'
+              }`}
+              style={{ width: `${usagePct}%` }}
+            />
+          </div>
+          <p className="text-[11px] text-ink-subtle">
+            Quy tắc ước lượng: ~4 KB văn bản thuần UTF-8 ≈ 1.000 tokens (tính trên chữ sau bóc tách, không tính dung lượng file nén .docx hay ảnh trong .pdf).
+          </p>
+        </div>
+      )}
       {canManage && (
         <div className="rounded-card border border-line bg-surface p-4 space-y-3">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -121,10 +177,10 @@ export function AgentSourceRagForm({ cfg, workspaceId, agentId, agentName, canMa
                 </div>
                 <div>
                   <p className="font-medium text-ink">
-                    {uploadMut.isPending ? 'Đang xử lý, tách chunk & tạo vector...' : 'Chọn tệp tài liệu từ máy tính để nạp thẳng vào Bot này'}
+                    {uploadMut.isPending ? 'Đang làm sạch tài liệu & lưu vào kho tri thức...' : 'Chọn tệp tài liệu từ máy tính để nạp thẳng vào Bot này'}
                   </p>
                   <p className="text-[11px] text-ink-subtle mt-0.5">
-                    Hỗ trợ PDF, DOCX, XLSX, CSV, TXT, Markdown (tối đa 20MB). Tự động tách chunk chuẩn hóa &amp; nhúng vector.
+                    Hỗ trợ PDF, DOCX, XLSX, CSV, TXT, Markdown (tối đa 20MB). Tự động làm sạch văn bản &amp; lưu thẳng cho Full Data Caching.
                   </p>
                 </div>
               </div>
@@ -172,7 +228,7 @@ export function AgentSourceRagForm({ cfg, workspaceId, agentId, agentName, canMa
                   onClick={() => syncMut.mutate()}
                 >
                   {syncMut.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Globe className="w-3.5 h-3.5" />}
-                  {syncMut.isPending ? 'Đang tải & tạo vector...' : 'Đồng bộ URL vào Bot'}
+                  {syncMut.isPending ? 'Đang tải & làm sạch văn bản...' : 'Đồng bộ URL vào Bot'}
                 </Button>
               </div>
             </div>
@@ -186,7 +242,7 @@ export function AgentSourceRagForm({ cfg, workspaceId, agentId, agentName, canMa
             Tài liệu thuộc Bot {agentName ? `"${agentName}"` : ''} ({docs.length})
           </p>
           <span className="text-[11px] text-ink-subtle">
-            Bấm vào nút <strong className="text-ink">chunks</strong> ở từng tài liệu để xem chi tiết cắt đoạn &amp; đánh giá chất lượng
+            Bấm <strong className="text-ink">Xem nội dung</strong> để kiểm tra văn bản sạch nguyên văn nạp vào Prompt Cache
           </span>
         </div>
 
@@ -242,18 +298,47 @@ export function AgentSourceRagForm({ cfg, workspaceId, agentId, agentName, canMa
                         <span>Nguồn: Tải lên trực tiếp từ máy tính</span>
                       )}
                     </div>
+                    {(d.near_duplicate_of || d.structure_advice) && (
+                      <div className="space-y-1 pt-1">
+                        {d.near_duplicate_of && (
+                          <div className="inline-flex flex-wrap items-center gap-1.5 rounded-control border border-warn/30 bg-warn-soft/50 px-2 py-1 text-[11px] text-warn">
+                            <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                            <span>
+                              Có thể trùng / thay thế tài liệu <strong>"{d.near_duplicate_of}"</strong> — hãy kiểm tra để tránh Bot lấy nhầm dữ liệu cũ.
+                            </span>
+                            {canManage && d.near_duplicate_id && (
+                              <button
+                                type="button"
+                                disabled={deleteMut.isPending}
+                                onClick={() => {
+                                  const dupDoc = docs.find((x) => x.id === d.near_duplicate_id)
+                                  if (dupDoc) setPendingDelete(dupDoc)
+                                }}
+                                className="ml-1 rounded px-1.5 py-0.5 text-[10px] font-semibold bg-warn/15 hover:bg-warn/25 text-warn border border-warn/40 transition"
+                              >
+                                Xóa bản cũ này
+                              </button>
+                            )}
+                          </div>
+                        )}
+                        {d.structure_advice && (
+                          <div className="inline-flex items-start gap-1.5 rounded-control border border-warn/30 bg-warn-soft/40 px-2 py-1 text-[11px] text-ink-muted">
+                            <AlertTriangle className="w-3.5 h-3.5 text-warn shrink-0 mt-0.5" />
+                            <span>{d.structure_advice}</span>
+                          </div>
+                        )}
+                      </div>
+                    )}
                   </div>
                   <div className="flex items-center gap-2 shrink-0">
                     <Button
                       variant="secondary"
                       size="sm"
                       onClick={() => setInspectDocId(d.id)}
-                      title="Xem chi tiết từng chunk, tỷ lệ đạt chuẩn & đánh giá High-Trust"
+                      title="Xem trước nội dung văn bản sạch mà Bot sẽ đọc"
                     >
                       <Layers className="w-3.5 h-3.5 text-accent" />
-                      {typeof d.chunk_count === 'number' && d.chunk_count > 0
-                        ? `${d.chunk_count} chunks`
-                        : 'Xem chunks'}
+                      Xem nội dung
                     </Button>
                     {canManage && (
                       <Button variant="ghost" size="sm" disabled={deleteMut.isPending} onClick={() => setPendingDelete(d)}>
@@ -272,7 +357,7 @@ export function AgentSourceRagForm({ cfg, workspaceId, agentId, agentName, canMa
       <ConfirmDialog
         open={Boolean(pendingDelete)}
         title={`Xóa tài liệu "${pendingDelete?.title || pendingDelete?.id || ''}"?`}
-        description="Tài liệu và toàn bộ vector đã nhúng của nó sẽ bị xóa khỏi kho tri thức của Bot."
+        description="Tài liệu sẽ bị xóa khỏi kho tri thức và tự động làm mới Prompt Cache của Bot."
         confirmLabel="Xóa tài liệu"
         loading={deleteMut.isPending}
         onCancel={() => setPendingDelete(null)}
@@ -285,7 +370,6 @@ export function AgentSourceRagForm({ cfg, workspaceId, agentId, agentName, canMa
 
       <DocumentInspectDrawer
         docId={inspectDocId}
-        initialTab="chunks"
         onClose={() => setInspectDocId(null)}
       />
     </div>

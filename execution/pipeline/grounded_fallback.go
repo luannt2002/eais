@@ -81,7 +81,7 @@ func (a *Ask) tryGroundedSelfRepair(
 		return contracts.Draft{}, false
 	}
 	repairReq := genReq
-	repairReq.Question = genReq.Question + "\n\n[Yêu cầu sửa lỗi S9]: Bản nháp trước chứa con số không xuất hiện nguyên văn trong bằng chứng. Hãy viết lại câu trả lời tự nhiên bằng tiếng Việt, CHỈ nêu các con số xuất hiện trực tiếp trong bằng chứng và tuyệt đối không tự cộng trừ để tạo ra con số mới."
+	repairReq.Question = genReq.Question + "\n\n[Yêu cầu sửa lỗi S9]: Bản nháp trước vi phạm (" + summarizeViolationCodes(violations) + "). Hãy viết lại câu trả lời tự nhiên bằng tiếng Việt, CHỈ nêu các con số xuất hiện trực tiếp trong bằng chứng, gắn đúng evidence_ids nằm trong danh sách bằng chứng và tuyệt đối không tự cộng trừ để tạo ra con số mới."
 	repaired, err := traces.Measure(tr, "generate_repair", func() (contracts.Draft, error) {
 		return a.Deps.Model.Generate(ctx, repairReq)
 	})
@@ -110,9 +110,10 @@ func (a *Ask) tryExtractiveFallback(
 	if !a.GroundedFallback || draft.Verbatim || len(ev) == 0 || !isFidelityOnlyViolations(violations) {
 		return contracts.Draft{}, false
 	}
+	orderedEv := prioritizeFallbackEvidence(draft, ev)
 	ext, err := (&models.Extractive{}).Generate(ctx, models.Request{
 		Question: question,
-		Evidence: ev,
+		Evidence: orderedEv,
 	})
 	if err != nil || strings.TrimSpace(ext.Text) == "" {
 		return contracts.Draft{}, false
@@ -120,7 +121,58 @@ func (a *Ask) tryExtractiveFallback(
 	if len(validation.Bound(ext, ev)) > 0 || len(a.checkOutputPromptLeak(ext.Text, false)) > 0 {
 		return contracts.Draft{}, false
 	}
-	why.Validate.Reason("%sS9 phát hiện lệch số liệu ở bản nháp LLM → rơi an toàn về bản trích xuất nguyên văn đã qua kiểm định S9", prefix)
+	why.Validate.Reason("%sS9 phát hiện vi phạm (%s) ở bản nháp LLM → rơi an toàn về bản trích xuất nguyên văn đã qua kiểm định S9", prefix, summarizeViolationCodes(violations))
 	why.Generate.Reason("%sbản trích xuất nguyên văn thay thế (%d ký tự) từ bằng chứng gốc", prefix, utf8.RuneCountInString(ext.Text))
 	return ext, true
+}
+
+func summarizeViolationCodes(violations []contracts.Violation) string {
+	seen := make(map[string]struct{}, len(violations))
+	codes := make([]string, 0, len(violations))
+	for _, v := range violations {
+		code := strings.TrimSpace(v.Code)
+		if code == "" {
+			code = v.Validator
+		}
+		if _, ok := seen[code]; ok {
+			continue
+		}
+		seen[code] = struct{}{}
+		codes = append(codes, code)
+		if len(codes) >= 3 {
+			break
+		}
+	}
+	if len(codes) == 0 {
+		return "FIDELITY"
+	}
+	return strings.Join(codes, ", ")
+}
+
+func prioritizeFallbackEvidence(draft contracts.Draft, ev []contracts.Evidence) []contracts.Evidence {
+	citedIDs := make(map[string]struct{})
+	for _, c := range draft.Claims {
+		for _, id := range c.EvidenceIDs {
+			citedIDs[id] = struct{}{}
+		}
+	}
+	const minUsefulRunes = 40
+	var citedSubstantive, otherSubstantive, tiny []contracts.Evidence
+	for _, e := range ev {
+		_, isCited := citedIDs[e.ID]
+		isSubstantive := utf8.RuneCountInString(strings.TrimSpace(e.Text)) >= minUsefulRunes
+		switch {
+		case isCited && isSubstantive:
+			citedSubstantive = append(citedSubstantive, e)
+		case isSubstantive:
+			otherSubstantive = append(otherSubstantive, e)
+		default:
+			tiny = append(tiny, e)
+		}
+	}
+	out := make([]contracts.Evidence, 0, len(ev))
+	out = append(out, citedSubstantive...)
+	out = append(out, otherSubstantive...)
+	out = append(out, tiny...)
+	return out
 }

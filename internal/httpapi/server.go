@@ -68,7 +68,7 @@ type runtimeState struct {
 	askTimeout     time.Duration
 	mediaSem       chan struct{}
 	maxMediaBytes  int64
-	enterpriseCfg  runtime.EnterpriseRAGConfig
+	parserCfg      runtime.ParserConfig
 	jobs           *ingestion.JobRegistry
 	configLocks    *runtime.KeyedMutex
 	coalescer      *middleware.MessageCoalescer
@@ -134,13 +134,7 @@ func newServerE(a *runtime.App, principals map[string]contracts.Principal, log *
 }
 
 func newServerWithConfig(a *runtime.App, principals map[string]contracts.Principal, log *slog.Logger, cfg config.Config) (*server, error) {
-	ecfg, err := runtime.LoadEnterpriseRAGConfig(os.Getenv)
-	if err != nil {
-		if log != nil {
-			log.Error("invalid enterprise RAG config", "err", traces.Sanitize(err.Error()))
-		}
-		return nil, fmt.Errorf("load enterprise RAG config: %w", err)
-	}
+	pcfg := runtime.LoadParserConfig(os.Getenv)
 	stores, err := initServerStores(a, log)
 	if err != nil {
 		return nil, err
@@ -182,7 +176,7 @@ func newServerWithConfig(a *runtime.App, principals map[string]contracts.Princip
 			askTimeout:    cfg.HTTP.AskTimeout,
 			mediaSem:      make(chan struct{}, mediaConc),
 			maxMediaBytes: maxMediaBytes,
-			enterpriseCfg: ecfg,
+			parserCfg:     pcfg,
 			jobs:          stores.jobs,
 			configLocks:   runtime.NewKeyedMutex(),
 			coalescer:     coalescer,

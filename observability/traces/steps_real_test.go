@@ -12,7 +12,7 @@ import (
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/execution/pipeline"
 	"github.com/luannt2002/eais/intelligence/models"
-	"github.com/luannt2002/eais/intelligence/rag"
+	"github.com/luannt2002/eais/data/documents"
 	"github.com/luannt2002/eais/internal/packloader"
 	"github.com/luannt2002/eais/observability/traces"
 	"github.com/luannt2002/eais/simulations/fixtures"
@@ -35,7 +35,7 @@ func realAsk(t testing.TB) *pipeline.Ask {
 		t.Fatalf("nạp fact: %v", err)
 	}
 	a := &pipeline.Ask{RT: rt, Deps: pipeline.Deps{Directory: dir, Facts: facts, Now: func() time.Time { return today }, DataVersion: "seed-test"}}
-	a.Deps.Knowledge = rag.NewMemoryIndex("abc-infra", []rag.Document{{
+	a.Deps.Knowledge = documents.NewCorpusIndex("abc-infra", []documents.Document{{
 		ID: "SOP-FUEL-01", Tenant: "abc-infra", Title: "Quy trình xử lý chênh lệch nhiên liệu", ACL: []string{"director"},
 		Body: "1. Khi lượng xuất kho và lượng tiêu thụ đo được lệch quá dung sai, tổ trưởng kho lập biên bản đối soát trong vòng 24 giờ.",
 	}})

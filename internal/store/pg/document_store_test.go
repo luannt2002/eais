@@ -7,7 +7,7 @@ import (
 
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/db"
-	"github.com/luannt2002/eais/intelligence/rag"
+	"github.com/luannt2002/eais/data/documents"
 	pgstore "github.com/luannt2002/eais/internal/store/pg"
 )
 
@@ -15,19 +15,19 @@ func TestDocumentVersionIngestPG(t *testing.T) {
 	s, _, _ := open(t)
 	tenant := uniq("tai-lieu")
 	ctx := contracts.WithTenant(context.Background(), tenant)
-	sop := rag.Document{ID: "SOP", Title: "Quy trình đổ bê tông", ACL: []string{"director"}, Version: 1, Status: rag.StatusApproved,
+	sop := documents.Document{ID: "SOP", Title: "Quy trình đổ bê tông", ACL: []string{"director"}, Version: 1, Status: documents.StatusApproved,
 		Body: "1. Kiểm tra cốp pha trước khi đổ bê tông."}
 	t.Cleanup(func() { _ = s.Load(ctx, nil, nil, nil) })
-	for name, d := range map[string]rag.Document{
-		"ngày sai dạng": func() rag.Document { x := sop; x.EffectiveFrom = "2026/01/01"; return x }(),
-		"bản âm":        func() rag.Document { x := sop; x.Version = -1; return x }(),
+	for name, d := range map[string]documents.Document{
+		"ngày sai dạng": func() documents.Document { x := sop; x.EffectiveFrom = "2026/01/01"; return x }(),
+		"bản âm":        func() documents.Document { x := sop; x.Version = -1; return x }(),
 	} {
-		if err := s.Load(ctx, nil, nil, []rag.Document{d}); err == nil {
+		if err := s.Load(ctx, nil, nil, []documents.Document{d}); err == nil {
 			t.Errorf("%s: Load phải lỗi", name)
 		}
 	}
-	khongACL := rag.Document{ID: "NHAP", Title: "Quy trình đổ bê tông nháp", Body: "1. Đổ bê tông không cần kiểm tra."}
-	if err := s.Load(ctx, nil, nil, []rag.Document{sop, khongACL}); err != nil {
+	khongACL := documents.Document{ID: "NHAP", Title: "Quy trình đổ bê tông nháp", Body: "1. Đổ bê tông không cần kiểm tra."}
+	if err := s.Load(ctx, nil, nil, []documents.Document{sop, khongACL}); err != nil {
 		t.Fatalf("tài liệu ACL rỗng làm hỏng lần nạp: %v", err)
 	}
 	ev, err := s.Retrieve(ctx, contracts.Principal{ID: "u", TenantID: tenant, Roles: []string{"director"}}, "quy trình đổ bê tông", 5)
@@ -99,8 +99,8 @@ func TestOnlySectionKeepsFloorNoLegacy(t *testing.T) {
 	ctx := contracts.WithTenant(context.Background(), tenant)
 	t.Cleanup(func() { _ = s1.Load(ctx, nil, nil, nil) })
 	pr := contracts.Principal{ID: "u", TenantID: tenant, Roles: []string{"director"}}
-	sop := func(han string) []rag.Document {
-		return []rag.Document{{ID: "SOP", Title: "Quy trình đối soát nhiên liệu", ACL: []string{"director"},
+	sop := func(han string) []documents.Document {
+		return []documents.Document{{ID: "SOP", Title: "Quy trình đối soát nhiên liệu", ACL: []string{"director"},
 			Body: "1. Lập biên bản đối soát trong vòng " + han + "."}}
 	}
 	hoi := func(s *pgstore.Store) string {
@@ -136,7 +136,7 @@ func TestIngestDocumentKeepsFact(t *testing.T) {
 	ctx := contracts.WithTenant(context.Background(), tenant)
 	t.Cleanup(func() { _ = s.Load(ctx, nil, nil, nil) })
 	seed(t, s, tenant, "Máy xúc EX-03", "3850", "")
-	moi := []rag.Document{{ID: "SOP-MOI", Title: "Quy trình nghiệm thu", ACL: []string{"director"}, Body: "1. Lập biên bản nghiệm thu."}}
+	moi := []documents.Document{{ID: "SOP-MOI", Title: "Quy trình nghiệm thu", ACL: []string{"director"}, Body: "1. Lập biên bản nghiệm thu."}}
 	if err := s.LoadDocuments(ctx, pgstore.LoadInfo{}, moi); err != nil {
 		t.Fatal(err)
 	}

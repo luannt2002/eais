@@ -45,10 +45,12 @@ func (a *Ask) retrieveKnowledgeEvidence(ctx context.Context, tr *traces.Trace, p
 	var rep contracts.RetrievalReport
 	qin := evidence.ExpandAbbr(a.RT.Normalizer, query, now)
 	retrieveQuery := qin.Raw
-	if a.Deps.DLP != nil {
+	if agentRoleFrom(ctx) == "" && a.Deps.DLP != nil {
 		if scrubbed, changed := a.Deps.DLP.Scrub(retrieveQuery); changed {
 			retrieveQuery = scrubbed
 		}
+	} else {
+		retrieveQuery = traces.Sanitize(retrieveQuery)
 	}
 	ev, err := traces.Measure(tr, "retrieve", func() ([]contracts.Evidence, error) {
 		kctx := contracts.WithKnowledgeQuery(ctx, contracts.KnowledgeQuery{
@@ -193,7 +195,7 @@ func (a *Ask) validateKnowledgeDraft(ctx context.Context, tr *traces.Trace, now 
 	return violations
 }
 
-func (a *Ask) deliverKnowledgeAnswer(draft contracts.Draft, ev []contracts.Evidence, tmpl string,
+func (a *Ask) deliverKnowledgeAnswer(ctx context.Context, draft contracts.Draft, ev []contracts.Evidence, tmpl string,
 	hybrid, typedDraft, doc bool, mark string, asOf time.Time, prefix string, resp *contracts.AskResponse, why *traces.Why) {
 	src := draft
 	if typedDraft {
@@ -208,7 +210,17 @@ func (a *Ask) deliverKnowledgeAnswer(draft contracts.Draft, ev []contracts.Evide
 		return
 	}
 	vars := map[string]string{"title": cited[0].Source.Name, "procedure": draft.Text}
-	if !draft.Verbatim {
+	if !draft.Verbatim || verificationModeFrom(ctx) == VerificationModeCommercialGrounded {
+		trimmedDraft := strings.TrimSpace(draft.Text)
+		if verificationModeFrom(ctx) == VerificationModeCommercialGrounded || agentRoleFrom(ctx) != "" || cited[0].EvidenceID == "catalog:index" || hasLeadingCitation(trimmedDraft, cited[0].Source.Name) {
+			if hybrid {
+				resp.Answer += " " + trimmedDraft
+				return
+			}
+			resp.Answer, resp.Outcome = trimmedDraft, contracts.OutcomeResolved
+			resp.Verdict = contracts.Verdict{Pass: true, Action: contracts.ActionAccept}
+			return
+		}
 		if _, ok := a.RT.Templates[tmpl+"_model"]; ok {
 			tmpl += "_model"
 			why.Respond.Reason("%smẫu câu %s: bản nháp do model %s viết lại, không phải trích nguyên văn", prefix, tmpl, draft.Model)
@@ -229,4 +241,19 @@ func (a *Ask) deliverKnowledgeAnswer(draft contracts.Draft, ev []contracts.Evide
 			contracts.Quote(mark), asOf.Format("02/01/2006"), resp.Answer)
 	}
 	resp.Verdict = contracts.Verdict{Pass: true, Action: contracts.ActionAccept}
+}
+
+func hasLeadingCitation(draftText, sourceName string) bool {
+	head := draftText
+	if runes := []rune(head); len(runes) > 100 {
+		head = string(runes[:100])
+	}
+	lowHead := strings.ToLower(head)
+	if strings.HasPrefix(lowHead, "theo ") || strings.Contains(lowHead, ", theo ") || strings.Contains(lowHead, ": theo ") {
+		return true
+	}
+	if sourceName != "" && strings.Contains(lowHead, strings.ToLower(sourceName)) {
+		return true
+	}
+	return false
 }

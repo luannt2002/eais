@@ -23,7 +23,7 @@ import (
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/data/entityresolution"
 	"github.com/luannt2002/eais/data/sourceoftruth"
-	"github.com/luannt2002/eais/intelligence/rag"
+	"github.com/luannt2002/eais/data/documents"
 	pgstore "github.com/luannt2002/eais/internal/store/pg"
 	"github.com/luannt2002/eais/internal/testkit/win/gen"
 	"github.com/luannt2002/eais/observability/traces"
@@ -240,7 +240,7 @@ type memStore struct {
 	mu         sync.Mutex
 	entities   map[string][]entityresolution.Entity
 	facts      map[string]sourceoftruth.MemoryStore
-	docs       map[string][]rag.Document
+	docs       map[string][]documents.Document
 	decisions  map[string]map[string]traces.Record
 	usage      map[string]map[string]pgstore.UsageRecord
 	quarantine map[string]map[string]pgstore.QuarantineRecord
@@ -254,7 +254,7 @@ type memStore struct {
 }
 
 func newMemStore() *memStore {
-	return &memStore{entities: map[string][]entityresolution.Entity{}, facts: map[string]sourceoftruth.MemoryStore{}, docs: map[string][]rag.Document{},
+	return &memStore{entities: map[string][]entityresolution.Entity{}, facts: map[string]sourceoftruth.MemoryStore{}, docs: map[string][]documents.Document{},
 		decisions: map[string]map[string]traces.Record{}, usage: map[string]map[string]pgstore.UsageRecord{}, quarantine: map[string]map[string]pgstore.QuarantineRecord{}}
 }
 
@@ -307,7 +307,7 @@ func (m *memStore) Facts(ctx context.Context, metric string, ids []string, from,
 func (m *memStore) Retrieve(ctx context.Context, pr contracts.Principal, query string, k int) ([]contracts.Evidence, error) {
 	m.mu.Lock()
 	t, err := memTenant(ctx)
-	var docs []rag.Document
+	var docs []documents.Document
 	for _, d := range m.docs[t] {
 		for _, r := range pr.Roles {
 			if slices.Contains(d.ACL, r) {
@@ -321,10 +321,10 @@ func (m *memStore) Retrieve(ctx context.Context, pr contracts.Principal, query s
 	if err != nil {
 		return nil, err
 	}
-	return rag.NewMemoryIndex(t, docs).Retrieve(ctx, pr, query, k)
+	return documents.NewCorpusIndex(t, docs).Retrieve(ctx, pr, query, k)
 }
 
-func (m *memStore) Load(ctx context.Context, es []entityresolution.Entity, fs []sourceoftruth.Fact, ds []rag.Document) error {
+func (m *memStore) Load(ctx context.Context, es []entityresolution.Entity, fs []sourceoftruth.Fact, ds []documents.Document) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.touched++

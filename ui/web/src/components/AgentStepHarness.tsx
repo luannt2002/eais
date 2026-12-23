@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowRight, Cpu, Save, Shield } from 'lucide-react'
 import { getRuntimeModels } from '../api/documents'
 import type { ClientConfig } from '../api/http'
 import type { AgentHarnessConfig, AgentRow } from '../api/types'
+import { BOT_DOMAIN_PRESETS } from '../config/botPresets'
 import { StatusBadge } from './StatusBadge'
 import { Button } from './ui/Button'
 
@@ -78,19 +79,10 @@ export function AgentStepHarness(p: AgentStepHarnessProps) {
               </div>
             </div>
             <div className="rounded-control border border-line bg-surface px-3 py-2">
-              <div className="text-[11px] text-ink-subtle">Rerank (Xếp hạng lại)</div>
-              <div className="font-mono font-medium text-ink truncate mt-0.5">
-                {m.rerank_provider ? (m.rerank_model || m.rerank_provider) : 'Đang tắt'}
-              </div>
+              <div className="text-[11px] text-ink-subtle">Chế độ tri thức</div>
+              <div className="font-mono font-medium text-ok truncate mt-0.5">Full Payload Caching (CAG)</div>
               <div className="text-[11px] text-ink-subtle mt-0.5">
-                Provider: {m.rerank_provider || 'off'}
-              </div>
-            </div>
-            <div className="rounded-control border border-line bg-surface px-3 py-2">
-              <div className="text-[11px] text-ink-subtle">Embedding &amp; Vector DB</div>
-              <div className="font-mono font-medium text-ink truncate mt-0.5">{m.embed_model || 'Chưa cấu hình'}</div>
-              <div className="text-[11px] text-ink-subtle mt-0.5">
-                {m.embed_dim ? `${m.embed_dim}d` : 'auto'} · backend: {m.vector_backend || 'memory'}
+                0 ms truy hồi · Không cắt chunk · Không Vector/Rerank
               </div>
             </div>
             <div className="rounded-control border border-line bg-surface px-3 py-2">
@@ -99,15 +91,7 @@ export function AgentStepHarness(p: AgentStepHarnessProps) {
                 {m.vision_provider ? (m.vision_model || m.vision_provider) : 'Đang tắt'}
               </div>
               <div className="text-[11px] text-ink-subtle mt-0.5">
-                Rewrite LLM: {m.rewrite_provider ? (m.rewrite_model || m.rewrite_provider) : 'Tắt (dùng room_context)'}
-              </div>
-            </div>
-            <div className="rounded-control border border-line bg-surface px-3 py-2">
-              <div className="text-[11px] text-ink-subtle">Trạng thái Bot &amp; Bộ nhớ phiên</div>
-              <div className="flex items-center gap-2 mt-1">
-                <StatusBadge tone={m.working_brief_enabled ? 'success' : 'neutral'}>
-                  WorkingBrief: {m.working_brief_enabled ? 'Bật' : 'Tắt'}
-                </StatusBadge>
+                Bộ nhớ hội thoại: Asymmetric Room Context (Epoch)
               </div>
             </div>
           </div>
@@ -116,7 +100,30 @@ export function AgentStepHarness(p: AgentStepHarnessProps) {
         )}
       </div>
 
-      {/* Status + PII + Refusal Messages */}
+      {/* 1-Click Domain Profile Presets */}
+      {!isDBBot && p.canManage && (
+        <div className="rounded-control border border-line bg-surface-muted/40 p-3 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-xs font-semibold text-ink">Áp dụng nhanh Hồ sơ Lĩnh vực (Domain Preset — 1 Click)</span>
+            <span className="text-[11px] text-ink-subtle">Tự điền chế độ kiểm chứng, PII &amp; câu chuyển nhân viên phù hợp</span>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {BOT_DOMAIN_PRESETS.filter((pr) => pr.agentType === p.agent.agent_type).map((pr) => (
+              <Button
+                key={pr.id}
+                variant="secondary"
+                size="sm"
+                onClick={() => p.onChangeHarness({ ...p.editHarness, ...pr.harnessPatch })}
+                title={pr.badges.join(' · ')}
+              >
+                {pr.title}
+              </Button>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {/* Status + Verification Mode + PII + Refusal Messages */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3 pt-1">
         <label className="space-y-1 text-xs text-ink-muted">
           <span className="font-medium text-ink">Trạng thái Bot</span>
@@ -136,7 +143,7 @@ export function AgentStepHarness(p: AgentStepHarnessProps) {
           <span className="font-medium text-ink">Chế độ che PII (SĐT / CCCD)</span>
           <select
             className={INPUT_CLS}
-            value={p.editHarness.pii_mask_mode || 'partial'}
+            value={p.editHarness.pii_mask_mode || 'off'}
             disabled={!p.canManage}
             onChange={(e) =>
               p.onChangeHarness({
@@ -145,9 +152,9 @@ export function AgentStepHarness(p: AgentStepHarnessProps) {
               })
             }
           >
-            <option value="partial">Che 1 nửa (035****280 — Mặc định)</option>
-            <option value="full">Che toàn bộ ([REDACTED])</option>
-            <option value="off">Không che SĐT (CRM/Nội bộ)</option>
+            <option value="off">Không che — Hiển thị nguyên bản (Mặc định)</option>
+            <option value="partial">Che 1 nửa khi đọc (035****280)</option>
+            <option value="full">Che toàn bộ khi đọc ([REDACTED])</option>
           </select>
         </label>
         <label className="space-y-1 text-xs text-ink-muted">
@@ -169,6 +176,32 @@ export function AgentStepHarness(p: AgentStepHarnessProps) {
             disabled={!p.canManage}
             onChange={(e) => p.onChangeHarness({ ...p.editHarness, no_knowledge_message: e.target.value })}
           />
+        </label>
+        <label className="space-y-1 text-xs text-ink-muted">
+          <span className="font-medium text-ink">Chế độ kiểm chứng đầu ra</span>
+          <select
+            className={INPUT_CLS}
+            value={p.editHarness.verification_mode || 'strict_audit'}
+            disabled={!p.canManage}
+            onChange={(e) =>
+              p.onChangeHarness({
+                ...p.editHarness,
+                verification_mode: e.target.value as AgentHarnessConfig['verification_mode'],
+              })
+            }
+          >
+            <option value="strict_audit">Kiểm toán chặt (Pháp chế / Tài chính)</option>
+            <option value="commercial_grounded">Thương mại tự nhiên (Bán hàng / CSKH)</option>
+          </select>
+        </label>
+        <label className="flex items-center gap-2 text-xs text-ink pt-5 cursor-pointer">
+          <input
+            type="checkbox"
+            checked={Boolean(p.editHarness.no_cjk_leak)}
+            disabled={!p.canManage}
+            onChange={(e) => p.onChangeHarness({ ...p.editHarness, no_cjk_leak: e.target.checked })}
+          />
+          <span>Tự động chặn ký tự ngoại lai (CJK)</span>
         </label>
       </div>
 

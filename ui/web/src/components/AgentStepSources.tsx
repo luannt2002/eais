@@ -67,6 +67,7 @@ export function AgentStepSources({ cfg, workspaceId, agent, canManage }: AgentSt
           workspaceId={workspaceId}
           agentId={agent.agent_id}
           agentName={agent.name}
+          agentHarness={agent.harness_config}
           canManage={canManage}
           onFeedback={(msg) => {
             setErrorMsg(null)

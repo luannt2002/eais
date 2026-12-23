@@ -1,0 +1,27 @@
+{
+  "workspace_name": "Siêu Thị Tiện Ích — Cân Điện Tử",
+  "workspace_description": "Kho tri thức & Bot Linh Chi tư vấn 32 mẫu cân điện tử (cân treo, cân heo, cân trâu bò, cân gia cầm)",
+  "agent_id": "linh-chi-can-dien-tu",
+  "agent_name": "Linh Chi — Tư Vấn Cân Điện Tử",
+  "agent_description": "Chuyên viên tư vấn AI của Siêu Thị Tiện Ích — tư vấn cân điện tử theo chuẩn Progressive Disclosure & Price Gate",
+  "agent_type": "rag_chatbot",
+  "source_id": "rag-can-dien-tu",
+  "source_name": "Kho tài liệu 32 mẫu cân điện tử Siêu Thị Tiện Ích",
+  "pii_mask_mode": "off",
+  "verification_mode": "commercial_grounded",
+  "no_cjk_leak": true,
+  "docs": [
+    {
+      "file": "docs/01_bang_gia_danh_muc_can_dien_tu.md",
+      "title": "Bảng Giá & Danh Mục 32 Mẫu Cân Điện Tử"
+    },
+    {
+      "file": "docs/02_thong_so_ky_thuat_va_chinh_sach.md",
+      "title": "Thông Số Kỹ Thuật & Chính Sách Bán Hàng Siêu Thị Tiện Ích"
+    },
+    {
+      "file": "docs/03_bo_cau_hoi_thuong_gap_va_kich_ban.md",
+      "title": "Bộ Câu Hỏi Thường Gặp & Kịch Bản Tư Vấn Chuẩn"
+    }
+  ]
+}

@@ -1,13 +1,37 @@
 package traces
 
 import (
+	"context"
+	"strings"
 	"sync"
 	"time"
 )
 
+type conversationIDCtxKey struct{}
+
+func WithConversationID(ctx context.Context, conversationID string) context.Context {
+	trimmed := strings.TrimSpace(conversationID)
+	if trimmed == "" {
+		return ctx
+	}
+	return context.WithValue(ctx, conversationIDCtxKey{}, trimmed)
+}
+
+func ConversationIDFrom(ctx context.Context) string {
+	if ctx == nil {
+		return ""
+	}
+	v, _ := ctx.Value(conversationIDCtxKey{}).(string)
+	return v
+}
+
 type Span struct {
-	Name string `json:"name"`
-	Ms   int64  `json:"ms"`
+	Name      string `json:"name"`
+	Ms        int64  `json:"ms"`
+	StartMs   int64  `json:"start_ms,omitempty"`
+	EndMs     int64  `json:"end_ms,omitempty"`
+	StartedAt string `json:"started_at,omitempty"`
+	EndedAt   string `json:"ended_at,omitempty"`
 }
 
 type Trace struct {
@@ -27,27 +51,34 @@ func New(now func() time.Time) *Trace {
 func Measure[T any](t *Trace, name string, fn func() (T, error)) (T, error) {
 	s := t.now()
 	v, err := fn()
-	t.add(name, t.now().Sub(s))
+	t.addRange(name, s, t.now())
 	return v, err
 }
 
 func Measure2[T any](t *Trace, name string, fn func() (T, bool)) (T, bool) {
 	s := t.now()
 	v, ok := fn()
-	t.add(name, t.now().Sub(s))
+	t.addRange(name, s, t.now())
 	return v, ok
 }
 
 func (t *Trace) Do(name string, fn func() error) error {
 	s := t.now()
 	err := fn()
-	t.add(name, t.now().Sub(s))
+	t.addRange(name, s, t.now())
 	return err
 }
 
-func (t *Trace) add(name string, d time.Duration) {
+func (t *Trace) addRange(name string, s, e time.Time) {
 	t.mu.Lock()
-	t.spans = append(t.spans, Span{Name: name, Ms: d.Milliseconds()})
+	t.spans = append(t.spans, Span{
+		Name:      name,
+		Ms:        e.Sub(s).Milliseconds(),
+		StartMs:   s.Sub(t.start).Milliseconds(),
+		EndMs:     e.Sub(t.start).Milliseconds(),
+		StartedAt: s.UTC().Format(time.RFC3339Nano),
+		EndedAt:   e.UTC().Format(time.RFC3339Nano),
+	})
 	t.mu.Unlock()
 }
 

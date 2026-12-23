@@ -26,7 +26,7 @@ func chatGia(t *testing.T, content string) (*Chat, *string) {
 		var body chatBody
 		b, _ := io.ReadAll(r.Body)
 		_ = json.Unmarshal(b, &body)
-		system = body.Messages[0].Content
+		system, _ = body.Messages[0].Content.(string)
 		c, _ := json.Marshal(content)
 		_, _ = io.WriteString(w, `{"choices":[{"message":{"role":"assistant","content":`+string(c)+`},"finish_reason":"stop"}],"usage":{"prompt_tokens":1,"completion_tokens":1}}`)
 	}))

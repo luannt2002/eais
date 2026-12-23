@@ -160,7 +160,7 @@ func Serve(parent context.Context, cfg runtime.Config, opts ServeOptions, stdout
 	}
 	bootCancel()
 
-	startBackgroundEmbed(ctx, router, log)
+	// Full-Text Prompt Cache mode: no background vector embedding needed on startup.
 	srv.startCrossPodSync(ctx)
 
 	log.Info("khởi động máy chủ", "addr", ln.Addr().String(), "ops_addr", appCfg.HTTP.OpsListenAddr, "tenant", a.TenantID(), "model", a.Model.Name, "code_version", runtime.BuildRevision())
@@ -200,56 +200,6 @@ func Serve(parent context.Context, cfg runtime.Config, opts ServeOptions, stdout
 	}
 	srv.waitBackground(shutCtx)
 	return 0
-}
-
-func startBackgroundEmbed(ctx context.Context, router *tenantRouter, log *slog.Logger) {
-	if router == nil {
-		return
-	}
-	go func() {
-		for _, tid := range router.TenantIDs() {
-			if ctx.Err() != nil {
-				return
-			}
-			ta, ok := router.ForTenant(tid)
-			if !ok {
-				continue
-			}
-			embedTenantWithBackoff(ctx, tid, ta, log, 5, time.Second)
-		}
-	}()
-}
-
-func embedTenantWithBackoff(ctx context.Context, tid contracts.TenantID, ta *runtime.App, log *slog.Logger, maxAttempts int, initialBackoff time.Duration) {
-	backoff := initialBackoff
-	for attempt := 1; attempt <= maxAttempts; attempt++ {
-		if ctx.Err() != nil {
-			return
-		}
-		ectx, ecancel := context.WithTimeout(ctx, ingestTimeout)
-		_, err := ta.Embed(ectx)
-		ecancel()
-		if err == nil {
-			return
-		}
-		if log != nil {
-			log.Warn("background tenant embed failed", "tenant", tid, "attempt", attempt, "max_attempts", maxAttempts, "err", traces.Sanitize(err.Error()))
-		}
-		if attempt == maxAttempts {
-			return
-		}
-		timer := time.NewTimer(backoff)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-			return
-		case <-timer.C:
-		}
-		backoff *= 2
-		if backoff > 60*time.Second {
-			backoff = 60 * time.Second
-		}
-	}
 }
 
 func listenLoopback(addr string) (net.Listener, error) {

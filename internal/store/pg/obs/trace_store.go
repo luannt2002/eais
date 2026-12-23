@@ -6,11 +6,13 @@ import (
 	"errors"
 	"fmt"
 	"github.com/luannt2002/eais/internal/store/pg/pgtx"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/luannt2002/eais/core/contracts"
+	"github.com/luannt2002/eais/data/documents"
 	storecontracts "github.com/luannt2002/eais/internal/store/contracts"
 	"github.com/luannt2002/eais/observability/traces"
 )
@@ -48,17 +50,21 @@ func (s *ObsRepo) SaveDecision(ctx context.Context, rec traces.Record) (inserted
 		}
 	}
 	d := clean.Decision
+	rawWS, _ := contracts.WorkspaceFrom(ctx)
+	wsID := strings.ToLower(strings.TrimSpace(string(rawWS)))
+	agID := strings.ToLower(strings.TrimSpace(documents.AgentIDFrom(ctx)))
+	convID := strings.TrimSpace(traces.ConversationIDFrom(ctx))
 	err = s.db.InTenant(ctx, tenant, func(tx pgx.Tx) error {
 		tag, err := tx.Exec(ctx, `
 			INSERT INTO eais_decision_records (tenant_id, trace_id, asked_at, principal_id, principal_kind, question, intent, route,
 				outcome, verdict, answer, fault, error_message, pack_version, code_version, data_version, total_ms, unaccounted_ms,
-				decision, steps, spans, content_sha256)
+				decision, steps, spans, content_sha256, workspace_id, agent_id, conversation_id)
 			VALUES (current_setting('eais.tenant_id'), $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17,
-				$18::jsonb, $19::jsonb, $20::jsonb, $21)
+				$18::jsonb, $19::jsonb, $20::jsonb, $21, $22, $23, $24)
 			ON CONFLICT (tenant_id, trace_id) DO NOTHING`,
 			d.TraceID, d.Now, d.Principal, d.Kind, d.Question, d.Intent, d.Route, d.Outcome, d.Verdict, d.Answer,
 			clean.Fault, clean.Error, d.PackVersion, d.CodeVersion, d.DataVersion, clean.TotalMs, clean.UnaccountedMs,
-			cols[0], cols[1], cols[2], digest)
+			cols[0], cols[1], cols[2], digest, wsID, agID, convID)
 		if err != nil {
 			return err
 		}

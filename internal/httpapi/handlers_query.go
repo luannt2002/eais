@@ -8,7 +8,7 @@ import (
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/core/policy"
 	"github.com/luannt2002/eais/execution/pipeline"
-	"github.com/luannt2002/eais/intelligence/rag"
+	"github.com/luannt2002/eais/data/documents"
 	"github.com/luannt2002/eais/internal/runtime"
 	"github.com/luannt2002/eais/observability/traces"
 	"github.com/luannt2002/eais/pkg/metrics"
@@ -121,8 +121,10 @@ func (s *server) ask(w http.ResponseWriter, r *http.Request, pr contracts.Princi
 		}
 	}
 	reqAgentID, cacheKey := resolveRequestAgentID(r, pr), ""
-	if reqAgentID == "" && !useDraft && !coalescedMerged && !pr.IsDelegated() && strings.TrimSpace(req.ConversationID) == "" && s.answerCache != nil && dv != "" && len(req.Attachments) == 0 && req.RequestedOutput == "" {
-		cacheKey = answerCacheKey(pr, dv, targetApp.RT.PackVersion, targetApp.ConfigHash, req.Text)
+	ctx = documents.WithAgentID(ctx, reqAgentID)
+	if !useDraft && !coalescedMerged && !pr.IsDelegated() && strings.TrimSpace(req.ConversationID) == "" && s.answerCache != nil && dv != "" && len(req.Attachments) == 0 && req.RequestedOutput == "" {
+		acfgHash := s.resolveWorkspaceAgentConfig(ctx, pr).configHash()
+		cacheKey = answerCacheKeyForAgentConfig(pr, reqAgentID, acfgHash, dv, targetApp.RT.PackVersion, targetApp.ConfigHash, req.Text)
 		if cached, hit := s.answerCache.Get(cacheKey, time.Now()); hit {
 			cached.TraceID = newRecordUUIDv7()
 			s.recordAudit(r.Context(), pr.TenantID, cached.TraceID, "ask", map[string]any{
@@ -138,7 +140,6 @@ func (s *server) ask(w http.ResponseWriter, r *http.Request, pr contracts.Princi
 			return
 		}
 	}
-	ctx = rag.WithAgentID(ctx, reqAgentID)
 	ctx, acc := runtime.WithUsage(ctx)
 	out, err := s.handleWithApp(ctx, targetApp, pr, contracts.AskRequest{
 		ConversationID: req.ConversationID, MessageID: req.MessageID, Text: req.Text,
@@ -153,7 +154,8 @@ func (s *server) ask(w http.ResponseWriter, r *http.Request, pr contracts.Princi
 	out.Decision.CodeVersion = runtime.BuildRevision()
 	rec := traces.NewRecord(traces.Turn{Decision: out.Decision, Spans: out.Spans, TotalMs: out.TotalMs,
 		UnaccountedMs: out.UnaccountedMs, Plan: out.Plan, Response: out.Response})
-	if err := s.persist(r.Context(), pr, rec, acc); err != nil {
+	persistCtx := traces.WithConversationID(documents.WithAgentID(contracts.WithWorkspace(r.Context(), pr.WorkspaceID), reqAgentID), req.ConversationID)
+	if err := s.persist(persistCtx, pr, rec, acc); err != nil {
 		s.metrics.Record(tenantKey, "PERSIST_ERROR", time.Since(start), true)
 		fault, _ := traces.SanitizeError(err)
 		status := contracts.HTTPStatus(err)
@@ -256,41 +258,6 @@ func (s *server) handle(ctx context.Context, pr contracts.Principal, req contrac
 	return s.handleWithApp(ctx, target, pr, req, dv)
 }
 
-func (s *server) resolveWorkspaceAgentConfig(ctx context.Context, pr contracts.Principal) (rolePrompt, piiMode, outOfScopeMsg, noKnowledgeMsg string) {
-	wid := strings.TrimSpace(string(pr.WorkspaceID))
-	if wid == "" {
-		return "", "", "", ""
-	}
-	as, ok := s.st.(agentStore)
-	if !ok {
-		return "", "", "", ""
-	}
-	rows, err := as.ListVisibleAgents(ctx, pr.TenantID, wid, pr.ID, 100, true)
-	if err != nil {
-		return "", "", "", ""
-	}
-	var fbRole, fbPII, fbOOS, fbNK string
-	for _, ag := range rows {
-		st := strings.ToLower(strings.TrimSpace(ag.Status))
-		if st == "disabled" || st == "archived" || st == "inactive" {
-			continue
-		}
-		sp := strings.TrimSpace(ag.SystemPrompt)
-		pm := strings.TrimSpace(ag.HarnessConfig.PIIMaskMode)
-		oos := strings.TrimSpace(ag.HarnessConfig.OutOfScopeMessage)
-		nk := strings.TrimSpace(ag.HarnessConfig.NoKnowledgeMessage)
-		if st == "" || st == "active" {
-			if sp != "" || pm != "" || oos != "" || nk != "" {
-				return sp, pm, oos, nk
-			}
-		}
-		if fbRole == "" && fbPII == "" && (sp != "" || pm != "" || oos != "" || nk != "") {
-			fbRole, fbPII, fbOOS, fbNK = sp, pm, oos, nk
-		}
-	}
-	return fbRole, fbPII, fbOOS, fbNK
-}
-
 func (s *server) handleWithApp(ctx context.Context, target *runtime.App, pr contracts.Principal, req contracts.AskRequest, dv string) (out pipeline.Outcome, err error) {
 	defer func() {
 		if p := recover(); p != nil {
@@ -298,18 +265,7 @@ func (s *server) handleWithApp(ctx context.Context, target *runtime.App, pr cont
 			out, err = pipeline.Outcome{}, contracts.Errorf(contracts.FaultCode, fmt.Sprintf("panic trong luồng hỏi: %v", p))
 		}
 	}()
-	role, piiMode, oosMsg, nkMsg := s.resolveWorkspaceAgentConfig(ctx, pr)
-	if role != "" {
-		ctx = pipeline.WithAgentRole(ctx, role)
-	}
-	if piiMode != "" {
-		ctx = pipeline.WithPIIMaskMode(ctx, piiMode)
-	} else if role != "" {
-		ctx = pipeline.WithPIIMaskMode(ctx, pipeline.PIIMaskPartial)
-	}
-	if turns := s.recentRoomTurns(ctx, pr.TenantID, req.ConversationID, 3); len(turns) > 0 {
-		ctx = pipeline.WithRoomHistory(ctx, turns)
-	}
+	ctx, oosMsg, nkMsg := s.enrichAskContext(ctx, pr, req.ConversationID)
 	out, err = target.AskFor(dv).Handle(ctx, pr, req)
 	if err == nil {
 		if out.Response.Outcome == contracts.OutcomeOutOfScope && oosMsg != "" {

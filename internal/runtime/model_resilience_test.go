@@ -67,19 +67,6 @@ func TestBuildResilientAnswererFailoverAndCircuitBreaker(t *testing.T) {
 	}
 }
 
-func TestApplyTenantRAGOverrides(t *testing.T) {
-	base := EnterpriseRAGConfig{CRAGEnabled: false}
-	got := ApplyTenantRAGOverrides(base, map[string]any{
-		"rag": map[string]any{
-			"crag_enabled":       true,
-			"retrieval_strategy": "adaptive",
-		},
-	})
-	if !got.CRAGEnabled || string(got.RetrievalStrategy) != "AUTO" {
-		t.Fatalf("expected CRAGEnabled=true and AUTO strategy, got %+v", got)
-	}
-}
-
 func TestAnswerFallbackFailFastOnConfigAndAccountErrors(t *testing.T) {
 	ev := []contracts.Evidence{{ID: "D#1", Text: "policy text"}}
 	failFastCases := []struct {

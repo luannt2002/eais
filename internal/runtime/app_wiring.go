@@ -15,12 +15,12 @@ import (
 	"time"
 
 	"github.com/luannt2002/eais/core/contracts"
+	"github.com/luannt2002/eais/data/documents"
 	"github.com/luannt2002/eais/data/entityresolution"
 	"github.com/luannt2002/eais/data/ingestion"
 	"github.com/luannt2002/eais/data/sourceoftruth"
 	"github.com/luannt2002/eais/execution/pipeline"
 	"github.com/luannt2002/eais/intelligence/models"
-	"github.com/luannt2002/eais/intelligence/rag"
 	"github.com/luannt2002/eais/internal/packloader"
 	pgstore "github.com/luannt2002/eais/internal/store/pg"
 	"github.com/luannt2002/eais/observability/traces"
@@ -29,7 +29,7 @@ import (
 )
 
 type quarantineLoader interface {
-	LoadWithQuarantine(ctx context.Context, info pgstore.LoadInfo, entities []entityresolution.Entity, facts []sourceoftruth.Fact, docs []rag.Document, quarantine []pgstore.QuarantineRecord) (int, error)
+	LoadWithQuarantine(ctx context.Context, info pgstore.LoadInfo, entities []entityresolution.Entity, facts []sourceoftruth.Fact, docs []documents.Document, quarantine []pgstore.QuarantineRecord) (int, error)
 }
 
 var (
@@ -44,24 +44,7 @@ func NewConversationHistory(st Store) (pipeline.ConversationHistory, error) {
 	return pipeline.NewMemoryHistory(RewriteTurns), nil
 }
 
-func (a *App) configureRewriter(packPath string) error {
-	if os.Getenv("EAIS_REWRITE_PROVIDER") == "" {
-		return nil
-	}
-	if a.RT.KnowledgeFallback == "" {
-		a.Log.Warn("EAIS_REWRITE_PROVIDER đặt nhưng pack không bật knowledge_fallback: lớp viết lại TẮT", "pack", packPath)
-		return nil
-	}
-	r, err := models.NewRewriter(models.ServiceFromEnv("REWRITE"))
-	if err != nil {
-		return fmt.Errorf("cấu hình viết lại câu hỏi (EAIS_REWRITE_*): %w", err)
-	}
-	hist, err := NewConversationHistory(a.Store)
-	if err != nil {
-		return fmt.Errorf("cấu hình lịch sử hội thoại: %w", err)
-	}
-	a.Rewriter, a.History = MeteredRewriter{Inner: r}, hist
-	a.Log.Warn("BẬT viết lại câu hỏi: câu hỏi + các lượt hỏi đáp trước của cùng hội thoại (có chữ trích tài liệu) gửi ra dịch vụ ngoài")
+func (a *App) configureRewriter(_ string) error {
 	return nil
 }
 
@@ -106,12 +89,7 @@ func (a *App) TenantID() string { return a.RT.Meta.Tenant }
 func (a *App) TenantDir() string { return filepath.Join(a.DataRoot, a.TenantID()) }
 
 func (a *App) SetAsk(dv string) {
-	knowledge := WrapKnowledgeWithGlossary(a.Store, contracts.TenantID(a.TenantID()), a.RT.PackVersion, a.RT.Meta.Glossary)
-	if ecfg, err := LoadEnterpriseRAGConfig(os.Getenv); err == nil {
-		ecfg = ApplyTenantRAGOverrides(ecfg, a.RAGOverrides)
-		knowledge = WrapKnowledgeWithCRAG(knowledge, ecfg, a.Rewriter)
-	}
-	knowledge = WrapDiverseRetriever(knowledge)
+	knowledge := a.Store
 	var leakBase *guardrails.LeakBaseline
 	if a.RT != nil && a.RT.Meta.Prompt != nil && a.RT.Meta.Prompt.Role != "" {
 		leakBase = guardrails.CompileLeakBaseline(nil, []string{a.RT.Meta.Prompt.Role})
@@ -260,7 +238,7 @@ func (a *App) Ingest(ctx context.Context) (IngestReport, error) {
 			return IngestReport{}, err
 		}
 	}
-	docs, err := rag.LoadMarkdown(filepath.Join(dir, "docs"), tenantID)
+	docs, err := documents.LoadMarkdown(filepath.Join(dir, "docs"), tenantID)
 	if err != nil {
 		return IngestReport{}, err
 	}
@@ -322,9 +300,6 @@ func (a *App) Ingest(ctx context.Context) (IngestReport, error) {
 	if len(rep.KeptPublished) > 0 {
 		a.Log.Warn("cổng chất lượng không đạt nhưng kho đang công bố đúng nội dung này: giữ nguyên công bố", "tenant", tenantID,
 			"load_id", rep.LoadID, "kept_published", strings.Join(rep.KeptPublished, " | "))
-	}
-	if rep.Vectors, err = a.Embed(ctx); err != nil {
-		return rep, err
 	}
 	a.SetAsk(before)
 	rep.ElapsedMs = time.Since(t0).Milliseconds()

@@ -62,7 +62,7 @@ PY
 rebuild_bins() {
   echo "==> Building /tmp/eais-live and /tmp/sso-portal-live ..."
   go build -o /tmp/eais-live.new ./cmd/eais && mv /tmp/eais-live.new /tmp/eais-live
-  go build -o /tmp/sso-portal-live.new ./cmd/sso-portal && mv /tmp/sso-portal-live.new /tmp/sso-portal-live
+  go build -o /tmp/sso-portal-live.new ./tools/sso-portal && mv /tmp/sso-portal-live.new /tmp/sso-portal-live
 }
 
 stop_stack() {
@@ -90,13 +90,12 @@ start_stack() {
     sleep 0.5
   done
 
-  TOK="$(mint_token)"
-  echo "==> Starting Web Console on http://$LAN_IP:$UI_PORT (auto-login $TENANT) ..."
+  echo "==> Starting Web Console on http://$LAN_IP:$UI_PORT (SSO OIDC/PKCE -> http://$LAN_IP:$SSO_PORT) ..."
   (
     cd "$ROOT_DIR/ui/web"
     VITE_PROXY_TARGET="http://$LAN_IP:$API_PORT" \
-    VITE_DEV_AUTO_TOKEN="$TOK" \
-    VITE_DEV_AUTO_TENANT="$TENANT" \
+    VITE_SSO_PORTAL_URL="http://$LAN_IP:$SSO_PORT" \
+    VITE_SSO_CLIENT_ID="eais-web" \
     nohup bun run dev -- --host "$LAN_IP" --port "$UI_PORT" >"$LOG_DIR/ui.log" 2>&1 &
   )
   sleep 2

@@ -24,7 +24,14 @@ export async function getWorkspaceAgents(
 export async function createWorkspaceAgent(
   cfg: ClientConfig,
   workspaceId: string,
-  payload: { agent_id?: string; name: string; agent_type: AgentType; description?: string; system_prompt?: string },
+  payload: {
+    agent_id?: string
+    name: string
+    agent_type: AgentType
+    description?: string
+    system_prompt?: string
+    harness_config?: Partial<AgentHarnessConfig>
+  },
 ): Promise<AgentRow> {
   const res = await fetch(buildUrl(cfg.baseUrl, `/v1/workspaces/${encodeURIComponent(workspaceId)}/agents`), {
     method: 'POST',
@@ -188,4 +195,26 @@ export async function revokeScopedAgentKey(
     { method: 'DELETE', headers: authHeaders(cfg) },
   )
   return parseResponse<{ revoked: boolean }>(res)
+}
+
+export interface DraftAgentPromptResponse {
+  system_prompt: string
+  doc_count: number
+  catalog_preview: string
+  model: string
+}
+
+export async function draftAgentPrompt(
+  cfg: ClientConfig,
+  workspaceId: string,
+  agentId: string,
+): Promise<DraftAgentPromptResponse> {
+  const res = await fetch(
+    buildUrl(
+      cfg.baseUrl,
+      `/v1/workspaces/${encodeURIComponent(workspaceId)}/agents/${encodeURIComponent(agentId)}/draft-prompt`,
+    ),
+    { method: 'POST', headers: authHeaders(cfg) },
+  )
+  return parseResponse<DraftAgentPromptResponse>(res)
 }

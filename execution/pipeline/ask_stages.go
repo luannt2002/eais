@@ -27,6 +27,10 @@ func (a *Ask) classifyAndRewrite(ctx context.Context, tr *traces.Trace, now time
 	cls, err := traces.Measure(tr, "intent", func() (intent.Result, error) {
 		r := a.RT.Intents.Classify(in, res, now)
 		f := a.Deps.IntentFallback
+		hasAgentScope := agentRoleFrom(ctx) != "" || workspaceCatalogFrom(ctx) != ""
+		if a.DocsOnly && hasAgentScope && a.Deps.Knowledge != nil && r.Intent.Name == "" {
+			return r, nil
+		}
 		probe := func(r intent.Result) (intent.Result, error) {
 			def, _ := a.RT.Intents.Def(f.Intent())
 			return a.fallbackIntent(ctx, now, a.RT.Policy.Holding(pr, def.Capability), in, r, f)
@@ -155,27 +159,36 @@ func (a *Ask) finalizeOutcome(ctx context.Context, tr *traces.Trace, now time.Ti
 	}
 	if a.Deps.DLP != nil {
 		if resp.Answer != "" {
-			if scrubbed, changed := a.Deps.DLP.Scrub(resp.Answer); changed {
+			if scrubbed, changed := ApplyBotPIIMask(ctx, resp.Answer, a.Deps.DLP.Scrub); changed {
 				resp.Answer = scrubbed
 			}
 		}
 		if resp.Clarification != nil && resp.Clarification.Question != "" {
-			if scrubbed, changed := a.Deps.DLP.Scrub(resp.Clarification.Question); changed {
+			if scrubbed, changed := ApplyBotPIIMask(ctx, resp.Clarification.Question, a.Deps.DLP.Scrub); changed {
 				resp.Clarification.Question = scrubbed
+			}
+		}
+		for i, qr := range resp.QuickReplies {
+			if scrubbed, changed := ApplyBotPIIMask(ctx, qr, a.Deps.DLP.Scrub); changed {
+				resp.QuickReplies[i] = scrubbed
 			}
 		}
 	}
 	if a.beforeDecision != nil {
 		a.beforeDecision(&resp)
 	}
-	d := a.decision(pr, now, a.scrubText(req.Text), in, res, plan.Intent, resp)
+	storedQ := a.scrubText(req.Text)
+	if agentRoleFrom(ctx) != "" {
+		storedQ = traces.Sanitize(req.Text)
+	}
+	d := a.decision(pr, now, storedQ, in, res, plan.Intent, resp)
 	if a.afterDecision != nil {
 		a.afterDecision(&d)
 	}
 	red.decision(&d)
 	var histErr error
 	if h := a.Deps.History; h != nil && plan.Route == contracts.RouteRAG {
-		histQ := composeHistoryQuestion(a.scrubText(req.Text), mediaPrep.historySummary)
+		histQ := composeHistoryQuestion(storedQ, mediaPrep.historySummary)
 		histErr = h.Append(ctx, pr.TenantID, pr.ID, req.ConversationID, Turn{Question: histQ, Answer: resp.Answer})
 	}
 	if !a.noWhy {

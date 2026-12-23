@@ -179,10 +179,10 @@ export function WorkspaceDetailPage() {
             <SectionCard
               icon={Database}
               title={`Kho tài liệu khả dụng — ${workspace?.name ?? workspaceId}`}
-              description="Các tài liệu đã nạp vào hệ thống, sẵn sàng để gắn làm nguồn tri thức cho Bot RAG trong Workspace."
+              description="Các tài liệu văn bản thuần đã nạp vào hệ thống, sẵn sàng dùng cho Bot Full-Text Prompt Cache trong Workspace."
               actions={
-                <Button variant="secondary" size="sm" onClick={() => navigate('/ingest')}>
-                  Mở trang Nạp tài liệu
+                <Button variant="secondary" size="sm" onClick={() => setTab('bots')}>
+                  Vào Bot để nạp tài liệu
                 </Button>
               }
             >
@@ -204,10 +204,10 @@ export function WorkspaceDetailPage() {
                 <EmptyState
                   icon={FileText}
                   title="Chưa có tài liệu nào được nạp"
-                  description="Tải lên PDF, Word, Excel tại trang Kho tài liệu hoặc trực tiếp ở Bước 2 khi cấu hình Bot RAG."
+                  description="Tải lên PDF, Word, Excel tại trang Kho tài liệu hoặc trực tiếp ở Bước 2 khi cấu hình Bot."
                   action={
-                    <Button variant="brand" onClick={() => navigate('/ingest')}>
-                      Tải tài liệu ngay
+                    <Button variant="brand" onClick={() => setTab('bots')}>
+                      Chọn Bot để tải tài liệu
                     </Button>
                   }
                 />

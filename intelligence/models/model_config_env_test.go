@@ -169,26 +169,4 @@ func TestAudioAndRewriterForwardTemperatureAndReasoningEffort(t *testing.T) {
 	if _, hasReasoning := seenBody["reasoning"]; hasReasoning {
 		t.Fatalf("universal audio MUST omit reasoning when unset, got %v", seenBody["reasoning"])
 	}
-
-	rw, err := NewRewriter(ServiceConfig{
-		Provider:        ProtocolChat,
-		BaseURL:         srv.URL,
-		APIKey:          "k",
-		Model:           "rewrite-model",
-		MaxTokens:       768,
-		Temperature:     &temp,
-		ReasoningEffort: "low",
-	})
-	if err != nil {
-		t.Fatalf("NewRewriter: %v", err)
-	}
-	if _, err := rw.Rewrite(context.Background(), RewriteRequest{Question: "hello"}); err != nil {
-		t.Fatalf("Rewrite: %v", err)
-	}
-	if seenBody["max_tokens"] != float64(768) || seenBody["temperature"] != float64(0.2) {
-		t.Fatalf("expected rewriter max_tokens=768 temperature=0.2, got %+v", seenBody)
-	}
-	if rm, ok := seenBody["reasoning"].(map[string]any); !ok || rm["effort"] != "low" {
-		t.Fatalf("expected rewriter reasoning.effort=low, got %v", seenBody["reasoning"])
-	}
 }

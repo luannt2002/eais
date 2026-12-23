@@ -12,7 +12,7 @@ import (
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/data/entityresolution"
 	"github.com/luannt2002/eais/data/sourceoftruth"
-	"github.com/luannt2002/eais/intelligence/rag"
+	"github.com/luannt2002/eais/data/documents"
 )
 
 func TestDeleteOnlyLineOfTenantWhenExceedRLS(t *testing.T) {
@@ -37,7 +37,7 @@ func TestDeleteOnlyLineOfTenantWhenExceedRLS(t *testing.T) {
 	es := []entityresolution.Entity{{ID: "E-1", Type: "loai", Key: "E-1", Name: "Thực thể 1", Aliases: []entityresolution.Alias{{Text: "số 1", Source: "manual"}}}}
 	fs := []sourceoftruth.Fact{{ID: "R-1", Metric: "chi_so", EntityID: "E-1", OccurredOn: time.Date(2026, 10, 1, 0, 0, 0, 0, time.UTC),
 		Value: contracts.Value{Kind: contracts.ValueQuantity, Number: "7", Unit: "đv"}, Source: sourceoftruth.Observation{ID: "R-1", SourceType: "phieu", SourceRef: "R-1"}}}
-	ds := []rag.Document{{ID: "QT", Title: "Quy trình", ACL: []string{"r"}, Body: "1. Bước một."}}
+	ds := []documents.Document{{ID: "QT", Title: "Quy trình", ACL: []string{"r"}, Body: "1. Bước một."}}
 	t.Cleanup(func() {
 		for _, c := range []context.Context{actx, bctx} {
 			_ = su.Load(c, nil, nil, nil)
@@ -91,7 +91,7 @@ func TestEmbedOnlyDeleteVectorOfTenantWhenExceedRLS(t *testing.T) {
 	n := time.Now().UnixNano()
 	db := pgtx.New(pool)
 	su := &Store{db: db, RAGRepo: pgrag.New(db)}
-	su.Semantic = &rag.Semantic{Embedder: &nhungDem{ten: fmt.Sprintf("xoa-vec-%d/3", n)}}
+	su.Semantic = &documents.Semantic{Embedder: &nhungDem{ten: fmt.Sprintf("xoa-vec-%d/3", n)}}
 	a, b := contracts.TenantID(fmt.Sprintf("xoa-vec-a-%d", n)), contracts.TenantID(fmt.Sprintf("xoa-vec-b-%d", n))
 	actx, bctx := contracts.WithTenant(ctx, a), contracts.WithTenant(ctx, b)
 	t.Cleanup(func() {
@@ -100,8 +100,8 @@ func TestEmbedOnlyDeleteVectorOfTenantWhenExceedRLS(t *testing.T) {
 		_, _, _ = su.EmbedKnowledge(ctx, a)
 		_, _, _ = su.EmbedKnowledge(ctx, b)
 	})
-	tl := func(body string) []rag.Document {
-		return []rag.Document{{ID: "QT", Title: "Quy trình", ACL: []string{"r"}, Body: body}}
+	tl := func(body string) []documents.Document {
+		return []documents.Document{{ID: "QT", Title: "Quy trình", ACL: []string{"r"}, Body: body}}
 	}
 	if err := su.Load(bctx, nil, nil, tl("1. Bước một.\n2. Bước hai.")); err != nil {
 		t.Fatal(err)

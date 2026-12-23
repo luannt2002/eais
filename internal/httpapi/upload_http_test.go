@@ -20,7 +20,7 @@ import (
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/data/entityresolution"
 	"github.com/luannt2002/eais/data/sourceoftruth"
-	"github.com/luannt2002/eais/intelligence/rag"
+	"github.com/luannt2002/eais/data/documents"
 )
 
 func TestUploadDocumentConvertsToMarkdownAndTracksJob(t *testing.T) {
@@ -156,23 +156,23 @@ func TestInjectBiTemporalFrontmatterParsableByRAG(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := rag.WithBiTemporalFrontmatter(tc.md, tc.validFrom, tc.validTo)
+			got, err := documents.WithBiTemporalFrontmatter(tc.md, tc.validFrom, tc.validTo)
 			if err != nil {
 				t.Fatalf("WithBiTemporalFrontmatter failed: %v", err)
 			}
-			doc, err := rag.ParseMarkdownDocument("policy.md", got, "t1")
+			doc, err := documents.ParseMarkdownDocument("policy.md", got, "t1")
 			if err != nil {
 				t.Fatalf("ParseMarkdownDocument failed: %v\ncontent:\n%s", err, got)
 			}
 			if doc.EffectiveFrom != tc.wantFrom || doc.EffectiveTo != tc.wantTo {
 				t.Fatalf("dates = (%q, %q), want (%q, %q)", doc.EffectiveFrom, doc.EffectiveTo, tc.wantFrom, tc.wantTo)
 			}
-			if doc.Status != rag.StatusApproved {
-				t.Fatalf("status = %q, want %q", doc.Status, rag.StatusApproved)
+			if doc.Status != documents.StatusApproved {
+				t.Fatalf("status = %q, want %q", doc.Status, documents.StatusApproved)
 			}
 		})
 	}
-	if _, err := rag.WithBiTemporalFrontmatter("# Bad", "2026-12-31", "2026-01-01"); err == nil {
+	if _, err := documents.WithBiTemporalFrontmatter("# Bad", "2026-12-31", "2026-01-01"); err == nil {
 		t.Fatal("expected error when valid_to <= valid_from")
 	}
 }
@@ -183,7 +183,7 @@ type stallingLoadStore struct {
 	entered chan struct{}
 }
 
-func (s *stallingLoadStore) Load(ctx context.Context, es []entityresolution.Entity, fs []sourceoftruth.Fact, ds []rag.Document) error {
+func (s *stallingLoadStore) Load(ctx context.Context, es []entityresolution.Entity, fs []sourceoftruth.Fact, ds []documents.Document) error {
 	if s.armed.Load() {
 		close(s.entered)
 		<-ctx.Done()
