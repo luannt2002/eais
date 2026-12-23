@@ -76,12 +76,18 @@ type chatMessage struct {
 	Content string `json:"content"`
 }
 
-var tagRe = regexp.MustCompile(`(?i)[<\x{FF1C}\x{FE64}]([\p{Z}\s\v\x{200B}-\x{200D}\x{2060}\x{FEFF}/\\]*)(bang_chung|cau_hoi)`)
+var tagRe = regexp.MustCompile(`(?i)[<\x{FF1C}\x{FE64}]([\p{Z}\s\v\x{200B}-\x{200D}\x{2060}\x{FEFF}/\\]*)(bang_chung|cau_hoi|lich_su_hoi_thoai|danh_muc_tai_lieu)`)
 
 func escapeTags(s string) string { return tagRe.ReplaceAllString(s, "&lt;$1$2") }
 
 func packEvidence(req Request) string {
 	var b strings.Builder
+	if h := strings.TrimSpace(req.History); h != "" {
+		fmt.Fprintf(&b, "<lich_su_hoi_thoai>\n%s\n</lich_su_hoi_thoai>\n\n", escapeTags(h))
+	}
+	if c := strings.TrimSpace(req.Catalog); c != "" {
+		fmt.Fprintf(&b, "<danh_muc_tai_lieu>\n%s\n</danh_muc_tai_lieu>\n\n", escapeTags(c))
+	}
 	fmt.Fprintf(&b, "<cau_hoi>%s</cau_hoi>\n\n", escapeTags(req.Question))
 	for _, e := range req.Evidence {
 		fmt.Fprintf(&b, "<bang_chung id=\"%s\" nguon=\"%s\">\n%s\n</bang_chung>\n", html.EscapeString(e.ID), html.EscapeString(e.Source.Name), escapeTags(e.Text))
@@ -105,17 +111,31 @@ func (m *Chat) Generate(ctx context.Context, req Request) (contracts.Draft, erro
 		return typedDraft(text, m.Model, usage), nil
 	}
 	var ans struct {
-		Answer      *string  `json:"answer"`
-		EvidenceIDs []string `json:"evidence_ids"`
+		Action       string   `json:"action"`
+		Answer       *string  `json:"answer"`
+		EvidenceIDs  []string `json:"evidence_ids"`
+		QuickReplies []string `json:"quick_replies"`
 	}
 	if err := json.Unmarshal([]byte(jsonObject(text)), &ans); err != nil || ans.Answer == nil {
 
 		return contracts.Draft{Text: strings.TrimSpace(text), Model: m.Model, Usage: usage}, nil
 	}
-	d := contracts.Draft{Text: strings.TrimSpace(*ans.Answer), Model: m.Model, Usage: usage, Refused: strings.TrimSpace(*ans.Answer) == ""}
-	if d.Text != "" {
-		d.Claims = []contracts.Claim{{Text: d.Text, EvidenceIDs: ans.EvidenceIDs}}
+	ansText := strings.TrimSpace(*ans.Answer)
+	action := strings.ToLower(strings.TrimSpace(ans.Action))
+	if action == contracts.DraftActionRefuse || ansText == "" {
+		return contracts.Draft{Text: "", Model: m.Model, Usage: usage, Refused: true, Action: contracts.DraftActionRefuse}, nil
 	}
+	if action == contracts.DraftActionClarify || action == contracts.DraftActionHandoff {
+		return contracts.Draft{
+			Text:         ansText,
+			Model:        m.Model,
+			Usage:        usage,
+			Action:       action,
+			QuickReplies: sanitizeQuickReplies(ans.QuickReplies),
+		}, nil
+	}
+	d := contracts.Draft{Text: ansText, Model: m.Model, Usage: usage, Action: contracts.DraftActionAnswer}
+	d.Claims = []contracts.Claim{{Text: d.Text, EvidenceIDs: ans.EvidenceIDs}}
 	return d, nil
 }
 
@@ -216,10 +236,15 @@ func (m *Chat) completeWith(ctx context.Context, system, user string, tempOverri
 		return "", contracts.Usage{}, err
 	}
 
+	usageSource := "estimated"
+	if out.Usage.PromptTokens > 0 || out.Usage.CompletionTokens > 0 {
+		usageSource = "provider"
+	}
 	usage := contracts.Usage{
 		InputTokens:  out.Usage.PromptTokens,
 		OutputTokens: out.Usage.CompletionTokens,
 		CacheRead:    out.Usage.PromptTokensDetails.CachedTokens,
+		UsageSource:  usageSource,
 	}
 	if len(out.Choices) == 0 || (out.Choices[0].FinishReason != "stop" && out.Choices[0].FinishReason != "") || out.Choices[0].Message.Content == "" {
 		reason := ""
@@ -230,4 +255,31 @@ func (m *Chat) completeWith(ctx context.Context, system, user string, tempOverri
 			fmt.Errorf("phản hồi không có câu trả lời trọn vẹn của model (%d lựa chọn, finish_reason %q)", len(out.Choices), reason))
 	}
 	return out.Choices[0].Message.Content, usage, nil
+}
+
+func sanitizeQuickReplies(raw []string) []string {
+	if len(raw) == 0 {
+		return nil
+	}
+	out := make([]string, 0, min(len(raw), 4))
+	seen := make(map[string]struct{}, 4)
+	for _, item := range raw {
+		s := strings.TrimSpace(item)
+		if s == "" || len([]rune(s)) > 64 {
+			continue
+		}
+		key := strings.ToLower(s)
+		if _, dup := seen[key]; dup {
+			continue
+		}
+		seen[key] = struct{}{}
+		out = append(out, s)
+		if len(out) == 4 {
+			break
+		}
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	return out
 }

@@ -22,6 +22,10 @@ type Request struct {
 
 	Role string
 
+	History string
+
+	Catalog string
+
 	Temperature *float64
 
 	MaxTokens int

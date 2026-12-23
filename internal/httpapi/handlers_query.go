@@ -179,7 +179,7 @@ func (s *server) ask(w http.ResponseWriter, r *http.Request, pr contracts.Princi
 		"observations_count": len(out.Response.Observations),
 	}, time.Now().UTC())
 	s.metrics.Record(tenantKey, string(out.Response.Outcome), time.Since(start), out.Response.Outcome == contracts.OutcomeSystemFailure)
-	s.recordRoomTurn(r.Context(), pr.TenantID, req.ConversationID, safeQuestion, out.Response.Answer, out.Response.TraceID)
+	s.recordRoomTurnForPrincipal(r.Context(), pr, req.ConversationID, req.Text, safeQuestion, out.Response.Answer, out.Response.TraceID)
 	if cacheKey != "" && s.answerCache != nil {
 		s.answerCache.Put(pr.TenantID, cacheKey, out.Response, defaultAnswerCacheTTL, time.Now())
 		w.Header().Set("X-EAIS-Cache", "MISS")
@@ -255,6 +255,41 @@ func (s *server) handle(ctx context.Context, pr contracts.Principal, req contrac
 	return s.handleWithApp(ctx, target, pr, req, dv)
 }
 
+func (s *server) resolveWorkspaceAgentConfig(ctx context.Context, pr contracts.Principal) (rolePrompt, piiMode, outOfScopeMsg, noKnowledgeMsg string) {
+	wid := strings.TrimSpace(string(pr.WorkspaceID))
+	if wid == "" {
+		return "", "", "", ""
+	}
+	as, ok := s.st.(agentStore)
+	if !ok {
+		return "", "", "", ""
+	}
+	rows, err := as.ListVisibleAgents(ctx, pr.TenantID, wid, pr.ID, 100, true)
+	if err != nil {
+		return "", "", "", ""
+	}
+	var fbRole, fbPII, fbOOS, fbNK string
+	for _, ag := range rows {
+		st := strings.ToLower(strings.TrimSpace(ag.Status))
+		if st == "disabled" || st == "archived" || st == "inactive" {
+			continue
+		}
+		sp := strings.TrimSpace(ag.SystemPrompt)
+		pm := strings.TrimSpace(ag.HarnessConfig.PIIMaskMode)
+		oos := strings.TrimSpace(ag.HarnessConfig.OutOfScopeMessage)
+		nk := strings.TrimSpace(ag.HarnessConfig.NoKnowledgeMessage)
+		if st == "" || st == "active" {
+			if sp != "" || pm != "" || oos != "" || nk != "" {
+				return sp, pm, oos, nk
+			}
+		}
+		if fbRole == "" && fbPII == "" && (sp != "" || pm != "" || oos != "" || nk != "") {
+			fbRole, fbPII, fbOOS, fbNK = sp, pm, oos, nk
+		}
+	}
+	return fbRole, fbPII, fbOOS, fbNK
+}
+
 func (s *server) handleWithApp(ctx context.Context, target *runtime.App, pr contracts.Principal, req contracts.AskRequest, dv string) (out pipeline.Outcome, err error) {
 	defer func() {
 		if p := recover(); p != nil {
@@ -262,7 +297,27 @@ func (s *server) handleWithApp(ctx context.Context, target *runtime.App, pr cont
 			out, err = pipeline.Outcome{}, contracts.Errorf(contracts.FaultCode, fmt.Sprintf("panic trong luồng hỏi: %v", p))
 		}
 	}()
-	return target.AskFor(dv).Handle(ctx, pr, req)
+	role, piiMode, oosMsg, nkMsg := s.resolveWorkspaceAgentConfig(ctx, pr)
+	if role != "" {
+		ctx = pipeline.WithAgentRole(ctx, role)
+	}
+	if piiMode != "" {
+		ctx = pipeline.WithPIIMaskMode(ctx, piiMode)
+	} else if role != "" {
+		ctx = pipeline.WithPIIMaskMode(ctx, pipeline.PIIMaskPartial)
+	}
+	if turns := s.recentRoomTurns(ctx, pr.TenantID, req.ConversationID, 3); len(turns) > 0 {
+		ctx = pipeline.WithRoomHistory(ctx, turns)
+	}
+	out, err = target.AskFor(dv).Handle(ctx, pr, req)
+	if err == nil {
+		if out.Response.Outcome == contracts.OutcomeOutOfScope && oosMsg != "" {
+			out.Response.Answer = oosMsg
+		} else if out.Response.Outcome == contracts.OutcomeInsufficientEvidence && nkMsg != "" {
+			out.Response.Answer = nkMsg
+		}
+	}
+	return out, err
 }
 
 func (s *server) failTurn(w http.ResponseWriter, r *http.Request, pr contracts.Principal, question string, err error, status int, atAccept bool, acc *runtime.UsageAcc, dv string) {

@@ -38,9 +38,10 @@ func markerRank(line string) int {
 }
 
 const (
-	MaxGroup      = 1200
-	MaxTableRows  = 60
-	MaxTableRunes = 8000
+	ChunkerVersion = "v2-coalesce240"
+	MaxGroup       = 1200
+	MaxTableRows   = 60
+	MaxTableRunes  = 8000
 )
 
 func ParseBody(body string) []Item {

@@ -36,6 +36,13 @@ func (a *Ask) answerParts(ctx context.Context, tr *traces.Trace, now time.Time, 
 			}
 		}
 		resp.Verdict.Violations = append(resp.Verdict.Violations, r.Verdict.Violations...)
+		if r.Outcome == contracts.OutcomeClarificationRequired && !resolved {
+			resp.Answer = r.Answer
+			resp.Outcome = contracts.OutcomeClarificationRequired
+			resp.QuickReplies = r.QuickReplies
+			resp.Verdict = r.Verdict
+			return nil
+		}
 		if r.Outcome == contracts.OutcomeResolved {
 			resolved = true
 			if !slices.Contains(texts, r.Answer) {

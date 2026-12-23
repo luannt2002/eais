@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/luannt2002/eais/core/contracts"
+	"github.com/luannt2002/eais/execution/pipeline"
 	"github.com/luannt2002/eais/execution/pipeline/rewrite"
 	storecontracts "github.com/luannt2002/eais/internal/store/contracts"
 	"github.com/luannt2002/eais/observability/traces"
@@ -190,8 +191,30 @@ func (s *roomContextStore) Append(_ context.Context, tenant contracts.TenantID, 
 }
 
 func (s *server) recordRoomTurn(ctx context.Context, tenantID contracts.TenantID, roomID, question, answer, traceID string) {
-	q := strings.TrimSpace(traces.Sanitize(question))
-	a := strings.TrimSpace(traces.Sanitize(answer))
+	s.recordRoomTurnWithMode(ctx, tenantID, roomID, question, answer, traceID, "")
+}
+
+func (s *server) recordRoomTurnForPrincipal(ctx context.Context, pr contracts.Principal, roomID, rawQ, safeQ, answer, traceID string) {
+	role, piiMode, _, _ := s.resolveWorkspaceAgentConfig(ctx, pr)
+	if piiMode == "" && role != "" {
+		piiMode = pipeline.PIIMaskPartial
+	}
+	q := rawQ
+	if piiMode == "" {
+		q = safeQ
+	}
+	s.recordRoomTurnWithMode(ctx, pr.TenantID, roomID, q, answer, traceID, piiMode)
+}
+
+func (s *server) recordRoomTurnWithMode(ctx context.Context, tenantID contracts.TenantID, roomID, question, answer, traceID, piiMode string) {
+	var q, a string
+	if strings.TrimSpace(piiMode) != "" {
+		q = strings.TrimSpace(pipeline.MaskRoomText(question, piiMode, traces.Sanitize))
+		a = strings.TrimSpace(pipeline.MaskRoomText(answer, piiMode, traces.Sanitize))
+	} else {
+		q = strings.TrimSpace(traces.Sanitize(question))
+		a = strings.TrimSpace(traces.Sanitize(answer))
+	}
 	if roomID == "" || q == "" {
 		return
 	}
@@ -210,6 +233,39 @@ func (s *server) recordRoomTurn(ctx context.Context, tenantID contracts.TenantID
 		return
 	}
 	s.roomContext.AppendTurn(tenantID, roomID, q, a, traceID, time.Now())
+}
+
+func (s *server) recentRoomTurns(ctx context.Context, tenantID contracts.TenantID, roomID string, n int) []rewrite.Turn {
+	rid := strings.TrimSpace(roomID)
+	if rid == "" || n <= 0 {
+		return nil
+	}
+	if pg, ok := any(s.st).(pgRoomContextStore); ok {
+		cctx, cancel := context.WithTimeout(ctx, 2*time.Second)
+		defer cancel()
+		snap, err := pg.GetRoomContext(cctx, tenantID, rid, defaultRoomWindowMessages)
+		if err != nil || len(snap.Messages) == 0 {
+			return nil
+		}
+		turns := make([]rewrite.Turn, 0, len(snap.Messages)/2+1)
+		for i := 0; i < len(snap.Messages); i++ {
+			if snap.Messages[i].Role != "user" {
+				continue
+			}
+			t := rewrite.Turn{Question: snap.Messages[i].Text}
+			if i+1 < len(snap.Messages) && snap.Messages[i+1].Role == "assistant" {
+				t.Answer = snap.Messages[i+1].Text
+				i++
+			}
+			turns = append(turns, t)
+		}
+		if len(turns) > n {
+			return turns[len(turns)-n:]
+		}
+		return turns
+	}
+	turns, _ := s.roomContext.Recent(ctx, tenantID, "", rid, n)
+	return turns
 }
 
 func (s *server) canAccessRoom(pr contracts.Principal, roomID string) bool {

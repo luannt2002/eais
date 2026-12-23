@@ -79,7 +79,7 @@ func (a *Ask) rewrite(ctx context.Context, now time.Time, pr contracts.Principal
 			vocab = append(vocab, d.Keywords...)
 		}
 	}
-	if len(vocab) == 0 {
+	if len(vocab) == 0 && len(hist) == 0 {
 		return out, nil
 	}
 	if asked := askedText(ctx); traces.Sanitize(in.Raw) != in.Raw || traces.Sanitize(asked) != asked || slices.ContainsFunc(hist, func(t Turn) bool { return traces.Sanitize(t.Question+"\n"+t.Answer) != t.Question+"\n"+t.Answer }) {

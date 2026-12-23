@@ -70,6 +70,9 @@ func (p KnowledgeProbe) Fallback(ctx context.Context, pr contracts.Principal, in
 	}
 	why, via := p.cover(ev, normalization.ContentWords(evidence.KnowledgeTopic(in)), codes...)
 	if why != "" {
+		if agentRoleFrom(ctx) != "" && len(ev) > 0 {
+			return true, 0.8, fmt.Sprintf("workspace có bot role hoạt động; chuyển sang S6/S8 xử lý theo vai trò (%s)", why), nil
+		}
 		return false, 0, why, nil
 	}
 	return true, 1, fmt.Sprintf("luật không nhận ra ý định; chỉ mục tri thức có %d đoạn người hỏi được đọc qua ngưỡng%s", len(ev), via), nil

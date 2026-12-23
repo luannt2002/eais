@@ -92,6 +92,9 @@ type AgentHarnessConfig struct {
 	ToolGuidance       []string `json:"tool_guidance,omitempty"`
 	EnabledSkills      []string `json:"enabled_skills,omitempty"`
 	MaxPromptChars     int      `json:"max_prompt_chars,omitempty"`
+	PIIMaskMode        string   `json:"pii_mask_mode,omitempty"`
+	OutOfScopeMessage  string   `json:"out_of_scope_message,omitempty"`
+	NoKnowledgeMessage string   `json:"no_knowledge_message,omitempty"`
 }
 
 type AgentRow struct {

@@ -121,6 +121,6 @@ func (s *server) askStream(w http.ResponseWriter, r *http.Request, pr contracts.
 		"stream":    true,
 	}, time.Now().UTC())
 	s.metrics.Record(tenantKey, string(out.Response.Outcome), time.Since(start), out.Response.Outcome == contracts.OutcomeSystemFailure)
-	s.recordRoomTurn(r.Context(), pr.TenantID, req.ConversationID, safeQuestion, out.Response.Answer, out.Response.TraceID)
+	s.recordRoomTurnForPrincipal(r.Context(), pr, req.ConversationID, req.Text, safeQuestion, out.Response.Answer, out.Response.TraceID)
 	writeSSE(w, flusher, "result", out.Response)
 }

@@ -2,6 +2,7 @@ package pipeline
 
 import (
 	"context"
+	"strings"
 	"time"
 
 	"github.com/luannt2002/eais/core/contracts"
@@ -49,20 +50,38 @@ func (a *Ask) answerKnowledge(ctx context.Context, tr *traces.Trace, now time.Ti
 		prefix = "tri thức: "
 	}
 
-	ev, handled, err := a.retrieveKnowledgeEvidence(ctx, tr, pr, query, now, asOf, mark, hybrid, prefix, resp, why)
+	var recentTurns []Turn
+	if conv, _ := ctx.Value(conversationKey{}).(string); conv != "" {
+		recentTurns, _ = a.recentHistory(ctx, pr, conv)
+		if len(recentTurns) == 0 {
+			recentTurns = roomHistoryFrom(ctx)
+		}
+	}
+	searchQuery := query
+	if len(recentTurns) > 0 {
+		enriched := enrichRetrievalQueryWithHistory(query.Raw, recentTurns, a.scrubText)
+		if enriched != query.Raw {
+			searchQuery.Raw = enriched
+		}
+	}
+	ev, handled, err := a.retrieveKnowledgeEvidence(ctx, tr, pr, searchQuery, now, asOf, mark, hybrid, prefix, resp, why)
 	if err != nil || handled {
 		return err
 	}
-	if len(ev) == 0 && !expert {
+	agentRole := agentRoleFrom(ctx)
+	if len(ev) == 0 && !expert && agentRole == "" {
 		a.noteNoEvidence(why, prefix)
 		fail("no_knowledge", contracts.OutcomeInsufficientEvidence, nil)
 		return nil
 	}
 
 	ev, ok := a.filterKnowledgeEvidence(in, ev, now, hybrid, expert, prefix, why)
-	if !ok {
+	if !ok && agentRole == "" {
 		fail("no_knowledge", contracts.OutcomeInsufficientEvidence, nil)
 		return nil
+	}
+	if !ok {
+		ev = nil
 	}
 	a.recordBriefResultRefs(ctx, pr, ev)
 
@@ -79,13 +98,24 @@ func (a *Ask) answerKnowledge(ctx context.Context, tr *traces.Trace, now time.Ti
 				p.Version, p.EffectiveFrom)
 		}
 	}
+	if agentRole != "" {
+		if role == "" {
+			role = agentRole
+		} else {
+			role = role + "\n\n" + agentRole
+		}
+	}
+	histText := formatRecentHistory(recentTurns, a.scrubText)
+	catalogText := workspaceCatalogFrom(ctx)
 	genQuestion := in.Raw
+	var fullScrub func(string) (string, bool)
 	if a.Deps.DLP != nil {
-		if scrubbed, changed := a.Deps.DLP.Scrub(genQuestion); changed {
-			genQuestion = scrubbed
-			if !a.noWhy {
-				why.Generate.Reason("%sche PII đầu vào trước khi gọi model sinh câu", prefix)
-			}
+		fullScrub = a.Deps.DLP.Scrub
+	}
+	if scrubbed, changed := ApplyBotPIIMask(ctx, genQuestion, fullScrub); changed {
+		genQuestion = scrubbed
+		if !a.noWhy {
+			why.Generate.Reason("%sche PII đầu vào trước khi gọi model sinh câu (mode=%s)", prefix, NormalizePIIMaskMode(piiMaskModeFrom(ctx)))
 		}
 	}
 	genQuestion = rolemask.Mask(genQuestion, false)
@@ -95,7 +125,8 @@ func (a *Ask) answerKnowledge(ctx context.Context, tr *traces.Trace, now time.Ti
 	}
 	genReq := models.Request{
 		Question: genQuestion, Evidence: llmEv, Hybrid: hybrid, Secret: secret, Expert: expert,
-		Role: role, Temperature: a.RT.Meta.Temperature, MaxTokens: a.RT.Meta.MaxTokens,
+		Role: role, History: histText, Catalog: catalogText,
+		Temperature: a.RT.Meta.Temperature, MaxTokens: a.RT.Meta.MaxTokens,
 	}
 	draft, err := traces.Measure(tr, "generate", func() (contracts.Draft, error) {
 		return a.Deps.Model.Generate(ctx, genReq)
@@ -132,6 +163,42 @@ func (a *Ask) answerKnowledge(ctx context.Context, tr *traces.Trace, now time.Ti
 		a.noteModelDraft(ctx, why, prefix, draft.Model, draft.Text)
 	}
 
+	if draft.Action == contracts.DraftActionClarify || draft.Action == contracts.DraftActionHandoff {
+		if leaks := a.checkOutputPromptLeak(draft.Text, false); len(leaks) > 0 {
+			why.Context.Reject("%sbản nháp %s bị chặn do lộ thông tin bảo mật", prefix, draft.Action)
+			fail("fallback_unverified", contracts.OutcomeSystemFailure, leaks)
+			return nil
+		}
+		if scrubbed, changed := ApplyBotPIIMask(ctx, draft.Text, fullScrub); changed {
+			draft.Text = scrubbed
+		}
+		why.Validate.Reason("%sS8 chọn hành động %s theo vai trò bot (đã qua kiểm DLP/rò rỉ)", prefix, draft.Action)
+		resp.Answer = draft.Text
+		if len(draft.QuickReplies) > 0 {
+			qrs := make([]string, 0, len(draft.QuickReplies))
+			for _, qr := range draft.QuickReplies {
+				if scrubbed, changed := ApplyBotPIIMask(ctx, qr, fullScrub); changed {
+					qr = scrubbed
+				}
+				if qr = strings.TrimSpace(qr); qr != "" {
+					qrs = append(qrs, qr)
+				}
+			}
+			resp.QuickReplies = qrs
+		}
+		if draft.Action == contracts.DraftActionClarify {
+			resp.Outcome = contracts.OutcomeClarificationRequired
+		} else {
+			resp.Outcome = contracts.OutcomeResolved
+		}
+		resp.Verdict = contracts.Verdict{Pass: true, Action: contracts.ActionAccept}
+		return nil
+	}
+	if len(ev) == 0 && !expert {
+		fail("no_knowledge", contracts.OutcomeInsufficientEvidence, nil)
+		return nil
+	}
+
 	violations := a.validateKnowledgeDraft(ctx, tr, now, draft, ev, typedDraft, prefix, why)
 	if len(violations) > 0 && draft.FastTier {
 		if !a.noWhy {
@@ -156,7 +223,10 @@ func (a *Ask) answerKnowledge(ctx context.Context, tr *traces.Trace, now time.Ti
 		}
 	}
 	if len(violations) > 0 {
-		if ext, ok := a.tryExtractiveFallback(ctx, why, prefix, genQuestion, draft, ev, violations); ok {
+		if rep, ok := a.tryGroundedSelfRepair(ctx, tr, now, why, prefix, genReq, draft, ev, typedDraft, violations); ok {
+			draft = rep
+			typedDraft = false
+		} else if ext, ok := a.tryExtractiveFallback(ctx, why, prefix, genQuestion, draft, ev, violations); ok {
 			draft = ext
 			typedDraft = false
 		} else {

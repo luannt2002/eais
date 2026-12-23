@@ -5,6 +5,8 @@ import (
 	"unicode/utf8"
 )
 
+const minParagraphRunes = 240
+
 func coalesceTinyParagraphs(in []Item) []Item {
 	if len(in) <= 10 {
 		return in
@@ -12,17 +14,17 @@ func coalesceTinyParagraphs(in []Item) []Item {
 	out := make([]Item, 0, len(in))
 	for i := 0; i < len(in); i++ {
 		cur := in[i]
-		if cur.Table || cur.Tail != "" || utf8.RuneCountInString(cur.Text) >= 35 {
+		if cur.Table || cur.Tail != "" || utf8.RuneCountInString(cur.Text) >= minParagraphRunes {
 			out = append(out, cur)
 			continue
 		}
-		if i+1 < len(in) && !in[i+1].Table && in[i+1].Path == cur.Path &&
+		if i+1 < len(in) && !in[i+1].Table && in[i+1].Tail == "" && in[i+1].Path == cur.Path &&
 			utf8.RuneCountInString(cur.Text)+1+utf8.RuneCountInString(in[i+1].Text) <= MaxGroup {
 			in[i+1].Text = cur.Text + "\n" + in[i+1].Text
 			in[i+1].Seq = cur.Seq
 			continue
 		}
-		if len(out) > 0 && !out[len(out)-1].Table && out[len(out)-1].Path == cur.Path &&
+		if len(out) > 0 && !out[len(out)-1].Table && out[len(out)-1].Tail == "" && out[len(out)-1].Path == cur.Path &&
 			utf8.RuneCountInString(out[len(out)-1].Text)+1+utf8.RuneCountInString(cur.Text) <= MaxGroup {
 			out[len(out)-1].Text += "\n" + cur.Text
 			continue

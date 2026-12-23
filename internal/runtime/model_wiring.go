@@ -3,8 +3,6 @@ package runtime
 import (
 	"context"
 	"log/slog"
-	"os"
-	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -35,9 +33,10 @@ type MeteredModel struct {
 type usageKey struct{}
 
 type UsageAcc struct {
-	mu     sync.Mutex
-	calls  int
-	tokens contracts.Usage
+	mu          sync.Mutex
+	calls       int
+	actualModel string
+	tokens      contracts.Usage
 }
 
 func WithUsage(ctx context.Context) (context.Context, *UsageAcc) {
@@ -48,7 +47,7 @@ func WithUsage(ctx context.Context) (context.Context, *UsageAcc) {
 func (m *MeteredModel) Generate(ctx context.Context, req models.Request) (contracts.Draft, error) {
 	d, err := m.Inner.Generate(ctx, req)
 	if _, own := m.Inner.(AnswerFallback); !own {
-		countUsage(ctx, d.Usage)
+		countModelUsage(ctx, d.Model, d.Usage)
 	}
 	return d, err
 }
@@ -78,9 +77,16 @@ func (m *MeteredAudio) Transcribe(ctx context.Context, att contracts.Attachment)
 }
 
 func countUsage(ctx context.Context, u contracts.Usage) {
+	countModelUsage(ctx, "", u)
+}
+
+func countModelUsage(ctx context.Context, modelName string, u contracts.Usage) {
 	if acc, ok := ctx.Value(usageKey{}).(*UsageAcc); ok {
 		acc.mu.Lock()
 		acc.calls++
+		if m := strings.TrimSpace(modelName); m != "" && !strings.HasPrefix(m, "extractive") {
+			acc.actualModel = m
+		}
 		acc.tokens.InputTokens += u.InputTokens
 		acc.tokens.OutputTokens += u.OutputTokens
 		acc.tokens.CacheRead += u.CacheRead
@@ -98,19 +104,11 @@ func BuildResilientAnswerer(backends ...models.ProviderBackend) models.Gateway {
 	if len(backends) == 1 {
 		return backends[0].Gateway
 	}
-	failover := &models.FailoverGateway{
+	return &models.FailoverGateway{
 		Backends: backends,
 		Breaker:  models.NewProviderCircuitBreaker(60 * time.Second),
 		Router:   models.NewAdaptiveLatencyRouter(nil, 0.25),
 	}
-	if ms, err := strconv.Atoi(os.Getenv("EAIS_HEDGE_DELAY_MS")); err == nil && ms > 0 && len(backends) >= 2 {
-		return &models.HedgedGateway{
-			Primary:    failover,
-			Backup:     backends[1].Gateway,
-			HedgeDelay: time.Duration(ms) * time.Millisecond,
-		}
-	}
-	return failover
 }
 
 type AnswerFallback struct {
@@ -148,7 +146,7 @@ func (f AnswerFallback) Generate(ctx context.Context, req models.Request) (contr
 		mctx, cancel := context.WithTimeout(ctx, budget)
 		d, err := f.Model.Generate(mctx, req)
 		cancel()
-		countUsage(ctx, d.Usage)
+		countModelUsage(ctx, d.Model, d.Usage)
 		if err != nil {
 			fault, msg := traces.SanitizeError(err)
 			if fault == contracts.FaultCode {
@@ -166,6 +164,9 @@ func (f AnswerFallback) Generate(ctx context.Context, req models.Request) (contr
 		}
 		if req.RawPrompt && err == nil && strings.TrimSpace(d.Text) != "" {
 			return d, nil
+		}
+		if err == nil && isUnboundNegativeRefusal(d) {
+			return contracts.Draft{Model: d.Model, Usage: d.Usage, Refused: true}, nil
 		}
 		if reason = f.unusable(d, err, req.Evidence); reason == "" {
 			return d, nil
@@ -186,6 +187,42 @@ func evidenceHasSecret(ev []contracts.Evidence) bool {
 	return false
 }
 
+var negativeAbsenceCues = []string{
+	"không có thông tin",
+	"không có dữ liệu",
+	"không tìm thấy",
+	"không đề cập",
+	"không có trong tài liệu",
+	"không được đề cập",
+	"không nằm trong",
+	"không cung cấp",
+	"không có dịch vụ",
+	"không có sản phẩm",
+	"tài liệu không",
+	"bằng chứng không",
+	"no information",
+	"not mentioned",
+	"does not mention",
+	"not found in",
+	"no data",
+}
+
+func isUnboundNegativeRefusal(d contracts.Draft) bool {
+	if d.Refused || strings.TrimSpace(d.Text) == "" {
+		return false
+	}
+	if len(d.Claims) != 1 || len(d.Claims[0].EvidenceIDs) != 0 {
+		return false
+	}
+	lower := strings.ToLower(strings.TrimSpace(d.Text))
+	for _, cue := range negativeAbsenceCues {
+		if strings.Contains(lower, cue) {
+			return true
+		}
+	}
+	return false
+}
+
 func (f AnswerFallback) unusable(d contracts.Draft, err error, ev []contracts.Evidence) string {
 	if err != nil {
 		fault, msg := traces.SanitizeError(err)
@@ -193,6 +230,12 @@ func (f AnswerFallback) unusable(d contracts.Draft, err error, ev []contracts.Ev
 			f.Log.Warn("model sinh câu lỗi tạm thời: lượt này trích nguyên văn", "fault", fault, "lỗi", msg)
 		}
 		return "model lỗi " + fault
+	}
+	if d.Action == contracts.DraftActionClarify || d.Action == contracts.DraftActionHandoff {
+		if strings.TrimSpace(d.Text) == "" {
+			return "bản nháp " + d.Action + " rỗng"
+		}
+		return ""
 	}
 	if v := validation.Bound(d, ev); !d.Refused && len(v) > 0 {
 		if f.Log != nil {
@@ -216,5 +259,9 @@ func (m MeteredRewriter) Rewrite(ctx context.Context, req pipeline.RewriteReques
 func (a *UsageAcc) Record(traceID, model string) pgstore.UsageRecord {
 	a.mu.Lock()
 	defer a.mu.Unlock()
-	return pgstore.UsageRecord{TraceID: traceID, Model: model, Calls: a.calls, Tokens: a.tokens}
+	m := model
+	if a.actualModel != "" {
+		m = a.actualModel
+	}
+	return pgstore.UsageRecord{TraceID: traceID, Model: m, Calls: a.calls, Tokens: a.tokens}
 }

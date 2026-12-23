@@ -109,7 +109,7 @@ func Load(getenv func(string) string) (Config, error) {
 	if err = loadRateLimit(getenv, &cfg.RateLimit); err != nil {
 		return cfg, err
 	}
-	if err = loadFeatures(getenv, &cfg.Features); err != nil {
+	if err = loadFeatures(getenv, cfg.IsProd(), &cfg.Features); err != nil {
 		return cfg, err
 	}
 	cfg.Secrets = SecretConfig{
@@ -206,7 +206,7 @@ func loadRateLimit(getenv func(string) string, r *RateLimitConfig) error {
 	return nil
 }
 
-func loadFeatures(getenv func(string) string, f *FeatureConfig) error {
+func loadFeatures(getenv func(string) string, isProd bool, f *FeatureConfig) error {
 	var err error
 	if f.EnableWorkingBrief, err = ParseBool(getenv, "EAIS_ENABLE_WORKING_BRIEF", false); err != nil {
 		return err
@@ -229,7 +229,7 @@ func loadFeatures(getenv func(string) string, f *FeatureConfig) error {
 	if f.EnabledPlugins, err = ParsePluginList(getenv, "EAIS_ENABLE_PLUGINS", []string{PluginReconcile, PluginDiscrepancy}); err != nil {
 		return err
 	}
-	if f.EnableEvalAPI, err = ParseBool(getenv, "EAIS_ENABLE_EVAL_API", true); err != nil {
+	if f.EnableEvalAPI, err = ParseBool(getenv, "EAIS_ENABLE_EVAL_API", !isProd); err != nil {
 		return err
 	}
 	if f.MultiPod, err = ParseBool(getenv, "EAIS_MULTI_POD", false); err != nil {
@@ -238,7 +238,7 @@ func loadFeatures(getenv func(string) string, f *FeatureConfig) error {
 	if f.RequirePdftotext, err = ParseBool(getenv, "EAIS_REQUIRE_PDFTOTEXT", false); err != nil {
 		return err
 	}
-	if f.QuotaFailClosed, err = ParseBool(getenv, "EAIS_QUOTA_FAIL_CLOSED", false); err != nil {
+	if f.QuotaFailClosed, err = ParseBool(getenv, "EAIS_QUOTA_FAIL_CLOSED", isProd); err != nil {
 		return err
 	}
 	return nil

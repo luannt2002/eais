@@ -3,6 +3,7 @@ package pipeline
 import (
 	"context"
 	"strings"
+	"time"
 	"unicode/utf8"
 
 	"github.com/luannt2002/eais/core/contracts"
@@ -59,6 +60,42 @@ func isFidelityOnlyViolations(violations []contracts.Violation) bool {
 		}
 	}
 	return true
+}
+
+func (a *Ask) tryGroundedSelfRepair(
+	ctx context.Context,
+	tr *traces.Trace,
+	now time.Time,
+	why *traces.Why,
+	prefix string,
+	genReq models.Request,
+	draft contracts.Draft,
+	ev []contracts.Evidence,
+	typedDraft bool,
+	violations []contracts.Violation,
+) (contracts.Draft, bool) {
+	if !a.GroundedFallback || draft.Verbatim || typedDraft || len(ev) == 0 || !isFidelityOnlyViolations(violations) {
+		return contracts.Draft{}, false
+	}
+	if draft.Action == contracts.DraftActionClarify || draft.Action == contracts.DraftActionHandoff {
+		return contracts.Draft{}, false
+	}
+	repairReq := genReq
+	repairReq.Question = genReq.Question + "\n\n[Yêu cầu sửa lỗi S9]: Bản nháp trước chứa con số không xuất hiện nguyên văn trong bằng chứng. Hãy viết lại câu trả lời tự nhiên bằng tiếng Việt, CHỈ nêu các con số xuất hiện trực tiếp trong bằng chứng và tuyệt đối không tự cộng trừ để tạo ra con số mới."
+	repaired, err := traces.Measure(tr, "generate_repair", func() (contracts.Draft, error) {
+		return a.Deps.Model.Generate(ctx, repairReq)
+	})
+	if err != nil || repaired.Refused || repaired.Verbatim || strings.TrimSpace(repaired.Text) == "" {
+		return contracts.Draft{}, false
+	}
+	if repaired.Action == contracts.DraftActionClarify || repaired.Action == contracts.DraftActionHandoff {
+		return contracts.Draft{}, false
+	}
+	if len(a.validateKnowledgeDraft(ctx, tr, now, repaired, ev, false, prefix, why)) > 0 {
+		return contracts.Draft{}, false
+	}
+	why.Validate.Reason("%sS9 tự sửa thành công sau 1 vòng (giữ câu trả lời tự nhiên, 0 lệch số liệu)", prefix)
+	return repaired, true
 }
 
 func (a *Ask) tryExtractiveFallback(

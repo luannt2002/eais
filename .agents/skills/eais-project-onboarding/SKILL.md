@@ -14,11 +14,12 @@ description: End-to-end onboarding harness, system prompt, and configuration pro
    - `tabular_quarantine` → Strict `*big.Rat` money/reconcile CSV/XLSX via `sources.yaml` + `POST /v1/ingest` (never mix with `/v1/ingest/upload`).
    - `hybrid` → Explicit routing between RAG and DB.
 2. **Audit 6 Core Defaults:** Check `timezone`/`dlp_profile`, default `director` role, `WorkingBrief` slots (`time_range`, `amount_vnd`), `VND` fallback vs `units.json`, `extra.quota` + `EAIS_QUOTA_FAIL_CLOSED=true`, and language. *(Load `.agents/skills/eais-project-onboarding/references/onboarding-templates.md` §1 for exact file pointers & overrides.)*
-3. **Draft System Prompt (`c1` Soft Layer Only):** Write 5 blocks (`Identity & Scope`, `Groundedness & Refusal`, `Domain Glossary`, `Answer & Citation Format`, `Clarification Protocol`) — never put RBAC/security rules in prose. *(Template in `references/onboarding-templates.md` §2.)*
+3. **Draft System Prompt (`c1` Soft Layer Only — Progressive Disclosure):** Keep always-on `system_prompt` thin (`<= 1,400 chars / ~350 tok`) with 5 blocks (`Identity & Tone`, `Hard Business Gates`, `Layer-2 Knowledge Index`, `Grounded S9 Rules`, `Handoff Trigger`) — move all price tables, scripts, FAQs, peak dates, and RBAC/security rules out of prompt into Layer-0 EAIS code or Layer-2 Workspace RAG docs. *(Master template + 6 industry blueprints in `references/progressive-prompt-playbook.md` & `references/onboarding-templates.md` §2.)*
 4. **Build `ConfigBundle` & Project Pack:** Copy `scripts/uat/project_pack.example.json` to `.uat/<project>_project_pack.json` (gitignored). Author 3–5 owner-approved `sql_templates` with Vietnamese accented + accent-free aliases and distinct distinguishing keywords (avoid ambiguous token overlap). Save draft (`PUT /v1/config/draft`) + `POST /v1/config/lint`.
 5. **Owner Interview (`Q1–Q11`):** Resolve all blockers before publish. *(Full Q1–Q11 table in `references/onboarding-templates.md` §3.)*
 6. **Pre-Handoff Verification Gate:**
    ```bash
+   python3 scripts/uat/prompt_harness_lint.py --file <bot_system_prompt.txt>
    python3 scripts/uat/project_pack_lint.py --pack .uat/<project>_project_pack.json
    python3 scripts/uat/project_agent_uat.py --pack .uat/<project>_project_pack.json
    ```

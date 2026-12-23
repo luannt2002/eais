@@ -3,10 +3,11 @@ package contracts
 import "strings"
 
 type Usage struct {
-	InputTokens  int `json:"input_tokens"`
-	OutputTokens int `json:"output_tokens"`
-	CacheRead    int `json:"cache_read"`
-	CacheWrite   int `json:"cache_write"`
+	InputTokens  int    `json:"input_tokens"`
+	OutputTokens int    `json:"output_tokens"`
+	CacheRead    int    `json:"cache_read"`
+	CacheWrite   int    `json:"cache_write"`
+	UsageSource  string `json:"usage_source,omitempty"`
 }
 
 type ClaimKind string
@@ -42,15 +43,24 @@ type Claim struct {
 	Kind        ClaimKind `json:"kind,omitempty"`
 }
 
+const (
+	DraftActionAnswer  = "answer"
+	DraftActionClarify = "clarify"
+	DraftActionHandoff = "handoff"
+	DraftActionRefuse  = "refuse"
+)
+
 type Draft struct {
-	Text         string  `json:"text"`
-	Claims       []Claim `json:"claims,omitempty"`
-	Model        string  `json:"model,omitempty"`
-	Usage        Usage   `json:"usage"`
-	FromTemplate bool    `json:"from_template"`
-	Refused      bool    `json:"refused,omitempty"`
-	Verbatim     bool    `json:"verbatim,omitempty"`
-	FastTier     bool    `json:"fast_tier,omitempty"`
+	Text         string   `json:"text"`
+	Claims       []Claim  `json:"claims,omitempty"`
+	Model        string   `json:"model,omitempty"`
+	Usage        Usage    `json:"usage"`
+	FromTemplate bool     `json:"from_template"`
+	Refused      bool     `json:"refused,omitempty"`
+	Verbatim     bool     `json:"verbatim,omitempty"`
+	FastTier     bool     `json:"fast_tier,omitempty"`
+	Action       string   `json:"action,omitempty"`
+	QuickReplies []string `json:"quick_replies,omitempty"`
 }
 
 type Severity string
@@ -129,6 +139,7 @@ type AskResponse struct {
 	Citations     []Citation          `json:"citations,omitempty"`
 	Conflicts     []Conflict          `json:"conflicts,omitempty"`
 	Clarification *Clarification      `json:"clarification,omitempty"`
+	QuickReplies  []string            `json:"quick_replies,omitempty"`
 	Observations  []MediaObservation  `json:"observations,omitempty"`
 	Artifacts     []GeneratedArtifact `json:"artifacts,omitempty"`
 	Verdict       Verdict             `json:"verdict"`
