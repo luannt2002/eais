@@ -90,12 +90,15 @@ start_stack() {
     sleep 0.5
   done
 
-  echo "==> Starting Web Console on http://$LAN_IP:$UI_PORT (SSO OIDC/PKCE -> http://$LAN_IP:$SSO_PORT) ..."
+  AUTO_TOKEN="$(mint_token 2>/dev/null || true)"
+  echo "==> Starting Web Console on http://$LAN_IP:$UI_PORT (auto dev session -> $TENANT) ..."
   (
     cd "$ROOT_DIR/ui/web"
     VITE_PROXY_TARGET="http://$LAN_IP:$API_PORT" \
     VITE_SSO_PORTAL_URL="http://$LAN_IP:$SSO_PORT" \
     VITE_SSO_CLIENT_ID="eais-web" \
+    VITE_DEV_AUTO_TOKEN="$AUTO_TOKEN" \
+    VITE_DEV_AUTO_TENANT="$TENANT" \
     nohup bun run dev -- --host "$LAN_IP" --port "$UI_PORT" >"$LOG_DIR/ui.log" 2>&1 &
   )
   sleep 2

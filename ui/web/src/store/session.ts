@@ -305,7 +305,7 @@ const rawInitial = loadPersisted()
 const devAutoToken = import.meta.env.DEV ? String(import.meta.env.VITE_DEV_AUTO_TOKEN || '').trim() : ''
 const devAutoTenant = import.meta.env.DEV ? String(import.meta.env.VITE_DEV_AUTO_TENANT || '').trim() : ''
 const initial =
-  !rawInitial.token && devAutoToken
+  (!rawInitial.token || isTokenExpired(rawInitial.token)) && devAutoToken
     ? { ...rawInitial, token: devAutoToken, tenantHint: rawInitial.tenantHint || devAutoTenant }
     : rawInitial
 

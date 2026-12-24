@@ -78,6 +78,7 @@ type PathConfig struct {
 	FailureFlywheelPath string
 	JobsStatePath       string
 	BlockMonitorPath    string
+	TenantsDir          string
 }
 
 type Config struct {
@@ -121,6 +122,7 @@ func Load(getenv func(string) string) (Config, error) {
 		FailureFlywheelPath: ParseString(getenv, "EAIS_FAILURE_FLYWHEEL_PATH", ""),
 		JobsStatePath:       ParseString(getenv, "EAIS_JOBS_STATE_PATH", ""),
 		BlockMonitorPath:    ParseString(getenv, "EAIS_BLOCK_MONITOR_PATH", ""),
+		TenantsDir:          ParseString(getenv, "EAIS_TENANTS_DIR", ""),
 	}
 	if err = cfg.Validate(); err != nil {
 		return cfg, fmt.Errorf("config validation: %w", err)

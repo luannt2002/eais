@@ -63,3 +63,6 @@ ui/web/e2e/.auth/
 ui/web/e2e/.results/
 ui/web/test-results/
 .uat/
+
+# 4. Per-tenant runtime packs & templates (EAIS_TENANTS_DIR)
+tenants/

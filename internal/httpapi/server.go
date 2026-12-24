@@ -73,6 +73,7 @@ type runtimeState struct {
 	configLocks    *runtime.KeyedMutex
 	coalescer      *middleware.MessageCoalescer
 	features       config.FeatureConfig
+	tenantsDir     string
 	tenantLockMu   sync.Mutex
 	tenantIngestMu map[contracts.TenantID]*sync.Mutex
 }
@@ -181,6 +182,7 @@ func newServerWithConfig(a *runtime.App, principals map[string]contracts.Princip
 			configLocks:   runtime.NewKeyedMutex(),
 			coalescer:     coalescer,
 			features:      cfg.Features,
+			tenantsDir:    cfg.Paths.TenantsDir,
 		},
 		cacheState: cacheState{
 			answerCache: newVerifiedAnswerCache(1024),

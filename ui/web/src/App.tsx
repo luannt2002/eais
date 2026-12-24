@@ -20,6 +20,7 @@ const AnalyticsPage = lazy(() =>
   import('./pages/AnalyticsPage').then((m) => ({ default: m.AnalyticsPage })),
 )
 const AccessPage = lazy(() => import('./pages/AccessPage').then((m) => ({ default: m.AccessPage })))
+const SheetOpsPage = lazy(() => import('./pages/SheetOpsPage').then((m) => ({ default: m.SheetOpsPage })))
 const AuthCallbackPage = lazy(() =>
   import('./pages/AuthCallbackPage').then((m) => ({ default: m.AuthCallbackPage })),
 )
@@ -125,6 +126,7 @@ export function App() {
               <Route path="/workspaces/:workspaceId" element={<WorkspaceDetailPage />} />
               <Route path="/workspaces/:workspaceId/bots/:botId" element={<WorkspaceDetailPage />} />
               <Route path="/governance" element={<GovernancePage />} />
+              <Route path="/sheetops" element={<SheetOpsPage />} />
               <Route path="/analytics" element={<AnalyticsPage />} />
               <Route path="/access" element={<AccessPage />} />
             </Route>
