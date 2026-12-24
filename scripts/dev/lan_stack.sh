@@ -90,8 +90,11 @@ start_stack() {
     sleep 0.5
   done
 
-  AUTO_TOKEN="$(mint_token 2>/dev/null || true)"
-  echo "==> Starting Web Console on http://$LAN_IP:$UI_PORT (auto dev session -> $TENANT) ..."
+  AUTO_TOKEN=""
+  if [[ "${EAIS_DEV_AUTO_LOGIN:-false}" == "true" ]]; then
+    AUTO_TOKEN="$(mint_token 2>/dev/null || true)"
+  fi
+  echo "==> Starting Web Console on http://$LAN_IP:$UI_PORT (SSO login enabled) ..."
   (
     cd "$ROOT_DIR/ui/web"
     VITE_PROXY_TARGET="http://$LAN_IP:$API_PORT" \

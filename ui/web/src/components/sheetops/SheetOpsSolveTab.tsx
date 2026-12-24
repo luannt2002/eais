@@ -458,6 +458,7 @@ export function SheetOpsSolveTab({ cfg, tenantCfg, docxTemplates }: SheetOpsSolv
                       <thead className="bg-surface-muted text-ink-muted border-b border-line sticky top-0">
                         <tr>
                           <th className="px-3 py-2">Hạng mục</th>
+                          <th className="px-3 py-2 text-right">Trước</th>
                           <th className="px-3 py-2 text-right">Sau</th>
                           <th className="px-3 py-2 text-right">Chênh</th>
                         </tr>
@@ -466,6 +467,7 @@ export function SheetOpsSolveTab({ cfg, tenantCfg, docxTemplates }: SheetOpsSolv
                         {solveResp.result.diff_rows.map((r) => (
                           <tr key={r.id}>
                             <td className="px-3 py-2 font-medium">{r.name} {r.locked && <span className="text-accent">(Khóa)</span>}</td>
+                            <td className="px-3 py-2 font-mono tabular-nums text-right text-ink-muted">{fmtNumber(r.before)}</td>
                             <td className="px-3 py-2 font-mono tabular-nums text-right font-semibold">{fmtNumber(r.after)}</td>
                             <td className={`px-3 py-2 font-mono tabular-nums text-right ${r.delta < 0 ? 'text-danger' : r.delta > 0 ? 'text-ok' : 'text-ink-subtle'}`}>
                               {r.delta > 0 ? '+' : ''}{fmtNumber(r.delta)}

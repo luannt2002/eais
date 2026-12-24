@@ -35,7 +35,7 @@ export function SheetOpsPlaybookTab({ cfg, harness, onRefresh }: SheetOpsPlayboo
     try {
       await putSheetOpsAssetJSON(cfg, 'harness', 'default', draft)
       onRefresh()
-      setOkMsg('Đã lưu bộ Vai trò, Skill, Lệnh tắt & Lịch hạn vào PostgreSQL.')
+      setOkMsg('Đã lưu bộ Vai trò, Skill, Lệnh tắt và Lịch hạn thành công.')
     } catch (e) {
       setErrMsg(e instanceof Error ? e.message : 'Không thể lưu Harness Playbook')
     } finally {
@@ -45,9 +45,9 @@ export function SheetOpsPlaybookTab({ cfg, harness, onRefresh }: SheetOpsPlayboo
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-card border border-line bg-surface px-4 py-3">
         <div className="text-xs text-ink-muted">
-          Định nghĩa hoàn toàn bằng dữ liệu trong PostgreSQL (<strong>{roles.length}</strong> vai trò ·{' '}
+          Cấu hình quy trình nghiệp vụ của đơn vị (<strong>{roles.length}</strong> vai trò ·{' '}
           <strong>{skills.length}</strong> skill · <strong>{intents.length}</strong> lệnh tắt ·{' '}
           <strong>{deadlines.length}</strong> lịch hạn · <strong>{legalRefs.length}</strong> nhóm pháp lý).
         </div>
@@ -87,38 +87,41 @@ export function SheetOpsPlaybookTab({ cfg, harness, onRefresh }: SheetOpsPlayboo
                 <p className="text-xs text-ink-subtle py-6 text-center">Chưa khai báo lệnh tắt nào.</p>
               ) : (
                 intents.map((it, idx) => (
-                  <div key={idx} className="grid grid-cols-12 gap-2 items-center p-2 rounded-control border border-line bg-surface-muted/20 text-xs">
-                    <input
-                      value={it.phrase}
-                      onChange={(e) =>
-                        setDraft({ ...draft, intent_routes: intents.map((x, i) => (i === idx ? { ...x, phrase: e.target.value } : x)) })
-                      }
-                      placeholder="Câu chỉ đạo ngắn..."
-                      className="col-span-4 rounded border border-line bg-surface px-2 py-1 text-ink font-medium"
-                    />
-                    <input
-                      value={it.skill_id}
-                      onChange={(e) =>
-                        setDraft({ ...draft, intent_routes: intents.map((x, i) => (i === idx ? { ...x, skill_id: e.target.value } : x)) })
-                      }
-                      placeholder="SKILL-ID"
-                      className="col-span-2 rounded border border-line bg-surface px-2 py-1 font-mono"
-                    />
+                  <div key={idx} className="p-2.5 rounded-control border border-line bg-surface-muted/20 space-y-2 text-xs">
+                    <div className="flex items-center gap-2">
+                      <input
+                        value={it.phrase}
+                        onChange={(e) =>
+                          setDraft({ ...draft, intent_routes: intents.map((x, i) => (i === idx ? { ...x, phrase: e.target.value } : x)) })
+                        }
+                        placeholder="Câu chỉ đạo ngắn..."
+                        className="flex-1 rounded border border-line bg-surface px-2.5 py-1.5 text-ink font-medium"
+                      />
+                      <input
+                        value={it.skill_id}
+                        onChange={(e) =>
+                          setDraft({ ...draft, intent_routes: intents.map((x, i) => (i === idx ? { ...x, skill_id: e.target.value } : x)) })
+                        }
+                        placeholder="SKILL-ID"
+                        className="w-28 rounded border border-line bg-surface px-2 py-1.5 font-mono text-center"
+                      />
+                      <button
+                        type="button"
+                        title="Xóa lệnh"
+                        onClick={() => setDraft({ ...draft, intent_routes: intents.filter((_, i) => i !== idx) })}
+                        className="p-1 text-ink-subtle hover:text-danger"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                     <input
                       value={it.action_summary ?? ''}
                       onChange={(e) =>
                         setDraft({ ...draft, intent_routes: intents.map((x, i) => (i === idx ? { ...x, action_summary: e.target.value } : x)) })
                       }
                       placeholder="Hành động Harness..."
-                      className="col-span-5 rounded border border-line bg-surface px-2 py-1 text-ink-muted"
+                      className="w-full rounded border border-line bg-surface px-2.5 py-1.5 text-ink-muted"
                     />
-                    <button
-                      type="button"
-                      onClick={() => setDraft({ ...draft, intent_routes: intents.filter((_, i) => i !== idx) })}
-                      className="col-span-1 text-ink-subtle hover:text-danger flex justify-center"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
                   </div>
                 ))
               )}

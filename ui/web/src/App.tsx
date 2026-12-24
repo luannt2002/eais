@@ -112,6 +112,52 @@ function RequireAuth() {
   return <AppShell />
 }
 
+function SmartHomeRedirect() {
+  const { baseUrl, token, tenantHint } = useSessionStore()
+  const meQuery = useQuery({
+    queryKey: ['auth-me', baseUrl, token, tenantHint],
+    queryFn: () => getAuthMe({ baseUrl, token, tenantHint }),
+    enabled: token.trim().length > 0,
+    retry: false,
+  })
+  if (meQuery.isLoading) return <PageFallback />
+  const me = meQuery.data
+  const fullScope = Boolean(me?.scope_all && !me?.delegated)
+  const caps = new Set(me?.capabilities ?? [])
+  const canWorkspaces =
+    fullScope ||
+    ['workspaces.manage', 'documents.manage', 'agents.manage', 'ask.knowledge', 'knowledge.read'].some((c) => caps.has(c))
+  if (canWorkspaces) return <Navigate to="/workspaces" replace />
+  if (caps.has('sheetops.use') || caps.has('sheetops.manage')) return <Navigate to="/sheetops" replace />
+  return <Navigate to="/workspaces" replace />
+}
+
+function ModuleRouteGuard({
+  anyCapabilities,
+  fallback,
+  children,
+}: {
+  anyCapabilities: string[]
+  fallback: string
+  children: React.ReactNode
+}) {
+  const { baseUrl, token, tenantHint } = useSessionStore()
+  const meQuery = useQuery({
+    queryKey: ['auth-me', baseUrl, token, tenantHint],
+    queryFn: () => getAuthMe({ baseUrl, token, tenantHint }),
+    enabled: token.trim().length > 0,
+    retry: false,
+  })
+  if (meQuery.isLoading) return <PageFallback />
+  const me = meQuery.data
+  if (!me) return <Navigate to="/login" replace />
+  const fullScope = Boolean(me.scope_all && !me.delegated)
+  const caps = new Set(me.capabilities ?? [])
+  const allowed = fullScope || anyCapabilities.some((c) => caps.has(c))
+  if (!allowed) return <Navigate to={fallback} replace />
+  return <>{children}</>
+}
+
 export function App() {
   return (
     <QueryClientProvider client={queryClient}>
@@ -121,14 +167,75 @@ export function App() {
             <Route path="/login" element={<LoginPage />} />
             <Route path="/auth/callback" element={<AuthCallbackPage />} />
             <Route element={<RequireAuth />}>
-              <Route path="/" element={<Navigate to="/workspaces" replace />} />
-              <Route path="/workspaces" element={<WorkspacesPage />} />
-              <Route path="/workspaces/:workspaceId" element={<WorkspaceDetailPage />} />
-              <Route path="/workspaces/:workspaceId/bots/:botId" element={<WorkspaceDetailPage />} />
-              <Route path="/governance" element={<GovernancePage />} />
-              <Route path="/sheetops" element={<SheetOpsPage />} />
-              <Route path="/analytics" element={<AnalyticsPage />} />
-              <Route path="/access" element={<AccessPage />} />
+              <Route path="/" element={<SmartHomeRedirect />} />
+              <Route
+                path="/workspaces"
+                element={
+                  <ModuleRouteGuard
+                    anyCapabilities={['workspaces.manage', 'documents.manage', 'agents.manage', 'ask.knowledge', 'knowledge.read']}
+                    fallback="/sheetops"
+                  >
+                    <WorkspacesPage />
+                  </ModuleRouteGuard>
+                }
+              />
+              <Route
+                path="/workspaces/:workspaceId"
+                element={
+                  <ModuleRouteGuard
+                    anyCapabilities={['workspaces.manage', 'documents.manage', 'agents.manage', 'ask.knowledge', 'knowledge.read']}
+                    fallback="/sheetops"
+                  >
+                    <WorkspaceDetailPage />
+                  </ModuleRouteGuard>
+                }
+              />
+              <Route
+                path="/workspaces/:workspaceId/bots/:botId"
+                element={
+                  <ModuleRouteGuard
+                    anyCapabilities={['workspaces.manage', 'documents.manage', 'agents.manage', 'ask.knowledge', 'knowledge.read']}
+                    fallback="/sheetops"
+                  >
+                    <WorkspaceDetailPage />
+                  </ModuleRouteGuard>
+                }
+              />
+              <Route
+                path="/governance"
+                element={
+                  <ModuleRouteGuard
+                    anyCapabilities={['approvals.decide', 'compliance.export', 'config.manage', 'metrics.read']}
+                    fallback="/"
+                  >
+                    <GovernancePage />
+                  </ModuleRouteGuard>
+                }
+              />
+              <Route
+                path="/sheetops"
+                element={
+                  <ModuleRouteGuard anyCapabilities={['sheetops.use', 'sheetops.manage']} fallback="/">
+                    <SheetOpsPage />
+                  </ModuleRouteGuard>
+                }
+              />
+              <Route
+                path="/analytics"
+                element={
+                  <ModuleRouteGuard anyCapabilities={['metrics.read', 'config.manage']} fallback="/">
+                    <AnalyticsPage />
+                  </ModuleRouteGuard>
+                }
+              />
+              <Route
+                path="/access"
+                element={
+                  <ModuleRouteGuard anyCapabilities={['members.manage', 'rbac.manage', 'keys.manage']} fallback="/">
+                    <AccessPage />
+                  </ModuleRouteGuard>
+                }
+              />
             </Route>
             <Route path="*" element={<Navigate to="/" replace />} />
           </Routes>

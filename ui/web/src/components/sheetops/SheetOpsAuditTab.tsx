@@ -24,6 +24,7 @@ import { Button } from '../ui/Button'
 import { InlineAlert } from '../ui/InlineAlert'
 import { SectionCard } from '../ui/SectionCard'
 import { StatCard } from '../ui/StatCard'
+import { copyToClipboard } from '../../lib/clipboard'
 
 interface SheetOpsAuditTabProps {
   cfg: ClientConfig
@@ -162,21 +163,22 @@ export function SheetOpsAuditTab({ cfg, tenantCfg }: SheetOpsAuditTabProps) {
                 </div>
                 <p className="text-[11px] text-ink-subtle">Chỉ đọc (Read-Only), không ghi đè bảng tính chung.</p>
                 {(tenantCfg?.reference_sources?.length ?? 0) > 0 && (
-                  <div className="pt-1.5 space-y-1">
-                    <div className="text-[11px] font-medium text-ink-muted">Nguồn đã ghim trong Hồ sơ:</div>
-                    <div className="flex flex-wrap gap-1.5">
+                  <div className="pt-1">
+                    <label className="block text-[11px] font-medium text-ink-muted mb-1">Chọn nhanh bảng tính đã ghim</label>
+                    <select
+                      value={tenantCfg?.reference_sources?.some((s) => s.url === primaryUrl) ? primaryUrl : ''}
+                      onChange={(e) => {
+                        if (e.target.value) setPrimaryUrl(e.target.value)
+                      }}
+                      className="w-full rounded-control border border-line bg-surface px-2.5 py-1.5 text-xs text-ink"
+                    >
+                      <option value="">-- Chọn từ {tenantCfg?.reference_sources?.length} nguồn đã lưu --</option>
                       {tenantCfg?.reference_sources?.filter((s) => s.url).map((s, idx) => (
-                        <button
-                          key={idx}
-                          type="button"
-                          onClick={() => setPrimaryUrl(s.url)}
-                          className="text-[11px] px-2 py-1 rounded border border-line bg-surface-muted/40 hover:border-accent hover:text-accent text-ink truncate max-w-full"
-                          title={s.url}
-                        >
-                          {s.name || 'Bảng tính ghim'}
-                        </button>
+                        <option key={idx} value={s.url}>
+                          {s.name || s.url}
+                        </option>
                       ))}
-                    </div>
+                    </select>
                   </div>
                 )}
               </div>
@@ -329,9 +331,12 @@ export function SheetOpsAuditTab({ cfg, tenantCfg }: SheetOpsAuditTabProps) {
                       variant="secondary"
                       size="sm"
                       onClick={() => {
-                        void navigator.clipboard.writeText(report.summary_text)
-                        setCopied(true)
-                        setTimeout(() => setCopied(false), 1800)
+                        void copyToClipboard(report.summary_text).then((ok) => {
+                          if (ok) {
+                            setCopied(true)
+                            setTimeout(() => setCopied(false), 1800)
+                          }
+                        })
                       }}
                     >
                       <Copy className="w-3.5 h-3.5" />

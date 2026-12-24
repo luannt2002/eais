@@ -349,46 +349,62 @@ export function SheetOpsRulesTab({ cfg, ruleProfiles, ruleLabels = {}, docxTempl
                   </Button>
                 </div>
                 {fkRules.length > 0 && (
-                  <div className="space-y-2">
+                  <div className="space-y-2.5">
                     {fkRules.map((fk, idx) => (
-                      <div key={idx} className="grid grid-cols-12 gap-2 items-center p-2 rounded-control border border-line bg-surface-muted/20 text-xs">
-                        <input
-                          value={fk.from_sheet}
-                          onChange={(e) => setRule({ ...rule, foreign_key_rules: fkRules.map((x, i) => (i === idx ? { ...x, from_sheet: e.target.value } : x)) })}
-                          placeholder="Sheet nguồn"
-                          className="col-span-2 rounded border border-line bg-surface px-2 py-1"
-                        />
-                        <input
-                          value={fk.from_header || fk.from_col || ''}
-                          onChange={(e) => setRule({ ...rule, foreign_key_rules: fkRules.map((x, i) => (i === idx ? { ...x, from_header: e.target.value } : x)) })}
-                          placeholder="Cột nguồn"
-                          className="col-span-3 rounded border border-line bg-surface px-2 py-1"
-                        />
-                        <input
-                          value={fk.to_sheet}
-                          onChange={(e) => setRule({ ...rule, foreign_key_rules: fkRules.map((x, i) => (i === idx ? { ...x, to_sheet: e.target.value } : x)) })}
-                          placeholder="Sheet đích"
-                          className="col-span-2 rounded border border-line bg-surface px-2 py-1"
-                        />
-                        <input
-                          value={fk.to_header || fk.to_col || ''}
-                          onChange={(e) => setRule({ ...rule, foreign_key_rules: fkRules.map((x, i) => (i === idx ? { ...x, to_header: e.target.value } : x)) })}
-                          placeholder="Cột đích"
-                          className="col-span-3 rounded border border-line bg-surface px-2 py-1"
-                        />
-                        <input
-                          type="number"
-                          value={fk.start_row}
-                          onChange={(e) => setRule({ ...rule, foreign_key_rules: fkRules.map((x, i) => (i === idx ? { ...x, start_row: Number(e.target.value) || 2 } : x)) })}
-                          className="col-span-1 rounded border border-line bg-surface px-1.5 py-1 text-center font-mono"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setRule({ ...rule, foreign_key_rules: fkRules.filter((_, i) => i !== idx) })}
-                          className="col-span-1 text-ink-subtle hover:text-danger flex justify-center"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                      <div key={idx} className="p-2.5 rounded-control border border-line bg-surface-muted/20 space-y-2 text-xs">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <div>
+                            <label className="block text-[11px] text-ink-subtle mb-0.5">Sheet nguồn</label>
+                            <input
+                              value={fk.from_sheet}
+                              onChange={(e) => setRule({ ...rule, foreign_key_rules: fkRules.map((x, i) => (i === idx ? { ...x, from_sheet: e.target.value } : x)) })}
+                              className="w-full rounded border border-line bg-surface px-2 py-1"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] text-ink-subtle mb-0.5">Cột nguồn</label>
+                            <input
+                              value={fk.from_header || fk.from_col || ''}
+                              onChange={(e) => setRule({ ...rule, foreign_key_rules: fkRules.map((x, i) => (i === idx ? { ...x, from_header: e.target.value } : x)) })}
+                              className="w-full rounded border border-line bg-surface px-2 py-1"
+                            />
+                          </div>
+                        </div>
+                        <div className="grid grid-cols-12 gap-2 items-end">
+                          <div className="col-span-5">
+                            <label className="block text-[11px] text-ink-subtle mb-0.5">Sheet đích</label>
+                            <input
+                              value={fk.to_sheet}
+                              onChange={(e) => setRule({ ...rule, foreign_key_rules: fkRules.map((x, i) => (i === idx ? { ...x, to_sheet: e.target.value } : x)) })}
+                              className="w-full rounded border border-line bg-surface px-2 py-1"
+                            />
+                          </div>
+                          <div className="col-span-4">
+                            <label className="block text-[11px] text-ink-subtle mb-0.5">Cột đích</label>
+                            <input
+                              value={fk.to_header || fk.to_col || ''}
+                              onChange={(e) => setRule({ ...rule, foreign_key_rules: fkRules.map((x, i) => (i === idx ? { ...x, to_header: e.target.value } : x)) })}
+                              className="w-full rounded border border-line bg-surface px-2 py-1"
+                            />
+                          </div>
+                          <div className="col-span-2">
+                            <label className="block text-[11px] text-ink-subtle mb-0.5">Từ dòng</label>
+                            <input
+                              type="number"
+                              value={fk.start_row}
+                              onChange={(e) => setRule({ ...rule, foreign_key_rules: fkRules.map((x, i) => (i === idx ? { ...x, start_row: Number(e.target.value) || 2 } : x)) })}
+                              className="w-full rounded border border-line bg-surface px-1.5 py-1 text-center font-mono"
+                            />
+                          </div>
+                          <button
+                            type="button"
+                            title="Xóa quy tắc"
+                            onClick={() => setRule({ ...rule, foreign_key_rules: fkRules.filter((_, i) => i !== idx) })}
+                            className="col-span-1 py-1.5 text-ink-subtle hover:text-danger flex justify-center"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       </div>
                     ))}
                   </div>
@@ -412,41 +428,55 @@ export function SheetOpsRulesTab({ cfg, ruleProfiles, ruleLabels = {}, docxTempl
                   </Button>
                 </div>
                 {threshRules.length > 0 && (
-                  <div className="space-y-2">
+                  <div className="space-y-2.5">
                     {threshRules.map((th, idx) => (
-                      <div key={idx} className="grid grid-cols-12 gap-2 items-center p-2 rounded-control border border-line bg-surface-muted/20 text-xs">
-                        <input
-                          value={th.sheet}
-                          onChange={(e) => setRule({ ...rule, threshold_rules: threshRules.map((x, i) => (i === idx ? { ...x, sheet: e.target.value } : x)) })}
-                          placeholder="Tên sheet"
-                          className="col-span-3 rounded border border-line bg-surface px-2 py-1"
-                        />
-                        <input
-                          value={th.col_header || th.col || ''}
-                          onChange={(e) => setRule({ ...rule, threshold_rules: threshRules.map((x, i) => (i === idx ? { ...x, col_header: e.target.value } : x)) })}
-                          placeholder="Tên cột kiểm tra"
-                          className="col-span-4 rounded border border-line bg-surface px-2 py-1"
-                        />
-                        <input
-                          type="number"
-                          value={th.max_value}
-                          onChange={(e) => setRule({ ...rule, threshold_rules: threshRules.map((x, i) => (i === idx ? { ...x, max_value: Number(e.target.value) || 0 } : x)) })}
-                          placeholder="Giá trị tối đa"
-                          className="col-span-3 rounded border border-line bg-surface px-2 py-1 font-mono text-right"
-                        />
-                        <input
-                          type="number"
-                          value={th.start_row}
-                          onChange={(e) => setRule({ ...rule, threshold_rules: threshRules.map((x, i) => (i === idx ? { ...x, start_row: Number(e.target.value) || 2 } : x)) })}
-                          className="col-span-1 rounded border border-line bg-surface px-1.5 py-1 text-center font-mono"
-                        />
-                        <button
-                          type="button"
-                          onClick={() => setRule({ ...rule, threshold_rules: threshRules.filter((_, i) => i !== idx) })}
-                          className="col-span-1 text-ink-subtle hover:text-danger flex justify-center"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
+                      <div key={idx} className="p-2.5 rounded-control border border-line bg-surface-muted/20 space-y-2 text-xs">
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          <div>
+                            <label className="block text-[11px] text-ink-subtle mb-0.5">Tên sheet</label>
+                            <input
+                              value={th.sheet}
+                              onChange={(e) => setRule({ ...rule, threshold_rules: threshRules.map((x, i) => (i === idx ? { ...x, sheet: e.target.value } : x)) })}
+                              className="w-full rounded border border-line bg-surface px-2 py-1"
+                            />
+                          </div>
+                          <div>
+                            <label className="block text-[11px] text-ink-subtle mb-0.5">Tên cột kiểm tra</label>
+                            <input
+                              value={th.col_header || th.col || ''}
+                              onChange={(e) => setRule({ ...rule, threshold_rules: threshRules.map((x, i) => (i === idx ? { ...x, col_header: e.target.value } : x)) })}
+                              className="w-full rounded border border-line bg-surface px-2 py-1"
+                            />
+                          </div>
+                        </div>
+                        <div className="grid grid-cols-12 gap-2 items-end">
+                          <div className="col-span-6">
+                            <label className="block text-[11px] text-ink-subtle mb-0.5">Giá trị tối đa</label>
+                            <input
+                              type="number"
+                              value={th.max_value}
+                              onChange={(e) => setRule({ ...rule, threshold_rules: threshRules.map((x, i) => (i === idx ? { ...x, max_value: Number(e.target.value) || 0 } : x)) })}
+                              className="w-full rounded border border-line bg-surface px-2 py-1 font-mono text-right"
+                            />
+                          </div>
+                          <div className="col-span-5">
+                            <label className="block text-[11px] text-ink-subtle mb-0.5">Từ dòng</label>
+                            <input
+                              type="number"
+                              value={th.start_row}
+                              onChange={(e) => setRule({ ...rule, threshold_rules: threshRules.map((x, i) => (i === idx ? { ...x, start_row: Number(e.target.value) || 2 } : x)) })}
+                              className="w-full rounded border border-line bg-surface px-2 py-1 text-center font-mono"
+                            />
+                          </div>
+                          <button
+                            type="button"
+                            title="Xóa ngưỡng"
+                            onClick={() => setRule({ ...rule, threshold_rules: threshRules.filter((_, i) => i !== idx) })}
+                            className="col-span-1 py-1.5 text-ink-subtle hover:text-danger flex justify-center"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
                       </div>
                     ))}
                   </div>

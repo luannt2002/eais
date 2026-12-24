@@ -149,11 +149,13 @@ func buildJSONTenantBundle(tid, mode, instructions string, caps *contracts.BotCa
 	}
 	policyJSON, _ := mustJSON(map[string]any{
 		"roles": map[string]any{
-			"admin":    map[string]any{"capabilities": []string{"metrics.read", "knowledge.read"}, "scope": "all"},
-			"approver": map[string]any{"capabilities": []string{"metrics.read", "knowledge.read"}, "scope": "all"},
-			"auditor":  map[string]any{"capabilities": []string{"metrics.read", "knowledge.read"}, "scope": "all"},
-			"director": map[string]any{"capabilities": []string{"metrics.read", "knowledge.read"}, "scope": "all"},
-			"staff":    map[string]any{"capabilities": []string{"knowledge.read"}, "scope": "attribute"},
+			"admin":             map[string]any{"capabilities": []string{"metrics.read", "knowledge.read", "sheetops.use", "sheetops.manage"}, "scope": "all"},
+			"approver":          map[string]any{"capabilities": []string{"metrics.read", "knowledge.read"}, "scope": "all"},
+			"auditor":           map[string]any{"capabilities": []string{"metrics.read", "knowledge.read"}, "scope": "all"},
+			"director":          map[string]any{"capabilities": []string{"metrics.read", "knowledge.read"}, "scope": "all"},
+			"staff":             map[string]any{"capabilities": []string{"knowledge.read"}, "scope": "attribute"},
+			"sheetops_operator": map[string]any{"capabilities": []string{"sheetops.use", "sheetops.manage"}, "scope": "attribute", "level": 30},
+			"sheetops_viewer":   map[string]any{"capabilities": []string{"sheetops.use"}, "scope": "attribute", "level": 10},
 		},
 	})
 	intentsJSON, _ := mustJSON(map[string]any{

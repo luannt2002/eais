@@ -53,14 +53,16 @@ const NAV_GROUPS: NavGroup[] = [
         group: 'Không gian & Bot AI',
         icon: FolderKanban,
         end: false,
+        anyCapabilities: ['workspaces.manage', 'documents.manage', 'agents.manage', 'ask.knowledge', 'knowledge.read'],
       },
       {
         to: '/sheetops',
         label: 'Số liệu & Kiểm toán Excel',
-        desc: 'Kiểm toán bảng tính, Cân đối *big.Rat & Xuất hồ sơ',
+        desc: 'Kiểm toán bảng tính, Cân đối số liệu & Xuất hồ sơ',
         group: 'Không gian & Bot AI',
         icon: FileSpreadsheet,
         end: false,
+        anyCapabilities: ['sheetops.use', 'sheetops.manage'],
       },
     ],
   },
@@ -83,6 +85,7 @@ const NAV_GROUPS: NavGroup[] = [
         group: 'Kiểm soát & Vận hành',
         icon: BarChart3,
         end: false,
+        anyCapabilities: ['metrics.read', 'config.manage'],
       },
       {
         to: '/access',
@@ -161,10 +164,18 @@ export function AppShell() {
     retry: false,
   })
 
+  const hasWorkspaceAccess = useMemo(() => {
+    const me = meQuery.data
+    if (!me) return false
+    if (me.scope_all && !me.delegated) return true
+    const caps = new Set(me.capabilities ?? [])
+    return ['workspaces.manage', 'documents.manage', 'agents.manage', 'ask.knowledge', 'knowledge.read'].some((c) => caps.has(c))
+  }, [meQuery.data])
+
   const workspacesQuery = useQuery({
     queryKey: ['workspaces', baseUrl, token, tenantHint],
     queryFn: () => getWorkspaces({ baseUrl, token, tenantHint }),
-    enabled: token.trim().length > 0 && Boolean(meQuery.data),
+    enabled: token.trim().length > 0 && hasWorkspaceAccess,
     retry: false,
   })
   const isAdmin = useIsAdmin()

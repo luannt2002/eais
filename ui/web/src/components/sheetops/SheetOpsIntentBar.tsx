@@ -2,12 +2,57 @@ import { AlertTriangle, ArrowRight, Compass, Copy, Search, ShieldCheck, Sparkles
 import { useState } from 'react'
 import type { ClientConfig } from '../../api/client'
 import { postSheetOpsAssist, postSheetOpsRoute, type RouteDecision, type SheetOpsAssistResp, type TenantHarness } from '../../api/sheetops'
+import { copyToClipboard } from '../../lib/clipboard'
 import { Button } from '../ui/Button'
 
 interface SheetOpsIntentBarProps {
   cfg: ClientConfig
   harness?: TenantHarness
   onSelectFlow: (flow: 'audit' | 'solve') => void
+}
+
+function renderInlineFormatted(line: string) {
+  const cleaned = line
+    .replace(/\$\\rightarrow\$/g, '→')
+    .replace(/\$\\le\$/g, '≤')
+    .replace(/\$\\ge\$/g, '≥')
+  const parts = cleaned.split(/(\*\*[^*]+\*\*|`[^`]+`)/g)
+  return parts.map((part, idx) => {
+    if (part.startsWith('**') && part.endsWith('**')) {
+      return <strong key={idx} className="font-semibold text-ink">{part.slice(2, -2)}</strong>
+    }
+    if (part.startsWith('`') && part.endsWith('`')) {
+      return <code key={idx} className="font-mono text-[11px] px-1 py-0.5 rounded bg-surface-muted text-ink">{part.slice(1, -1)}</code>
+    }
+    return <span key={idx}>{part}</span>
+  })
+}
+
+function FormattedAnswer({ text }: { text: string }) {
+  const lines = text.split('\n')
+  return (
+    <div className="space-y-1.5 text-xs text-ink leading-relaxed">
+      {lines.map((raw, i) => {
+        const line = raw.trim()
+        if (!line || line === '---') return <div key={i} className="h-1" />
+        if (line.startsWith('### ')) {
+          return <h4 key={i} className="text-xs font-semibold text-ink pt-1">{renderInlineFormatted(line.slice(4))}</h4>
+        }
+        if (line.startsWith('## ')) {
+          return <h3 key={i} className="text-[13px] font-semibold text-ink pt-1">{renderInlineFormatted(line.slice(3))}</h3>
+        }
+        if (line.startsWith('* ') || line.startsWith('- ')) {
+          return (
+            <div key={i} className="flex items-start gap-1.5 pl-1">
+              <span className="text-accent mt-0.5">•</span>
+              <span className="flex-1">{renderInlineFormatted(line.slice(2))}</span>
+            </div>
+          )
+        }
+        return <p key={i}>{renderInlineFormatted(line)}</p>
+      })}
+    </div>
+  )
 }
 
 export function SheetOpsIntentBar({ cfg, harness, onSelectFlow }: SheetOpsIntentBarProps) {
@@ -176,15 +221,20 @@ export function SheetOpsIntentBar({ cfg, harness, onSelectFlow }: SheetOpsIntent
 
           {aiResp?.answer && (
             <div className="rounded-control border border-line bg-surface p-3 space-y-2">
-              <div className="whitespace-pre-wrap text-xs text-ink leading-relaxed">{aiResp.answer}</div>
-              <div className="flex justify-end">
+              <div className="max-h-[260px] overflow-y-auto pr-1">
+                <FormattedAnswer text={aiResp.answer} />
+              </div>
+              <div className="flex justify-end pt-1 border-t border-line">
                 <Button
                   variant="secondary"
                   size="sm"
                   onClick={() => {
-                    void navigator.clipboard.writeText(aiResp.answer)
-                    setCopied(true)
-                    setTimeout(() => setCopied(false), 1800)
+                    void copyToClipboard(aiResp.answer).then((ok) => {
+                      if (ok) {
+                        setCopied(true)
+                        setTimeout(() => setCopied(false), 1800)
+                      }
+                    })
                   }}
                 >
                   <Copy className="w-3.5 h-3.5" />

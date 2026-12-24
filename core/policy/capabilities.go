@@ -24,6 +24,8 @@ const (
 	CapWorkflowsManage  = "workflows.manage"
 	CapWorkspacesManage = "workspaces.manage"
 	CapAgentsManage     = "agents.manage"
+	CapSheetOpsUse      = "sheetops.use"
+	CapSheetOpsManage   = "sheetops.manage"
 )
 
 var validCRUDRights = map[string]struct{}{
@@ -86,6 +88,8 @@ var allAdminCapabilities = []string{
 	CapWorkflowsManage,
 	CapWorkspacesManage,
 	CapAgentsManage,
+	CapSheetOpsUse,
+	CapSheetOpsManage,
 }
 
 type CapabilityDecision struct {

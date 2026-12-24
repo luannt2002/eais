@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { ArrowLeft, FileSpreadsheet, Settings2 } from 'lucide-react'
 import { useState } from 'react'
+import { getAuthMe } from '../api/client'
 import { getSheetOpsAsset, getSheetOpsProfiles, type TenantHarness } from '../api/sheetops'
 import { SheetOpsAuditTab } from '../components/sheetops/SheetOpsAuditTab'
 import { SheetOpsHarnessPanel } from '../components/sheetops/SheetOpsHarnessPanel'
@@ -22,6 +23,18 @@ export function SheetOpsPage() {
   const [flow, setFlow] = useState<MainFlow>('audit')
   const [showSettings, setShowSettings] = useState(false)
   const [settingsTab, setSettingsTab] = useState<SettingsTab>('harness')
+
+  const meQuery = useQuery({
+    queryKey: ['auth-me', baseUrl, token, tenantHint],
+    queryFn: () => getAuthMe(cfg),
+    enabled: token.trim().length > 0,
+    retry: false,
+  })
+
+  const canManage = Boolean(
+    (meQuery.data?.scope_all && !meQuery.data?.delegated) ||
+      (meQuery.data?.capabilities ?? []).includes('sheetops.manage'),
+  )
 
   const profilesQuery = useQuery({
     queryKey: ['sheetops-profiles', cfg.baseUrl, cfg.tenantHint],
@@ -56,23 +69,25 @@ export function SheetOpsPage() {
           'Kiểm toán công thức Excel & Google Sheets, cân đối phương án không âm và xuất đồng bộ bộ hồ sơ.'
         }
         actions={
-          <Button variant="secondary" size="sm" onClick={() => setShowSettings((v) => !v)}>
-            {showSettings ? (
-              <>
-                <ArrowLeft className="w-4 h-4" /> Quay lại làm việc
-              </>
-            ) : (
-              <>
-                <Settings2 className="w-4 h-4" /> Hồ sơ & Harness
-              </>
-            )}
-          </Button>
+          canManage ? (
+            <Button variant="secondary" size="sm" onClick={() => setShowSettings((v) => !v)}>
+              {showSettings ? (
+                <>
+                  <ArrowLeft className="w-4 h-4" /> Quay lại làm việc
+                </>
+              ) : (
+                <>
+                  <Settings2 className="w-4 h-4" /> Hồ sơ & Harness
+                </>
+              )}
+            </Button>
+          ) : undefined
         }
       />
 
       <div className="border-b border-line bg-surface px-4 sm:px-6 py-2.5">
         <div className="max-w-[1440px] mx-auto">
-          {showSettings ? (
+          {showSettings && canManage ? (
             <TabNav
               value={settingsTab}
               onChange={setSettingsTab}
@@ -96,37 +111,40 @@ export function SheetOpsPage() {
       </div>
 
       <div className="px-4 sm:px-6 py-5 max-w-[1440px] mx-auto">
-        {showSettings ? (
-          settingsTab === 'harness' ? (
-            <SheetOpsHarnessPanel
-              cfg={cfg}
-              tenantCfg={tenantCfg}
-              onRefresh={() => void profilesQuery.refetch()}
-            />
-          ) : settingsTab === 'playbook' ? (
-            <SheetOpsPlaybookTab
-              cfg={cfg}
-              harness={harness}
-              onRefresh={() => void harnessQuery.refetch()}
-            />
-          ) : (
-            <SheetOpsRulesTab
-              cfg={cfg}
-              ruleProfiles={ruleProfiles}
-              ruleLabels={ruleLabels}
-              docxTemplates={docxTemplates}
-              onRefresh={() => void profilesQuery.refetch()}
-            />
-          )
-        ) : (
-          <>
-            <SheetOpsIntentBar cfg={cfg} harness={harness} onSelectFlow={setFlow} />
-            {flow === 'audit' ? (
-              <SheetOpsAuditTab cfg={cfg} tenantCfg={tenantCfg} />
+        <div className={showSettings && canManage ? 'hidden' : ''}>
+          <SheetOpsIntentBar cfg={cfg} harness={harness} onSelectFlow={setFlow} />
+          <div className={flow === 'audit' ? '' : 'hidden'}>
+            <SheetOpsAuditTab cfg={cfg} tenantCfg={tenantCfg} />
+          </div>
+          <div className={flow === 'solve' ? '' : 'hidden'}>
+            <SheetOpsSolveTab cfg={cfg} tenantCfg={tenantCfg} docxTemplates={docxTemplates} />
+          </div>
+        </div>
+
+        {showSettings && canManage && (
+          <div>
+            {settingsTab === 'harness' ? (
+              <SheetOpsHarnessPanel
+                cfg={cfg}
+                tenantCfg={tenantCfg}
+                onRefresh={() => void profilesQuery.refetch()}
+              />
+            ) : settingsTab === 'playbook' ? (
+              <SheetOpsPlaybookTab
+                cfg={cfg}
+                harness={harness}
+                onRefresh={() => void harnessQuery.refetch()}
+              />
             ) : (
-              <SheetOpsSolveTab cfg={cfg} tenantCfg={tenantCfg} docxTemplates={docxTemplates} />
+              <SheetOpsRulesTab
+                cfg={cfg}
+                ruleProfiles={ruleProfiles}
+                ruleLabels={ruleLabels}
+                docxTemplates={docxTemplates}
+                onRefresh={() => void profilesQuery.refetch()}
+              />
             )}
-          </>
+          </div>
         )}
       </div>
     </div>
