@@ -35,6 +35,7 @@ func (s *server) sheetOpsProfiles(w http.ResponseWriter, r *http.Request, pr con
 		"rule_profiles":  rules,
 		"rule_labels":    ruleLabels,
 		"docx_templates": templates,
+		"workbooks":      s.listSheetOpsWorkbooks(r.Context(), pr.TenantID),
 		"config":         cfg,
 	})
 }
@@ -49,13 +50,13 @@ func (s *server) sheetOpsAudit(w http.ResponseWriter, r *http.Request, pr contra
 		writeJSON(w, http.StatusBadRequest, errBody{Error: "không đọc được multipart upload Excel", Fault: contracts.FaultInput})
 		return
 	}
-	primaryBytes, err := readWorkbookFromFormOrURL(r, "file", "sheet_url")
+	primaryBytes, err := s.readWorkbookFromRequest(r, pr.TenantID, "file", "sheet_url", "asset_name")
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, errBody{Error: err.Error(), Fault: contracts.FaultInput})
 		return
 	}
 
-	secondaryBytes, _ := readWorkbookFromFormOrURL(r, "secondary_file", "secondary_sheet_url")
+	secondaryBytes, _ := s.readWorkbookFromRequest(r, pr.TenantID, "secondary_file", "secondary_sheet_url", "")
 
 	var rules sheetops.AuditRuleSet
 	var matchedRuleName string
@@ -208,6 +209,17 @@ func (s *server) sheetOpsExport(w http.ResponseWriter, r *http.Request, pr contr
 		}
 		tplBytes = raw
 	}
+	if body.Placeholders == nil {
+		body.Placeholders = make(map[string]string)
+	}
+	if strings.TrimSpace(body.Placeholders["doc_code"]) == "" {
+		cfg, _ := s.loadSheetOpsConfig(r.Context(), pr.TenantID)
+		if code := strings.TrimSpace(cfg.TemplateDocCodes[strings.TrimSpace(body.DocxTemplate)]); code != "" {
+			body.Placeholders["doc_code"] = code
+		} else {
+			body.Placeholders["doc_code"] = "..../UBND"
+		}
+	}
 	if masterVars := s.loadSheetOpsMasterVars(r.Context(), pr.TenantID); len(masterVars) > 0 {
 		merged := make(map[string]string, len(masterVars)+len(body.Placeholders))
 		for k, v := range masterVars {
@@ -243,7 +255,7 @@ func (s *server) sheetOpsParseLines(w http.ResponseWriter, r *http.Request, pr c
 		writeJSON(w, http.StatusBadRequest, errBody{Error: "không đọc được dữ liệu upload excel", Fault: contracts.FaultInput})
 		return
 	}
-	raw, err := readWorkbookFromFormOrURL(r, "file", "sheet_url")
+	raw, err := s.readWorkbookFromRequest(r, pr.TenantID, "file", "sheet_url", "asset_name")
 	if err != nil {
 		writeJSON(w, http.StatusBadRequest, errBody{Error: err.Error(), Fault: contracts.FaultInput})
 		return
@@ -310,7 +322,7 @@ func (s *server) sheetOpsPatchXlsx(w http.ResponseWriter, r *http.Request, pr co
 	_, _ = w.Write(patched)
 }
 
-func readWorkbookFromFormOrURL(r *http.Request, fileField, urlField string) ([]byte, error) {
+func (s *server) readWorkbookFromRequest(r *http.Request, tenantID contracts.TenantID, fileField, urlField, assetField string) ([]byte, error) {
 	if file, _, err := r.FormFile(fileField); err == nil {
 		defer file.Close()
 		raw, rerr := io.ReadAll(io.LimitReader(file, maxSheetOpsUploadBytes))
@@ -318,6 +330,11 @@ func readWorkbookFromFormOrURL(r *http.Request, fileField, urlField string) ([]b
 			return nil, io.ErrUnexpectedEOF
 		}
 		return raw, nil
+	}
+	if assetField != "" {
+		if assetName := strings.TrimSpace(r.FormValue(assetField)); assetName != "" {
+			return s.loadSheetOpsWorkbook(r.Context(), tenantID, assetName)
+		}
 	}
 	if link := strings.TrimSpace(r.FormValue(urlField)); link != "" {
 		return sheetops.FetchWorkbookFromHTTPS(r.Context(), link, maxSheetOpsUploadBytes)

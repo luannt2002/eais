@@ -155,7 +155,7 @@ function loadPersisted(): PersistedSession {
         token: '',
         tenantHint: '',
         workspaceHint: '',
-        rememberMe: false,
+        rememberMe: true,
       }
     }
     const parsed = JSON.parse(raw) as Partial<PersistedSession>
@@ -165,17 +165,17 @@ function loadPersisted(): PersistedSession {
       token: typeof parsed.token === 'string' ? parsed.token : '',
       tenantHint: typeof parsed.tenantHint === 'string' ? parsed.tenantHint : '',
       workspaceHint: typeof parsed.workspaceHint === 'string' ? parsed.workspaceHint : '',
-      rememberMe: typeof parsed.rememberMe === 'boolean' ? parsed.rememberMe : Boolean(fromLocal),
+      rememberMe: typeof parsed.rememberMe === 'boolean' ? parsed.rememberMe : true,
     }
   } catch {
-    return { baseUrl: '', ssoPortalUrl: DEFAULT_SSO_PORTAL, token: '', tenantHint: '', workspaceHint: '', rememberMe: false }
+    return { baseUrl: '', ssoPortalUrl: DEFAULT_SSO_PORTAL, token: '', tenantHint: '', workspaceHint: '', rememberMe: true }
   }
 }
 
 function persist(data: PersistedSession) {
   try {
     const raw = JSON.stringify(data)
-    if (data.rememberMe) {
+    if (data.rememberMe !== false) {
       localStorage.setItem(STORAGE_KEY, raw)
       sessionStorage.removeItem(STORAGE_KEY)
     } else {

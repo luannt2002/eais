@@ -213,7 +213,7 @@ export function App() {
                 }
               />
               <Route
-                path="/sheetops"
+                path="/sheetops/*"
                 element={
                   <ModuleRouteGuard anyCapabilities={['sheetops.use', 'sheetops.manage']} fallback="/">
                     <SheetOpsPage />

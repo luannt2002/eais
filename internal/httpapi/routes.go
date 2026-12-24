@@ -198,6 +198,7 @@ func (s *server) registerCommandRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /v1/plugins/sheetops/patch-xlsx", s.requireCap(policy.CapSheetOpsUse, s.limitPrincipal(s.askLimiter, s.sheetOpsPatchXlsx)))
 	mux.HandleFunc("POST /v1/plugins/sheetops/autofix", s.requireCap(policy.CapSheetOpsUse, s.limitPrincipal(s.askLimiter, s.sheetOpsAutoFix)))
 	mux.HandleFunc("POST /v1/plugins/sheetops/route", s.requireCap(policy.CapSheetOpsUse, s.sheetOpsRouteIntent))
+	mux.HandleFunc("POST /v1/plugins/sheetops/detect-handler", s.requireCap(policy.CapSheetOpsUse, s.sheetOpsDetectHandler))
 	mux.HandleFunc("POST /v1/plugins/sheetops/assist", s.requireCap(policy.CapSheetOpsUse, s.limitPrincipal(s.askLimiter, s.sheetOpsAssist)))
 	mux.HandleFunc("GET /v1/plugins/sheetops/assets/{kind}/{name}", s.requireCap(policy.CapSheetOpsUse, s.sheetOpsAssetGet))
 	mux.HandleFunc("PUT /v1/plugins/sheetops/assets/{kind}/{name}", s.requireCap(policy.CapSheetOpsManage, s.sheetOpsAssetUpsert))

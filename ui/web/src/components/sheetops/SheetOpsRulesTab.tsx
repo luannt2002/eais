@@ -268,7 +268,7 @@ export function SheetOpsRulesTab({ cfg, ruleProfiles, ruleLabels = {}, docxTempl
           title={selectedRule ? `Chi tiết bộ luật: ${rule.label || prettyRuleName(selectedRule)}` : 'Chọn một bộ luật bên trái để xem'}
           actions={
             selectedRule && (
-              <Button variant="brand" size="sm" disabled={saving || loading} onClick={() => void handleSaveRule()}>
+              <Button variant="primary" size="sm" disabled={saving || loading} onClick={() => void handleSaveRule()}>
                 <Save className="w-3.5 h-3.5" />
                 {saving ? 'Đang lưu...' : 'Lưu thay đổi'}
               </Button>

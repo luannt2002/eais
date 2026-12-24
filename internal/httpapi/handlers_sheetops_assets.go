@@ -142,8 +142,8 @@ func (s *server) sheetOpsAssetUpsert(w http.ResponseWriter, r *http.Request, pr 
 	}
 	kind := strings.ToLower(strings.TrimSpace(r.PathValue("kind")))
 	name := strings.TrimSpace(r.PathValue("name"))
-	if kind != "config" && kind != "master_data" && kind != "rule" && kind != "template" && kind != "harness" {
-		writeJSON(w, http.StatusBadRequest, errBody{Error: "kind phải là config, master_data, rule, template hoặc harness", Fault: contracts.FaultInput})
+	if kind != "config" && kind != "master_data" && kind != "rule" && kind != "template" && kind != "harness" && kind != "workbook" {
+		writeJSON(w, http.StatusBadRequest, errBody{Error: "kind phải là config, master_data, rule, template, workbook hoặc harness", Fault: contracts.FaultInput})
 		return
 	}
 	if name == "" || strings.Contains(name, "..") || strings.ContainsAny(name, `/\`) {
@@ -161,7 +161,7 @@ func (s *server) sheetOpsAssetUpsert(w http.ResponseWriter, r *http.Request, pr 
 		AssetName: name,
 		UpdatedBy: pr.ID,
 	}
-	if kind == "template" {
+	if kind == "template" || kind == "workbook" {
 		row.ContentBytes = raw
 	} else {
 		if !json.Valid(raw) {
@@ -286,6 +286,31 @@ func (s *server) loadSheetOpsMasterVars(ctx context.Context, tenantID contracts.
 		}
 	}
 	return out
+}
+
+func (s *server) listSheetOpsWorkbooks(ctx context.Context, tenantID contracts.TenantID) []string {
+	st, ok := s.sheetOpsStore()
+	if !ok {
+		return nil
+	}
+	names, err := st.ListSheetOpsAssetNames(ctx, tenantID, "workbook")
+	if err != nil || len(names) == 0 {
+		return nil
+	}
+	sort.Strings(names)
+	return names
+}
+
+func (s *server) loadSheetOpsWorkbook(ctx context.Context, tenantID contracts.TenantID, name string) ([]byte, error) {
+	st, ok := s.sheetOpsStore()
+	if !ok {
+		return nil, fmt.Errorf("máy chủ chưa bật lưu trữ PostgreSQL cho tệp Excel")
+	}
+	row, found, err := st.GetSheetOpsAsset(ctx, tenantID, "workbook", strings.TrimSpace(name))
+	if err != nil || !found || len(row.ContentBytes) == 0 {
+		return nil, fmt.Errorf("không tìm thấy tệp %q trong kho tài liệu đơn vị", name)
+	}
+	return row.ContentBytes, nil
 }
 
 func sortedKeys(m map[string]struct{}) []string {

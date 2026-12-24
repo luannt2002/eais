@@ -155,6 +155,7 @@ type ReferenceSource struct {
 type TenantWorkbenchConfig struct {
 	Title              string            `json:"title,omitempty"`
 	Subtitle           string            `json:"subtitle,omitempty"`
+	UILayout           string            `json:"ui_layout,omitempty"`
 	DefaultSheetFilter string            `json:"default_sheet_filter,omitempty"`
 	DefaultExportTitle string            `json:"default_export_title,omitempty"`
 	SystemPrompt       string            `json:"system_prompt,omitempty"`

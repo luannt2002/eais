@@ -45,3 +45,22 @@ func TestRouteTenantIntentMatchesColloquialPhraseAndSupersededRef(t *testing.T) 
 		t.Fatalf("expected superseded policy alert, got %+v", resFile.SupersededAlerts)
 	}
 }
+
+func TestDetectWorkflowHandlerMatchesSheetAndFileExtension(t *testing.T) {
+	h := TenantHarness{
+		Handlers: []WorkflowHandler{
+			{ID: "budget", Title: "Budget Rebalance", Mode: "solve", SignatureSheets: []string{"Education", "StateBlock"}},
+			{ID: "pdf_doc", Title: "PDF Scanner", Mode: "assist", FileExts: []string{"pdf"}},
+		},
+	}
+
+	detXlsx := DetectWorkflowHandler(h, "report_2027.xlsx", []string{"StateBlock", "Education"}, nil, "")
+	if !detXlsx.Matched || detXlsx.Handler == nil || detXlsx.Handler.ID != "budget" {
+		t.Fatalf("expected budget handler, got %+v", detXlsx)
+	}
+
+	detPDF := DetectWorkflowHandler(h, "notice_scan.pdf", nil, nil, "")
+	if !detPDF.Matched || detPDF.Handler == nil || detPDF.Handler.ID != "pdf_doc" {
+		t.Fatalf("expected pdf_doc handler, got %+v", detPDF)
+	}
+}

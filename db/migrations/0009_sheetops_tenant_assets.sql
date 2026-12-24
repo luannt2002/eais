@@ -8,7 +8,7 @@ CREATE TABLE IF NOT EXISTS public.eais_sheetops_assets (
     updated_at timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT eais_sheetops_assets_pkey PRIMARY KEY (tenant_id, asset_kind, asset_name),
     CONSTRAINT eais_sheetops_assets_tenant_check CHECK (tenant_id <> ''),
-    CONSTRAINT eais_sheetops_assets_kind_check CHECK (asset_kind IN ('config', 'master_data', 'rule', 'template', 'harness')),
+    CONSTRAINT eais_sheetops_assets_kind_check CHECK (asset_kind IN ('config', 'master_data', 'rule', 'template', 'harness', 'workbook')),
     CONSTRAINT eais_sheetops_assets_name_check CHECK (asset_name <> '')
 );
 

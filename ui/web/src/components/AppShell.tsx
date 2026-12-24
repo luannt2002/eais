@@ -243,6 +243,8 @@ export function AppShell() {
   }, [meQuery.data, navMode])
 
   const flatNavItems = useMemo(() => visibleNavGroups.flatMap((g) => g.items), [visibleNavGroups])
+  const isSingleModule = Boolean(meQuery.data) && flatNavItems.length <= 1
+  const railCollapsed = false
   const paletteTenants = useMemo(
     () =>
       activeMemberships.map((m) => ({
@@ -415,6 +417,7 @@ export function AppShell() {
 
   return (
     <div className="min-h-screen bg-canvas text-ink flex flex-col lg:flex-row">
+      {!isSingleModule && (
       <header className="lg:hidden sticky top-0 z-30 h-14 px-4 border-b border-line bg-surface/95 backdrop-blur flex items-center justify-between gap-2">
         <div className="flex items-center gap-2.5 min-w-0">
           <button
@@ -451,6 +454,7 @@ export function AppShell() {
           </StatusBadge>
         </div>
       </header>
+      )}
 
       {mobileOpen && (
         <div className="lg:hidden fixed inset-0 z-40 flex">
@@ -465,18 +469,22 @@ export function AppShell() {
         </div>
       )}
 
-      <aside
-        className="hidden lg:flex lg:sticky lg:top-0 lg:h-screen shrink-0 bg-surface flex-col"
-        style={{ width: sidebarResize.width }}
-      >
-        {sidebarContent}
-      </aside>
-      <ResizeHandle
-        dragging={sidebarResize.dragging}
-        label="Kéo để thay đổi độ rộng thanh điều hướng (nhấp đúp để đặt lại 256px)"
-        className="lg:sticky lg:top-0 lg:h-screen"
-        {...sidebarResize.handleProps}
-      />
+      {!isSingleModule && (
+        <aside
+          className="hidden lg:flex lg:sticky lg:top-0 lg:h-screen shrink-0 bg-surface border-r border-line flex-col transition-[width] duration-150"
+          style={{ width: railCollapsed ? 64 : sidebarResize.width }}
+        >
+          {sidebarContent}
+        </aside>
+      )}
+      {!isSingleModule && !railCollapsed && (
+        <ResizeHandle
+          dragging={sidebarResize.dragging}
+          label="Kéo để thay đổi độ rộng thanh điều hướng (nhấp đúp để đặt lại 256px)"
+          className="lg:sticky lg:top-0 lg:h-screen"
+          {...sidebarResize.handleProps}
+        />
+      )}
 
       <main className="flex-1 min-w-0 flex flex-col">
         {tenantAccessWarning && (

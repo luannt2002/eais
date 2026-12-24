@@ -53,9 +53,7 @@ export function AuthCallbackPage() {
           )
           return
         }
-        if (typeof res.rememberMe === 'boolean') {
-          setRememberMe(res.rememberMe)
-        }
+        setRememberMe(res.rememberMe !== false)
         setToken(res.accessToken)
         navigate('/', { replace: true })
       })

@@ -14,6 +14,7 @@ export interface ReferenceSource {
 export interface TenantWorkbenchConfig {
   title?: string
   subtitle?: string
+  ui_layout?: 'task_hub' | 'classic_tabs' | string
   default_sheet_filter?: string
   default_export_title?: string
   system_prompt?: string
@@ -34,6 +35,7 @@ export interface SheetOpsProfilesResp {
   rule_profiles: string[] | null
   rule_labels?: Record<string, string>
   docx_templates: string[] | null
+  workbooks?: string[] | null
   config?: TenantWorkbenchConfig
 }
 
@@ -277,8 +279,33 @@ export interface HarnessIntentRoute {
 
 export interface HarnessDeadline {
   schedule: string
+  due_date?: string
   title: string
   ref?: string
+  handler_id?: string
+}
+
+export interface WorkflowHandler {
+  id: string
+  title: string
+  subtitle?: string
+  icon?: string
+  mode: 'audit' | 'solve' | 'assist'
+  solve_mode?: 'locked_balance' | 'reverse_allocation'
+  source_mode?: 'file' | 'url'
+  signature_sheets?: string[]
+  signature_headers?: string[]
+  file_exts?: string[]
+  default_rule_id?: string
+  default_locked_rows?: string[]
+  export_templates?: string[]
+}
+
+export interface HandlerDetectionResp {
+  matched: boolean
+  confidence: number
+  handler?: WorkflowHandler
+  matched_reason?: string
 }
 
 export interface HarnessLegalRef {
@@ -292,6 +319,7 @@ export interface TenantHarness {
   version?: string
   roles?: HarnessRole[]
   skills?: HarnessSkill[]
+  handlers?: WorkflowHandler[]
   intent_routes?: HarnessIntentRoute[]
   deadlines?: HarnessDeadline[]
   legal_refs?: HarnessLegalRef[]
@@ -357,20 +385,58 @@ export async function postSheetOpsRoute(
   return parseResponse<RouteDecision>(res)
 }
 
+export async function postSheetOpsDetectHandler(
+  cfg: ClientConfig,
+  form: FormData,
+): Promise<HandlerDetectionResp> {
+  const res = await fetch(buildUrl(cfg.baseUrl, '/v1/plugins/sheetops/detect-handler'), {
+    method: 'POST',
+    headers: authHeaders(cfg),
+    body: form,
+  })
+  return parseResponse<HandlerDetectionResp>(res)
+}
+
 export async function postSheetOpsAssist(
   cfg: ClientConfig,
-  payload: { query: string; filename?: string; context_text?: string },
+  payload: { query: string; filename?: string; context_text?: string; file?: File | null },
 ): Promise<SheetOpsAssistResp> {
+  if (payload.file) {
+    const form = new FormData()
+    form.append('query', payload.query)
+    form.append('file', payload.file)
+    form.append('filename', payload.filename || payload.file.name)
+    if (payload.context_text) form.append('context_text', payload.context_text)
+    const res = await fetch(buildUrl(cfg.baseUrl, '/v1/plugins/sheetops/assist'), {
+      method: 'POST',
+      headers: authHeaders(cfg),
+      body: form,
+    })
+    return parseResponse<SheetOpsAssistResp>(res)
+  }
   const res = await fetch(buildUrl(cfg.baseUrl, '/v1/plugins/sheetops/assist'), {
     method: 'POST',
     headers: authHeaders(cfg, { 'Content-Type': 'application/json' }),
-    body: JSON.stringify(payload),
+    body: JSON.stringify({
+      query: payload.query,
+      filename: payload.filename,
+      context_text: payload.context_text,
+    }),
   })
   return parseResponse<SheetOpsAssistResp>(res)
 }
 
 export async function putSheetOpsTemplateFile(cfg: ClientConfig, file: File): Promise<void> {
   const res = await fetch(buildUrl(cfg.baseUrl, `/v1/plugins/sheetops/assets/template/${encodeURIComponent(file.name)}`), {
+    method: 'PUT',
+    headers: authHeaders(cfg, { 'Content-Type': 'application/octet-stream' }),
+    body: await file.arrayBuffer(),
+  })
+  await parseResponse<unknown>(res)
+}
+
+export async function putSheetOpsWorkbookFile(cfg: ClientConfig, file: File): Promise<void> {
+  const res = await fetch(buildUrl(cfg.baseUrl, `/v1/plugins/sheetops/assets/workbook/${encodeURIComponent(file.name)}`), {
     method: 'PUT',
     headers: authHeaders(cfg, { 'Content-Type': 'application/octet-stream' }),
     body: await file.arrayBuffer(),
@@ -393,7 +459,7 @@ export async function postSheetOpsAutoFix(cfg: ClientConfig, form: FormData): Pr
 
 export async function deleteSheetOpsAsset(
   cfg: ClientConfig,
-  kind: 'config' | 'master_data' | 'rule' | 'template',
+  kind: 'config' | 'master_data' | 'rule' | 'template' | 'workbook',
   name: string,
 ): Promise<void> {
   const res = await fetch(buildUrl(cfg.baseUrl, `/v1/plugins/sheetops/assets/${kind}/${encodeURIComponent(name)}`), {

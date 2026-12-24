@@ -13,7 +13,10 @@ import (
 	"time"
 )
 
-var googleSheetIDRe = regexp.MustCompile(`^/spreadsheets/d/([a-zA-Z0-9_-]+)`)
+var (
+	googleSheetIDRe     = regexp.MustCompile(`^/spreadsheets/d/([a-zA-Z0-9_-]+)`)
+	googleDriveFileIDRe = regexp.MustCompile(`^/file/d/([a-zA-Z0-9_-]+)`)
+)
 
 func NormalizeSpreadsheetHTTPSURL(rawURL string) (string, error) {
 	u, err := url.Parse(strings.TrimSpace(rawURL))
@@ -33,6 +36,11 @@ func NormalizeSpreadsheetHTTPSURL(rawURL string) (string, error) {
 	if host == "docs.google.com" {
 		if m := googleSheetIDRe.FindStringSubmatch(u.Path); len(m) == 2 {
 			return fmt.Sprintf("https://docs.google.com/spreadsheets/d/%s/export?format=xlsx", m[1]), nil
+		}
+	}
+	if host == "drive.google.com" {
+		if m := googleDriveFileIDRe.FindStringSubmatch(u.Path); len(m) == 2 {
+			return fmt.Sprintf("https://drive.google.com/uc?export=download&id=%s", m[1]), nil
 		}
 	}
 	return u.String(), nil
@@ -66,7 +74,7 @@ func FetchWorkbookFromHTTPS(ctx context.Context, rawURL string, maxBytes int64) 
 		},
 	}
 	client := &http.Client{
-		Timeout:   20 * time.Second,
+		Timeout:   35 * time.Second,
 		Transport: transport,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
 			if len(via) >= 5 {

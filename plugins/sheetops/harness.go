@@ -38,9 +38,34 @@ type HarnessIntentRoute struct {
 }
 
 type HarnessDeadline struct {
-	Schedule string `json:"schedule"`
-	Title    string `json:"title"`
-	Ref      string `json:"ref,omitempty"`
+	Schedule  string `json:"schedule"`
+	DueDate   string `json:"due_date,omitempty"`
+	Title     string `json:"title"`
+	Ref       string `json:"ref,omitempty"`
+	HandlerID string `json:"handler_id,omitempty"`
+}
+
+type WorkflowHandler struct {
+	ID               string   `json:"id"`
+	Title            string   `json:"title"`
+	Subtitle         string   `json:"subtitle,omitempty"`
+	Icon             string   `json:"icon,omitempty"`
+	Mode             string   `json:"mode"`
+	SolveMode        string   `json:"solve_mode,omitempty"`
+	SourceMode       string   `json:"source_mode,omitempty"`
+	SignatureSheets  []string `json:"signature_sheets,omitempty"`
+	SignatureHeaders []string `json:"signature_headers,omitempty"`
+	FileExts         []string `json:"file_exts,omitempty"`
+	DefaultRuleID    string   `json:"default_rule_id,omitempty"`
+	DefaultLocked    []string `json:"default_locked_rows,omitempty"`
+	ExportTemplates  []string `json:"export_templates,omitempty"`
+}
+
+type HandlerDetection struct {
+	Matched       bool             `json:"matched"`
+	Confidence    int              `json:"confidence"`
+	Handler       *WorkflowHandler `json:"handler,omitempty"`
+	MatchedReason string           `json:"matched_reason,omitempty"`
 }
 
 type HarnessLegalRef struct {
@@ -54,6 +79,7 @@ type TenantHarness struct {
 	Version      string               `json:"version,omitempty"`
 	Roles        []HarnessRole        `json:"roles,omitempty"`
 	Skills       []HarnessSkill       `json:"skills,omitempty"`
+	Handlers     []WorkflowHandler    `json:"handlers,omitempty"`
 	IntentRoutes []HarnessIntentRoute `json:"intent_routes,omitempty"`
 	Deadlines    []HarnessDeadline    `json:"deadlines,omitempty"`
 	LegalRefs    []HarnessLegalRef    `json:"legal_refs,omitempty"`
