@@ -8,10 +8,10 @@ import (
 	"testing"
 
 	"github.com/luannt2002/eais/core/contracts"
+	"github.com/luannt2002/eais/data/documents"
 	"github.com/luannt2002/eais/data/normalization"
 	"github.com/luannt2002/eais/execution/pipeline"
 	"github.com/luannt2002/eais/intelligence/intent"
-	"github.com/luannt2002/eais/data/documents"
 )
 
 const giaDinhChung = "Hiểu là dầu kho xuất; nếu bạn hỏi tiêu thụ / đội báo / hoá đơn thì nói rõ."
@@ -1186,7 +1186,7 @@ func TestDuPhongS4DoChiMuc(t *testing.T) {
 		"Tổ trưởng kho cần đối soát trong mấy tiếng?",
 		"Thời tiết mai thế nào?", "lech dau thi to truong kho doi soat trong may tieng",
 		"Hôm qua cấp bao nhiêu dầu?", "EX-03 hôm qua hết bao nhiêu dầu?",
-		"xuất kho bao nhiêu lít?", "tiêu thụ đo được hôm qua bao nhiêu lít?", "Hôm qua lượng xuất kho lệch bao nhiêu?", "xuat kho bao nhieu lit?",
+		"xuất kho bao nhiêu lít dầu?", "tiêu thụ đo được hôm qua bao nhiêu lít dầu?", "Hôm qua lượng dầu xuất kho lệch bao nhiêu?", "xuat kho bao nhieu lit dau?",
 		"Hôm qua kho xuất mấy lít dầu?", "Tổng dầu đã cấp hôm qua là mấy?", "dau kho xuat hom qua het may lit?", "Lượng dầu tiêu thụ đo được tuần trước?",
 		"Cho xin số dầu đội báo hôm qua", "Hôm qua kho xuất bao nhiu lít dầu?", "Hôm qua kho xuất bn lít dầu?", "Hôm qua dầu nhiều không?",
 		"Số lít dầu kho xuất hôm qua?"}
@@ -1220,8 +1220,9 @@ func TestDuPhongS4ThongBaoPhienBan(t *testing.T) {
 		t.Fatalf("mốc B0: muốn OUT_OF_SCOPE, được %s", r.Outcome)
 	}
 	a.Deps.IntentFallback = pipeline.KnowledgeProbe{Knowledge: a.Deps.Knowledge, Name: "sop_question"}
-	if r := ask(t, a, user("director", ""), q).Response; r.Outcome != contracts.OutcomeSourceConflict || m.Calls() != 0 {
-		t.Errorf("B1 + hai bản cùng hiệu lực: muốn SOURCE_CONFLICT, 0 lời gọi model; được %s, %d → %q", r.Outcome, m.Calls(), r.Answer)
+	r := ask(t, a, user("director", ""), q).Response
+	if r.Outcome != contracts.OutcomeResolved || r.Route != contracts.RouteRAG || m.Calls() != 1 || !strings.Contains(r.Answer, "48 giờ") || strings.Contains(r.Answer, "24 giờ") {
+		t.Errorf("B1 + hai bản cùng hiệu lực: muốn RESOLVED bản mới nhất (v2, 48 giờ), 1 lời gọi model; được %s/%s, %d → %q", r.Route, r.Outcome, m.Calls(), r.Answer)
 	}
 }
 
@@ -1234,7 +1235,7 @@ func TestDuPhongS4Moc(t *testing.T) {
 		t.Errorf("thiếu documents.read: dự phòng không được hỏi (%d lần), muốn OUT_OF_SCOPE, được %s", do.lan, r.Outcome)
 	}
 
-	for _, qq := range []string{"xuất kho bao nhiêu lít?", "Hôm qua máy 03 đổ 4 khối dầu đúng không?", "xuat kho bao nhieu lit?", "EX-03 hôm qua nhận 3850 L phải không?"} {
+	for _, qq := range []string{"xuất kho bao nhiêu lít dầu?", "Hôm qua máy 03 đổ 4 khối dầu đúng không?", "xuat kho bao nhieu lit dau?", "EX-03 hôm qua nhận 3850 L phải không?"} {
 		ask(t, a, user("director", ""), qq)
 	}
 	if do.lan != 0 {

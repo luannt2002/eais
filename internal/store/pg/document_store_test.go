@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/db"
 	"github.com/luannt2002/eais/data/documents"
+	"github.com/luannt2002/eais/db"
 	pgstore "github.com/luannt2002/eais/internal/store/pg"
 )
 

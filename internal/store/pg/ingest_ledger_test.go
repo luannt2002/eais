@@ -11,11 +11,12 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/luannt2002/eais/core/contracts"
+	"github.com/luannt2002/eais/data/documents"
 	"github.com/luannt2002/eais/data/entityresolution"
 	"github.com/luannt2002/eais/data/sourceoftruth"
 	"github.com/luannt2002/eais/db"
-	"github.com/luannt2002/eais/data/documents"
 	pgstore "github.com/luannt2002/eais/internal/store/pg"
+	"github.com/luannt2002/eais/internal/store/pg/pgtx"
 )
 
 func ver(n int) string { return fmt.Sprintf("%064x", n) }
@@ -211,7 +212,7 @@ func TestLoadRecordsEachNhatByOrderCommit(t *testing.T) {
 		sql  string
 		args []any
 	}{
-		{"SELECT pg_advisory_xact_lock($1)", []any{pgstore.LoadLockKey(a)}},
+		{"SELECT pg_advisory_xact_lock($1)", []any{pgtx.ScopedLockKey("eais.load:", a)}},
 		{"DELETE FROM eais_facts", nil},
 		{`INSERT INTO eais_facts (tenant_id, id, metric, entity_id, occurred_on, value, unit, source_type, source_ref, ord)
 			VALUES (current_setting('eais.tenant_id'), 'R-1', 'issued_fuel', 'EX-03', $1::text::date, 2, 'L', 'warehouse_slip', 'R-1', 0)`, []any{day.Format(time.DateOnly)}},

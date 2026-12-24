@@ -76,14 +76,14 @@ func OpenWithOptions(ctx context.Context, dsn string, opts PoolOptions) (*Store,
 	}
 	db := pgtx.New(pool)
 	return &Store{
-		db:         db,
+		db:            db,
 		AuthRepo:      auth.New(db),
 		OrgRepo:       org.New(db),
 		KnowledgeRepo: knowledge.New(db),
 		SQLRepo:       sqlagent.New(db),
-		GovRepo:    governance.New(db),
-		ObsRepo:    obs.New(db),
-		ReportRepo: reports.New(db),
+		GovRepo:       governance.New(db),
+		ObsRepo:       obs.New(db),
+		ReportRepo:    reports.New(db),
 	}, nil
 }
 

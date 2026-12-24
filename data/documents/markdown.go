@@ -57,9 +57,43 @@ func LoadMarkdown(dir, tenant string) ([]Document, error) {
 		}
 		versioned[d.ID] = d.Version == 0
 		d.ACL = acl[d.ID]
+		if d.Status == StatusApproved && hasEmptyMarkdownTableCell(d.Body) {
+			d.Hold = "bảng có ô rỗng"
+			d.Status = StatusNeedsReview
+		}
 		out = append(out, d)
 	}
 	return out, nil
+}
+
+func hasEmptyMarkdownTableCell(body string) bool {
+	for _, raw := range strings.Split(body, "\n") {
+		line := strings.TrimSpace(raw)
+		if !strings.HasPrefix(line, "|") || !strings.HasSuffix(line, "|") {
+			continue
+		}
+		cells := strings.Split(line[1:len(line)-1], "|")
+		if len(cells) < 2 {
+			continue
+		}
+		isSep := true
+		for _, c := range cells {
+			t := strings.TrimSpace(c)
+			if t == "" || strings.Trim(t, "-:") != "" {
+				isSep = false
+				break
+			}
+		}
+		if isSep {
+			continue
+		}
+		for _, c := range cells {
+			if strings.TrimSpace(c) == "" {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 func ParseMarkdownDocument(name, content, tenant string) (Document, error) {

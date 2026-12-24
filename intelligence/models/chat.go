@@ -24,6 +24,7 @@ type Chat struct {
 
 	GatewayProvider string
 	ReasoningEffort string
+	Profile         ProfileOverrides
 	JSONMode        bool
 	keys            *keyRing
 }
@@ -44,7 +45,23 @@ func NewAnswerer(c ServiceConfig) (*Answerer, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Answerer{chat: &Chat{caller: caller{Provider: c.Provider, MaxRetries: c.MaxRetries}, BaseURL: base, APIKey: c.APIKey, Model: c.Model, MaxTokens: c.effectiveMaxTokens(4096), Temperature: c.Temperature, GatewayProvider: c.GatewayProvider, ReasoningEffort: c.ReasoningEffort, keys: keys}}, nil
+	return &Answerer{chat: &Chat{
+		caller:          caller{Provider: c.Provider, MaxRetries: c.MaxRetries},
+		BaseURL:         base,
+		APIKey:          c.APIKey,
+		Model:           c.Model,
+		MaxTokens:       c.effectiveMaxTokens(4096),
+		Temperature:     c.Temperature,
+		GatewayProvider: c.GatewayProvider,
+		ReasoningEffort: c.ReasoningEffort,
+		Profile: ProfileOverrides{
+			CacheMode:       c.CacheMode,
+			CacheTTL:        c.CacheTTL,
+			ReasoningFormat: c.ReasoningFormat,
+			RoutingFormat:   c.RoutingFormat,
+		},
+		keys: keys,
+	}}, nil
 }
 
 type Answerer struct{ chat *Chat }
@@ -137,7 +154,14 @@ func (m *Chat) Generate(ctx context.Context, req Request) (contracts.Draft, erro
 	ansText := strings.TrimSpace(*ans.Answer)
 	action := strings.ToLower(strings.TrimSpace(ans.Action))
 	if action == contracts.DraftActionRefuse || ansText == "" {
-		return contracts.Draft{Text: "", Model: m.Model, Usage: usage, Refused: true, Action: contracts.DraftActionRefuse}, nil
+		return contracts.Draft{
+			Text:         ansText,
+			Model:        m.Model,
+			Usage:        usage,
+			Refused:      true,
+			Action:       contracts.DraftActionRefuse,
+			QuickReplies: sanitizeQuickReplies(ans.QuickReplies),
+		}, nil
 	}
 	if action == contracts.DraftActionClarify || action == contracts.DraftActionHandoff {
 		return contracts.Draft{
@@ -175,7 +199,7 @@ func (m *Chat) complete(ctx context.Context, system, user string) (string, contr
 	return m.completeWith(ctx, system, user, nil, 0)
 }
 
-func gatewayProviderValue(baseURL, raw string) any {
+func gatewayProviderValueFor(profile ProviderProfile, raw string) any {
 	s := strings.TrimSpace(raw)
 	if s == "" {
 		return nil
@@ -183,7 +207,7 @@ func gatewayProviderValue(baseURL, raw string) any {
 	if strings.HasPrefix(s, "{") && json.Valid([]byte(s)) {
 		return json.RawMessage(s)
 	}
-	if strings.Contains(strings.ToLower(baseURL), "openrouter.ai") {
+	if profile.RoutingFormat == RoutingFormatOrderList {
 		var order []string
 		for _, part := range strings.Split(s, ",") {
 			if p := strings.TrimSpace(part); p != "" {
@@ -197,8 +221,8 @@ func gatewayProviderValue(baseURL, raw string) any {
 	return s
 }
 
-func buildChatMessages(baseURL, model, system, user string) []chatMessage {
-	strategy := ResolvePromptCacheStrategy(baseURL, model)
+func buildChatMessagesFor(profile ProviderProfile, system, user string) []chatMessage {
+	strategy := PromptCacheStrategyFor(profile)
 	staticPart, dynamicPart := SplitSystemPrompt(system)
 	if dynamicPart == "" {
 		return []chatMessage{
@@ -214,10 +238,8 @@ func buildChatMessages(baseURL, model, system, user string) []chatMessage {
 }
 
 func (m *Chat) completeWith(ctx context.Context, system, user string, tempOverride *float64, maxTokensOverride int) (string, contracts.Usage, error) {
-	var reasoning *chatReasoning
-	if eff := strings.TrimSpace(m.ReasoningEffort); eff != "" {
-		reasoning = &chatReasoning{Effort: eff}
-	}
+	profile := ResolveProviderProfile(m.BaseURL, m.Profile)
+	rp := ReasoningStrategyFor(profile).Build(m.ReasoningEffort)
 	var respFmt *chatResponseFormat
 	if m.JSONMode {
 		respFmt = &chatResponseFormat{Type: "json_object"}
@@ -231,16 +253,17 @@ func (m *Chat) completeWith(ctx context.Context, system, user string, tempOverri
 	if maxTokensOverride > 0 {
 		maxTokens = maxTokensOverride
 	}
-	msgs := buildChatMessages(m.BaseURL, m.Model, system, user)
+	msgs := buildChatMessagesFor(profile, system, user)
 	in := struct {
-		Model          string              `json:"model"`
-		Provider       any                 `json:"provider,omitempty"`
-		MaxTokens      int                 `json:"max_tokens,omitempty"`
-		Temperature    *float64            `json:"temperature,omitempty"`
-		Reasoning      *chatReasoning      `json:"reasoning,omitempty"`
-		ResponseFormat *chatResponseFormat `json:"response_format,omitempty"`
-		Messages       []chatMessage       `json:"messages"`
-	}{m.Model, gatewayProviderValue(m.BaseURL, m.GatewayProvider), maxTokens, temp, reasoning, respFmt, msgs}
+		Model           string              `json:"model"`
+		Provider        any                 `json:"provider,omitempty"`
+		MaxTokens       int                 `json:"max_tokens,omitempty"`
+		Temperature     *float64            `json:"temperature,omitempty"`
+		Reasoning       *chatReasoning      `json:"reasoning,omitempty"`
+		ReasoningEffort string              `json:"reasoning_effort,omitempty"`
+		ResponseFormat  *chatResponseFormat `json:"response_format,omitempty"`
+		Messages        []chatMessage       `json:"messages"`
+	}{m.Model, gatewayProviderValueFor(profile, m.GatewayProvider), maxTokens, temp, rp.Reasoning, rp.ReasoningEffort, respFmt, msgs}
 	var out struct {
 		Choices []struct {
 			Message struct {

@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/data/documents"
 	pgstore "github.com/luannt2002/eais/internal/store/pg"
 	"github.com/luannt2002/eais/observability/traces"
 )
@@ -55,10 +54,6 @@ func TestTraceDiffReportCommandCheckQuarantineAndUsageFormat(t *testing.T) {
 		{Model: "llm-model-v1", Calls: 2, Tokens: contracts.Usage{InputTokens: 100, OutputTokens: 25}},
 	}); !strings.Contains(got, "llm-model-v1: 2 lời gọi, 100 token vào, 25 token ra") {
 		t.Fatalf("unexpected populated formatUsage:\n%s", got)
-	}
-
-	if probes := defaultSmokeProbes(documents.Document{ID: "d1", Title: "Chính sách", Body: "Nghỉ phép năm 12 ngày."}); len(probes) == 0 {
-		t.Fatal("defaultSmokeProbes must return non-empty smoke suite")
 	}
 
 	var out, errBuf bytes.Buffer

@@ -160,7 +160,6 @@ func Serve(parent context.Context, cfg runtime.Config, opts ServeOptions, stdout
 	}
 	bootCancel()
 
-	// Full-Text Prompt Cache mode: no background vector embedding needed on startup.
 	srv.startCrossPodSync(ctx)
 
 	log.Info("khởi động máy chủ", "addr", ln.Addr().String(), "ops_addr", appCfg.HTTP.OpsListenAddr, "tenant", a.TenantID(), "model", a.Model.Name, "code_version", runtime.BuildRevision())

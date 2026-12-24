@@ -6,6 +6,7 @@ const CacheBreakMarker = "\n\n<<<EAIS_CACHE_BREAK>>>\n\n"
 
 type CacheControl struct {
 	Type string `json:"type"`
+	TTL  string `json:"ttl,omitempty"`
 }
 
 type ContentPart struct {
@@ -26,6 +27,7 @@ func (PrefixOnlyCacheStrategy) FormatSystemContent(staticText string) any {
 
 type ExplicitBreakpointCacheStrategy struct {
 	MinBytes int
+	TTL      string
 }
 
 func (s ExplicitBreakpointCacheStrategy) FormatSystemContent(staticText string) any {
@@ -39,18 +41,19 @@ func (s ExplicitBreakpointCacheStrategy) FormatSystemContent(staticText string) 
 	return []ContentPart{{
 		Type:         "text",
 		Text:         staticText,
-		CacheControl: &CacheControl{Type: "ephemeral"},
+		CacheControl: &CacheControl{Type: "ephemeral", TTL: strings.TrimSpace(s.TTL)},
 	}}
 }
 
-func ResolvePromptCacheStrategy(baseURL, model string) PromptCacheStrategy {
-	bu := strings.ToLower(strings.TrimSpace(baseURL))
-	ml := strings.ToLower(strings.TrimSpace(model))
-	if strings.Contains(bu, "openrouter.ai") &&
-		(strings.Contains(ml, "gemini") || strings.Contains(ml, "claude") || strings.Contains(ml, "anthropic") || strings.Contains(ml, "google/")) {
-		return ExplicitBreakpointCacheStrategy{MinBytes: 1024}
+func PromptCacheStrategyFor(profile ProviderProfile) PromptCacheStrategy {
+	if profile.CacheMode == CacheModeExplicit {
+		return ExplicitBreakpointCacheStrategy{MinBytes: 1024, TTL: profile.CacheTTL}
 	}
 	return PrefixOnlyCacheStrategy{}
+}
+
+func ResolvePromptCacheStrategy(baseURL, _ string) PromptCacheStrategy {
+	return PromptCacheStrategyFor(ResolveProviderProfile(baseURL, ProfileOverrides{}))
 }
 
 func ComposeSystemPrompt(staticPart, dynamicPart string) string {

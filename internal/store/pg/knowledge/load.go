@@ -13,9 +13,9 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgtype"
 	"github.com/luannt2002/eais/core/contracts"
+	"github.com/luannt2002/eais/data/documents"
 	"github.com/luannt2002/eais/data/entityresolution"
 	"github.com/luannt2002/eais/data/sourceoftruth"
-	"github.com/luannt2002/eais/data/documents"
 )
 
 const loadBatch = 5000

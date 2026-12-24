@@ -1,11 +1,13 @@
 package pipeline
 
 import (
+	"crypto/sha256"
 	"fmt"
 	"math/big"
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 	"unicode"
 	"unicode/utf8"
@@ -17,7 +19,46 @@ import (
 	"github.com/luannt2002/eais/reliability/validation"
 )
 
+const (
+	knowledgeValuesCacheMinBytes = 1024
+	knowledgeValuesCacheMaxItems = 512
+)
+
+var (
+	knowledgeValuesCacheMu sync.RWMutex
+	knowledgeValuesCache   = map[[32]byte][]contracts.Value{}
+)
+
 func (a *Ask) knowledgeValues(e contracts.Evidence, now time.Time) []contracts.Value {
+	if len(e.Text) >= knowledgeValuesCacheMinBytes {
+		h := sha256.New()
+		h.Write([]byte(a.RT.PackVersion))
+		h.Write([]byte{0})
+		h.Write([]byte(e.Source.Name))
+		h.Write([]byte{0})
+		h.Write([]byte(e.Text))
+		var key [32]byte
+		h.Sum(key[:0])
+		knowledgeValuesCacheMu.RLock()
+		if cached, ok := knowledgeValuesCache[key]; ok {
+			knowledgeValuesCacheMu.RUnlock()
+			return cached
+		}
+		knowledgeValuesCacheMu.RUnlock()
+
+		out := a.computeKnowledgeValues(e, now)
+		knowledgeValuesCacheMu.Lock()
+		if len(knowledgeValuesCache) >= knowledgeValuesCacheMaxItems {
+			clear(knowledgeValuesCache)
+		}
+		knowledgeValuesCache[key] = out
+		knowledgeValuesCacheMu.Unlock()
+		return out
+	}
+	return a.computeKnowledgeValues(e, now)
+}
+
+func (a *Ask) computeKnowledgeValues(e contracts.Evidence, now time.Time) []contracts.Value {
 	out := a.valuesOf(e.Text, now)
 	for _, sp := range a.RT.Normalizer.Normalize(e.Source.Name+"\n"+e.Text, normalization.Options{Now: now}).Spans {
 		if sp.Kind == contracts.ValueCode {

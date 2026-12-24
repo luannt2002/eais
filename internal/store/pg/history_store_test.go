@@ -2,7 +2,7 @@ package pg
 
 import (
 	"context"
-	pgrag "github.com/luannt2002/eais/internal/store/pg/rag"
+	pgrag "github.com/luannt2002/eais/internal/store/pg/knowledge"
 	"os"
 	"path/filepath"
 	"slices"

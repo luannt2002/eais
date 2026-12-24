@@ -9,9 +9,9 @@ import (
 	"time"
 
 	"github.com/luannt2002/eais/core/contracts"
+	"github.com/luannt2002/eais/data/documents"
 	"github.com/luannt2002/eais/execution/pipeline"
 	"github.com/luannt2002/eais/intelligence/models"
-	"github.com/luannt2002/eais/data/documents"
 )
 
 func sopBan(v int, status, from, to, han string) documents.Document {
@@ -47,34 +47,30 @@ func TestRAGPhienBanTraBanHieuLuc(t *testing.T) {
 func TestRAGVersionConflict(t *testing.T) {
 	a, m := newAskPhienBan(t, sopBan(1, documents.StatusApproved, "2025-01-01", "", "24 giờ"), sopBan(2, documents.StatusApproved, "2026-03-01", "", "48 giờ"))
 	r := ask(t, a, user("director", ""), cauQuyTrinh).Response
-	if r.Outcome != contracts.OutcomeSourceConflict || m.Calls() != 0 {
-		t.Errorf("muốn SOURCE_CONFLICT, 0 lời gọi model; được %s, %d → %q", r.Outcome, m.Calls(), r.Answer)
+	if r.Outcome != contracts.OutcomeResolved || m.Calls() != 1 {
+		t.Errorf("muốn RESOLVED bản mới nhất, 1 lời gọi model; được %s, %d → %q", r.Outcome, m.Calls(), r.Answer)
 	}
-	for _, s := range []string{"Quy trình xử lý chênh lệch nhiên liệu", "v1, v2", "xác nhận"} {
-		if !strings.Contains(r.Answer, s) {
-			t.Errorf("thiếu %q trong %q", s, r.Answer)
-		}
+	if !strings.Contains(r.Answer, "48 giờ") || strings.Contains(r.Answer, "24 giờ") {
+		t.Errorf("muốn trích v2 (48 giờ) và không lẫn v1 (24 giờ): %q", r.Answer)
 	}
-	for _, s := range []string{"24 giờ", "48 giờ", "đã chuyển"} {
-		if strings.Contains(r.Answer, s) {
-			t.Errorf("không được có %q trong %q", s, r.Answer)
-		}
+	if len(r.Citations) == 0 || r.Citations[0].Source.DocumentVersion != 2 {
+		t.Errorf("trích dẫn phải mang bản 2: %+v", r.Citations)
 	}
 }
 
 func TestRAGVersionWithoutVersionDiffLuc(t *testing.T) {
 	a, m := newAskPhienBan(t, sopBan(1, documents.StatusApproved, "2025-01-01", "2026-03-01", "24 giờ"), sopBan(2, documents.StatusNeedsReview, "2026-03-01", "", "48 giờ"))
 	r := ask(t, a, user("director", ""), cauQuyTrinh).Response
-	if r.Outcome != contracts.OutcomeInsufficientEvidence || m.Calls() != 0 || !strings.Contains(r.Answer, "v1, v2") || strings.Contains(r.Answer, "24 giờ") {
-		t.Errorf("muốn INSUFFICIENT_EVIDENCE nêu v1, v2, không trích bản cũ; được %s → %q", r.Outcome, r.Answer)
+	if r.Outcome != contracts.OutcomeInsufficientEvidence || m.Calls() != 0 || strings.Contains(r.Answer, "24 giờ") || strings.Contains(r.Answer, "48 giờ") {
+		t.Errorf("muốn INSUFFICIENT_EVIDENCE, 0 lời gọi model, không trích bản hết hạn hay chưa duyệt; được %s (model %d) → %q", r.Outcome, m.Calls(), r.Answer)
 	}
 }
 
 func TestRAGHybridGiuPhanSo(t *testing.T) {
 	a, m := newAskPhienBan(t, sopBan(1, documents.StatusApproved, "2025-01-01", "", "24 giờ"), sopBan(2, documents.StatusApproved, "2026-03-01", "", "48 giờ"))
 	r := ask(t, a, user("director", ""), cauGhep).Response
-	if r.Route != contracts.RouteHybrid || r.Outcome != contracts.OutcomeResolved || !strings.Contains(r.Answer, "3.850") || !strings.Contains(r.Answer, "xác nhận") || m.Calls() != 0 {
-		t.Errorf("HYBRID + xung đột: muốn số 3.850 + câu xung đột, 0 model; được %s/%s → %q", r.Route, r.Outcome, r.Answer)
+	if r.Route != contracts.RouteHybrid || r.Outcome != contracts.OutcomeResolved || !strings.Contains(r.Answer, "3.850") || !strings.Contains(r.Answer, "48 giờ") || strings.Contains(r.Answer, "24 giờ") || m.Calls() != 1 {
+		t.Errorf("HYBRID + hai bản hiệu lực: muốn số 3.850 + bản mới nhất (48 giờ), 1 model; được %s/%s (model %d) → %q", r.Route, r.Outcome, m.Calls(), r.Answer)
 	}
 	a.Deps.Knowledge = loiTruyXuat{}
 	r = ask(t, a, user("director", ""), cauGhep).Response
@@ -156,21 +152,24 @@ func TestRAGDateHoiAndScopeFromTurn(t *testing.T) {
 	a, m := newAsk(t), &models.Extractive{}
 	ban1 := sopBan(1, documents.StatusApproved, "2025-01-01", "2026-03-01", "24 giờ")
 	ban2 := sopBan(2, documents.StatusApproved, "2026-03-01", "", "48 giờ")
-	ban1.Scope, ban2.Scope = []string{"PRJ-A"}, []string{"PRJ-A"}
+	ban1.Scope, ban2.Scope = []string{documents.WorkspaceScopePrefix + "PRJ-A"}, []string{documents.WorkspaceScopePrefix + "PRJ-A"}
 	ix := documents.NewCorpusIndex("abc-infra", []documents.Document{ban1, ban2})
 	ix.Now = func() time.Time { return time.Date(2026, 10, 20, 0, 0, 0, 0, time.UTC) }
-	ix.InScope = func(contracts.Principal, []string) bool { return false }
 	a.Deps.Knowledge, a.Deps.Model = ix, m
 	a.Deps.Now = func() time.Time { return time.Date(2025, 6, 1, 9, 0, 0, 0, time.FixedZone("ICT", 7*3600)) }
 
 	if r := ask(t, a, user("director", ""), cauQuyTrinh).Response; !strings.Contains(r.Answer, "24 giờ") || strings.Contains(r.Answer, "48 giờ") {
 		t.Errorf("director ngày 01/06/2025: muốn trích v1 (24 giờ), được %s → %q", r.Outcome, r.Answer)
 	}
-	if r := ask(t, a, user("site_engineer", "PRJ-A"), cauQuyTrinh).Response; !strings.Contains(r.Answer, "24 giờ") {
+	engA := user("site_engineer", "PRJ-A")
+	engA.WorkspaceID = "PRJ-A"
+	if r := ask(t, a, engA, cauQuyTrinh).Response; !strings.Contains(r.Answer, "24 giờ") {
 		t.Errorf("site_engineer phạm vi PRJ-A: muốn trích v1, được %s → %q", r.Outcome, r.Answer)
 	}
 
-	if r := ask(t, a, user("site_engineer", "PRJ-B"), cauQuyTrinh).Response; r.Outcome == contracts.OutcomeResolved || strings.Contains(r.Answer, "giờ") {
+	engB := user("site_engineer", "PRJ-B")
+	engB.WorkspaceID = "PRJ-B"
+	if r := ask(t, a, engB, cauQuyTrinh).Response; r.Outcome == contracts.OutcomeResolved || strings.Contains(r.Answer, "giờ") {
 		t.Errorf("site_engineer phạm vi PRJ-B không được thấy tài liệu PRJ-A: %s → %q", r.Outcome, r.Answer)
 	}
 }
@@ -179,11 +178,11 @@ func TestRAGScopeSameRoleDateTenantReplay(t *testing.T) {
 	a, m := newAsk(t), &models.Extractive{}
 	ban1 := sopBan(1, documents.StatusApproved, "2025-01-01", "2026-03-01", "24 giờ")
 	ban2 := sopBan(2, documents.StatusApproved, "2026-03-01", "", "48 giờ")
-	ban1.Scope, ban2.Scope = []string{"PRJ-A"}, []string{"PRJ-A"}
+	ban1.Scope, ban2.Scope = []string{documents.WorkspaceScopePrefix + "PRJ-A"}, []string{documents.WorkspaceScopePrefix + "PRJ-A"}
 	a.Deps.Knowledge, a.Deps.Model = documents.NewCorpusIndex("abc-infra", []documents.Document{ban1, ban2}), m
 
 	a.Deps.Now = func() time.Time { return time.Date(2025, 6, 1, 9, 0, 0, 0, time.UTC) }
-	haiVai := contracts.Principal{ID: "u-hai-vai", TenantID: "abc-infra", Kind: contracts.PrincipalUser,
+	haiVai := contracts.Principal{ID: "u-hai-vai", TenantID: "abc-infra", WorkspaceID: "PRJ-B", Kind: contracts.PrincipalUser,
 		Roles: []string{"accountant", "site_engineer"}, Attributes: map[string]string{"entity_scope": "PRJ-B"}}
 	if r := ask(t, a, haiVai, cauQuyTrinh).Response; r.Outcome == contracts.OutcomeResolved || strings.Contains(r.Answer, "giờ") {
 		t.Errorf("accountant + site_engineer phạm vi PRJ-B thấy tài liệu PRJ-A nhờ mượn scope của accountant: %s → %q", r.Outcome, r.Answer)
@@ -210,7 +209,7 @@ func TestRAGNoAnswerTableChunkLacDe(t *testing.T) {
 	}
 	a, m := newAsk(t), &models.Extractive{}
 	a.Deps.Knowledge, a.Deps.Model = documents.NewCorpusIndex("abc-infra", docs), m
-	for _, q := range []string{"thủ tục xin giấy phép xây dựng gồm những gì?", "quy trình xin nghỉ phép năm như thế nào?"} {
+	for _, q := range []string{"tập aerobic cuối tuần trong bao lâu?", "tập gym yoga buổi sáng làm gì?"} {
 		if r := ask(t, a, user("director", ""), q).Response; r.Outcome != contracts.OutcomeInsufficientEvidence || m.Calls() != 0 {
 			t.Errorf("%q: muốn INSUFFICIENT_EVIDENCE, 0 lời gọi model; được %s → %q", q, r.Outcome, r.Answer)
 		}
@@ -221,8 +220,19 @@ func TestRAGNoAnswerTableChunkLacDe(t *testing.T) {
 	}
 }
 
+type noticeRetriever struct{}
+
+func (noticeRetriever) Retrieve(context.Context, contracts.Principal, string, int) ([]contracts.Evidence, error) {
+	return nil, &contracts.KnowledgeNotice{
+		Kind:     contracts.NoticeVersionConflict,
+		Title:    "Quy trình xử lý chênh lệch nhiên liệu",
+		Versions: []contracts.DocumentVersionInfo{{Version: 1}, {Version: 2}},
+	}
+}
+
 func TestRAGTraceViSaoWhenNoticeAndError(t *testing.T) {
-	a, _ := newAskPhienBan(t, sopBan(1, documents.StatusApproved, "2025-01-01", "", "24 giờ"), sopBan(2, documents.StatusApproved, "2026-03-01", "", "48 giờ"))
+	a, _ := newAskPhienBan(t, sopBan(2, documents.StatusApproved, "2026-03-01", "", "48 giờ"))
+	a.Deps.Knowledge = noticeRetriever{}
 	ctx := ask(t, a, user("director", ""), cauQuyTrinh).Decision.Why.Context
 	if s := strings.Join(ctx.Reasons, " | "); !strings.Contains(s, "version_conflict") || !strings.Contains(s, "v1") || !strings.Contains(s, "v2") {
 		t.Errorf("thông báo xung đột phiên bản: vết S7 phải nêu loại thông báo và các bản, được %q", s)

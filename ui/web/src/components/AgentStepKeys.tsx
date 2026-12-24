@@ -76,7 +76,7 @@ export function AgentStepKeys({ cfg, workspaceId, agent, canManage }: AgentStepK
 
   const keys = keysQuery.data?.keys ?? []
   const baseUrl = cfg.baseUrl || window.location.origin
-  const sampleCurl = `curl -X POST "${baseUrl}/v1/ask" \\\n  -H "Authorization: Bearer ${createdKey?.api_key ?? 'eais_ak_...'}" \\\n  -H "X-Workspace-Hint: ${workspaceId}" \\\n  -H "Content-Type: application/json" \\\n  -d '{"question": "Xin chào", "agent_id": "${agent.agent_id}"}'`
+  const sampleCurl = `curl -X POST "${baseUrl}/v1/ask" \\\n  -H "Authorization: Bearer ${createdKey?.api_key ?? 'eais_ak_...'}" \\\n  -H "X-Workspace-Hint: ${workspaceId}" \\\n  -H "X-Agent-Hint: ${agent.agent_id}" \\\n  -H "Content-Type: application/json" \\\n  -d '{"conversation_id": "conv-1", "message_id": "msg-1", "text": "Xin chào"}'`
 
   return (
     <div className="space-y-4">

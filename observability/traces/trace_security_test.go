@@ -689,22 +689,31 @@ func TestTraceS10_DeliveredDiffersFromDraftMarkedDeviant(t *testing.T) {
 
 func TestTraceFullS6Knowledge(t *testing.T) {
 	director := person("director", "")
-	trung := stepOf(t, steps(t, director, "Quy trình xử lý chênh lệch nhiên liệu là gì?"), "S6")
-	wantAll(t, "S6 trúng", text(trung), "đường truy xuất: từ khoá", "bản tài liệu / ", "đoạn người hỏi thấy", "SOP-FUEL-01", "hạng 1, điểm ")
-	if traces.IsNotRecorded(trung.Reason) {
-		t.Errorf("S6 tri thức không được để chưa ghi: %q", trung.Reason)
+	ragSteps := steps(t, director, "Quy trình xử lý chênh lệch nhiên liệu là gì?")
+	hitS6 := stepOf(t, ragSteps, "S6")
+	wantAll(t, "S6 hit", text(hitS6), "route=RAG", "chỉ mục tri thức không ghi vết truy xuất")
+	if traces.IsNotRecorded(hitS6.Reason) {
+		t.Errorf("S6 knowledge must not be marked unrecorded: %q", hitS6.Reason)
 	}
-	im := stepOf(t, steps(t, director, "Quy trình cấp phép bay flycam trên công trường là gì?"), "S6")
-	wantAll(t, "S6 im", text(im), "không trả đoạn nào", "chủ đề ngoài kho")
-	if sql := stepOf(t, steps(t, director, "EX-03 hôm nay được cấp bao nhiêu lít dầu?"), "S6"); strings.Contains(text(sql), "đường truy xuất") {
-		t.Errorf("S6 route số liệu không được mang vết truy xuất tri thức: %q", text(sql))
+	hitS7 := stepOf(t, ragSteps, "S7")
+	wantAll(t, "S7 hit", text(hitS7), "doc:SOP-FUEL-01")
+
+	deniedSteps := steps(t, person("site_engineer", "PRJ-A"), "Quy trình xử lý chênh lệch nhiên liệu là gì?")
+	emptyS6 := stepOf(t, deniedSteps, "S6")
+	wantAll(t, "S6 empty", text(emptyS6), "route=RAG", "chỉ mục tri thức không ghi vết truy xuất", "INSUFFICIENT_EVIDENCE")
+	if emptyS6.Status != traces.StatusDeviant {
+		t.Errorf("S6 empty retrieval must be deviant: %+v", emptyS6)
+	}
+
+	if sql := stepOf(t, steps(t, director, "EX-03 hôm nay được cấp bao nhiêu lít dầu?"), "S6"); strings.Contains(text(sql), "chỉ mục tri thức") || strings.Contains(text(sql), "đường truy xuất") {
+		t.Errorf("S6 SQL route must not carry knowledge trace: %q", text(sql))
 	}
 
 	hy := stepOf(t, steps(t, director, "EX-03 hôm nay được cấp bao nhiêu dầu, và theo quy trình thì khi lệch phải làm gì?"), "S6")
-	wantAll(t, "S6 HYBRID có xung đột", text(hy), "issued_fuel|EX-03", "tri thức: đường truy xuất: từ khoá")
+	wantAll(t, "S6 HYBRID conflict", text(hy), "issued_fuel|EX-03", "tri thức: chỉ vế mang từ khoá của ý định sop_question đi truy xuất:", "tri thức: chỉ mục tri thức không ghi vết truy xuất")
 	hy2 := stepOf(t, steps(t, director, "EX-03 tuần này tiêu thụ bao nhiêu dầu, và theo quy trình thì khi lệch phải làm gì?"), "S6")
-	if !traces.IsNotRecorded(hy2.Reason) || !strings.Contains(text(hy2), "tri thức: đường truy xuất") {
-		t.Errorf("S6 HYBRID không xung đột: phải giữ ô chưa ghi của số liệu và thêm vết tri thức, được %q", text(hy2))
+	if !traces.IsNotRecorded(hy2.Reason) || !strings.Contains(text(hy2), "tri thức: chỉ mục tri thức không ghi vết truy xuất") {
+		t.Errorf("S6 HYBRID without conflict must keep unrecorded SQL slot and append knowledge trace, got %q", text(hy2))
 	}
 }
 

@@ -24,6 +24,7 @@ When counting distinct entities across 1-to-many joins, ALWAYS use COUNT(DISTINC
 NEVER chain two FILTER (...) clauses on the same aggregate; combine conditions into ONE FILTER (WHERE cond1 AND cond2).
 When using CTEs, ensure the final SELECT actually returns every requested metric/row from the CTEs rather than leaving CTEs unused.
 For relative dates, ALWAYS use Asia/Ho_Chi_Minh (+07:00) bounds; for tables with a deleted column, ALWAYS filter (deleted = false OR deleted IS NULL).
+For PostgreSQL identifiers containing uppercase letters (camelCase/PascalCase like "deletedAt", "ownerId"), ALWAYS wrap them in double quotes.
 NEVER use $1 or $2 parameters; ALWAYS inline concrete literal values (e.g. WHERE status = 'active').
 NEVER generate INSERT, UPDATE, DELETE, DROP, ALTER, TRUNCATE, GRANT, REVOKE, semicolons, or pg_catalog/system functions.
 Return ONLY a JSON object with no prose: {"sql":"SELECT ...","logic":"1-2 concise Vietnamese sentences explaining exact joins, filters, date bounds, and edge cases used in this query"}`
@@ -80,10 +81,12 @@ func schemaTableColumns(snap SchemaSnapshot) map[string][]string {
 }
 
 type NL2SQLRequest struct {
-	Question      string   `json:"question"`
-	AllowedTables []string `json:"allowed_tables"`
-	MaxLimit      int      `json:"max_limit,omitempty"`
-	DryRun        bool     `json:"dry_run"`
+	Question         string            `json:"question"`
+	AllowedTables    []string          `json:"allowed_tables"`
+	SensitiveColumns []string          `json:"sensitive_columns,omitempty"`
+	RowScopeFilters  map[string]string `json:"row_scope_filters,omitempty"`
+	MaxLimit         int               `json:"max_limit,omitempty"`
+	DryRun           bool              `json:"dry_run"`
 }
 
 type NL2SQLResult struct {
@@ -264,7 +267,7 @@ func GenerateAndValidateSQL(ctx context.Context, req NL2SQLRequest, snap SchemaS
 	if gen == nil {
 		return NL2SQLResult{}, ErrNoGenerator
 	}
-	filtered := FilterSchema(snap, req.AllowedTables)
+	filtered := FilterSchemaWithSensitive(snap, req.AllowedTables, req.SensitiveColumns)
 	if len(filtered.Tables) == 0 {
 		return NL2SQLResult{}, ErrSchemaEmpty
 	}
@@ -298,12 +301,19 @@ func GenerateAndValidateSQL(ctx context.Context, req NL2SQLRequest, snap SchemaS
 			return NL2SQLResult{}, err
 		}
 		lastSQL, lastLogic = sqlguard.ExtractGeneratedPlan(rawOut)
+		lastSQL = quoteMixedCaseIdentifiers(lastSQL, filtered)
 		prep, lastErr = sqlguard.ValidateCandidateSQL(lastSQL, allowedSet, limit)
 		if lastErr == nil && prep.HasStar {
 			lastErr = sqlguard.CheckStarAgainstTables(prep.Tables, sensitiveByTable)
 		}
 		if lastErr == nil && sqlguard.HasSelectWildcard(prep.SQL) {
 			lastErr = sqlguard.ErrStarSelectForbidden
+		}
+		if lastErr == nil && len(req.SensitiveColumns) > 0 {
+			lastErr = sqlguard.CheckExtraSensitiveColumns(prep.SQL, req.SensitiveColumns)
+		}
+		if lastErr == nil && len(req.RowScopeFilters) > 0 {
+			lastErr = sqlguard.VerifyRowScope(prep.SQL, req.RowScopeFilters)
 		}
 		if lastErr == nil {
 			if lastErr = checkSemanticGuardrails(prep.SQL, prep.Tables, filtered); lastErr == nil {
@@ -332,7 +342,7 @@ func GenerateAndValidateSQL(ctx context.Context, req NL2SQLRequest, snap SchemaS
 	}
 	scrubbed := make([]map[string]any, 0, len(rows))
 	for _, row := range rows {
-		scrubbed = append(scrubbed, sqlguard.StripSensitiveRow(row))
+		scrubbed = append(scrubbed, sqlguard.StripSensitiveRowWithExtra(row, req.SensitiveColumns))
 	}
 	res.Columns, res.Rows, res.RowCount = cols, scrubbed, len(scrubbed)
 	return res, nil

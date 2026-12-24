@@ -41,7 +41,7 @@ func TestEvidenceLog(t *testing.T) {
 	if dong == "" {
 		t.Fatalf("không có dòng log lấy đoạn tài liệu: %s", buf.String())
 	}
-	for _, f := range []string{"câu_băm=", "câu_đầu=", "câu_tra=", "k=3", "đường=", "QT-NGHI-PHEP@", "ms="} {
+	for _, f := range []string{"câu_băm=", "câu_đầu=", "câu_tra=", "k=3", "đường=", "doc:QT-NGHI-PHEP=", "ms="} {
 		if !strings.Contains(dong, f) {
 			t.Errorf("log thiếu %q: %s", f, dong)
 		}

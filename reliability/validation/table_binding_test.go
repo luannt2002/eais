@@ -31,4 +31,17 @@ func TestTableRowBindingDetectsCrossRowPriceSwap(t *testing.T) {
 	if vs := TableRowBinding(comparison, ev); len(vs) != 0 {
 		t.Fatalf("multi-row comparison on same sentence should not false-positive, got %+v", vs)
 	}
+
+	evMulti := []contracts.Evidence{{
+		ID: "e2",
+		Text: "| STT | Vùng triệt | Giá buổi lẻ | Giá Combo 10 buổi |\n" +
+			"| --- | --- | --- | --- |\n" +
+			"| 1 | Nách | 199000 | 1199000 |\n" +
+			"| 2 | Bikini (Bi) | 499000 | 2990000 |",
+	}}
+	typo := contracts.Draft{Text: "- Bikini (Bi): Giá buổi lẻ 499.000 đ | Giá Combo 10 buổi 2.999.000 đ"}
+	vsTypo := TableRowBinding(typo, evMulti)
+	if len(vsTypo) != 1 || vsTypo[0].Code != "ROW_NUMBER_HALLUCINATION" {
+		t.Fatalf("expected ROW_NUMBER_HALLUCINATION for 2.999.000 vs 2.990.000, got %+v", vsTypo)
+	}
 }

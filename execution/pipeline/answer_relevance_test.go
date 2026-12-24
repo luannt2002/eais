@@ -7,10 +7,10 @@ import (
 	"time"
 
 	"github.com/luannt2002/eais/core/contracts"
+	"github.com/luannt2002/eais/data/documents"
 	"github.com/luannt2002/eais/data/entityresolution"
 	"github.com/luannt2002/eais/data/sourceoftruth"
 	"github.com/luannt2002/eais/intelligence/models"
-	"github.com/luannt2002/eais/data/documents"
 	"github.com/luannt2002/eais/internal/packloader"
 )
 
@@ -53,7 +53,7 @@ func TestKnowledgeChunkWithoutClauseQuestionChange(t *testing.T) {
 		t.Errorf("không đoạn nào trả lời được thì không gọi model, đã gọi %d lần", m.Calls())
 	}
 	ctxRej := strings.Join(out.Decision.Why.Context.Rejected, "\n")
-	if !strings.Contains(ctxRej, "QT-NGHI-PHEP@v2#0") || !strings.Contains(ctxRej, "kỳ năm") {
+	if !strings.Contains(ctxRej, "doc:QT-NGHI-PHEP") || !strings.Contains(ctxRej, "kỳ năm") {
 		t.Errorf("S7 phải kể đoạn bị loại và điều câu hỏi đòi mà đoạn không mang: %q", out.Decision.Why.Context.Rejected)
 	}
 	if gen := strings.Join(out.Decision.Why.Generate.Reasons, "\n"); !strings.Contains(gen, "không đoạn nào") {

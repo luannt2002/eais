@@ -67,6 +67,18 @@ func TableRowBinding(draft contracts.Draft, ev []contracts.Evidence) []contracts
 						Severity:  contracts.SeverityS1,
 						Detail:    fmt.Sprintf("chủ thể %s đi kèm số %s nhưng số này thuộc dòng %s trong bảng", contracts.Quote(row.subject), raw, contracts.Quote(owner)),
 					})
+				} else if expected, near := findNearRowNumber(row.nums, nr); near {
+					key := row.subjectFold + "|" + raw
+					if _, dup := seen[key]; dup {
+						continue
+					}
+					seen[key] = struct{}{}
+					out = append(out, contracts.Violation{
+						Validator: "table_row_binding",
+						Code:      "ROW_NUMBER_HALLUCINATION",
+						Severity:  contracts.SeverityS1,
+						Detail:    fmt.Sprintf("chủ thể %s đi kèm số %s sai lệch so với số đúng %s trên cùng dòng bảng", contracts.Quote(row.subject), raw, expected.FloatString(0)),
+					})
 				}
 			}
 		}
@@ -224,4 +236,27 @@ func findOwnerInOtherRows(rows []parsedTableRow, selfIdx int, target *big.Rat) (
 		}
 	}
 	return "", false
+}
+
+var (
+	minHallucinatedRowNum = big.NewRat(1000, 1)
+	nearRowRelTolerance   = big.NewRat(15, 100)
+)
+
+func findNearRowNumber(nums []*big.Rat, target *big.Rat) (*big.Rat, bool) {
+	if target.Cmp(minHallucinatedRowNum) < 0 {
+		return nil, false
+	}
+	for _, r := range nums {
+		if r.Cmp(minHallucinatedRowNum) < 0 {
+			continue
+		}
+		diff := new(big.Rat).Sub(target, r)
+		diff.Abs(diff)
+		ratio := new(big.Rat).Quo(diff, r)
+		if ratio.Sign() > 0 && ratio.Cmp(nearRowRelTolerance) <= 0 {
+			return r, true
+		}
+	}
+	return nil, false
 }

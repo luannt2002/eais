@@ -39,8 +39,8 @@ func TestEvidenceReturnTraceAndLabel(t *testing.T) {
 	if err != nil || len(ev) == 0 {
 		t.Fatalf("muốn đoạn, được %v / %v", ev, err)
 	}
-	if rep.Path == "" {
-		t.Errorf("Evidence phải trả vết truy xuất (đường), được %+v", rep)
+	if rep.Query == "" {
+		t.Errorf("Evidence phải trả rep.Query, được %+v", rep)
 	}
 	if !strings.HasPrefix(ev[0].Source.Name, evidence.ReferenceLabel) {
 		t.Errorf("đoạn của tiền tố tham khảo phải mang nhãn: %q", ev[0].Source.Name)

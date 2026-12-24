@@ -10,6 +10,8 @@ const (
 	verbatimHistoryTurns = 6
 	botAnswerTurns       = 2
 	botAnswerMaxRunes    = 220
+	userQuestionMaxRunes = 1200
+	historyTotalMaxRunes = 8000
 	summaryHeader        = "Khách đã nói trước đó (chỉ là lời khách, không phải dữ kiện tài liệu):"
 )
 
@@ -47,6 +49,9 @@ func formatRecentHistory(turns []Turn, summary string, scrub func(string) string
 		if q == "" {
 			continue
 		}
+		if r := []rune(q); len(r) > userQuestionMaxRunes {
+			q = string(r[:userQuestionMaxRunes]) + "…"
+		}
 		if i > 0 {
 			b.WriteByte('\n')
 		}
@@ -64,5 +69,9 @@ func formatRecentHistory(turns []Turn, summary string, scrub func(string) string
 			b.WriteString(a)
 		}
 	}
-	return strings.TrimSpace(b.String())
+	res := strings.TrimSpace(b.String())
+	if r := []rune(res); len(r) > historyTotalMaxRunes {
+		res = "…" + string(r[len(r)-historyTotalMaxRunes:])
+	}
+	return res
 }

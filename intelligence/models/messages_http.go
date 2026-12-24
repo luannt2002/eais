@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"math/rand/v2"
 	"net"
 	"net/http"
 	"net/url"
@@ -28,6 +29,19 @@ func backoffFor(base time.Duration, attempt int) time.Duration {
 		d *= 2
 	}
 	return min(d, maxBackoff)
+}
+
+func backoffWithJitter(base time.Duration, attempt int) time.Duration {
+	d := backoffFor(base, attempt)
+	if d <= 10*time.Millisecond {
+		return d
+	}
+	jitterSpan := int64(d / 5)
+	if jitterSpan <= 0 {
+		return d
+	}
+	delta := rand.Int64N(2*jitterSpan+1) - jitterSpan
+	return min(max(d+time.Duration(delta), base/2), maxBackoff)
 }
 
 func sleepCtx(ctx context.Context, d time.Duration) error {

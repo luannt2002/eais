@@ -122,7 +122,7 @@ func (c *caller) post(ctx context.Context, url string, header http.Header, in, o
 		if sleep == nil {
 			sleep = sleepCtx
 		}
-		if serr := sleep(ctx, max(backoffFor(base, attempt), min(hint, maxProviderWait))); serr != nil {
+		if serr := sleep(ctx, max(backoffWithJitter(base, attempt), min(hint, maxProviderWait))); serr != nil {
 			return contracts.Label(contracts.ThirdParty(c.Provider, contracts.KindTimeout), fmt.Errorf("%w (lỗi lần gửi cuối: %v)", serr, err))
 		}
 	}

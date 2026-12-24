@@ -10,8 +10,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/execution/pipeline"
 	"github.com/luannt2002/eais/data/documents"
+	"github.com/luannt2002/eais/execution/pipeline"
 	storecontracts "github.com/luannt2002/eais/internal/store/contracts"
 	"github.com/luannt2002/eais/observability/traces"
 )

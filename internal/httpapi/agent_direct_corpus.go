@@ -9,8 +9,8 @@ import (
 	"unicode/utf8"
 
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/execution/pipeline"
 	"github.com/luannt2002/eais/data/documents"
+	"github.com/luannt2002/eais/execution/pipeline"
 )
 
 type cachedDirectCorpusEntry struct {
@@ -19,9 +19,16 @@ type cachedDirectCorpusEntry struct {
 	expiresAt time.Time
 }
 
+type directCorpusFlight struct {
+	done     chan struct{}
+	evidence []contracts.Evidence
+}
+
 var (
-	directCorpusCacheMu sync.RWMutex
-	directCorpusCache   = map[string]cachedDirectCorpusEntry{}
+	directCorpusCacheMu   sync.RWMutex
+	directCorpusCache     = map[string]cachedDirectCorpusEntry{}
+	directCorpusFlightsMu sync.Mutex
+	directCorpusFlights   = map[string]*directCorpusFlight{}
 )
 
 func invalidateDirectCorpusCacheForTenant(tenantID contracts.TenantID) {
@@ -65,6 +72,35 @@ func (s *server) buildBotDirectCorpus(ctx context.Context, pr contracts.Principa
 			return ent.evidence
 		}
 		directCorpusCacheMu.RUnlock()
+
+		directCorpusFlightsMu.Lock()
+		if flight, inflight := directCorpusFlights[cacheKey]; inflight {
+			directCorpusFlightsMu.Unlock()
+			select {
+			case <-flight.done:
+				return flight.evidence
+			case <-ctx.Done():
+				return nil
+			}
+		}
+		flight := &directCorpusFlight{done: make(chan struct{})}
+		directCorpusFlights[cacheKey] = flight
+		directCorpusFlightsMu.Unlock()
+		defer func() {
+			directCorpusFlightsMu.Lock()
+			delete(directCorpusFlights, cacheKey)
+			directCorpusFlightsMu.Unlock()
+			close(flight.done)
+		}()
+		defer func() {
+			if len(flight.evidence) == 0 {
+				directCorpusCacheMu.RLock()
+				if ent, ok := directCorpusCache[cacheKey]; ok && ent.eligible {
+					flight.evidence = ent.evidence
+				}
+				directCorpusCacheMu.RUnlock()
+			}
+		}()
 	}
 
 	docs, err := dl.ListDocuments(tctx)

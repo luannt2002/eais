@@ -2,12 +2,15 @@ package documents
 
 import (
 	"context"
+	"math"
 	"slices"
 	"sort"
 	"strings"
 	"time"
+	"unicode"
 
 	"github.com/luannt2002/eais/core/contracts"
+	"github.com/luannt2002/eais/data/normalization"
 )
 
 func KeepPublished(docs, prev []Document) {
@@ -57,7 +60,53 @@ func NewCorpusIndex(tenant string, docs []Document) *CorpusIndex {
 	return &CorpusIndex{tenant: tenant, docs: filtered}
 }
 
-func (ix *CorpusIndex) Retrieve(ctx context.Context, pr contracts.Principal, _ string, _ int) ([]contracts.Evidence, error) {
+var corpusStopwords = map[string]struct{}{
+	"va": {}, "la": {}, "cua": {}, "cho": {}, "thi": {}, "co": {}, "khong": {},
+	"cac": {}, "nhung": {}, "trong": {}, "khi": {}, "voi": {}, "vao": {}, "hay": {},
+	"hoac": {}, "duoc": {}, "theo": {}, "tai": {}, "den": {}, "tu": {}, "ai": {},
+	"gi": {}, "nao": {}, "the": {}, "and": {}, "for": {}, "with": {}, "from": {},
+	"that": {}, "this": {}, "are": {}, "was": {}, "were": {}, "have": {}, "has": {},
+}
+
+func tokenizeCorpus(s string) []string {
+	folded := strings.ToLower(normalization.Fold(s))
+	var out []string
+	var cur strings.Builder
+	flush := func() {
+		if cur.Len() == 0 {
+			return
+		}
+		tok := cur.String()
+		cur.Reset()
+		if len(tok) < 2 {
+			return
+		}
+		if _, stop := corpusStopwords[tok]; stop {
+			return
+		}
+		out = append(out, tok)
+	}
+	for _, r := range folded {
+		if unicode.IsLetter(r) || unicode.IsDigit(r) {
+			cur.WriteRune(r)
+		} else {
+			flush()
+		}
+	}
+	flush()
+	return out
+}
+
+type visibleDoc struct {
+	doc        Document
+	title      string
+	body       string
+	titleFreq  map[string]int
+	bodyFreq   map[string]int
+	bodyLength int
+}
+
+func (ix *CorpusIndex) Retrieve(ctx context.Context, pr contracts.Principal, query string, k int) ([]contracts.Evidence, error) {
 	if string(pr.TenantID) != ix.tenant {
 		return nil, contracts.Errorf(contracts.FaultPolicy, "principal không khớp tenant của chỉ mục tài liệu")
 	}
@@ -72,7 +121,7 @@ func (ix *CorpusIndex) Retrieve(ctx context.Context, pr contracts.Principal, _ s
 	wsFilter := strings.TrimSpace(string(pr.WorkspaceID))
 
 	seenIDs := make(map[string]bool, len(ix.docs))
-	out := make([]contracts.Evidence, 0, len(ix.docs))
+	visible := make([]visibleDoc, 0, len(ix.docs))
 	for _, d := range ix.docs {
 		if seenIDs[d.ID] {
 			continue
@@ -89,15 +138,127 @@ func (ix *CorpusIndex) Retrieve(ctx context.Context, pr contracts.Principal, _ s
 		if title == "" {
 			title = d.ID
 		}
-		out = append(out, contracts.Evidence{
-			ID:         "doc:" + d.ID,
-			Kind:       contracts.EvidencePassage,
-			Source:     contracts.SourceRef{SourceType: "document", SourceID: d.ID, DocumentID: d.ID, DocumentVersion: d.Version, Name: title},
-			Text:       body,
-			Confidence: 1.0,
-		})
+		visible = append(visible, visibleDoc{doc: d, title: title, body: body})
+	}
+	if len(visible) == 0 {
+		return nil, nil
+	}
+
+	qTerms := uniqueCorpusTerms(query)
+	if len(qTerms) == 0 {
+		limit := len(visible)
+		if k > 0 && k < limit {
+			limit = k
+		}
+		out := make([]contracts.Evidence, 0, limit)
+		for _, vd := range visible[:limit] {
+			out = append(out, buildDocEvidence(vd, 1.0))
+		}
+		return out, nil
+	}
+
+	df := make(map[string]int, len(qTerms))
+	totalLen := 0
+	for i := range visible {
+		tToks := tokenizeCorpus(visible[i].title)
+		bToks := tokenizeCorpus(visible[i].body)
+		visible[i].titleFreq = countTerms(tToks)
+		visible[i].bodyFreq = countTerms(bToks)
+		visible[i].bodyLength = len(bToks) + len(tToks)
+		totalLen += visible[i].bodyLength
+		for _, qt := range qTerms {
+			if visible[i].titleFreq[qt] > 0 || visible[i].bodyFreq[qt] > 0 {
+				df[qt]++
+			}
+		}
+	}
+	avgLen := float64(totalLen) / float64(len(visible))
+	if avgLen < 1 {
+		avgLen = 1
+	}
+
+	type scoredDoc struct {
+		vd      visibleDoc
+		score   float64
+		matched int
+	}
+	nDocs := float64(len(visible))
+	minMatches := 1
+	if len(qTerms) >= 3 {
+		minMatches = 2
+	}
+	scored := make([]scoredDoc, 0, len(visible))
+	maxScore := 0.0
+	for _, vd := range visible {
+		score := 0.0
+		matched := 0
+		docLen := float64(vd.bodyLength)
+		for _, qt := range qTerms {
+			tf := float64(vd.bodyFreq[qt]) + 2.5*float64(vd.titleFreq[qt])
+			if tf <= 0 {
+				continue
+			}
+			matched++
+			idf := math.Log(1.0 + (nDocs-float64(df[qt])+0.5)/(float64(df[qt])+0.5))
+			const k1, b = 1.2, 0.75
+			score += idf * ((tf * (k1 + 1.0)) / (tf + k1*(1.0-b+b*(docLen/avgLen))))
+		}
+		if matched < minMatches || score <= 0 {
+			continue
+		}
+		if score > maxScore {
+			maxScore = score
+		}
+		scored = append(scored, scoredDoc{vd: vd, score: score, matched: matched})
+	}
+	sort.Slice(scored, func(i, j int) bool {
+		if scored[i].score != scored[j].score {
+			return scored[i].score > scored[j].score
+		}
+		return scored[i].vd.doc.ID < scored[j].vd.doc.ID
+	})
+	if k > 0 && len(scored) > k {
+		scored = scored[:k]
+	}
+	out := make([]contracts.Evidence, 0, len(scored))
+	for _, sc := range scored {
+		cov := float64(sc.matched) / float64(len(qTerms))
+		rel := sc.score / maxScore
+		conf := math.Min(1.0, math.Max(0.1, 0.5*cov+0.5*rel))
+		out = append(out, buildDocEvidence(sc.vd, conf))
 	}
 	return out, nil
+}
+
+func uniqueCorpusTerms(query string) []string {
+	toks := tokenizeCorpus(query)
+	seen := make(map[string]struct{}, len(toks))
+	out := make([]string, 0, len(toks))
+	for _, t := range toks {
+		if _, ok := seen[t]; !ok {
+			seen[t] = struct{}{}
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+func countTerms(toks []string) map[string]int {
+	m := make(map[string]int, len(toks))
+	for _, t := range toks {
+		m[t]++
+	}
+	return m
+}
+
+func buildDocEvidence(vd visibleDoc, conf float64) contracts.Evidence {
+	return contracts.Evidence{
+		ID:         "doc:" + vd.doc.ID,
+		Kind:       contracts.EvidencePassage,
+		Source:     contracts.SourceRef{SourceType: "document", SourceID: vd.doc.ID, DocumentID: vd.doc.ID, DocumentVersion: vd.doc.Version, Name: vd.title},
+		Text:       vd.body,
+		Confidence: conf,
+	}
 }
 
 func isServable(d Document, today string) bool {

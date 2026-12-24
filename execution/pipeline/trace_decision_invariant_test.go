@@ -10,8 +10,8 @@ import (
 	"go.yaml.in/yaml/v3"
 
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/intelligence/models"
 	"github.com/luannt2002/eais/data/documents"
+	"github.com/luannt2002/eais/intelligence/models"
 	"github.com/luannt2002/eais/internal/packloader"
 	"github.com/luannt2002/eais/observability/traces"
 	"github.com/luannt2002/eais/simulations/fixtures"

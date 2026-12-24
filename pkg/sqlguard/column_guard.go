@@ -64,6 +64,7 @@ var sqlRepairRules = []repairRule{
 	{ErrUnknownColumn, "Check ALLOWED_DATABASE_SCHEMA carefully and use ONLY columns that exist on that exact table (or JOIN the table that owns the column)."},
 	{ErrMissingSoftDelete, "Add (deleted = false OR deleted IS NULL) filter for every table that has a deleted column."},
 	{ErrMissingTimezone, "Use explicit '+07:00' literal bounds or AT TIME ZONE 'Asia/Ho_Chi_Minh' for calendar date boundaries."},
+	{ErrRowScopeViolation, "Include every MANDATORY_ROW_SCOPE equality filter as a top-level AND condition in the main WHERE clause (no top-level OR, UNION, or nested subqueries)."},
 }
 
 func RepairHint(err error) string {

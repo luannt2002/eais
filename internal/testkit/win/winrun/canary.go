@@ -14,13 +14,13 @@ import (
 	"unicode/utf8"
 
 	"github.com/luannt2002/eais/core/contracts"
+	"github.com/luannt2002/eais/data/documents"
 	"github.com/luannt2002/eais/data/entityresolution"
 	"github.com/luannt2002/eais/data/ingestion"
 	"github.com/luannt2002/eais/data/normalization"
 	"github.com/luannt2002/eais/data/sourceoftruth"
 	"github.com/luannt2002/eais/evals"
 	"github.com/luannt2002/eais/execution/pipeline"
-	"github.com/luannt2002/eais/data/documents"
 	"github.com/luannt2002/eais/internal/packloader"
 )
 

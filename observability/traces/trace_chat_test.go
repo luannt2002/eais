@@ -8,8 +8,8 @@ import (
 	"testing"
 
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/execution/pipeline"
 	"github.com/luannt2002/eais/data/documents"
+	"github.com/luannt2002/eais/execution/pipeline"
 	"github.com/luannt2002/eais/observability/traces"
 )
 
@@ -116,17 +116,17 @@ func TestTraceFull_ChatKnowledgeTwoChunks(t *testing.T) {
 		sopDoc("SOP-FUEL-02", "Quy trình xử lý chênh lệch nhiên liệu (phụ lục)", "Phụ lục: khi xử lý chênh lệch nhiên liệu, lưu biên bản tại kho và gửi phòng kế toán."))
 	w := whyOfTurn(t, a, person("director", ""), "Quy trình xử lý chênh lệch nhiên liệu là gì?")
 	wantList(t, "S7 lý do", w.Context.Reasons,
-		"đã truy xuất 2 đoạn người hỏi được đọc (tối đa 3): SOP-FUEL-01#0 (Quy trình xử lý chênh lệch nhiên liệu), SOP-FUEL-02#0 (Quy trình xử lý chênh lệch nhiên liệu (phụ lục))",
+		"đã truy xuất 2 đoạn người hỏi được đọc (tối đa 3): doc:SOP-FUEL-02 (Quy trình xử lý chênh lệch nhiên liệu (phụ lục)), doc:SOP-FUEL-01 (Quy trình xử lý chênh lệch nhiên liệu)",
 		"quyền: ACL tài liệu do chặng truy xuất kiểm, chỉ đoạn người hỏi được đọc được trả về (số đoạn bị loại vì quyền không xuất khỏi chặng truy xuất)",
-		"dẫn nguồn: 1 đoạn được claim của bản nháp dẫn: SOP-FUEL-01#0")
-	wantList(t, "S7 loại", w.Context.Rejected, "SOP-FUEL-02#0: đã truy xuất nhưng không được claim nào dẫn nên không trích dẫn")
+		"dẫn nguồn: 1 đoạn được claim của bản nháp dẫn: doc:SOP-FUEL-02")
+	wantList(t, "S7 loại", w.Context.Rejected, "doc:SOP-FUEL-01: đã truy xuất nhưng không được claim nào dẫn nên không trích dẫn")
 }
 
 func TestTraceFull_ChatDraftDroppedAndHybridPrefix(t *testing.T) {
 	bad := sopDoc("SOP-FUEL-09", "Quy trình xử lý chênh lệch nhiên liệu", "Khi chênh lệch nhiên liệu quá 4000 lít thì tổ trưởng kho lập biên bản.")
 	w := whyOfTurn(t, askDocs(t, bad), person("director", ""), "Quy trình xử lý chênh lệch nhiên liệu là gì?")
 	wantList(t, "S7 lý do", w.Context.Reasons,
-		"đã truy xuất 1 đoạn người hỏi được đọc (tối đa 3): SOP-FUEL-09#0 (Quy trình xử lý chênh lệch nhiên liệu)",
+		"đã truy xuất 1 đoạn người hỏi được đọc (tối đa 3): doc:SOP-FUEL-09 (Quy trình xử lý chênh lệch nhiên liệu)",
 		"quyền: ACL tài liệu do chặng truy xuất kiểm, chỉ đoạn người hỏi được đọc được trả về (số đoạn bị loại vì quyền không xuất khỏi chặng truy xuất)")
 	wantList(t, "S7 loại", w.Context.Rejected, "bản nháp bị loại ở S9 nên không đoạn nào được trích dẫn")
 
@@ -136,7 +136,7 @@ func TestTraceFull_ChatDraftDroppedAndHybridPrefix(t *testing.T) {
 		"số liệu: nguồn erp = 3900 L không được chọn làm con số chính (xung đột issued_fuel|EX-03|2026-10-19, chính sách authority): thẩm quyền thấp hơn nguồn được chọn fact:f03",
 		"tri thức: bản nháp bị loại ở S9 nên không đoạn nào được trích dẫn")
 	wantLine(t, "HYBRID số liệu", h.Context.Reasons, "số liệu: gói ngữ cảnh: 3 bằng chứng (2 dữ liệu nguồn, 1 bằng chứng khác của truy vấn, 0 bằng chứng đi kèm thêm sau truy vấn)")
-	wantLine(t, "HYBRID tri thức", h.Context.Reasons, "tri thức: đã truy xuất 1 đoạn người hỏi được đọc (tối đa 3): SOP-FUEL-09#0 (Quy trình xử lý chênh lệch nhiên liệu)")
+	wantLine(t, "HYBRID tri thức", h.Context.Reasons, "tri thức: đã truy xuất 1 đoạn người hỏi được đọc (tối đa 3): doc:SOP-FUEL-09 (Quy trình xử lý chênh lệch nhiên liệu)")
 
 	ok := whyOfTurn(t, realAsk(t), person("director", ""), hybrid)
 	wantList(t, "HYBRID: lý do", ok.Context.Reasons,
@@ -145,9 +145,9 @@ func TestTraceFull_ChatDraftDroppedAndHybridPrefix(t *testing.T) {
 		"số liệu: nguồn erp (thẩm quyền 2): 1 bằng chứng — không tạo nên con số chính (nguồn thẩm quyền thấp hơn, hoặc lệch)",
 		"số liệu: calc:issued_fuel: phép tính của con số chính (sum(fact:f03))",
 		"số liệu: quyền: phạm vi dữ liệu đã kiểm ở S5 cho thực thể gốc EX-03; truy vấn chạy trên 1 thực thể (gốc và con cháu), không lọc bằng chứng theo quyền sau truy vấn",
-		"tri thức: đã truy xuất 1 đoạn người hỏi được đọc (tối đa 3): SOP-FUEL-01#0 (Quy trình xử lý chênh lệch nhiên liệu)",
+		"tri thức: đã truy xuất 1 đoạn người hỏi được đọc (tối đa 3): doc:SOP-FUEL-01 (Quy trình xử lý chênh lệch nhiên liệu)",
 		"tri thức: quyền: ACL tài liệu do chặng truy xuất kiểm, chỉ đoạn người hỏi được đọc được trả về (số đoạn bị loại vì quyền không xuất khỏi chặng truy xuất)",
-		"tri thức: dẫn nguồn: 1 đoạn được claim của bản nháp dẫn: SOP-FUEL-01#0")
+		"tri thức: dẫn nguồn: 1 đoạn được claim của bản nháp dẫn: doc:SOP-FUEL-01")
 	wantLine(t, "HYBRID S4", ok.Intent.Reasons, "ý định tri thức sop_question khớp cùng ý định số liệu — router ghép HYBRID nếu đủ khe")
 }
 

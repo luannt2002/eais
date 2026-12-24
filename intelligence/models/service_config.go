@@ -18,6 +18,10 @@ type ServiceConfig struct {
 	MaxRetries      int
 	GatewayProvider string
 	ReasoningEffort string
+	CacheMode       string
+	CacheTTL        string
+	ReasoningFormat string
+	RoutingFormat   string
 	MaxTokens       int
 	Temperature     *float64
 	badTemperature  bool
@@ -57,6 +61,10 @@ func ServiceFromEnv(role string) ServiceConfig {
 		badTemperature:  badTemp,
 		GatewayProvider: strings.TrimSpace(env("GATEWAY_PROVIDER")),
 		ReasoningEffort: strings.TrimSpace(env("REASONING_EFFORT")),
+		CacheMode:       strings.TrimSpace(env("CACHE_MODE")),
+		CacheTTL:        strings.TrimSpace(env("CACHE_TTL")),
+		ReasoningFormat: strings.TrimSpace(env("REASONING_FORMAT")),
+		RoutingFormat:   strings.TrimSpace(env("ROUTING_FORMAT")),
 	}
 }
 

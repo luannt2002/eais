@@ -126,7 +126,7 @@ func resolveTurnContext(req SQLWorkflowRequest, q, cur string, snap SchemaSnapsh
 	dr, hasDate, timeCleared := resolveTurnTimeRange(cur, req.TimeText, ov.TimeCleared, now)
 	ov.TimeCleared = timeCleared
 
-	allowedSnap := FilterSchema(snap, req.AllowedTables)
+	allowedSnap := FilterSchemaWithSensitive(snap, req.AllowedTables, req.SensitiveColumns)
 	linkQuery := q
 	if cur != q && mentionsAnySchemaTable(cur, allowedSnap) {
 		linkQuery = cur
@@ -145,23 +145,15 @@ func executeAndBuildPlan(ctx context.Context, req SQLWorkflowRequest, q, cur str
 	}
 	genStart := time.Now()
 	res, err := GenerateAndValidateSQL(ctx, NL2SQLRequest{
-		Question:      enrichedQ,
-		AllowedTables: tableNamesOf(linked),
-		MaxLimit:      req.MaxLimit,
-		DryRun:        dryRunForGen || len(req.RowScopeFilters) > 0,
+		Question:         enrichedQ,
+		AllowedTables:    tableNamesOf(linked),
+		SensitiveColumns: req.SensitiveColumns,
+		RowScopeFilters:  req.RowScopeFilters,
+		MaxLimit:         req.MaxLimit,
+		DryRun:           dryRunForGen,
 	}, linked, gen, wrappedRunner)
 	if err != nil {
 		return SQLWorkflowPlan{}, err
-	}
-	if err := sqlguard.VerifyRowScope(res.SQL, req.RowScopeFilters); err != nil {
-		return SQLWorkflowPlan{}, err
-	}
-	if !dryRunForGen && len(req.RowScopeFilters) > 0 && wrappedRunner != nil {
-		cols, rows, qerr := wrappedRunner.QueryReadOnly(ctx, res.SQL)
-		if qerr != nil {
-			return SQLWorkflowPlan{}, qerr
-		}
-		res.Columns, res.Rows, res.RowCount, res.DryRun = cols, rows, len(rows), false
 	}
 	var dbMs int64
 	if tr != nil {

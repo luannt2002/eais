@@ -6,8 +6,8 @@ import (
 	"testing"
 
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/execution/pipeline"
 	"github.com/luannt2002/eais/data/documents"
+	"github.com/luannt2002/eais/execution/pipeline"
 	"github.com/luannt2002/eais/internal/runtime"
 	storecontracts "github.com/luannt2002/eais/internal/store/contracts"
 )

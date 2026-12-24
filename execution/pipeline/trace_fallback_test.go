@@ -37,7 +37,7 @@ func TestFallbackS4WriteLyDoEachFast(t *testing.T) {
 		pre  func()
 	}{
 		{ten: "thiếu capability", vai: "khach", cau: "Nghỉ ốm đột xuất thì báo cho ai?", k: a.Deps.Knowledge, chua: "capability"},
-		{ten: "câu hỏi lượng trên tenant chỉ tài liệu vẫn dò RAG", vai: "nhan-vien", cau: "Quy trình này tốn bao nhiêu", k: a.Deps.Knowledge, chua: "chủ đề ngoài kho",
+		{ten: "câu hỏi lượng trên tenant chỉ tài liệu vẫn dò RAG", vai: "nhan-vien", cau: "Căng tin mở cửa tốn bao nhiêu", k: a.Deps.Knowledge, chua: "chỉ mục không trả đoạn",
 			pre: func() { a.RT.QuantityMarkers = []string{"bao nhiêu"} }},
 		{ten: "dò ra 0 đoạn", vai: "nhan-vien", cau: "Nghỉ ốm đột xuất thì báo cho ai?", k: imCoLyDo{"chủ đề ngoài kho: 3 / 3 từ"}, chua: "chủ đề ngoài kho"},
 		{ten: "dò ra 0 đoạn, chỉ mục không ghi lý do", vai: "nhan-vien", cau: "Nghỉ ốm đột xuất thì báo cho ai?", k: truyTheoCau{}, chua: "chỉ mục không trả đoạn"},

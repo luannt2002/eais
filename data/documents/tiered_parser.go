@@ -33,6 +33,18 @@ func ValidatePlainText(md string) IngestReport {
 			BlockReasons: []string{"tài liệu không có nội dung văn bản sau khi bóc tách"},
 		}
 	}
+	if strings.Contains(clean, "[REDACTED_DIRECTIVE]") || parse.IngestInjectRe.MatchString(clean) {
+		stripped := strings.TrimSpace(strings.ReplaceAll(parse.IngestInjectRe.ReplaceAllString(clean, ""), "[REDACTED_DIRECTIVE]", ""))
+		if utf8.RuneCountInString(stripped) < 40 {
+			return IngestReport{
+				Status:       IngestRed,
+				BodyBytes:    len(clean),
+				BodyRunes:    utf8.RuneCountInString(clean),
+				EstTokens:    (len(clean) + 3) / 4,
+				BlockReasons: []string{"phát hiện dấu hiệu tiêm lệnh (prompt injection) trong tài liệu đầu vào"},
+			}
+		}
+	}
 	nBytes := len(clean)
 	nRunes := utf8.RuneCountInString(clean)
 	estTokens := (nBytes + 3) / 4

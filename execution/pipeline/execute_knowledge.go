@@ -196,6 +196,24 @@ func (a *Ask) answerKnowledge(ctx context.Context, tr *traces.Trace, now time.Ti
 	if draft.Refused {
 		why.Generate.Reason("%s%s (model %s) — không có bản nháp", prefix, traces.ModelRefused, draft.Model)
 		why.Context.Reason("%smodel: bằng chứng đã truy hồi không trả lời được câu hỏi — không trích đoạn nào", prefix)
+		if !hybrid && directCorpus && strings.TrimSpace(draft.Text) != "" {
+			if leaks := a.checkOutputPromptLeak(draft.Text, false); len(leaks) == 0 {
+				resp.Answer = strings.TrimSpace(draft.Text)
+				resp.Outcome = contracts.OutcomeInsufficientEvidence
+				resp.Verdict = contracts.Verdict{Pass: true, Action: contracts.ActionAccept}
+				if len(draft.QuickReplies) > 0 {
+					qrs := make([]string, 0, len(draft.QuickReplies))
+					for _, qr := range draft.QuickReplies {
+						if qr = strings.TrimSpace(qr); qr != "" {
+							qrs = append(qrs, qr)
+						}
+					}
+					resp.QuickReplies = qrs
+				}
+				a.noteExit(ctx, why, hybrid, part, "no_knowledge", contracts.OutcomeInsufficientEvidence, resp, false)
+				return nil
+			}
+		}
 		fail("no_knowledge", contracts.OutcomeInsufficientEvidence, nil)
 		return nil
 	}
@@ -280,9 +298,16 @@ func (a *Ask) answerKnowledge(ctx context.Context, tr *traces.Trace, now time.Ti
 		if rep, ok := a.tryGroundedSelfRepair(ctx, tr, now, why, prefix, genReq, draft, ev, typedDraft, violations); ok {
 			draft = rep
 			typedDraft = false
-		} else if ext, ok := a.tryExtractiveFallback(ctx, why, prefix, genQuestion, draft, ev, violations); ok {
-			draft = ext
-			typedDraft = false
+		} else if !directCorpus {
+			if ext, ok := a.tryExtractiveFallback(ctx, why, prefix, genQuestion, draft, ev, violations); ok {
+				draft = ext
+				typedDraft = false
+			} else {
+				why.Context.Reject("%sbản nháp bị loại ở S9 nên không đoạn nào được trích dẫn", prefix)
+				a.noteRejected(ctx, why, prefix, draft.Text)
+				fail("fallback_unverified", contracts.OutcomeSystemFailure, violations)
+				return nil
+			}
 		} else {
 			why.Context.Reject("%sbản nháp bị loại ở S9 nên không đoạn nào được trích dẫn", prefix)
 			a.noteRejected(ctx, why, prefix, draft.Text)

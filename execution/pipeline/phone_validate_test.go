@@ -19,6 +19,7 @@ func TestValidateVNPhoneInText(t *testing.T) {
 		"ten luan, sdt 0433434443434343 ngyaf mốt nhé",
 		"SĐT 0123456789",
 		"zalo 0912345",
+		"Đặt lịch gội đầu cho mình, sđt 012345",
 	}
 	for _, q := range invalidCases {
 		if _, ok := ValidateVNPhoneInText(q); ok {

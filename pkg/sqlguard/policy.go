@@ -100,14 +100,14 @@ func ValidateSQLWithPolicy(rawSQL string, policy WritePolicy, allowedTables []st
 		return PreparedQuery{}, err
 	}
 	if len(extraSensitiveCols) > 0 {
-		if err := checkExtraSensitiveColumns(rawSQL, extraSensitiveCols); err != nil {
+		if err := CheckExtraSensitiveColumns(rawSQL, extraSensitiveCols); err != nil {
 			return PreparedQuery{}, err
 		}
 	}
 	return prep, nil
 }
 
-func checkExtraSensitiveColumns(rawSQL string, cols []string) error {
+func CheckExtraSensitiveColumns(rawSQL string, cols []string) error {
 	low := strings.ToLower(rawSQL)
 	for _, c := range cols {
 		col := strings.ToLower(strings.TrimSpace(c))

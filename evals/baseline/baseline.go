@@ -10,8 +10,8 @@ import (
 	"sync/atomic"
 
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/intelligence/models"
 	"github.com/luannt2002/eais/data/documents"
+	"github.com/luannt2002/eais/intelligence/models"
 )
 
 const DefaultTopK = 10

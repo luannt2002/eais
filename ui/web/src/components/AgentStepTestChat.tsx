@@ -476,6 +476,21 @@ export function AgentStepTestChat({ cfg, workspaceId, agent, onPrevStep, onNextS
             workspaceId={workspaceId}
             agentId={agent.agent_id}
             draftSeed={feedbackSeed}
+            defaultSeed={(() => {
+              for (let i = turns.length - 1; i >= 0; i--) {
+                const t = turns[i]
+                if (t?.response) {
+                  return {
+                    trace_id: t.response.trace_id,
+                    conversation_id: roomId,
+                    question: t.question,
+                    answer: t.response.answer,
+                    outcome: t.response.outcome,
+                  }
+                }
+              }
+              return roomId ? { conversation_id: roomId } : null
+            })()}
             onClearSeed={() => setFeedbackSeed(null)}
             onOpenTrace={(tid) => setXrayTraceId(tid)}
           />

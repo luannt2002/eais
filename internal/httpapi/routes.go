@@ -141,6 +141,7 @@ func (s *server) registerConfigRoutes(mux *http.ServeMux) {
 func (s *server) registerObservabilityRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /v1/trace/{id}", s.authed(s.traceGet))
 	mux.HandleFunc("GET /v1/metrics", s.authed(s.metricsGet))
+	mux.HandleFunc("GET /v1/telemetry", s.adminOnly(s.telemetryExport))
 	mux.HandleFunc("GET /v1/analytics/overview", s.authed(s.analyticsOverview))
 	mux.HandleFunc("GET /v1/analytics/bot", s.authed(s.analyticsBotDetail))
 	mux.HandleFunc("GET /v1/analytics/bot/timeline", s.authed(s.analyticsBotTimeline))

@@ -81,7 +81,7 @@ func (a *Ask) tryGroundedSelfRepair(
 		return contracts.Draft{}, false
 	}
 	repairReq := genReq
-	repairReq.Question = genReq.Question + "\n\n[Yêu cầu sửa lỗi S9]: Bản nháp trước vi phạm (" + summarizeViolationCodes(violations) + "). Hãy viết lại câu trả lời tự nhiên bằng tiếng Việt, CHỈ nêu các con số xuất hiện trực tiếp trong bằng chứng, gắn đúng evidence_ids nằm trong danh sách bằng chứng và tuyệt đối không tự cộng trừ để tạo ra con số mới."
+	repairReq.Question = genReq.Question + "\n\n[Yêu cầu sửa lỗi S9]: Bản nháp trước vi phạm (" + summarizeViolationCodes(violations) + "). Hãy viết lại câu trả lời tự nhiên bằng tiếng Việt: (1) CHỈ nêu các con số xuất hiện trực tiếp trong bằng chứng và không tự cộng trừ tạo số mới; (2) Nếu liệt kê nhiều sản phẩm/dịch vụ kèm giá, BẮT BUỘC viết mỗi mục trên một dòng gạch đầu dòng riêng kèm tên đầy đủ như trong bảng, không gộp nhiều mức giá vào chung một câu; (3) gắn đúng evidence_ids nằm trong danh sách bằng chứng."
 	repaired, err := traces.Measure(tr, "generate_repair", func() (contracts.Draft, error) {
 		return a.Deps.Model.Generate(ctx, repairReq)
 	})

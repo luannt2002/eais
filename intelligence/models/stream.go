@@ -10,6 +10,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"time"
 	"unicode/utf16"
 
 	"github.com/luannt2002/eais/core/contracts"
@@ -120,10 +121,8 @@ func (e *jsonAnswerStreamExtractor) Feed(chunk string) string {
 }
 
 func (m *Chat) completeStream(ctx context.Context, system, user string, tempOverride *float64, maxTokensOverride int, onDelta contracts.TokenStreamFunc) (string, contracts.Usage, error) {
-	var reasoning *chatReasoning
-	if eff := strings.TrimSpace(m.ReasoningEffort); eff != "" {
-		reasoning = &chatReasoning{Effort: eff}
-	}
+	profile := ResolveProviderProfile(m.BaseURL, m.Profile)
+	rp := ReasoningStrategyFor(profile).Build(m.ReasoningEffort)
 	var respFmt *chatResponseFormat
 	if m.JSONMode {
 		respFmt = &chatResponseFormat{Type: "json_object"}
@@ -137,27 +136,29 @@ func (m *Chat) completeStream(ctx context.Context, system, user string, tempOver
 	if maxTokensOverride > 0 {
 		maxTokens = maxTokensOverride
 	}
-	msgs := buildChatMessages(m.BaseURL, m.Model, system, user)
+	msgs := buildChatMessagesFor(profile, system, user)
 	in := struct {
-		Model          string              `json:"model"`
-		Provider       any                 `json:"provider,omitempty"`
-		MaxTokens      int                 `json:"max_tokens,omitempty"`
-		Temperature    *float64            `json:"temperature,omitempty"`
-		Reasoning      *chatReasoning      `json:"reasoning,omitempty"`
-		ResponseFormat *chatResponseFormat `json:"response_format,omitempty"`
-		Messages       []chatMessage       `json:"messages"`
-		Stream         bool                `json:"stream"`
-		StreamOptions  map[string]bool     `json:"stream_options,omitempty"`
+		Model           string              `json:"model"`
+		Provider        any                 `json:"provider,omitempty"`
+		MaxTokens       int                 `json:"max_tokens,omitempty"`
+		Temperature     *float64            `json:"temperature,omitempty"`
+		Reasoning       *chatReasoning      `json:"reasoning,omitempty"`
+		ReasoningEffort string              `json:"reasoning_effort,omitempty"`
+		ResponseFormat  *chatResponseFormat `json:"response_format,omitempty"`
+		Messages        []chatMessage       `json:"messages"`
+		Stream          bool                `json:"stream"`
+		StreamOptions   map[string]bool     `json:"stream_options,omitempty"`
 	}{
-		Model:          m.Model,
-		Provider:       gatewayProviderValue(m.BaseURL, m.GatewayProvider),
-		MaxTokens:      maxTokens,
-		Temperature:    temp,
-		Reasoning:      reasoning,
-		ResponseFormat: respFmt,
-		Messages:       msgs,
-		Stream:         true,
-		StreamOptions:  map[string]bool{"include_usage": true},
+		Model:           m.Model,
+		Provider:        gatewayProviderValueFor(profile, m.GatewayProvider),
+		MaxTokens:       maxTokens,
+		Temperature:     temp,
+		Reasoning:       rp.Reasoning,
+		ReasoningEffort: rp.ReasoningEffort,
+		ResponseFormat:  respFmt,
+		Messages:        msgs,
+		Stream:          true,
+		StreamOptions:   map[string]bool{"include_usage": true},
 	}
 	bodyBytes, err := json.Marshal(in)
 	if err != nil {
@@ -174,7 +175,7 @@ func (m *Chat) completeStream(ctx context.Context, system, user string, tempOver
 
 	client := m.Client
 	if client == nil {
-		client = &http.Client{Timeout: maxProviderWait}
+		client = defaultEgressClient(maxProviderWait)
 	}
 	resp, err := client.Do(req)
 	if err != nil {
@@ -183,7 +184,24 @@ func (m *Chat) completeStream(ctx context.Context, system, user string, tempOver
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK || !strings.Contains(strings.ToLower(resp.Header.Get("Content-Type")), "text/event-stream") {
-		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+		rawErr, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+		if resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500 {
+			wait := backoffWithJitter(time.Second, 1)
+			if s, perr := strconv.ParseFloat(resp.Header.Get("Retry-After"), 64); perr == nil && s > 0 {
+				wait = max(wait, min(time.Duration(s*float64(time.Second)), maxProviderWait))
+			} else if match := retryDelayRe.FindSubmatch(rawErr); match != nil {
+				if s, perr := strconv.ParseFloat(string(match[1]), 64); perr == nil && s > 0 {
+					wait = max(wait, min(time.Duration(s*float64(time.Second)), maxProviderWait))
+				}
+			}
+			sleep := m.sleep
+			if sleep == nil {
+				sleep = sleepCtx
+			}
+			if serr := sleep(ctx, wait); serr != nil {
+				return "", contracts.Usage{}, contracts.Label(contracts.ThirdParty(m.Provider, contracts.KindTimeout), serr)
+			}
+		}
 		return m.completeWith(ctx, system, user, tempOverride, maxTokensOverride)
 	}
 

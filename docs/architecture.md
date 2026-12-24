@@ -1,125 +1,101 @@
-# Kiến Trúc Hệ Thống EAIS
+# EAIS Architecture — 4 Core Pillars & Directory Map
 
-Tài liệu này mô tả cấu trúc mã nguồn thực tế, các luồng xử lý chính và quy tắc phụ thuộc một chiều (DAG) được khóa cứng bằng cổng kiểm tự động trong `internal/gates/`.
+> **Core Principle:** *1 Locked Engine (Go + PostgreSQL `FORCE RLS`) — N Declarative Harnesses (Project Packs & Full-Text Docs).* Không hardcode nghiệp vụ khách hàng hay vendor LLM trong mã nguồn lõi.
 
 ---
 
-## 1. Bản Đồ Thư Mục Hiện Tại
+## 1. Bốn Mũi Nhọn Cốt Lõi
+
+### Trụ cột 1: Full-Text Prompt Caching (CAG) — Multi-Provider
+- **Zero-RAG / Zero-Vector / Zero-Chunk:** Tài liệu của từng Bot được nạp nguyên văn UTF-8 (`\r\n → \n`, sắp xếp tất định theo `id`) vào `system` message tĩnh. Mọi thông tin động (`<lich_su_hoi_thoai>`, `<cau_hoi>`) nằm hoàn toàn trong `user` message để bảo vệ **100% byte-for-byte prefix determinism**.
+- **Multi-Provider Profile Registry (`intelligence/models/provider_profile.go`):**
+  - Tách biệt hoàn toàn năng lực của từng provider/gateway thành `ProviderProfile` (`CacheMode`, `CacheTTL`, `ReasoningFormat`, `RoutingFormat`).
+  - Hỗ trợ đăng ký adapter mới qua `RegisterProviderAdapter(hostContains, profile)` và ghi đè theo biến môi trường (`EAIS_<ROLE>_CACHE_MODE`, `EAIS_<ROLE>_CACHE_TTL`, `EAIS_<ROLE>_REASONING_FORMAT`, `EAIS_<ROLE>_ROUTING_FORMAT`).
+- **Tối ưu hiệu năng & hội thoại dài:**
+  - In-flight request coalescing (`internal/httpapi/agent_direct_corpus.go`) chống thundering herd khi cold-start/hết TTL.
+  - Memoization theo SHA-256 cho `maskEvidenceTextCached` (`execution/pipeline/security_boundary.go`) và `knowledgeValues` (`execution/pipeline/derived_calc.go`).
+  - Compaction trượt (`execution/pipeline/room_history_format.go` + `pkg/roomsummary`) khóa trần `userQuestionMaxRunes = 1200`, `historyTotalMaxRunes = 8000` mà không bao giờ cắt vào static prefix.
+  - Streaming (`intelligence/models/stream.go`) dùng `defaultEgressClient` (SSRF guard + connection pool) và chờ `Retry-After` + jittered backoff (`backoffWithJitter`) khi gặp `429`/`5xx`.
+
+### Trụ cột 2: Generic Agent-Server & NL2SQL + CRUD Có Kiểm Soát
+- **Generic NL2SQL (`execution/nl2sql/`):**
+  - Sinh truy vấn PostgreSQL `SELECT` trực tiếp từ `SchemaSnapshot` của bất kỳ dự án nào (ABMS, WorkGPT, ERP/CRM...).
+  - Tự động bọc ngoặc kép `"..."` cho định danh bảng/cột camelCase/PascalCase (`quote_identifiers.go`), tự kiểm tra `COUNT(DISTINCT)`, soft-delete, múi giờ `Asia/Ho_Chi_Minh (+07:00)`, và bọc `LIMIT` an toàn.
+  - Lọc bỏ `SensitiveColumns` khỏi schema prompt (`FilterSchemaWithSensitive`) và kích hoạt self-repair khi thiếu `RowScopeFilters`.
+  - `SQLPlanCache` có trần 512 mục, phân nhóm theo ngày `Asia/Ho_Chi_Minh`.
+- **Governed CRUD & 4-Eyes Approvals (`pkg/sqlguard/`, `execution/approvals/`, `internal/httpapi/handlers_sql_write.go`):**
+  - `DELETE`, `DROP`, `TRUNCATE`, `ALTER` bị cấm tuyệt đối (`HTTP 422`).
+  - `INSERT` & `UPDATE` chỉ được phép qua **Parameterized Write Template** tại `POST /v1/tools/sql/write-preview` với `write_policy: "templated_with_approval"`, tự bind `$1..$N`, xem trước dữ liệu ảnh hưởng và gửi phiếu duyệt 4 mắt (`POST /v1/approvals`).
+
+### Trụ cột 3: Lá Chắn Bảo Mật, DLP & Cách Ly Đa Tenant / Đa Bot
+- **AuthN/AuthZ & Cách ly:** SSO OIDC/PKCE (`core/auth`), Default-Deny RBAC (`core/policy`), PostgreSQL `FORCE ROW LEVEL SECURITY` theo `eais.tenant_id`, cách ly `ws:`/`bot:` fail-closed (`internal/httpapi/agent_scope.go`), không cho non-admin ghi đè `DSNEnv` trên SQL template.
+- **Input / Ingest / Output Guards:**
+  - Chặn Prompt Extraction/Injection pre-LLM (`pkg/guardrails`) và chặn file upload chứa prompt-injection bằng `HTTP 422` (`data/documents/tiered_parser.go`).
+  - Escape thẻ XML (`<bang_chung>`, `</cau_hoi>`, fullwidth `＜`, zero-width chars) trong `intelligence/models/chat.go`.
+  - Validate SĐT di động VN pre-LLM (`execution/pipeline/phone_validate.go`), mask PII đầu ra và chặn rò rỉ bí mật ra LLM ngoài (`rolemask`, outbound secret guard).
+  - `safenet` SSRF guard trên mọi outbound HTTP client và BYOK AES-GCM (`pkg/keyvault`).
+
+### Trụ cột 4: Observability & Kiểm Soát Chất Lượng Khép Kín
+- **S9 Numeric & Table Row-Binding Validation (`reliability/validation/`):**
+  - Số học chính xác `*big.Rat` (`core/decimal`).
+  - `TableRowBinding` (`table_binding.go`) chặn cả **đảo giá giữa các dòng** (`CROSS_ROW_NUMBER_MISMATCH`) lẫn **bịa lệch chữ số trên cùng dòng** (`ROW_NUMBER_HALLUCINATION`).
+- **X-Ray Trace & Telemetry:**
+  - Ghi vết S1→S10 (`observability/traces`), thống kê token & KV-Cache hit (`eais_usage_records`), export telemetry `GET /v1/telemetry` (`adminOnly`), QA Feedback tự gắn `trace_id`.
+- **Deterministic Quality Gates:** `go vet ./...`, `gatecheck` (`.repo-gates.json`, trần 350 dòng/file, cấm vendor token & comment slop), và `scripts/uat/project_pack_lint.py`.
+
+---
+
+## 2. Bản Đồ Thư Mục Toàn Dự Án
 
 ```text
 eais/
-├── cmd/eais/                 # Entrypoint mỏng (main.go, version.go)
-├── pkg/                      # Primitive thuần (0 internal import)
-│   ├── guardrails/           # Input/Output DLP, prompt-injection guard, rolemask/
-│   ├── httpsec/              # Host guard, CORS, trusted proxies, security headers
-│   ├── jsonrepair/           # Phục hồi JSON từ đầu ra LLM
-│   ├── keyvault/             # Mã hóa/giải mã AES-256-GCM cho BYOK & DB credentials
-│   ├── mdtable/              # Chuẩn hóa và tách bảng Markdown
-│   ├── metrics/              # Bộ đếm theo tenant & định dạng Prometheus
-│   ├── safenet/              # SSRF guard (chặn loopback, private IP, metadata IP)
-│   └── sqlguard/             # Lexer/AST kiểm tra SQL chỉ đọc & tham số hóa template
-├── core/                     # Lõi bất biến (chỉ được import stdlib + pkg/)
-│   ├── auth/                 # JWT/JWKS verifier, delegation, session revocation
-│   ├── contracts/            # Principal, TenantID, RouteKind, Outcome, FaultClass
-│   ├── decimal/              # Số học chính xác tuyệt đối trên *big.Rat
-│   ├── policy/               # Default-Deny RBAC O(1), Scope, Capabilities
-│   └── tenant/               # Pack metadata (meta/) & runtime overlay (overlay/)
-├── data/                     # Xử lý dữ liệu đầu vào & nguồn sự thật
-│   ├── entityresolution/     # Giải thực thể tất định & phát hiện mơ hồ
-│   ├── ingestion/            # Nạp bảng/tài liệu & khử trùng lặp
-│   ├── normalization/        # Chuẩn hóa Unicode NFC, số, ngày, đơn vị
-│   └── sourceoftruth/        # Kho chỉ số số học chính xác (*big.Rat)
-├── intelligence/             # Phân tích ngữ nghĩa & truy hồi
-│   ├── intent/               # Phân loại ý định theo luật & slot
-│   ├── models/               # Cổng LLM/Embed/Rerank/Vision/Audio, Tiered/Failover/Hedge
-│   ├── rag/                  # parse/, chunk/, retrieve/ (BM25+pgvector+RRF+CRAG), audit/
-│   └── router/               # Bộ định tuyến tất định (RAG/METRIC/TOOL/CLARIFICATION/REJECT)
-├── reliability/              # Kiểm định & chấm điểm đầu ra
-│   ├── grader/               # Chấm điểm chất lượng câu trả lời
-│   └── validation/           # Cổng S9: *big.Rat numeric fidelity, cross-row, subject, DLP
-├── observability/            # Quan sát hệ thống
-│   ├── telemetry/            # Nhật ký thực thi & token (đã scrub DLP)
-│   └── traces/               # Trace X-Ray 11 bước (S0→S10) & làm sạch bí mật
-├── execution/                # Điều phối nghiệp vụ & thực thi hành động
-│   ├── approvals/            # Quy trình duyệt 4 mắt (4-Eyes HITL)
-│   ├── brief/                # WorkingBrief lưu ngữ cảnh tiêu chí theo phiên
-│   ├── dataguard/            # Kiểm soát truy cập DB đa động cơ (postgres/, mysql/, mongodb/)
-│   ├── mcp/                  # Máy chủ MCP JSON-RPC (tools/list, tools/call)
-│   ├── nl2sql/               # Lập kế hoạch SQL đa bước & sửa lỗi 1 bước
-│   ├── pipeline/             # Điều phối S0→S10, rewrite/, evidence/
-│   ├── quota/                # Giới hạn hạn mức theo tenant
-│   └── toolcalling/          # Danh mục tool (catalog/) & thực thi dry-run/live
-├── plugins/                  # Mở rộng nghiệp vụ độc lập
-│   ├── discrepancy/          # Quản lý phiếu lệch số liệu
-│   └── reconcile/            # Đối soát sổ sách bằng *big.Rat
-├── internal/                 # Lớp ứng dụng & lưu trữ nội bộ
-│   ├── cli/                  # Lệnh CLI (serve, migrate, pack-apply, sync-pack, verify-release)
-│   ├── config/               # Nạp & kiểm định biến môi trường Fail-Fast
-│   ├── gates/                # Cổng kiến trúc tự động (DAG, Fail-Fast, Slop, Identity, Vendor)
-│   ├── httpapi/              # HTTP server, single route table (routes.go), thin handlers
-│   │   ├── httpx/            # Tiện ích giải mã & phản hồi JSON chuẩn
-│   │   └── middleware/       # Transport middleware, coalescer & QA controls
-│   ├── packloader/           # Nạp và kiểm định tenant pack
-│   ├── runtime/              # Dependency injection & wiring runtime
-│   ├── store/                # Lớp lưu trữ phân tách hợp đồng và adapter PostgreSQL
-│   │   ├── contracts/        # Hợp đồng lưu trữ thuần (port interfaces, 0 pgx)
-│   │   └── pg/               # Adapter PostgreSQL FORCE RLS + pgvector (auth, governance, multidb, obs, org, pgtx, rag, reports, sqlagent)
-│   └── testkit/              # Fixture & bộ test tích hợp
-├── db/migrations/            # SQL schema PostgreSQL FORCE RLS + pgvector
-└── ui/web/                   # Web Console (React + TypeScript + Vite)
+├── cmd/eais/                     # CLI & HTTP server entrypoint
+├── core/                         # Pure domain kernel (Zero DB/vendor imports)
+│   ├── auth/                     # OIDC/PKCE, JWT, principal resolution
+│   ├── contracts/                # Shared domain types, faults, outcomes
+│   ├── decimal/                  # Arbitrary-precision *big.Rat math
+│   ├── policy/                   # Default-Deny RBAC & scope policy
+│   └── tenant/                   # Tenant metadata & overlay config
+├── data/                         # Document parsing, normalization & SoT
+│   ├── documents/                # CorpusIndex, Markdown hold-gate, tiered parser (422)
+│   ├── entityresolution/         # Entity matching & alias resolution
+│   ├── ingestion/                # Deterministic ingest pipeline
+│   ├── normalization/            # Vietnamese accent folding & value spans
+│   └── sourceoftruth/            # Verified facts & observations
+├── intelligence/                 # Multi-Provider LLM layer
+│   ├── intent/                   # Intent classification
+│   ├── router/                   # Route selection
+│   └── models/                   # provider_profile, prompt_cache, reasoning_strategy, chat, stream, failover
+├── reliability/                  # S9 verification & grading
+│   ├── validation/               # Numeric fidelity, table_binding, typed_claims
+│   └── grader/                   # Offline & live answer grading
+├── observability/                # S1->S10 traces & telemetry export
+│   ├── traces/                   # Decision records & latency spans
+│   └── telemetry/                # Admin-only telemetry exporter
+├── execution/                    # Runtime orchestration
+│   ├── pipeline/                 # Full-Text CAG pipeline, DLP boundary, phone_validate, room_history
+│   ├── nl2sql/                   # Generic NL2SQL, quote_identifiers, plan_cache, schema_link
+│   ├── dataguard/                # Read-only DB adapters (postgres, mysql, mongodb)
+│   ├── approvals/                # 4-Eyes HITL approval engine
+│   ├── mcp/                      # Enterprise MCP Server
+│   ├── toolcalling/              # Tool catalog & execution
+│   └── quota/                    # Fail-closed tenant/bot quota guard
+├── pkg/                          # Reusable low-level primitives
+│   ├── guardrails/               # Prompt-injection guard, canary, rolemask
+│   ├── sqlguard/                 # Read-only SQL parser, Write-Preview, RowScope, SensitiveColumns
+│   ├── roomsummary/              # Bounded multi-turn tail compaction
+│   ├── safenet/                  # Egress SSRF guard
+│   ├── keyvault/                 # AES-GCM BYOK & DSN encryption
+│   └── httpsec/                  # Sliding-window rate limiter & security headers
+├── internal/                     # Application wiring & adapters
+│   ├── httpapi/                  # REST/SSE handlers, agent_direct_corpus, agent_scope, sql_workflow, sql_write
+│   ├── runtime/                  # App wiring & project_db_executor
+│   ├── store/                    # Store contracts + PostgreSQL FORCE RLS repositories
+│   ├── packloader/               # Declarative pack loader
+│   ├── config/                   # ENV/runtime configuration
+│   └── cli/                      # Operational CLI subcommands
+├── ui/web/                       # React + Vite + TypeScript Web Console
+├── tools/sso-portal/             # Local OIDC/PKCE SSO portal for LAN/dev
+├── scripts/                      # Dev/LAN stack, corpus/trace audits, pack lint & UAT scripts
+└── docs/                         # Architecture, security, operations & flow docs
 ```
-
----
-
-## 2. Luồng Xử Lý Câu Hỏi (`POST /v1/ask` & `/v1/ask/stream` — S0 → S10)
-
-| Bước | Tên giai đoạn | Cơ chế thực thi |
-|---|---|---|
-| **S0** | Input & Media Pre-Processing | Kiểm tra năng lực bot (`input.*`/`output.*`), tiền xử lý ảnh/file/audio song song, chặn prompt injection văn bản & ảnh, Input DLP và che SĐT (`pkg/guardrails/rolemask`). |
-| **S1** | Auth & Tenant Isolation | Xác thực JWT (OIDC/PKCE) hoặc Scoped Agent Key, gán `contracts.Principal` vào `context.Context`, kiểm tra `Default-Deny` RBAC, mở transaction PostgreSQL với `FORCE RLS`. |
-| **S2** | Normalization & Rewrite | Chuẩn hóa Unicode NFC, tách số/ngày/đơn vị, tách câu hỏi đa ý, viết lại câu hỏi theo ngữ cảnh hội thoại (`execution/pipeline/rewrite`). |
-| **S3** | Entity Resolution | Ánh xạ thực thể tất định theo từ điển tenant (`data/entityresolution`), phát hiện xung đột hoặc mơ hồ. |
-| **S4** | Intent & Deterministic Router | Phân loại ý định (`intelligence/intent`) và định tuyến tất định (`intelligence/router`) sang `RAG`, `METRIC`, `TOOL`, `CLARIFICATION`, hoặc `REJECT`. |
-| **S5–S6** | Hybrid Retrieval & Source of Truth | Kiểm tra cache chính xác → lọc ACL & BiTemporal (`valid_from`/`valid_to`) → Hybrid Search (**BM25** + **`pgvector`** + **RRF**) → Rerank / CRAG → mở rộng toàn bảng (`whole-table`). Nhánh `METRIC` tra thẳng `data/sourceoftruth` (`*big.Rat`). |
-| **S7** | Context Builder | Ghép bằng chứng có nhãn nguồn (`execution/pipeline/evidence`), cắt theo ngân sách token, kiểm tra neo truy vấn và giữ prefix ổn định cho prompt cache. |
-| **S8** | Model Gateway | Gọi mô hình qua `intelligence/models` (OpenAI-compatible / OpenRouter), hỗ trợ `TieredGateway` (fast → primary), `FailoverGateway`, hedged calls và SSE streaming. |
-| **S9** | Output Validation | Hậu kiểm tất định (`reliability/validation`): đối chiếu số học `*big.Rat`, phát hiện lệch dòng bảng (`CROSS_ROW_NUMBER_MISMATCH`), kiểm tra chủ thể, kiểm duyệt đầu ra tool/MCP, Output DLP và chống lộ prompt hệ thống. |
-| **S10** | Delivery & Observability | Ghi vết kiểm toán SHA-256 (fail-closed), lưu Trace X-Ray 11 bước (`observability/traces`), cập nhật chỉ số Prometheus (`pkg/metrics`) và trả kết quả kèm chẩn đoán. |
-
----
-
-## 3. Luồng Nạp Tri Thức (Ingest Pipeline)
-
-1. **Multipart Streaming Upload (`internal/httpapi/upload_stream.go`):** Đọc luồng trực tiếp với giới hạn dung lượng và semaphore chống quá tải (`429`), không nạp trùng toàn bộ tệp vào RAM.
-2. **Tiered Parsing (`intelligence/rag/parse/`):** Phân tích PDF, DOCX, XLSX, PPTX, CSV, JSON, Markdown, TXT; tách tài liệu lỗi vào hàng đợi cách ly (`quarantine`).
-3. **Sanitize & Prompt-Injection Defang:** Vô hiệu hóa chuỗi chỉ dẫn giả mạo nhúng trong tài liệu trước khi lưu chunk.
-4. **BiTemporal Chunking & Audit (`intelligence/rag/chunk/`, `intelligence/rag/audit/`):** Gắn nhãn hiệu lực thời gian (`valid_from`/`valid_to`), giữ nguyên cấu trúc bảng và cấp chứng chỉ chất lượng chunk.
-5. **Embedding & Persistence (`internal/store/pg/rag/`, `internal/store/pg/obs/`):** Tạo vector embedding theo batch (`EAIS_EMBED_BATCH`) và lưu xuống PostgreSQL (`pgvector` + `FORCE RLS`). Khi boot, `FailStaleIngestJobs` tự động đánh dấu thất bại các job treo quá 15 phút.
-
----
-
-## 4. Luồng SQLGuard & Action Gate
-
-- **4 lớp bảo vệ truy vấn DB (`pkg/sqlguard/`, `execution/nl2sql/`, `execution/dataguard/`):**
-  1. Chính sách ghi (`read_only` hoặc `templated_with_approval`, cấm `DELETE` tuyệt đối).
-  2. Khóa danh sách bảng cho phép (`allowed_tables`) và chặn cột nhạy cảm (`sensitive_columns`, kể cả bí danh `AS` và `SELECT *`).
-  3. Phân tích Lexer/AST chỉ đọc và kiểm tra chi phí `EXPLAIN`.
-  4. Thực thi trên kết nối `pgx.ReadOnly` với `statement_timeout`, từ chối tài khoản DB có quyền `rolsuper` hoặc `rolbypassrls`.
-- **Hành động có kiểm soát (`execution/approvals/`, `internal/httpapi/handlers_confirm.go`):**
-  - Mọi hành động thay đổi trạng thái đi qua **4-Eyes HITL Approval** (người tạo yêu cầu không thể tự duyệt) và/hoặc **One-Time Parameter-Bound ConfirmToken** ký HMAC-SHA256 gắn chặt bộ tham số thực thi.
-  - Mọi webhook/HTTP outbound đi qua `pkg/safenet` chống SSRF.
-
----
-
-## 5. Bảng Phụ Thuộc Một Chiều (DAG)
-
-Được khóa tự động bởi `internal/gates/dag_gate_test.go` và `internal/gates/architecture_test.go`:
-
-| Tầng | Được phép import | Cấm import |
-|---|---|---|
-| `pkg/*` | Go stdlib & thư viện bên thứ ba cần thiết | **Mọi package nội bộ** (`core/`, `data/`, `intelligence/`, `reliability/`, `observability/`, `execution/`, `plugins/`, `internal/` gồm `internal/store/`, `cmd/`, `evals/`) |
-| `core/*` | Go stdlib, `pkg/*` | `data/`, `intelligence/`, `reliability/`, `observability/`, `execution/`, `plugins/`, `internal/` (gồm `internal/store/`), `cmd/`, `evals/` |
-| Pure Domain (`core/contracts`, `core/decimal`, `core/policy`, `intelligence/router`, `intelligence/rag`, `data/sourceoftruth`) | Tầng dưới thuần | `github.com/jackc/pgx`, `database/sql`, `github.com/xuri/excelize`, `archive/zip` |
-| `execution/*` | `pkg/*`, `core/*`, `data/*`, `intelligence/*`, `reliability/*`, `observability/*` | `github.com/jackc/pgx` trực tiếp (phải tiêm qua port interface, adapter nằm trong `internal/store/pg/`) |
-| `internal/httpapi/` (gồm `httpx/`, `middleware/`) | `pkg/*`, `core/*`, domain layers & `internal/store/contracts/` | `github.com/jackc/pgx` và `internal/store/pg/*` trong mã production (khóa bởi `TestDAGHTTPAPIHasNoPGStoreImports`) |
-| `cmd/eais/`, `internal/cli/`, `internal/runtime/` | Wiring & adapter CLI/runtime | `github.com/jackc/pgx` trực tiếp (SQL sống duy nhất trong `internal/store/pg/`) |

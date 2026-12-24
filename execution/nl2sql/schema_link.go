@@ -254,13 +254,24 @@ func checkSemanticGuardrails(sql string, usedTables []string, snap SchemaSnapsho
 		}
 	}
 	if len(usedTables) >= 2 && containsWholeIdent(low, "join") && strings.Contains(low, "count(") && !strings.Contains(low, "distinct") {
+		usedSet := make(map[string]struct{}, len(usedTables))
+		for _, t := range usedTables {
+			usedSet[strings.ToLower(strings.Trim(strings.TrimSpace(t), `"`))] = struct{}{}
+		}
 		for _, rel := range snap.Relationships {
-			if strings.Contains(strings.ToLower(rel.Kind), "1-n") || strings.Contains(strings.ToLower(rel.Kind), "many") {
+			kind := strings.ToLower(rel.Kind)
+			if !strings.Contains(kind, "1-n") && !strings.Contains(kind, "many") {
+				continue
+			}
+			_, fromUsed := usedSet[strings.ToLower(strings.TrimSpace(rel.FromTable))]
+			_, toUsed := usedSet[strings.ToLower(strings.TrimSpace(rel.ToTable))]
+			if fromUsed && toUsed {
 				return sqlguard.ErrMissingCountDistinct
 			}
 		}
 	}
-	if (strings.Contains(low, "current_date") || strings.Contains(low, "date_trunc(")) && !strings.Contains(low, "+07") && !strings.Contains(low, "ho_chi_minh") {
+	if (strings.Contains(low, "current_date") || strings.Contains(low, "date_trunc(")) &&
+		!strings.Contains(low, "+07") && !strings.Contains(low, "ho_chi_minh") && !strings.Contains(low, "at time zone") {
 		return sqlguard.ErrMissingTimezone
 	}
 	return nil

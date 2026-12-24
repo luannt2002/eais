@@ -13,10 +13,10 @@ import (
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/core/decimal"
 	"github.com/luannt2002/eais/core/policy"
+	"github.com/luannt2002/eais/data/documents"
 	"github.com/luannt2002/eais/data/sourceoftruth"
 	"github.com/luannt2002/eais/execution/pipeline"
 	"github.com/luannt2002/eais/intelligence/models"
-	"github.com/luannt2002/eais/data/documents"
 	"github.com/luannt2002/eais/internal/packloader"
 	"github.com/luannt2002/eais/simulations/fixtures"
 )
@@ -803,21 +803,16 @@ func TestScopeFallbackRAGTablePolicy(t *testing.T) {
 	mo := map[bool]int{}
 	for _, role := range roles {
 		t.Run(role, func(t *testing.T) {
-			for _, attr := range []string{"", "PRJ-A", "PRJ-B", "PRJ-A, PRJ-B", " , PRJ-B "} {
-				for _, scope := range [][]string{{"PRJ-A"}, {"PRJ-B"}, {"PRJ-A", "PRJ-B"}} {
-					pr := user(role, attr)
-					docs := []documents.Document{taiLieuPhamVi([]string{role}, scope)}
-					khongLuat := documents.NewCorpusIndex("abc-infra", docs)
-					theoLuat := documents.NewCorpusIndex("abc-infra", docs)
-					theoLuat.InScope = pol.InScope
-					want := pol.InScope(pr, scope)
+			for _, ws := range []string{"ws-a", "ws-b"} {
+				for _, docWS := range []string{"ws-a", "ws-b"} {
+					pr := user(role, "")
+					pr.WorkspaceID = contracts.WorkspaceID(ws)
+					docs := []documents.Document{taiLieuPhamVi([]string{role}, []string{documents.WorkspaceScopePrefix + docWS})}
+					ix := documents.NewCorpusIndex("abc-infra", docs)
+					want := ws == docWS
 					mo[want]++
-					ca := fmt.Sprintf("entity_scope %q / tài liệu %s", attr, strings.Join(scope, ","))
-					if got := thay(t, theoLuat, pr); got != want {
-						t.Errorf("%s: chỉ mục có InScope = Policy.InScope thấy = %v, Policy.InScope = %v", ca, got, want)
-					}
-					if thay(t, khongLuat, pr) {
-						t.Errorf("%s: chỉ mục không có luật phạm vi vẫn thấy tài liệu có phạm vi (tự đoán luật của policy)", ca)
+					if got := thay(t, ix, pr); got != want {
+						t.Errorf("ws=%q / docWS=%q: thấy = %v, want %v", ws, docWS, got, want)
 					}
 				}
 			}

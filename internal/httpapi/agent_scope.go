@@ -12,8 +12,8 @@ import (
 	"time"
 
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/execution/pipeline"
 	"github.com/luannt2002/eais/data/documents"
+	"github.com/luannt2002/eais/execution/pipeline"
 	"github.com/luannt2002/eais/observability/traces"
 )
 
@@ -168,6 +168,9 @@ func (s *server) resolveWorkspaceAgentConfig(ctx context.Context, pr contracts.P
 			fb = cfg
 			hasFB = true
 		}
+	}
+	if targetAgentID != "" {
+		return workspaceAgentRuntimeCfg{}
 	}
 	return fb
 }

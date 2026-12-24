@@ -6,9 +6,9 @@ import (
 	"testing"
 
 	"github.com/luannt2002/eais/core/contracts"
+	"github.com/luannt2002/eais/data/documents"
 	"github.com/luannt2002/eais/execution/pipeline"
 	"github.com/luannt2002/eais/intelligence/models"
-	"github.com/luannt2002/eais/data/documents"
 	"github.com/luannt2002/eais/observability/traces"
 )
 
@@ -440,7 +440,8 @@ func TestOverlapTraceErrorToKnowledge(t *testing.T) {
 		t.Errorf("S10 không được nói câu giao chứa bản nháp rỗng: %q", s)
 	}
 
-	a, _ = newAskPhienBan(t, sopBan(1, documents.StatusApproved, "2025-01-01", "", "24 giờ"), sopBan(2, documents.StatusApproved, "2026-03-01", "", "48 giờ"))
+	a, _ = newAskPhienBan(t, sopBan(2, documents.StatusApproved, "2026-03-01", "", "48 giờ"))
+	a.Deps.Knowledge = noticeRetriever{}
 	b = buocCua(ask(t, a, user("director", ""), cauQuyTrinh))
 	if s := chuBuoc(b[traces.StageGenerate]); !strings.Contains(s, "knowledge_version_conflict") || strings.Contains(s, traces.NotRecorded) {
 		t.Errorf("thông báo phiên bản: S8 phải nêu mẫu knowledge_version_conflict, không có ô chưa ghi: %q", s)

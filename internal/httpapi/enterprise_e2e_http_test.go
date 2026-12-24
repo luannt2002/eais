@@ -84,14 +84,15 @@ func TestEnterpriseUploadDryRunGlossaryAndFailureFlywheelHTTP(t *testing.T) {
 		Reloaded     bool   `json:"reloaded"`
 		Markdown     string `json:"markdown"`
 		IngestReport struct {
-			Status      string `json:"status"`
-			TotalChunks int    `json:"total_chunks"`
+			Status    string `json:"status"`
+			BodyBytes int    `json:"body_bytes"`
+			EstTokens int    `json:"est_tokens"`
 		} `json:"ingest_report"`
 	}
 	if err := json.Unmarshal(okBody, &upPayload); err != nil {
 		t.Fatalf("decode upload payload: %v", err)
 	}
-	if !upPayload.Reloaded || upPayload.IngestReport.TotalChunks != 2 || !strings.Contains(upPayload.Markdown, "| SP2 | Pro Plan | 990000 |") {
+	if !upPayload.Reloaded || upPayload.IngestReport.Status != "green" || upPayload.IngestReport.BodyBytes <= 0 || upPayload.IngestReport.EstTokens <= 0 || !strings.Contains(upPayload.Markdown, "| SP2 | Pro Plan | 990000 |") {
 		t.Fatalf("unexpected upload dry-run result: %+v", upPayload)
 	}
 

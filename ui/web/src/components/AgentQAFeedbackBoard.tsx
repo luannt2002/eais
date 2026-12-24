@@ -31,6 +31,7 @@ interface AgentQAFeedbackBoardProps {
   workspaceId: string
   agentId: string
   draftSeed: FeedbackDraftSeed | null
+  defaultSeed?: FeedbackDraftSeed | null
   onClearSeed: () => void
   onOpenTrace: (traceId: string) => void
 }
@@ -76,6 +77,7 @@ export function AgentQAFeedbackBoard({
   workspaceId,
   agentId,
   draftSeed,
+  defaultSeed,
   onClearSeed,
   onOpenTrace,
 }: AgentQAFeedbackBoardProps) {
@@ -180,13 +182,14 @@ export function AgentQAFeedbackBoard({
     if (!comment.trim() || saving) return
     setSaving(true)
     setErrMsg('')
+    const activeSeed = draftSeed ?? defaultSeed ?? null
     try {
       const created = await createQAFeedback(cfg, workspaceId, agentId, {
-        trace_id: draftSeed?.trace_id,
-        conversation_id: draftSeed?.conversation_id,
-        question: draftSeed?.question,
-        answer: draftSeed?.answer,
-        outcome: draftSeed?.outcome,
+        trace_id: activeSeed?.trace_id,
+        conversation_id: activeSeed?.conversation_id,
+        question: activeSeed?.question,
+        answer: activeSeed?.answer,
+        outcome: activeSeed?.outcome,
         verdict,
         category,
         severity,

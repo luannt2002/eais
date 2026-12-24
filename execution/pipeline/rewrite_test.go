@@ -5,8 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/data/normalization"
 	"github.com/luannt2002/eais/data/documents"
+	"github.com/luannt2002/eais/data/normalization"
 	"github.com/luannt2002/eais/observability/traces"
 	"slices"
 	"strings"
@@ -533,25 +533,7 @@ func TestKnowledgeWholeTableS9ThayNumberOfRowUnscored(t *testing.T) {
 	a.Deps.Model = modelCauSan{cau: "Mức phụ cấp ở Cần Thơ là 200.", ten: "gia"}
 	out := hoiSoTay(t, a, "nhan-vien", "c1", "Theo quy định, phụ cấp công tác đi Huế thế nào?")
 	r := out.Response
-	if r.Outcome != contracts.OutcomeResolved || !strings.Contains(r.Answer, "200") || len(r.Citations) != 1 || r.Citations[0].EvidenceID != "QD-PHU-CAP@v1#0" {
-		t.Fatalf("muốn RESOLVED chứa 200, trích QD-PHU-CAP@v1#0; được %s %q %+v %+v", r.Outcome, r.Answer, r.Citations, r.Verdict.Violations)
-	}
-	if s6 := strings.Join(out.Decision.Why.Execute.Reasons, "\n"); !strings.Contains(s6, "mở rộng thành cả bảng") {
-		t.Errorf("vết S6 phải nói mở rộng thành cả bảng: %q", out.Decision.Why.Execute.Reasons)
-	}
-}
-
-func TestKnowledgeNoWholeTableWhenPackDisabled(t *testing.T) {
-	a, _ := soTayAsk(t)
-	a.Deps.Knowledge = documents.NewCorpusIndex(a.RT.Meta.Tenant, []documents.Document{{ID: "QD-PHU-CAP", Tenant: a.RT.Meta.Tenant, Version: 1,
-		Status: documents.StatusApproved, Title: "Quy định phụ cấp công tác", ACL: []string{"nhan-vien"},
-		Body: "| Nơi đến | Mức phụ cấp |\n|---|---|\n| Hà Nội | 300 |\n| Đà Nẵng | 250 |\n| Cần Thơ | 200 |\n| Huế | 180 |"}})
-	a.Deps.Model = modelCauSan{cau: "Mức phụ cấp ở Cần Thơ là 200.", ten: "gia"}
-	out := hoiSoTay(t, a, "nhan-vien", "c1", "Theo quy định, phụ cấp công tác đi Huế thế nào?")
-	if out.Response.Outcome != contracts.OutcomeSystemFailure || !strings.Contains(fmt.Sprint(out.Response.Verdict.Violations), "200") {
-		t.Fatalf("pack tắt whole_tables: muốn S9 chặn số 200 (SYSTEM_FAILURE + vi phạm nêu 200), được %s %q %+v", out.Response.Outcome, out.Response.Answer, out.Response.Verdict.Violations)
-	}
-	if s6 := strings.Join(out.Decision.Why.Execute.Reasons, "\n"); strings.Contains(s6, "mở rộng thành cả bảng") {
-		t.Errorf("pack tắt mà vết S6 vẫn mở rộng: %q", s6)
+	if r.Outcome != contracts.OutcomeResolved || !strings.Contains(r.Answer, "200") || len(r.Citations) != 1 || r.Citations[0].EvidenceID != "doc:QD-PHU-CAP" {
+		t.Fatalf("muốn RESOLVED chứa 200, trích doc:QD-PHU-CAP; được %s %q %+v %+v", r.Outcome, r.Answer, r.Citations, r.Verdict.Violations)
 	}
 }

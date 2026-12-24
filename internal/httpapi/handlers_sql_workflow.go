@@ -41,8 +41,9 @@ func (s *server) toolSQLPlan(w http.ResponseWriter, r *http.Request, pr contract
 		s.writeSQLStoreError(w, pErr)
 		return
 	}
+	isAdmin := pr.HasRole("admin") || pr.HasRole("platform_super_admin")
+	hasCustomAdminScope := isAdmin && (len(body.AllowedTables) > 0 || len(body.RequiredSlots) > 0)
 	if hasPack {
-		isAdmin := pr.HasRole("admin") || pr.HasRole("platform_super_admin")
 		if len(body.AllowedTables) == 0 || !isAdmin {
 			body.AllowedTables = pack.AllowedTables
 		}
@@ -103,7 +104,7 @@ func (s *server) toolSQLPlan(w http.ResponseWriter, r *http.Request, pr contract
 			hasPrevHistory = len(prev.History) > 0
 		}
 	}
-	cacheable := !hasPrevHistory && len(rowScopeFilters) == 0 && !body.RequireConfirmation && dryRun && s.sqlPlanCache != nil && len(body.Filters) == 0 && strings.TrimSpace(body.EntityID) == "" && strings.TrimSpace(body.EntityQuery) == ""
+	cacheable := !hasPrevHistory && !hasCustomAdminScope && len(rowScopeFilters) == 0 && !body.RequireConfirmation && dryRun && s.sqlPlanCache != nil && len(body.Filters) == 0 && strings.TrimSpace(body.EntityID) == "" && strings.TrimSpace(body.EntityQuery) == "" && strings.TrimSpace(body.TimeText) == ""
 	if cacheable {
 		if cached, ok := s.sqlPlanCache.Get(scope, body.Question, time.Now()); ok {
 			cached.SessionID = sid
@@ -236,8 +237,48 @@ func (s *server) toolSQLTemplatesRun(w http.ResponseWriter, r *http.Request, pr 
 		writeJSON(w, http.StatusBadRequest, errBody{Error: "JSON tham số chạy template không hợp lệ", Fault: contracts.FaultInput})
 		return
 	}
-	sqlStr, logicStr, err := nl2sql.RenderTemplateSQL(tpl, body.Params, time.Now())
+	pack, hasPack, pErr := s.loadSQLPack(r.Context(), pr)
+	if pErr != nil {
+		s.writeSQLStoreError(w, pErr)
+		return
+	}
+	params := make(map[string]string, len(body.Params)+len(pack.RowScopeRules))
+	for k, v := range body.Params {
+		params[k] = v
+	}
+	var rowScope map[string]string
+	var extraSens []string
+	var vaultDSN, dsnEnv string
+	isAdmin := pr.HasRole("admin") || pr.HasRole("platform_super_admin")
+	if hasPack {
+		extraSens = pack.SensitiveColumns
+		rowScope = nl2sql.ExtractRowScopeFilters(pack.RowScopeRules, pr.Attributes)
+		for _, rule := range pack.RowScopeRules {
+			if claim := strings.TrimSpace(rule.Claim); claim != "" {
+				if val := strings.TrimSpace(pr.Attributes[claim]); val != "" {
+					params[claim] = val
+				}
+			}
+		}
+		dsnEnv = strings.TrimSpace(pack.DSNEnv)
+		if d, hasVault, derr := decryptSQLPackDSN(pr, pack); derr == nil && hasVault {
+			vaultDSN = d
+		}
+	}
+	if isAdmin && strings.TrimSpace(body.DSNEnv) != "" {
+		dsnEnv = strings.TrimSpace(body.DSNEnv)
+		vaultDSN = ""
+	}
+	sqlStr, logicStr, err := nl2sql.RenderTemplateSQL(tpl, params, time.Now())
 	if err != nil {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"ok": false, "error": err.Error(), "fault": contracts.FaultPolicy})
+		return
+	}
+	if err := sqlguard.CheckExtraSensitiveColumns(sqlStr, extraSens); err != nil {
+		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"ok": false, "error": err.Error(), "fault": contracts.FaultPolicy})
+		return
+	}
+	if err := sqlguard.VerifyRowScope(sqlStr, rowScope); err != nil {
 		writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"ok": false, "error": err.Error(), "fault": contracts.FaultPolicy})
 		return
 	}
@@ -247,21 +288,17 @@ func (s *server) toolSQLTemplatesRun(w http.ResponseWriter, r *http.Request, pr 
 	}
 	var cols []string
 	var rows []map[string]any
-	if !dryRun && strings.TrimSpace(body.DSNEnv) != "" {
-		runner := runtime.NewReadOnlySQLRunnerFromEnv(strings.TrimSpace(body.DSNEnv))
+	if !dryRun && (vaultDSN != "" || dsnEnv != "") {
+		var runner sqlguard.ReadOnlyRunner
+		if vaultDSN != "" {
+			runner = runtime.NewReadOnlySQLRunnerFromDSN(vaultDSN)
+		} else {
+			runner = runtime.NewReadOnlySQLRunnerFromEnv(dsnEnv)
+		}
 		cols, rows, err = runner.QueryReadOnly(r.Context(), sqlStr)
 		if err != nil {
 			writeJSON(w, http.StatusUnprocessableEntity, map[string]any{"ok": false, "error": err.Error(), "fault": contracts.FaultPolicy})
 			return
-		}
-		var extraSens []string
-		pack, hasPack, pErr := s.loadSQLPack(r.Context(), pr)
-		if pErr != nil {
-			s.writeSQLStoreError(w, pErr)
-			return
-		}
-		if hasPack {
-			extraSens = pack.SensitiveColumns
 		}
 		for i, row := range rows {
 			rows[i] = sqlguard.StripSensitiveRowWithExtra(row, extraSens)

@@ -201,10 +201,12 @@ func (e *ProjectDBExecutor) TryStructuredQuery(ctx context.Context, pr contracts
 				return true, fmt.Sprintf("Truy vấn bị từ chối bởi chính sách bảo mật: %v", err), nil
 			}
 			if runner != nil {
-				cacheParams := map[string]string{"time_text": question}
+				cacheParams := make(map[string]string, 2)
 				if dr, ok := nl2sql.ResolveDateRange(question, now); ok {
 					cacheParams["from_date"] = dr.From
 					cacheParams["to_date"] = dr.To
+				} else {
+					cacheParams["time_text"] = strings.Join(strings.Fields(strings.ToLower(question)), " ")
 				}
 				cacheKey := nl2sql.TemplateResultKey{
 					TenantID:    string(pr.TenantID),
@@ -256,7 +258,7 @@ func (e *ProjectDBExecutor) TryStructuredQuery(ctx context.Context, pr contracts
 			nl2sql.ApplySessionToRequest(prev, &wfReq)
 		}
 	}
-	now := time.Now()
+	now := e.currentTime()
 	plan, err := nl2sql.PlanSQLWorkflow(ctx, wfReq, pack.SchemaSnapshot(), rawModelSQLGen{gw: e.model}, runner, now)
 	if err != nil {
 		e.logBlocked(ctx, pr, question, err)
@@ -275,6 +277,19 @@ func (e *ProjectDBExecutor) TryStructuredQuery(ctx context.Context, pr contracts
 			}
 			return true, c.Question, nil
 		}
+	case "needs_disambiguation":
+		if len(plan.Candidates) > 0 {
+			opts := make([]string, 0, min(len(plan.Candidates), 5))
+			for _, cand := range plan.Candidates[:min(len(plan.Candidates), 5)] {
+				opts = append(opts, fmt.Sprintf("%s (ID=%s)", cand.Label, cand.ID))
+			}
+			return true, "Tìm thấy nhiều đối tượng khớp, vui lòng chọn một: " + strings.Join(opts, ", "), nil
+		}
+	case "needs_confirmation":
+		if plan.Confirmation != nil && strings.TrimSpace(plan.Confirmation.Summary) != "" {
+			return true, "Vui lòng xác nhận trước khi thực thi truy vấn: " + plan.Confirmation.Summary, nil
+		}
+		return true, "Vui lòng xác nhận trước khi thực thi truy vấn.", nil
 	case "executed":
 		if plan.SummaryText != "" {
 			return true, plan.SummaryText, nil

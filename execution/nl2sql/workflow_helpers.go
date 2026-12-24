@@ -180,15 +180,60 @@ func mentionsAnySchemaTable(text string, snap SchemaSnapshot) bool {
 	return false
 }
 
+func FilterSchemaWithSensitive(snap SchemaSnapshot, allowedTables, extraSensitive []string) SchemaSnapshot {
+	out := FilterSchema(snap, allowedTables)
+	if len(extraSensitive) == 0 {
+		return out
+	}
+	extra := make(map[string]struct{}, len(extraSensitive))
+	for _, c := range extraSensitive {
+		if k := strings.ToLower(strings.Trim(strings.TrimSpace(c), `"`)); k != "" {
+			extra[k] = struct{}{}
+		}
+	}
+	if len(extra) == 0 {
+		return out
+	}
+	tables := make([]TableSchema, 0, len(out.Tables))
+	for _, tbl := range out.Tables {
+		cols := make([]ColumnSchema, 0, len(tbl.Columns))
+		for _, col := range tbl.Columns {
+			if _, blocked := extra[strings.ToLower(strings.Trim(strings.TrimSpace(col.Name), `"`))]; blocked {
+				continue
+			}
+			cols = append(cols, col)
+		}
+		if len(cols) > 0 {
+			tbl.Columns = cols
+			tables = append(tables, tbl)
+		}
+	}
+	out.Tables = tables
+	rels := make([]JoinRelation, 0, len(out.Relationships))
+	for _, rel := range out.Relationships {
+		_, bFrom := extra[strings.ToLower(strings.Trim(strings.TrimSpace(rel.FromColumn), `"`))]
+		_, bTo := extra[strings.ToLower(strings.Trim(strings.TrimSpace(rel.ToColumn), `"`))]
+		if !bFrom && !bTo {
+			rels = append(rels, rel)
+		}
+	}
+	out.Relationships = rels
+	return out
+}
+
 func FormatBreakdownSummary(rows []map[string]any, spec *BreakdownSpec) string {
 	if len(rows) == 0 {
 		return ""
 	}
 	total := int64(0)
+	hasCount := false
 	var parts []string
 	for _, r := range rows {
-		cnt := extractRowCount(r)
-		total += cnt
+		cnt, okCnt := extractRowCount(r)
+		if okCnt {
+			hasCount = true
+			total += cnt
+		}
 		var dims []string
 		if spec != nil {
 			for _, d := range spec.Dimensions {
@@ -207,16 +252,19 @@ func FormatBreakdownSummary(rows []map[string]any, spec *BreakdownSpec) string {
 		}
 	}
 	if len(parts) == 0 {
+		if !hasCount {
+			return ""
+		}
 		return fmt.Sprintf("Tổng: %d", total)
 	}
 	return fmt.Sprintf("Tổng: %d | %s", total, strings.Join(parts, "; "))
 }
 
-func extractRowCount(r map[string]any) int64 {
+func extractRowCount(r map[string]any) (int64, bool) {
 	for _, key := range []string{"cnt", "count", "total", "n"} {
 		if v, ok := r[key]; ok && v != nil {
 			if n, err := strconv.ParseInt(fmt.Sprint(v), 10, 64); err == nil {
-				return n
+				return n, true
 			}
 		}
 	}
@@ -224,9 +272,9 @@ func extractRowCount(r map[string]any) int64 {
 		low := strings.ToLower(k)
 		if strings.Contains(low, "count") || strings.Contains(low, "total") {
 			if n, err := strconv.ParseInt(fmt.Sprint(v), 10, 64); err == nil {
-				return n
+				return n, true
 			}
 		}
 	}
-	return 0
+	return 0, false
 }

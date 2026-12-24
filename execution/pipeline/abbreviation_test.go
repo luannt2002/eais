@@ -7,8 +7,8 @@ import (
 	"time"
 
 	"github.com/luannt2002/eais/core/contracts"
-	"github.com/luannt2002/eais/data/normalization"
 	"github.com/luannt2002/eais/data/documents"
+	"github.com/luannt2002/eais/data/normalization"
 )
 
 func TestExpandAbbr(t *testing.T) {

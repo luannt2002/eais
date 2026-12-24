@@ -9,9 +9,9 @@ import (
 	"testing"
 
 	"github.com/luannt2002/eais/core/contracts"
+	"github.com/luannt2002/eais/data/documents"
 	"github.com/luannt2002/eais/evals"
 	"github.com/luannt2002/eais/intelligence/models"
-	"github.com/luannt2002/eais/data/documents"
 )
 
 var (
@@ -108,8 +108,8 @@ func TestAskDoesNotFilterByRole(t *testing.T) {
 		}
 		seen = append(seen, strings.Join(spy.lastEvidenceIDs(), ","))
 	}
-	if seen[0] == "" || !strings.HasPrefix(seen[0], "SOP-1#0") {
-		t.Fatalf("director: bằng chứng = %q, muốn bước lập biên bản của SOP-1 đứng đầu", seen[0])
+	if seen[0] == "" || strings.Split(seen[0], ",")[0] != "doc:SOP-1" {
+		t.Fatalf("director: evidence = %q, want doc:SOP-1 ranked first", seen[0])
 	}
 	if seen[1] != seen[0] || seen[2] != seen[0] {
 		t.Errorf("bằng chứng khác nhau theo vai: director %q · driver %q · vai lạ %q — baseline không được lọc theo vai", seen[0], seen[1], seen[2])
@@ -229,8 +229,8 @@ func TestParagraphIsOneLine(t *testing.T) {
 		t.Fatal(err)
 	}
 	ev := spy.reqs[0].Evidence
-	if len(ev) != 1 || ev[0].Text != "Dầu kho xuất 3850 L hôm qua" || ev[0].ID != "P-000001#0" {
-		t.Errorf("bằng chứng = %+v, muốn đúng một đoạn một dòng P-000001#0", ev)
+	if len(ev) != 1 || ev[0].Text != "Dầu kho xuất 3850 L hôm qua" || ev[0].ID != "doc:P-000001" {
+		t.Errorf("evidence = %+v, want single one-line passage doc:P-000001", ev)
 	}
 }
 

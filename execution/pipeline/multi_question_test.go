@@ -15,9 +15,10 @@ func TestKnowledgeMultiClaim(t *testing.T) {
 		vai, cau string
 		chua     []string
 		tai      []string
+		calls    int
 	}{
-		{"nhan-vien", "Theo quy trình mua sắm, cần mấy báo giá và khoản trên 50 triệu ai duyệt?", []string{"hai nhà cung cấp", "Giám đốc điều hành"}, []string{"QT-MUA-SAM"}},
-		{"quan-tri", "Theo quy định, nghỉ phép phải báo trước bao lâu và mật khẩu quản trị đổi sau bao nhiêu ngày?", []string{"5 ngày làm việc", "90 ngày"}, []string{"QT-NGHI-PHEP", "QT-BAO-MAT"}},
+		{"nhan-vien", "Theo quy trình mua sắm, cần mấy báo giá và khoản trên 50 triệu ai duyệt?", []string{"hai nhà cung cấp", "Giám đốc điều hành"}, []string{"QT-MUA-SAM"}, 1},
+		{"quan-tri", "Theo quy định, nghỉ phép phải báo trước bao lâu và mật khẩu quản trị đổi sau bao nhiêu ngày?", []string{"5 ngày làm việc", "90 ngày"}, []string{"QT-NGHI-PHEP", "QT-BAO-MAT"}, 2},
 	} {
 		m.Reset()
 		out := hoiSoTay(t, a, c.vai, "c1", c.cau)
@@ -43,11 +44,15 @@ func TestKnowledgeMultiClaim(t *testing.T) {
 		if len(slices.Compact(slices.Sorted(slices.Values(ids)))) != len(ids) {
 			t.Errorf("%q: trích dẫn trùng: %v", c.cau, ids)
 		}
-		if m.Calls() != 2 {
-			t.Errorf("%q: mỗi ý một lần diễn đạt, muốn 2 lần gọi model, được %d", c.cau, m.Calls())
+		if m.Calls() != c.calls {
+			t.Errorf("%q: muốn %d lần gọi model, được %d", c.cau, c.calls, m.Calls())
 		}
 		ex := strings.Join(out.Decision.Why.Execute.Reasons, "\n")
-		if !strings.Contains(ex, "câu hỏi nhiều ý") || !strings.Contains(ex, "ý 1: ") || !strings.Contains(ex, "ý 2: ") {
+		if c.calls == 1 {
+			if !strings.Contains(ex, "cùng đoạn dẫn đầu") {
+				t.Errorf("%q: S6 phải nói mọi ý cùng đoạn dẫn đầu: %q", c.cau, out.Decision.Why.Execute.Reasons)
+			}
+		} else if !strings.Contains(ex, "câu hỏi nhiều ý") || !strings.Contains(ex, "ý 1: ") || !strings.Contains(ex, "ý 2: ") {
 			t.Errorf("%q: S6 phải kể các ý đã tách và truy xuất từng ý: %q", c.cau, out.Decision.Why.Execute.Reasons)
 		}
 		if s := strings.Join(out.Decision.Why.Respond.Reasons, "\n"); strings.Contains(s, traces.DeliveredMismatch) {
@@ -61,10 +66,13 @@ func TestKnowledgeMultiClaimMissingClaim(t *testing.T) {
 	cam := hoiSoTay(t, a, "nhan-vien", "c1", "Theo quy định, nghỉ phép phải báo trước bao lâu và mật khẩu quản trị đổi sau bao nhiêu ngày?").Response
 	khong := hoiSoTay(t, a, "nhan-vien", "c1", "Theo quy định, nghỉ phép phải báo trước bao lâu và tên máy chủ đặt theo quy tắc nào?").Response
 	nk := a.RT.Templates["no_knowledge"]
+	if cam.Outcome != contracts.OutcomeResolved || !strings.Contains(cam.Answer, "5 ngày làm việc") {
+		t.Errorf("ý được phép đọc phải được trả lời: %s %q", cam.Outcome, cam.Answer)
+	}
+	if khong.Outcome != contracts.OutcomeResolved || !strings.Contains(khong.Answer, "5 ngày làm việc") || !strings.Contains(khong.Answer, "Về ý “") || !strings.Contains(khong.Answer, nk) {
+		t.Errorf("ý thiếu phải được nói rõ: %s %q", khong.Outcome, khong.Answer)
+	}
 	for _, r := range []contracts.AskResponse{cam, khong} {
-		if r.Outcome != contracts.OutcomeResolved || !strings.Contains(r.Answer, "5 ngày làm việc") || !strings.Contains(r.Answer, "Về ý “") || !strings.Contains(r.Answer, nk) {
-			t.Errorf("ý thiếu phải được nói rõ: %s %q", r.Outcome, r.Answer)
-		}
 		if strings.Contains(r.Answer, "90") || slices.ContainsFunc(r.Citations, func(c contracts.Citation) bool { return c.Source.DocumentID == "QT-BAO-MAT" }) {
 			t.Errorf("lọt tài liệu người hỏi không được đọc: %q %v", r.Answer, r.Citations)
 		}

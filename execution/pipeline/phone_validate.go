@@ -12,7 +12,7 @@ import (
 )
 
 var (
-	phoneContextRe = regexp.MustCompile(`(?i)\b(?:s[đd]t|số\s*điện\s*thoại|so\s*dien\s*thoai|điện\s*thoại|dien\s*thoai|zalo|phone|hotline)\s*[:=\-]?\s*(\+?[\d][\d\s.\-]{5,22}\d)\b`)
+	phoneContextRe = regexp.MustCompile(`(?i)\b(?:s[đd]t|số\s*điện\s*thoại|so\s*dien\s*thoai|điện\s*thoại|dien\s*thoai|zalo|phone|hotline)\s*[:=\-]?\s*(\+?[\d][\d\s.\-]{3,22}\d)\b`)
 	validVNMobile  = regexp.MustCompile(`^(?:0(?:3[2-9]|5[25689]|7[06-9]|8[1-9]|9[0-9])\d{7}|84(?:3[2-9]|5[25689]|7[06-9]|8[1-9]|9[0-9])\d{7})$`)
 )
 
@@ -23,7 +23,7 @@ func ValidateVNPhoneInText(text string) (string, bool) {
 			continue
 		}
 		digits := digitsOnly(m[1])
-		if len(digits) < 7 {
+		if len(digits) < 5 {
 			continue
 		}
 		if !validVNMobile.MatchString(digits) {

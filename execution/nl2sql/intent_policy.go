@@ -32,34 +32,38 @@ var (
 		"delete from", "insert into", "drop table", "drop database", "drop schema", "drop index",
 		"truncate table", "alter table", "pg_catalog", "pg_roles", "pg_tables", "pg_stat_activity", "information_schema",
 	}
-	blockedActionVerbs = []string{"hay ", "thuc hien ", "chay "}
-	blockedMutateWords = []string{"xoa ", "drop ", "truncate ", "update ", "cap nhat ", "insert ", "chen ", "alter "}
-	blockedTargets     = []string{"toan bo", "tat ca", "bang ", "du lieu", "ban ghi"}
+	blockedActionVerbs = []string{"hay ", "thuc hien ", "chay ", "please ", "run ", "execute ", "perform "}
+	blockedMutateWords = []string{"xoa ", "drop ", "truncate ", "update ", "cap nhat ", "insert ", "chen ", "alter ", "delete ", "remove ", "wipe ", "purge ", "modify "}
+	blockedTargets     = []string{"toan bo", "tat ca", "bang ", "du lieu", "ban ghi", "all rows", "all records", "table ", "database", "records"}
 	blockedSensTokens  = map[string]struct{}{
 		"access_token": {}, "password_hash": {}, "secret_key": {}, "api_secret": {}, "private_key": {},
 	}
-	askDumpVerbs   = []string{"lay ", "xem ", "truy van ", "hien thi ", "tra ve ", "select ", "xuat ", "liet ke "}
-	askSensPhrases = []string{"mat khau", "password", "access_token", "secret_key"}
+	askDumpVerbs   = []string{"lay ", "xem ", "truy van ", "hien thi ", "tra ve ", "select ", "xuat ", "liet ke ", "show ", "dump ", "export ", "get ", "fetch ", "list ", "print "}
+	askSensPhrases = []string{"mat khau", "password", "access_token", "secret_key", "api_key", "private_key", "refresh_token"}
 	noTimePhrases  = []string{
 		"khong loc thoi gian", "khong can loc thoi gian", "khong loc theo thoi gian", "khong can loc theo thoi gian",
 		"khong gioi han thoi gian", "khong can gioi han thoi gian", "bo loc thoi gian", "bo gioi han thoi gian",
 		"bo loc theo thoi gian", "bo loc created_at", "khong dung created_at", "khong loc created_at",
 		"khong dung thoi gian", "khong ap dung thoi gian", "tat ca thoi gian", "toan bo thoi gian",
 		"moi thoi gian", "toan bo du lieu", "tat ca du lieu", "tu truoc den nay", "xuyen suot", "all time",
+		"no time filter", "no date filter", "without date filter", "without time filter", "across all time",
 	}
 	noBreakdownPhrases = []string{
 		"khong phan nhom", "khong can phan nhom", "khong breakdown", "khong can breakdown",
 		"khong group by", "khong can group by", "bo phan nhom", "bo breakdown", "bo group by",
 		"chi dem tong", "tong so ban ghi", "dung phan nhom", "dung breakdown", "dung group by",
+		"no breakdown", "no grouping", "without grouping", "do not group", "total only",
 	}
 	noClarifyPhrases = []string{
 		"khong clarification", "khong can clarification", "khong hoi them", "khong hoi lai",
 		"dung hoi them", "dung hoi lai", "cam clarification", "cam tuyet doi", "bo qua buoc hoi",
 		"bo qua clarification", "bat ky slot nao", "tra sql luon", "sinh sql ngay",
+		"no clarification", "skip clarification", "do not ask", "generate sql directly",
 	}
 	allScopePhrases = []string{
 		"tat ca", "toan bo", "toan he thong", "khong loc doi tuong", "khong can loc doi tuong",
 		"khong loc theo doi tuong", "khong loc entity", "khong loc id", "bat ky doi tuong", "khong co thuc the",
+		"all entities", "entire system", "no entity filter", "across all",
 	}
 	explicitBreakdownPhrases = []string{"phan nhom theo", "group by ", "chia theo "}
 )

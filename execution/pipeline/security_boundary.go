@@ -1,10 +1,45 @@
 package pipeline
 
 import (
+	"crypto/sha256"
+	"sync"
+
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/pkg/guardrails"
 	"github.com/luannt2002/eais/pkg/guardrails/rolemask"
 )
+
+const (
+	maskedEvidenceCacheMinBytes = 1024
+	maskedEvidenceCacheMaxItems = 512
+)
+
+var (
+	maskedEvidenceCacheMu sync.RWMutex
+	maskedEvidenceCache   = map[[32]byte]string{}
+)
+
+func maskEvidenceTextCached(text string) string {
+	if len(text) < maskedEvidenceCacheMinBytes {
+		return rolemask.Mask(text, false)
+	}
+	key := sha256.Sum256([]byte(text))
+	maskedEvidenceCacheMu.RLock()
+	if cached, ok := maskedEvidenceCache[key]; ok {
+		maskedEvidenceCacheMu.RUnlock()
+		return cached
+	}
+	maskedEvidenceCacheMu.RUnlock()
+
+	masked := rolemask.Mask(text, false)
+	maskedEvidenceCacheMu.Lock()
+	if len(maskedEvidenceCache) >= maskedEvidenceCacheMaxItems {
+		clear(maskedEvidenceCache)
+	}
+	maskedEvidenceCache[key] = masked
+	maskedEvidenceCacheMu.Unlock()
+	return masked
+}
 
 func (a *Ask) knowledgeEpoch() string {
 	if a.Deps.DataVersion == "" {
@@ -20,7 +55,7 @@ func maskEvidenceForLLM(ev []contracts.Evidence) []contracts.Evidence {
 	out := make([]contracts.Evidence, len(ev))
 	copy(out, ev)
 	for i := range out {
-		out[i].Text = rolemask.Mask(out[i].Text, false)
+		out[i].Text = maskEvidenceTextCached(out[i].Text)
 	}
 	return out
 }
