@@ -1,6 +1,7 @@
 import {
   CheckCircle2,
   Clock,
+  Copy,
   ExternalLink,
   FileSpreadsheet,
   FileText,
@@ -17,12 +18,16 @@ import type { ClientConfig } from '../../api/client'
 import {
   deleteSheetOpsAsset,
   getSheetOpsAsset,
+  getSheetOpsTemplatePlaceholders,
+  listSheetOpsRuns,
   putSheetOpsAssetJSON,
   putSheetOpsTemplateFile,
   putSheetOpsWorkbookFile,
   type ReferenceSource,
+  type TemplatePlaceholdersResp,
   type TenantWorkbenchConfig,
 } from '../../api/sheetops'
+import { copyToClipboard } from '../../lib/clipboard'
 import { Button } from '../ui/Button'
 import { InlineAlert } from '../ui/InlineAlert'
 
@@ -75,8 +80,14 @@ interface SheetOpsVaultViewProps {
 type VaultTab = 'links' | 'templates' | 'history'
 
 const VAR_LABELS: Record<string, string> = {
-  org_name: 'Cơ quan ban hành',
-  dept_name: 'Phòng chuyên môn',
+  org_name: 'Đơn vị / Tổ chức ban hành',
+  dept_name: 'Phòng / Bộ phận phụ trách',
+  signer_title: 'Chức danh người ký',
+  signer_name: 'Họ tên người ký',
+  unit_code: 'Mã đơn vị / Mã số thuế',
+  bank_or_treasury: 'Ngân hàng / Kho bạc giao dịch',
+  org_address: 'Địa chỉ liên hệ',
+  // Backward-compatible labels for existing public-sector tenants
   signer_pkt: 'Trưởng phòng ký',
   signer_ubnd: 'Chủ tịch UBND ký',
   qhns_ubnd: 'Mã ĐVQHNS',
@@ -119,10 +130,34 @@ export function SheetOpsVaultView({
   const [errMsg, setErrMsg] = useState('')
   const [toastMsg, setToastMsg] = useState('')
   const [vars, setVars] = useState<Record<string, string>>({})
+  const [tplVars, setTplVars] = useState<Record<string, TemplatePlaceholdersResp>>({})
+  const [loadingTpl, setLoadingTpl] = useState('')
   const [history, setHistory] = useState<RecentAuditItem[]>([])
 
   useEffect(() => {
     setHistory(loadRecentAudits(tenantKey))
+    let active = true
+    listSheetOpsRuns(cfg)
+      .then((res) => {
+        if (!active || res.source !== 'postgres' || !res.runs?.length) return
+        setHistory(
+          res.runs.map((r) => ({
+            id: r.id,
+            title: r.source_name || r.action,
+            sourceType: 'file' as const,
+            ok: r.ok,
+            errorCount: r.error_count,
+            warningCount: r.warning_count,
+            checkedAt: r.created_at
+              ? new Date(r.created_at).toLocaleString('vi-VN', { hour: '2-digit', minute: '2-digit', day: '2-digit', month: '2-digit' })
+              : '',
+          })),
+        )
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
   }, [tenantKey, tab])
 
   useEffect(() => {
@@ -224,8 +259,8 @@ export function SheetOpsVaultView({
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line pb-3">
         <div className="flex flex-wrap gap-2">
           {[
-            { id: 'links' as const, label: `Bảng tính & Link tỉnh (${sources.length + workbooks.length})`, icon: FileSpreadsheet },
-            { id: 'templates' as const, label: `Mẫu văn bản Word NĐ 30 (${docxTemplates.length})`, icon: FileText },
+            { id: 'links' as const, label: `Bảng tính & Nguồn dữ liệu (${sources.length + workbooks.length})`, icon: FileSpreadsheet },
+            { id: 'templates' as const, label: `Mẫu văn bản Word (.docx) (${docxTemplates.length})`, icon: FileText },
             { id: 'history' as const, label: `Lịch sử gần đây (${history.length})`, icon: Clock },
           ].map((t) => {
             const Icon = t.icon
@@ -289,7 +324,7 @@ export function SheetOpsVaultView({
                 <input
                   value={newName}
                   onChange={(e) => setNewName(e.target.value)}
-                  placeholder="Tên hiển thị (VD: Báo cáo giải ngân tháng 1)..."
+                  placeholder="Tên hiển thị (VD: Báo cáo tổng hợp tháng 1)..."
                   className="rounded-lg border border-line bg-canvas px-3 py-2 text-xs text-ink"
                 />
                 <input
@@ -398,6 +433,18 @@ export function SheetOpsVaultView({
                         </td>
                         <td className="px-4 py-3 text-right whitespace-nowrap">
                           <div className="inline-flex items-center gap-2">
+                            <button
+                              type="button"
+                              title="Copy đường dẫn chia sẻ"
+                              onClick={() => {
+                                void copyToClipboard(src.url).then((ok) => {
+                                  if (ok) showToast(`Đã copy link "${src.name}".`)
+                                })
+                              }}
+                              className="p-1.5 rounded-control border border-line bg-surface text-ink-subtle hover:text-ink hover:border-ink/40 transition-colors cursor-pointer"
+                            >
+                              <Copy className="w-3.5 h-3.5" />
+                            </button>
                             <a
                               href={src.url}
                               target="_blank"
@@ -446,28 +493,83 @@ export function SheetOpsVaultView({
             ) : (
               <div className="space-y-2">
                 {docxTemplates.map((tpl) => (
-                  <div key={tpl} className="flex items-center justify-between gap-3 px-3.5 py-3 rounded-lg border border-line bg-canvas text-xs">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <FileText className="w-4 h-4 text-ink-muted shrink-0" />
-                      <div className="min-w-0">
-                        <div className="font-medium text-ink truncate">{prettyDocName(tpl)}</div>
-                        <div className="text-[11px] font-mono text-ink-subtle truncate">{tpl}</div>
+                  <div key={tpl} className="rounded-lg border border-line bg-canvas text-xs overflow-hidden">
+                    <div className="flex items-center justify-between gap-3 px-3.5 py-3">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <FileText className="w-4 h-4 text-ink-muted shrink-0" />
+                        <div className="min-w-0">
+                          <div className="font-medium text-ink truncate">{prettyDocName(tpl)}</div>
+                          <div className="text-[11px] font-mono text-ink-subtle truncate">{tpl}</div>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (tplVars[tpl]) {
+                              setTplVars((prev) => {
+                                const next = { ...prev }
+                                delete next[tpl]
+                                return next
+                              })
+                              return
+                            }
+                            setLoadingTpl(tpl)
+                            void getSheetOpsTemplatePlaceholders(cfg, tpl)
+                              .then((res) => setTplVars((prev) => ({ ...prev, [tpl]: res })))
+                              .catch((e) => setErrMsg(e instanceof Error ? e.message : 'Không quét được biến trong mẫu Word'))
+                              .finally(() => setLoadingTpl(''))
+                          }}
+                          className="px-2 py-1 rounded-md border border-line bg-surface hover:border-brand text-[11px] font-medium text-ink-muted hover:text-ink cursor-pointer"
+                        >
+                          {loadingTpl === tpl ? 'Đang quét...' : tplVars[tpl] ? 'Ẩn biến' : 'Xem biến {{...}}'}
+                        </button>
+                        {canManage && (
+                          <button
+                            type="button"
+                            title="Xóa mẫu"
+                            onClick={() =>
+                              void deleteSheetOpsAsset(cfg, 'template', tpl).then(() => {
+                                onRefreshProfiles()
+                                showToast(`Đã xóa mẫu "${tpl}".`)
+                              })
+                            }
+                            className="p-1.5 text-ink-subtle hover:text-danger cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        )}
                       </div>
                     </div>
-                    {canManage && (
-                      <button
-                        type="button"
-                        title="Xóa mẫu"
-                        onClick={() =>
-                          void deleteSheetOpsAsset(cfg, 'template', tpl).then(() => {
-                            onRefreshProfiles()
-                            showToast(`Đã xóa mẫu "${tpl}".`)
-                          })
-                        }
-                        className="p-1.5 text-ink-subtle hover:text-danger cursor-pointer"
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
+                    {tplVars[tpl] && (
+                      <div className="px-3.5 py-2.5 border-t border-line bg-surface space-y-1.5">
+                        {tplVars[tpl].placeholders.length === 0 && tplVars[tpl].row_fields.length === 0 ? (
+                          <div className="text-[11px] text-ink-subtle">Không phát hiện biến {'{{...}}'} nào trong mẫu này.</div>
+                        ) : (
+                          <>
+                            {tplVars[tpl].placeholders.length > 0 && (
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="text-[11px] text-ink-muted">Biến chung:</span>
+                                {tplVars[tpl].placeholders.map((v) => (
+                                  <code key={v} className="px-1.5 py-0.5 rounded bg-canvas border border-line text-[11px] font-mono text-ink">
+                                    {`{{${v}}}`}
+                                  </code>
+                                ))}
+                              </div>
+                            )}
+                            {tplVars[tpl].row_fields.length > 0 && (
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="text-[11px] text-ink-muted">Biến dòng bảng:</span>
+                                {tplVars[tpl].row_fields.map((v) => (
+                                  <code key={v} className="px-1.5 py-0.5 rounded bg-canvas border border-line text-[11px] font-mono text-brand">
+                                    {`{{row.${v}}}`}
+                                  </code>
+                                ))}
+                              </div>
+                            )}
+                          </>
+                        )}
+                      </div>
                     )}
                   </div>
                 ))}
@@ -478,7 +580,7 @@ export function SheetOpsVaultView({
           <div className="lg:col-span-5 rounded-xl border border-line bg-surface p-5 space-y-3">
             <h3 className="text-sm font-semibold text-ink">Thông tin tự điền vào mẫu Word</h3>
             <p className="text-xs text-ink-subtle">
-              Các giá trị dưới đây được tự động điền khi xuất hồ sơ. Anh có thể thay đổi trong mục <strong>Cài đặt đơn vị</strong>.
+              Các giá trị dưới đây được tự động điền khi xuất hồ sơ. Có thể thay đổi trong mục <strong>Cài đặt đơn vị</strong>.
             </p>
             <div className="divide-y divide-line border border-line rounded-lg bg-canvas">
               {Object.entries(vars).map(([k, v]) => (
@@ -499,9 +601,30 @@ export function SheetOpsVaultView({
         <div className="rounded-xl border border-line bg-surface overflow-hidden">
           {history.length === 0 ? (
             <div className="py-10 text-center text-xs text-ink-subtle">
-              Chưa có lịch sử kiểm toán nào trong phiên này. Khi anh chạy kiểm toán một file hoặc link bảng tính, kết quả sẽ được lưu nhanh tại đây.
+              Chưa có lịch sử kiểm toán nào trong phiên này. Khi chạy kiểm toán một tệp hoặc link bảng tính, kết quả sẽ được lưu nhanh tại đây.
             </div>
           ) : (
+            <>
+            <div className="px-4 py-2.5 border-b border-line bg-canvas flex items-center justify-between gap-2">
+              <span className="text-xs font-medium text-ink-muted tabular-nums">
+                Lưu cục bộ {history.length} lần kiểm toán gần nhất
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  try {
+                    localStorage.removeItem(HISTORY_KEY_PREFIX + (tenantKey || 'default'))
+                  } catch {
+                    // ignore
+                  }
+                  setHistory([])
+                  showToast('Đã xóa lịch sử kiểm toán gần đây.')
+                }}
+                className="text-xs text-ink-subtle hover:text-danger inline-flex items-center gap-1 cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" /> Xóa lịch sử
+              </button>
+            </div>
             <div className="overflow-x-auto">
               <table className="w-full text-xs text-left border-collapse">
                 <thead className="bg-canvas text-ink-muted border-b border-line">
@@ -542,9 +665,10 @@ export function SheetOpsVaultView({
                       </td>
                     </tr>
                   ))}
-                </tbody>
-              </table>
-            </div>
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </div>
       )}

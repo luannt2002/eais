@@ -97,6 +97,11 @@ func (s *server) sheetOpsAudit(w http.ResponseWriter, r *http.Request, pr contra
 		writeJSON(w, http.StatusUnprocessableEntity, errBody{Error: err.Error(), Fault: contracts.FaultInput})
 		return
 	}
+	if hygiene := sheetops.ScanWorkbookHygiene(primaryBytes); len(hygiene) > 0 {
+		rep.Findings = append(rep.Findings, hygiene...)
+		rep.WarningCount += len(hygiene)
+		rep.SummaryText = sheetops.FormatAuditSummary(rep)
+	}
 	rep.MatchedRule = matchedRuleName
 	rep.MatchedRuleLabel = strings.TrimSpace(rules.Label)
 	s.recordAudit(r.Context(), pr.TenantID, "sheetops.audit", pr.ID, map[string]any{
@@ -217,7 +222,7 @@ func (s *server) sheetOpsExport(w http.ResponseWriter, r *http.Request, pr contr
 		if code := strings.TrimSpace(cfg.TemplateDocCodes[strings.TrimSpace(body.DocxTemplate)]); code != "" {
 			body.Placeholders["doc_code"] = code
 		} else {
-			body.Placeholders["doc_code"] = "..../UBND"
+			body.Placeholders["doc_code"] = "..../...."
 		}
 	}
 	if masterVars := s.loadSheetOpsMasterVars(r.Context(), pr.TenantID); len(masterVars) > 0 {
@@ -323,17 +328,32 @@ func (s *server) sheetOpsPatchXlsx(w http.ResponseWriter, r *http.Request, pr co
 }
 
 func (s *server) readWorkbookFromRequest(r *http.Request, tenantID contracts.TenantID, fileField, urlField, assetField string) ([]byte, error) {
-	if file, _, err := r.FormFile(fileField); err == nil {
+	if file, hdr, err := r.FormFile(fileField); err == nil {
 		defer file.Close()
 		raw, rerr := io.ReadAll(io.LimitReader(file, maxSheetOpsUploadBytes))
 		if rerr != nil || len(raw) == 0 {
 			return nil, io.ErrUnexpectedEOF
 		}
-		return raw, nil
+		filename := ""
+		if hdr != nil {
+			filename = hdr.Filename
+		}
+		if normalized, _, nerr := sheetops.NormalizeTabularToXLSX(raw, filename); nerr != nil {
+			return nil, nerr
+		} else {
+			return normalized, nil
+		}
 	}
 	if assetField != "" {
 		if assetName := strings.TrimSpace(r.FormValue(assetField)); assetName != "" {
-			return s.loadSheetOpsWorkbook(r.Context(), tenantID, assetName)
+			raw, aerr := s.loadSheetOpsWorkbook(r.Context(), tenantID, assetName)
+			if aerr != nil {
+				return nil, aerr
+			}
+			if normalized, _, nerr := sheetops.NormalizeTabularToXLSX(raw, assetName); nerr == nil {
+				return normalized, nil
+			}
+			return raw, nil
 		}
 	}
 	if link := strings.TrimSpace(r.FormValue(urlField)); link != "" {

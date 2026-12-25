@@ -13,10 +13,10 @@ interface SheetOpsAssistantViewProps {
 }
 
 const SUGGESTED_QUESTIONS = [
-  'Kiểm tra thời hạn đăng tải và hạn mức chỉ định thầu hiện hành',
-  'Phân biệt các mã nguồn kinh phí khi bổ sung dự toán ngân sách',
-  'Soát nhanh quy định khấu hao tài sản công và văn bản thay thế',
-  'Nguyên tắc cân đối dự toán và khóa dòng bảo vệ không phát sinh số âm',
+  'Tóm tắt văn bản đính kèm thành 5 ý chính ngắn gọn để gửi Zalo / Email',
+  'Liệt kê toàn bộ mốc thời hạn, đầu việc và người phụ trách trong tài liệu',
+  'Kiểm tra các điều khoản, định mức hoặc quy định có nguy cơ đã hết hiệu lực',
+  'Soạn nhanh tin nhắn nhắc tiến độ nộp báo cáo chuyên nghiệp, lịch sự',
 ]
 
 function renderInline(line: string) {
@@ -188,7 +188,7 @@ export function SheetOpsAssistantView({ cfg, initialPrompt = '', initialFile = n
               <Sparkles className="w-4 h-4" />
             </div>
             <div>
-              <h2 className="text-sm font-semibold text-ink">Hỏi đáp Pháp lý &amp; Soạn lời văn</h2>
+              <h2 className="text-sm font-semibold text-ink">Hỏi đáp Văn bản &amp; Soạn thảo</h2>
               <p className="text-xs text-ink-subtle">Tự động ẩn CCCD / SĐT / STK qua lớp bảo vệ DLP</p>
             </div>
           </div>
@@ -203,7 +203,7 @@ export function SheetOpsAssistantView({ cfg, initialPrompt = '', initialFile = n
                 void handleAsk()
               }
             }}
-            placeholder="Nhập câu hỏi pháp lý, tình huống hạch toán hoặc yêu cầu tóm tắt gửi Zalo (Enter để gửi)..."
+            placeholder="Nhập câu hỏi tra cứu, yêu cầu tóm tắt tài liệu hoặc soạn nhanh email / tin nhắn Zalo (Enter để gửi)..."
             className="w-full rounded-lg border border-line bg-canvas px-3 py-2.5 text-xs text-ink leading-relaxed resize-y focus:border-ink focus:bg-surface focus:outline-none"
           />
 
@@ -211,7 +211,7 @@ export function SheetOpsAssistantView({ cfg, initialPrompt = '', initialFile = n
             <label className="flex-1 min-w-0 flex items-center justify-between gap-2 rounded-lg border border-dashed border-line bg-canvas px-3 py-2.5 text-xs text-ink-muted hover:border-ink/40 cursor-pointer">
               <span className="flex items-center gap-2 truncate">
                 <Upload className="w-3.5 h-3.5 shrink-0" />
-                <span className="truncate">{pdfFile ? `Đã đính kèm: ${pdfFile.name}` : 'Tải lên PDF (kể cả bản scan), ảnh chụp hoặc TXT công văn'}</span>
+                <span className="truncate">{pdfFile ? `Đã đính kèm: ${pdfFile.name}` : 'Tải lên PDF (kể cả bản scan), ảnh chụp hoặc TXT tài liệu'}</span>
               </span>
               <input
                 type="file"
@@ -221,7 +221,7 @@ export function SheetOpsAssistantView({ cfg, initialPrompt = '', initialFile = n
                   const f = e.target.files?.[0] ?? null
                   setPdfFile(f)
                   if (f && !query.trim()) {
-                    setQuery(`Tóm tắt 5 dòng gửi Zalo và lọc toàn bộ hạn nộp của văn bản "${f.name}"`)
+                    setQuery(`Tóm tắt 5 ý chính để gửi Zalo/Email và liệt kê toàn bộ hạn nộp trong tài liệu "${f.name}"`)
                   }
                 }}
               />
@@ -237,6 +237,25 @@ export function SheetOpsAssistantView({ cfg, initialPrompt = '', initialFile = n
               </button>
             )}
           </div>
+
+          {pdfFile && (
+            <div className="flex flex-wrap gap-1.5">
+              {[
+                { label: 'Tóm tắt 5 ý gửi Zalo', prompt: `Tóm tắt 5 ý chính ngắn gọn để gửi Zalo/Email từ tài liệu "${pdfFile.name}"` },
+                { label: 'Lọc hạn nộp & đầu việc', prompt: `Liệt kê dạng bảng toàn bộ mốc thời hạn, đầu việc và người/bộ phận phụ trách trong "${pdfFile.name}"` },
+                { label: 'Soát rủi ro & số liệu', prompt: `Rà soát các con số, điều khoản và điểm cần lưu ý hoặc dễ sai sót trong "${pdfFile.name}"` },
+              ].map((chip) => (
+                <button
+                  key={chip.label}
+                  type="button"
+                  onClick={() => void handleAsk(chip.prompt)}
+                  className="px-2.5 py-1 rounded-md border border-line bg-canvas hover:border-brand text-[11px] font-medium text-ink-muted hover:text-ink transition-colors cursor-pointer"
+                >
+                  {chip.label}
+                </button>
+              ))}
+            </div>
+          )}
 
           {errMsg && <InlineAlert tone="danger">{errMsg}</InlineAlert>}
 

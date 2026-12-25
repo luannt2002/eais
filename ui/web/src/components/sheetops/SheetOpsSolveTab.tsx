@@ -1,6 +1,7 @@
 import {
   BookmarkPlus,
   Calculator,
+  Copy,
   Download,
   FileArchive,
   Link2,
@@ -18,6 +19,9 @@ import type { ClientConfig } from '../../api/client'
 import {
   type AllocationMemberInput,
   type BalanceLineInput,
+  getSheetOpsAsset,
+  getSheetOpsTemplatePlaceholders,
+  postSheetOpsCompareScenarios,
   postSheetOpsExport,
   postSheetOpsParseLines,
   postSheetOpsPatchXlsx,
@@ -25,6 +29,7 @@ import {
   type SheetOpsSolveResp,
   type TenantWorkbenchConfig,
 } from '../../api/sheetops'
+import { copyToClipboard } from '../../lib/clipboard'
 import { Button } from '../ui/Button'
 import { InlineAlert } from '../ui/InlineAlert'
 
@@ -90,6 +95,52 @@ export function SheetOpsSolveTab({
   const [activeScenarioIdx, setActiveScenarioIdx] = useState<number | null>(null)
   const [docxTemplate, setDocxTemplate] = useState('')
   const [exportTitle, setExportTitle] = useState('')
+  const [copiedSummary, setCopiedSummary] = useState(false)
+  const [exportingCompare, setExportingCompare] = useState(false)
+  const [masterVars, setMasterVars] = useState<Record<string, string>>({})
+  const [missingVars, setMissingVars] = useState<string[]>([])
+  const [customVars, setCustomVars] = useState<Record<string, string>>({})
+  const [scanningTpl, setScanningTpl] = useState(false)
+
+  useEffect(() => {
+    let active = true
+    getSheetOpsAsset<Record<string, unknown>>(cfg, 'master_data', 'default')
+      .then((res) => {
+        if (!active) return
+        setMasterVars((res.content_json?.variables as Record<string, string> | undefined) ?? {})
+      })
+      .catch(() => {})
+    return () => {
+      active = false
+    }
+  }, [cfg.baseUrl, cfg.token, cfg.tenantHint])
+
+  useEffect(() => {
+    if (!docxTemplate) {
+      setMissingVars([])
+      return
+    }
+    let active = true
+    setScanningTpl(true)
+    const builtInKeys = new Set(['title', 'doc_code', 'total_after'])
+    getSheetOpsTemplatePlaceholders(cfg, docxTemplate)
+      .then((res) => {
+        if (!active) return
+        const missing = (res.placeholders ?? []).filter(
+          (k) => !builtInKeys.has(k) && !masterVars[k]?.trim(),
+        )
+        setMissingVars(missing)
+      })
+      .catch(() => {
+        if (active) setMissingVars([])
+      })
+      .finally(() => {
+        if (active) setScanningTpl(false)
+      })
+    return () => {
+      active = false
+    }
+  }, [docxTemplate, masterVars, cfg.baseUrl, cfg.token, cfg.tenantHint])
 
   useEffect(() => {
     if (lockedMode && lockedMode !== mode) {
@@ -211,6 +262,54 @@ export function SheetOpsSolveTab({
     setActiveScenarioIdx(idx)
   }
 
+  async function handleExportScenarioComparison() {
+    if (scenarios.length < 2) return
+    setErrMsg('')
+    setExportingCompare(true)
+    try {
+      const blob = await postSheetOpsCompareScenarios(cfg, {
+        title: `SO SÁNH ${scenarios.length} PHƯƠNG ÁN`,
+        scenarios: scenarios.map((sc) => ({
+          label: sc.label,
+          target_total:
+            sc.mode === 'locked_balance'
+              ? sc.resp.result.target_total ?? (Number(sc.targetTotal) || 0)
+              : sc.resp.result.budget_cap ?? (Number(sc.budgetCap) || 0),
+          after_total: sc.resp.result.after_total ?? sc.resp.result.total_allocated ?? 0,
+          discrepancy: sc.resp.result.discrepancy ?? sc.resp.result.remaining_budget ?? 0,
+          rows:
+            sc.resp.result.diff_rows?.map((r) => ({
+              id: r.id,
+              name: r.name,
+              before: r.before,
+              after: r.after,
+              delta: r.delta,
+              locked: r.locked,
+            })) ??
+            sc.resp.result.items?.map((it) => ({
+              id: it.id,
+              name: it.name,
+              before: 0,
+              after: it.allocated,
+              delta: it.allocated,
+              locked: Boolean(it.excluded),
+            })) ??
+            [],
+        })),
+      })
+      const url = URL.createObjectURL(blob)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = 'so_sanh_phuong_an.xlsx'
+      a.click()
+      URL.revokeObjectURL(url)
+    } catch (e) {
+      setErrMsg(e instanceof Error ? e.message : 'Không thể xuất bảng so sánh phương án')
+    } finally {
+      setExportingCompare(false)
+    }
+  }
+
   async function handleDownloadPatched() {
     if (!sourceXlsx || !solveResp?.result.diff_rows) return
     setErrMsg('')
@@ -250,7 +349,7 @@ export function SheetOpsSolveTab({
         solveResp.result.diff_rows?.map((r) => [r.id, r.name, String(r.before), String(r.after), String(r.delta)]) ??
         solveResp.result.items?.map((it) => [it.id, it.name, it.raw_share, String(it.allocated), '0']) ??
         []
-      const docCode = (docxTemplate && tenantCfg?.template_doc_codes?.[docxTemplate]) || '..../UBND'
+      const docCode = (docxTemplate && tenantCfg?.template_doc_codes?.[docxTemplate]) || '..../....'
       const blob = await postSheetOpsExport(cfg, {
         title: effectiveTitle,
         sheet_name: 'KetQua',
@@ -259,6 +358,7 @@ export function SheetOpsSolveTab({
         rows,
         docx_template: docxTemplate || undefined,
         placeholders: {
+          ...customVars,
           title: effectiveTitle,
           doc_code: docCode,
           total_after: fmtNumber(lockedTotal),
@@ -360,7 +460,7 @@ export function SheetOpsSolveTab({
             </span>
           </div>
           <p className="text-xs text-ink-muted mt-1.5 leading-relaxed">
-            Phân bổ ngược theo 2 mốc lương cơ sở &amp; hệ số xếp loại, ép làm tròn xuống từng người để không vượt trần kinh phí.
+            Phân bổ ngược theo hệ số / định mức &amp; mốc thời gian, làm tròn xuống từng đối tượng để tuyệt đối không vượt trần kinh phí.
           </p>
         </button>
       </div>
@@ -383,7 +483,7 @@ export function SheetOpsSolveTab({
                 </span>
                 <input
                   type="file"
-                  accept=".xlsx"
+                  accept=".xlsx,.csv,.tsv"
                   className="hidden"
                   onChange={(e) => {
                     const f = e.target.files?.[0]
@@ -424,13 +524,22 @@ export function SheetOpsSolveTab({
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
                     {lines.length > 0 && (
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        onClick={() => setLines((p) => p.map((x) => ({ ...x, locked: false })))}
-                      >
-                        <Unlock className="w-3.5 h-3.5" /> Mở khóa tất cả
-                      </Button>
+                      <>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setLines((p) => p.map((x) => ({ ...x, locked: true })))}
+                        >
+                          <Lock className="w-3.5 h-3.5" /> Khóa tất cả
+                        </Button>
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => setLines((p) => p.map((x) => ({ ...x, locked: false })))}
+                        >
+                          <Unlock className="w-3.5 h-3.5" /> Mở khóa tất cả
+                        </Button>
+                      </>
                     )}
                     <Button
                       variant="secondary"
@@ -501,7 +610,7 @@ export function SheetOpsSolveTab({
               <div className="space-y-3">
                 <div className="flex flex-wrap items-end justify-between gap-3">
                   <div className="flex-1 min-w-[200px] max-w-xs">
-                    <label className="block text-xs font-medium text-ink-muted mb-1">Trần quỹ kinh phí KBNN giao (đồng)</label>
+                    <label className="block text-xs font-medium text-ink-muted mb-1">Trần quỹ / ngân sách phân bổ (đồng)</label>
                     <input
                       type="number"
                       value={budgetCap}
@@ -519,7 +628,7 @@ export function SheetOpsSolveTab({
                           onChange={(e) => setUseDualPeriod(e.target.checked)}
                         />
                         <span>
-                          Áp dụng 2 mốc LCS ({fmtNumber(Number(tenantCfg.period1_base) || 0)} / {fmtNumber(Number(tenantCfg.period2_base) || 0)})
+                          Áp dụng 2 mốc định mức ({fmtNumber(Number(tenantCfg.period1_base) || 0)} / {fmtNumber(Number(tenantCfg.period2_base) || 0)})
                         </span>
                       </label>
                     )}
@@ -542,14 +651,14 @@ export function SheetOpsSolveTab({
                         ])
                       }
                     >
-                      <Plus className="w-3.5 h-3.5" /> Thêm người
+                      <Plus className="w-3.5 h-3.5" /> Thêm đối tượng
                     </Button>
                   </div>
                 </div>
 
                 {members.length === 0 ? (
                   <div className="py-10 text-center text-xs text-ink-subtle border border-dashed border-line rounded-xl bg-canvas/50">
-                    Nạp danh sách nhân sự từ file Excel (.xlsx) ở trên hoặc bấm <strong>Thêm người</strong>.
+                    Nạp danh sách đối tượng từ file Excel (.xlsx) ở trên hoặc bấm <strong>Thêm đối tượng</strong>.
                   </div>
                 ) : (
                   <div className="space-y-2">
@@ -579,7 +688,7 @@ export function SheetOpsSolveTab({
                             checked={Boolean(m.excluded)}
                             onChange={(e) => setMembers((p) => p.map((x, i) => (i === idx ? { ...x, excluded: e.target.checked } : x)))}
                           />
-                          Loại trừ HĐ
+                          Loại trừ
                         </label>
                         <button
                           type="button"
@@ -628,9 +737,17 @@ export function SheetOpsSolveTab({
             </div>
           ) : (
             <>
+              <div className="rounded-xl border border-ok/35 bg-ok-soft px-4 py-2.5 text-xs font-medium text-ok">
+                {mode === 'locked_balance'
+                  ? summaryDiff === 0
+                    ? 'Khớp tuyệt đối 0 đồng sai số — đã sẵn sàng cập nhật Excel hoặc xuất bộ hồ sơ trình ký.'
+                    : `Còn lệch ${fmtNumber(summaryDiff)} đồng so với mục tiêu — kiểm tra lại các dòng đang khóa.`
+                  : `Tổng phân bổ không vượt trần kinh phí — còn dư ${fmtNumber(summaryDiff)} đồng (làm tròn xuống từng đối tượng).`}
+              </div>
+
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="rounded-xl border border-line bg-surface p-3.5">
-                  <div className="text-[11px] text-ink-subtle">{mode === 'locked_balance' ? 'Tổng mục tiêu' : 'Trần KBNN giao'}</div>
+                  <div className="text-[11px] text-ink-subtle">{mode === 'locked_balance' ? 'Tổng mục tiêu' : 'Trần ngân sách'}</div>
                   <div className="text-base font-semibold font-mono tabular-nums text-ink mt-1 text-right">
                     {fmtNumber(summaryTarget)}
                   </div>
@@ -668,11 +785,142 @@ export function SheetOpsSolveTab({
                       </button>
                     ))}
                   </div>
-                  <Button variant="secondary" size="sm" onClick={handleSaveScenario}>
-                    <BookmarkPlus className="w-3.5 h-3.5" />
-                    Lưu PA {scenarios.length + 1}
-                  </Button>
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <Button
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => {
+                        const title = mode === 'locked_balance' ? 'BẢNG CÂN ĐỐI PHƯƠNG ÁN' : 'BẢNG PHÂN BỔ THEO TRẦN'
+                        const linesTxt =
+                          solveResp.result.diff_rows?.map(
+                            (r) =>
+                              `- ${r.name}${r.locked ? ' (Khóa)' : ''}: ${fmtNumber(r.before)} → ${fmtNumber(r.after)} (${r.delta > 0 ? '+' : ''}${fmtNumber(r.delta)})`,
+                          ) ??
+                          solveResp.result.items?.map(
+                            (it) => `- ${it.name}${it.excluded ? ' (Loại trừ)' : ''}: ${fmtNumber(it.allocated)}`,
+                          ) ??
+                          []
+                        const text = [
+                          title,
+                          `Mục tiêu / Trần: ${fmtNumber(summaryTarget)}`,
+                          `Tổng sau tính: ${fmtNumber(summaryAfter)}`,
+                          `${mode === 'locked_balance' ? 'Sai số' : 'Còn dư'}: ${fmtNumber(summaryDiff)}`,
+                          ...linesTxt,
+                        ].join('\n')
+                        void copyToClipboard(text).then((ok) => {
+                          if (ok) {
+                            setCopiedSummary(true)
+                            setTimeout(() => setCopiedSummary(false), 1800)
+                          }
+                        })
+                      }}
+                    >
+                      <Copy className="w-3.5 h-3.5" />
+                      {copiedSummary ? 'Đã copy!' : 'Copy tóm tắt'}
+                    </Button>
+                    <Button variant="secondary" size="sm" onClick={handleSaveScenario}>
+                      <BookmarkPlus className="w-3.5 h-3.5" />
+                      Lưu PA {scenarios.length + 1}
+                    </Button>
+                    {scenarios.length > 0 && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => {
+                          const blob = new Blob([JSON.stringify(scenarios, null, 2)], { type: 'application/json' })
+                          const url = URL.createObjectURL(blob)
+                          const a = document.createElement('a')
+                          a.href = url
+                          a.download = `phuong_an_sheetops_${new Date().toISOString().slice(0, 10)}.json`
+                          a.click()
+                          URL.revokeObjectURL(url)
+                        }}
+                      >
+                        <Download className="w-3.5 h-3.5" />
+                        Lưu tệp PA
+                      </Button>
+                    )}
+                    <label className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-line bg-surface hover:border-ink/40 text-xs font-medium text-ink-muted hover:text-ink cursor-pointer">
+                      <Upload className="w-3.5 h-3.5" />
+                      Mở tệp PA
+                      <input
+                        type="file"
+                        accept=".json"
+                        className="hidden"
+                        onChange={(e) => {
+                          const f = e.target.files?.[0]
+                          if (!f) return
+                          f.text()
+                            .then((txt) => {
+                              const parsed = JSON.parse(txt) as SavedScenario[]
+                              if (Array.isArray(parsed) && parsed.length > 0) {
+                                setScenarios(parsed)
+                                const first = parsed[0]
+                                if (first) {
+                                  setMode(first.mode)
+                                  setTargetTotal(first.targetTotal)
+                                  setBudgetCap(first.budgetCap)
+                                  setLines(first.lines)
+                                  setMembers(first.members)
+                                  setSolveResp(first.resp)
+                                  setActiveScenarioIdx(0)
+                                }
+                              }
+                            })
+                            .catch(() => setErrMsg('Tệp phương án (.json) không hợp lệ.'))
+                          e.target.value = ''
+                        }}
+                      />
+                    </label>
+                  </div>
                 </div>
+
+                {scenarios.length >= 2 && (
+                  <div className="space-y-2">
+                  <div className="flex justify-end">
+                    <Button variant="secondary" size="sm" loading={exportingCompare} onClick={() => void handleExportScenarioComparison()}>
+                      <Download className="w-3.5 h-3.5" />
+                      Xuất Excel so sánh PA
+                    </Button>
+                  </div>
+                  <div className="overflow-x-auto border border-line rounded-lg bg-canvas/50">
+                    <table className="w-full text-[11px] text-left border-collapse">
+                      <thead className="bg-canvas text-ink-muted border-b border-line">
+                        <tr>
+                          <th className="px-3 py-1.5 font-medium">Phương án</th>
+                          <th className="px-3 py-1.5 font-medium text-right">Mục tiêu / Trần</th>
+                          <th className="px-3 py-1.5 font-medium text-right">Tổng sau tính</th>
+                          <th className="px-3 py-1.5 font-medium text-right">Sai số / Dư</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-line">
+                        {scenarios.map((sc, idx) => {
+                          const t =
+                            sc.mode === 'locked_balance'
+                              ? sc.resp.result.target_total ?? (Number(sc.targetTotal) || 0)
+                              : sc.resp.result.budget_cap ?? (Number(sc.budgetCap) || 0)
+                          const a = sc.resp.result.after_total ?? sc.resp.result.total_allocated ?? 0
+                          const d = sc.resp.result.discrepancy ?? sc.resp.result.remaining_budget ?? 0
+                          return (
+                            <tr
+                              key={idx}
+                              onClick={() => handleLoadScenario(idx)}
+                              className={`cursor-pointer ${
+                                activeScenarioIdx === idx ? 'bg-accent-soft/50 font-medium' : 'hover:bg-surface'
+                              }`}
+                            >
+                              <td className="px-3 py-1.5 text-ink">{sc.label}</td>
+                              <td className="px-3 py-1.5 font-mono tabular-nums text-right text-ink-muted">{fmtNumber(t)}</td>
+                              <td className="px-3 py-1.5 font-mono tabular-nums text-right text-ink">{fmtNumber(a)}</td>
+                              <td className="px-3 py-1.5 font-mono tabular-nums text-right text-ink-muted">{fmtNumber(d)}</td>
+                            </tr>
+                          )
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                  </div>
+                )}
 
                 {solveResp.approval_id && (
                   <InlineAlert tone="success">
@@ -766,7 +1014,7 @@ export function SheetOpsSolveTab({
                       />
                     </div>
                     <div>
-                      <label className="block text-[11px] text-ink-subtle mb-1">Mẫu văn bản Word NĐ 30</label>
+                      <label className="block text-[11px] text-ink-subtle mb-1">Mẫu văn bản Word (.docx)</label>
                       <select
                         value={docxTemplate}
                         onChange={(e) => setDocxTemplate(e.target.value)}
@@ -781,6 +1029,31 @@ export function SheetOpsSolveTab({
                       </select>
                     </div>
                   </div>
+
+                  {docxTemplate && (scanningTpl || missingVars.length > 0) && (
+                    <div className="rounded-lg border border-warn/35 bg-warn-soft/50 p-3 space-y-2">
+                      <div className="text-[11px] font-medium text-warn">
+                        {scanningTpl
+                          ? 'Đang quét các biến {{...}} trong mẫu Word...'
+                          : `Phát hiện ${missingVars.length} biến chưa khai báo sẵn — điền nhanh tại đây trước khi xuất:`}
+                      </div>
+                      {!scanningTpl && (
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                          {missingVars.map((k) => (
+                            <div key={k}>
+                              <label className="block text-[10px] font-mono text-ink-muted mb-0.5">{`{{${k}}}`}</label>
+                              <input
+                                value={customVars[k] ?? ''}
+                                onChange={(e) => setCustomVars((prev) => ({ ...prev, [k]: e.target.value }))}
+                                placeholder={`Nhập giá trị cho ${k}...`}
+                                className="w-full rounded-md border border-line bg-surface px-2.5 py-1 text-xs text-ink"
+                              />
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  )}
 
                   <div className="flex flex-col gap-2">
                     {sourceXlsx && solveResp.result.diff_rows && (

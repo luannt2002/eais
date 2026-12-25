@@ -74,7 +74,7 @@ export function SheetOpsPlaybookTab({ cfg, harness, onRefresh }: SheetOpsPlayboo
           Cấu hình quy trình nghiệp vụ của đơn vị (<strong>{handlers.length}</strong> thẻ đầu việc ·{' '}
           <strong>{roles.length}</strong> vai trò · <strong>{skills.length}</strong> skill ·{' '}
           <strong>{intents.length}</strong> lệnh tắt · <strong>{deadlines.length}</strong> lịch hạn ·{' '}
-          <strong>{legalRefs.length}</strong> nhóm pháp lý).
+          <strong>{legalRefs.length}</strong> nhóm tài liệu tham chiếu).
         </div>
         <Button variant="primary" size="sm" disabled={saving} onClick={() => void handleSave()}>
           <Save className="w-3.5 h-3.5" />
@@ -147,7 +147,7 @@ export function SheetOpsPlaybookTab({ cfg, harness, onRefresh }: SheetOpsPlayboo
                       <option value="audit_url">Đối chiếu Google Sheets (Chỉ đọc)</option>
                       <option value="solve_balance">Cân đối khóa dòng (Dự toán)</option>
                       <option value="solve_alloc">Chia quỹ theo trần (ROUNDDOWN)</option>
-                      <option value="assist">Trợ lý Pháp lý &amp; PDF</option>
+                      <option value="assist">Trợ lý Văn bản &amp; PDF</option>
                     </select>
                   </div>
                   <div className="md:col-span-2">
@@ -161,7 +161,7 @@ export function SheetOpsPlaybookTab({ cfg, harness, onRefresh }: SheetOpsPlayboo
                       <option value="scale">Biểu tượng: Cân đối</option>
                       <option value="calculator">Biểu tượng: Máy tính</option>
                       <option value="check">Biểu tượng: Kiểm lỗi</option>
-                      <option value="globe">Biểu tượng: Link tỉnh</option>
+                      <option value="globe">Biểu tượng: Nguồn liên kết</option>
                       <option value="shield">Biểu tượng: Bảo vệ</option>
                       <option value="doc">Biểu tượng: Văn bản</option>
                     </select>
@@ -371,7 +371,7 @@ export function SheetOpsPlaybookTab({ cfg, harness, onRefresh }: SheetOpsPlayboo
             </div>
           </SectionCard>
 
-          <SectionCard title={`Kho pháp lý & Cảnh báo văn bản hết hiệu lực (${legalRefs.length})`}>
+          <SectionCard title={`Kho tham chiếu & Cảnh báo văn bản hết hiệu lực (${legalRefs.length})`}>
             <div className="space-y-2">
               {legalRefs.map((lr, idx) => (
                 <div key={idx} className="p-2.5 rounded border border-line bg-surface-muted/20 text-xs space-y-1">

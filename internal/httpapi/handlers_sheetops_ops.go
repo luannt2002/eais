@@ -340,3 +340,198 @@ func ocrImageBytesWithTesseract(ctx context.Context, ext string, raw []byte) str
 	}
 	return strings.TrimSpace(string(out))
 }
+
+func (s *server) sheetOpsDiff(w http.ResponseWriter, r *http.Request, pr contracts.Principal) {
+	if _, ok := s.appFor(pr); !ok {
+		writeJSON(w, http.StatusForbidden, errBody{Error: "tenant chưa được nạp trên máy chủ", Fault: contracts.FaultPolicy})
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxSheetOpsUploadBytes*2)
+	if err := r.ParseMultipartForm(maxSheetOpsUploadBytes * 2); err != nil {
+		writeJSON(w, http.StatusBadRequest, errBody{Error: "không đọc được 2 tệp Excel tải lên", Fault: contracts.FaultInput})
+		return
+	}
+	baseBytes, err := s.readWorkbookFromRequest(r, pr.TenantID, "base_file", "base_url", "base_asset")
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, errBody{Error: "bản gốc: " + err.Error(), Fault: contracts.FaultInput})
+		return
+	}
+	targetBytes, err := s.readWorkbookFromRequest(r, pr.TenantID, "target_file", "target_url", "target_asset")
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, errBody{Error: "bản mới: " + err.Error(), Fault: contracts.FaultInput})
+		return
+	}
+	rep, err := sheetops.CompareWorkbooks(
+		baseBytes,
+		targetBytes,
+		r.FormValue("sheet"),
+		r.FormValue("key_col"),
+		r.FormValue("value_col"),
+	)
+	if err != nil {
+		writeJSON(w, http.StatusUnprocessableEntity, errBody{Error: err.Error(), Fault: contracts.FaultCode})
+		return
+	}
+	s.recordAudit(r.Context(), pr.TenantID, "sheetops.diff", pr.ID, map[string]any{
+		"added":   rep.AddedCount,
+		"removed": rep.RemovedCount,
+		"changed": rep.ChangedCount,
+	}, time.Now())
+	writeJSON(w, http.StatusOK, rep)
+}
+
+func (s *server) sheetOpsMerge(w http.ResponseWriter, r *http.Request, pr contracts.Principal) {
+	if _, ok := s.appFor(pr); !ok {
+		writeJSON(w, http.StatusForbidden, errBody{Error: "tenant chưa được nạp trên máy chủ", Fault: contracts.FaultPolicy})
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxSheetOpsUploadBytes*4)
+	if err := r.ParseMultipartForm(maxSheetOpsUploadBytes * 4); err != nil {
+		writeJSON(w, http.StatusBadRequest, errBody{Error: "không đọc được danh sách tệp Excel tải lên", Fault: contracts.FaultInput})
+		return
+	}
+	headers := r.MultipartForm.File["files"]
+	if len(headers) == 0 {
+		writeJSON(w, http.StatusBadRequest, errBody{Error: "vui lòng chọn ít nhất 1 tệp Excel (.xlsx) để gộp", Fault: contracts.FaultInput})
+		return
+	}
+	named := make([]sheetops.NamedWorkbook, 0, len(headers))
+	for _, hdr := range headers {
+		if hdr == nil {
+			continue
+		}
+		f, err := hdr.Open()
+		if err != nil {
+			writeJSON(w, http.StatusBadRequest, errBody{Error: "không mở được tệp " + hdr.Filename, Fault: contracts.FaultInput})
+			return
+		}
+		raw, rerr := readLimitedBytes(f, maxSheetOpsUploadBytes)
+		_ = f.Close()
+		if rerr != nil || len(raw) == 0 {
+			writeJSON(w, http.StatusBadRequest, errBody{Error: "không đọc được nội dung tệp " + hdr.Filename, Fault: contracts.FaultInput})
+			return
+		}
+		if normalized, _, nerr := sheetops.NormalizeTabularToXLSX(raw, hdr.Filename); nerr != nil {
+			writeJSON(w, http.StatusBadRequest, errBody{Error: hdr.Filename + ": " + nerr.Error(), Fault: contracts.FaultInput})
+			return
+		} else {
+			raw = normalized
+		}
+		named = append(named, sheetops.NamedWorkbook{Name: hdr.Filename, Data: raw})
+	}
+	mergedBytes, summary, err := sheetops.MergeWorkbooks(named, r.FormValue("sheet"))
+	if err != nil {
+		writeJSON(w, http.StatusUnprocessableEntity, errBody{Error: err.Error(), Fault: contracts.FaultCode})
+		return
+	}
+	s.recordAudit(r.Context(), pr.TenantID, "sheetops.merge", pr.ID, map[string]any{
+		"file_count": summary.FileCount,
+		"total_rows": summary.TotalRows,
+	}, time.Now())
+	if strings.EqualFold(r.FormValue("format"), "json") {
+		writeJSON(w, http.StatusOK, summary)
+		return
+	}
+	w.Header().Set("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+	w.Header().Set("Content-Disposition", `attachment; filename="sheetops_tong_hop.xlsx"`)
+	w.Header().Set("X-SheetOps-Merge-Rows", strconv.Itoa(summary.TotalRows))
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(mergedBytes)
+}
+
+func (s *server) sheetOpsTemplatePlaceholders(w http.ResponseWriter, r *http.Request, pr contracts.Principal) {
+	if _, ok := s.appFor(pr); !ok {
+		writeJSON(w, http.StatusForbidden, errBody{Error: "tenant chưa được nạp trên máy chủ", Fault: contracts.FaultPolicy})
+		return
+	}
+	name := strings.TrimSpace(r.PathValue("name"))
+	if name == "" {
+		writeJSON(w, http.StatusBadRequest, errBody{Error: "thiếu tên mẫu văn bản", Fault: contracts.FaultInput})
+		return
+	}
+	raw, err := s.loadSheetOpsTemplate(r.Context(), pr.TenantID, name)
+	if err != nil {
+		writeJSON(w, http.StatusNotFound, errBody{Error: err.Error(), Fault: contracts.FaultInput})
+		return
+	}
+	vars, rowFields, err := sheetops.ExtractDocxPlaceholders(raw)
+	if err != nil {
+		writeJSON(w, http.StatusUnprocessableEntity, errBody{Error: err.Error(), Fault: contracts.FaultCode})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{
+		"name":         name,
+		"placeholders": vars,
+		"row_fields":   rowFields,
+	})
+}
+
+func (s *server) sheetOpsCompareScenarios(w http.ResponseWriter, r *http.Request, pr contracts.Principal) {
+	if _, ok := s.appFor(pr); !ok {
+		writeJSON(w, http.StatusForbidden, errBody{Error: "tenant chưa được nạp trên máy chủ", Fault: contracts.FaultPolicy})
+		return
+	}
+	var body struct {
+		Title     string                    `json:"title"`
+		Scenarios []sheetops.ScenarioColumn `json:"scenarios"`
+	}
+	if err := json.NewDecoder(http.MaxBytesReader(w, r.Body, 4<<20)).Decode(&body); err != nil {
+		writeJSON(w, http.StatusBadRequest, errBody{Error: "JSON so sánh phương án không hợp lệ", Fault: contracts.FaultInput})
+		return
+	}
+	if len(body.Scenarios) == 0 {
+		writeJSON(w, http.StatusBadRequest, errBody{Error: "cần ít nhất 1 phương án để xuất bảng so sánh", Fault: contracts.FaultInput})
+		return
+	}
+	xlsxBytes, err := sheetops.BuildScenarioComparisonXLSX(body.Title, body.Scenarios)
+	if err != nil {
+		writeJSON(w, http.StatusUnprocessableEntity, errBody{Error: err.Error(), Fault: contracts.FaultCode})
+		return
+	}
+	s.recordAudit(r.Context(), pr.TenantID, "sheetops.compare_scenarios", pr.ID, map[string]any{
+		"scenario_count": len(body.Scenarios),
+	}, time.Now())
+	w.Header().Set("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+	w.Header().Set("Content-Disposition", `attachment; filename="so_sanh_phuong_an.xlsx"`)
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(xlsxBytes)
+}
+
+func (s *server) sheetOpsAggregate(w http.ResponseWriter, r *http.Request, pr contracts.Principal) {
+	if _, ok := s.appFor(pr); !ok {
+		writeJSON(w, http.StatusForbidden, errBody{Error: "tenant chưa được nạp trên máy chủ", Fault: contracts.FaultPolicy})
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxSheetOpsUploadBytes)
+	if err := r.ParseMultipartForm(maxSheetOpsUploadBytes); err != nil {
+		writeJSON(w, http.StatusBadRequest, errBody{Error: "không đọc được tệp bảng tính tải lên", Fault: contracts.FaultInput})
+		return
+	}
+	raw, err := s.readWorkbookFromRequest(r, pr.TenantID, "file", "sheet_url", "asset_name")
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, errBody{Error: err.Error(), Fault: contracts.FaultInput})
+		return
+	}
+	rep, xlsxBytes, err := sheetops.AggregateWorkbook(
+		raw,
+		r.FormValue("sheet"),
+		r.FormValue("group_col"),
+		r.FormValue("value_col"),
+	)
+	if err != nil {
+		writeJSON(w, http.StatusUnprocessableEntity, errBody{Error: err.Error(), Fault: contracts.FaultCode})
+		return
+	}
+	s.recordAudit(r.Context(), pr.TenantID, "sheetops.aggregate", pr.ID, map[string]any{
+		"group_count": rep.GroupCount,
+		"total_rows":  rep.TotalRows,
+	}, time.Now())
+	if strings.EqualFold(r.FormValue("format"), "json") {
+		writeJSON(w, http.StatusOK, rep)
+		return
+	}
+	w.Header().Set("Content-Type", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+	w.Header().Set("Content-Disposition", `attachment; filename="tong_hop_nhom.xlsx"`)
+	w.WriteHeader(http.StatusOK)
+	_, _ = w.Write(xlsxBytes)
+}

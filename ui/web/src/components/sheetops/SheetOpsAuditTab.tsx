@@ -5,6 +5,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Copy,
+  Download,
   FileSpreadsheet,
   Link2,
   Play,
@@ -20,6 +21,9 @@ import type { ClientConfig } from '../../api/client'
 import {
   postSheetOpsAudit,
   postSheetOpsAutoFix,
+  postSheetOpsAutoFixPreview,
+  recordSheetOpsRun,
+  type AutoFixChangeItem,
   type SheetOpsAuditReport,
   type TenantWorkbenchConfig,
 } from '../../api/sheetops'
@@ -39,6 +43,7 @@ interface SheetOpsAuditTabProps {
   prefillUrl?: string
   prefillAssetName?: string
   prefillNonce?: number
+  onSendToSolve?: (file: File) => void
 }
 
 const PAGE_SIZE = 25
@@ -57,6 +62,17 @@ const ERROR_CODE_LABELS: Record<string, string> = {
   CROSS_SHEET_TOTAL_MISMATCH: 'Lệch tổng giữa sheet chi tiết & tổng hợp',
   FORMULA_ERROR: 'Lỗi tính toán công thức (#VALUE/#REF)',
   MISSING_REQUIRED_VALUE: 'Thiếu dữ liệu bắt buộc',
+  DUPLICATE_KEY: 'Trùng lặp giá trị cột khóa',
+  PII_COLUMN_WARNING: 'Cảnh báo cột chứa dữ liệu nhạy cảm (PII)',
+  NUMBER_STORED_AS_TEXT: 'Số lưu dạng văn bản (SUM có thể bỏ sót)',
+}
+
+const AUTOFIX_ACTION_LABELS: Record<string, string> = {
+  STRIP_EXTERNAL_LINK: 'Gỡ liên kết file ngoài',
+  EXPAND_SUM_RANGE: 'Mở rộng vùng SUM bị sót dòng',
+  ENFORCE_TEXT_FORMAT: 'Định dạng văn bản (giữ số 0 đầu)',
+  SCALE_THRESHOLD_VALUE: 'Quy đổi đơn vị theo ngưỡng chuẩn',
+  SCALE_PAIRED_VALUE: 'Quy đổi cột số liệu đi kèm',
 }
 
 function getVietnameseErrorLabel(code: string, severity: string): string {
@@ -79,6 +95,7 @@ export function SheetOpsAuditTab({
   prefillUrl,
   prefillAssetName = '',
   prefillNonce = 0,
+  onSendToSolve,
 }: SheetOpsAuditTabProps) {
   const [sourceKind, setSourceKind] = useState<'file' | 'url'>(prefillSourceKind || 'file')
   const [primaryFile, setPrimaryFile] = useState<File | null>(null)
@@ -90,9 +107,13 @@ export function SheetOpsAuditTab({
   const [secondaryFile, setSecondaryFile] = useState<File | null>(null)
   const [secondaryUrl, setSecondaryUrl] = useState('')
   const [severityView, setSeverityView] = useState<'all' | 'error' | 'warning'>('all')
+  const [findingQuery, setFindingQuery] = useState('')
+  const [codeFilter, setCodeFilter] = useState('all')
   const [page, setPage] = useState(1)
   const [auditing, setAuditing] = useState(false)
   const [fixing, setFixing] = useState(false)
+  const [previewingFix, setPreviewingFix] = useState(false)
+  const [fixPreview, setFixPreview] = useState<AutoFixChangeItem[] | null>(null)
   const [errMsg, setErrMsg] = useState('')
   const [toastMsg, setToastMsg] = useState('')
   const [report, setReport] = useState<SheetOpsAuditReport | null>(null)
@@ -155,7 +176,10 @@ export function SheetOpsAuditTab({
 
       const res = await postSheetOpsAudit(cfg, form)
       setReport(res)
+      setFixPreview(null)
       setSeverityView('all')
+      setFindingQuery('')
+      setCodeFilter('all')
       setPage(1)
       const matchedSource = kind === 'url' ? pinnedSources.find((s) => s.url === urlArg.trim()) : undefined
       const title =
@@ -172,10 +196,40 @@ export function SheetOpsAuditTab({
         warningCount: res.warning_count,
         checkedAt: new Date().toLocaleTimeString('vi-VN', { hour: '2-digit', minute: '2-digit' }),
       })
+      void recordSheetOpsRun(cfg, {
+        id: `audit-${Date.now().toString(36)}`,
+        action: 'audit',
+        source_name: title,
+        file_sha256: res.file_sha256,
+        ok: res.ok,
+        error_count: res.error_count,
+        warning_count: res.warning_count,
+      })
     } catch (e) {
       setErrMsg(e instanceof Error ? e.message : 'Không thể kiểm toán bảng tính')
     } finally {
       setAuditing(false)
+    }
+  }
+
+  async function handlePreviewAutoFix() {
+    if (!primaryFile && !activeAssetName && !primaryUrl.trim()) return
+    setErrMsg('')
+    setPreviewingFix(true)
+    try {
+      const form = new FormData()
+      if (sourceKind === 'file' && primaryFile) form.append('file', primaryFile)
+      else if (sourceKind === 'file' && activeAssetName) form.append('asset_name', activeAssetName)
+      else form.append('sheet_url', primaryUrl.trim())
+      const res = await postSheetOpsAutoFixPreview(cfg, form)
+      setFixPreview(res.changes ?? [])
+      if ((res.changes ?? []).length === 0) {
+        showToast('Không có ô nào có thể tự sửa tự động — cần kiểm tra thủ công.')
+      }
+    } catch (e) {
+      setErrMsg(e instanceof Error ? e.message : 'Không thể xem trước danh sách sửa tự động')
+    } finally {
+      setPreviewingFix(false)
     }
   }
 
@@ -204,10 +258,55 @@ export function SheetOpsAuditTab({
     }
   }
 
-  const visibleFindings = useMemo(
-    () => (report?.findings ?? []).filter((f) => (severityView === 'all' ? true : f.severity === severityView)),
-    [report?.findings, severityView],
-  )
+  const availableCodes = useMemo(() => {
+    const counts = new Map<string, { label: string; count: number }>()
+    for (const fd of report?.findings ?? []) {
+      const prev = counts.get(fd.code)
+      if (prev) prev.count += 1
+      else counts.set(fd.code, { label: getVietnameseErrorLabel(fd.code, fd.severity), count: 1 })
+    }
+    return Array.from(counts.entries()).map(([code, meta]) => ({ code, ...meta }))
+  }, [report?.findings])
+
+  const visibleFindings = useMemo(() => {
+    const q = findingQuery.trim().toLowerCase()
+    return (report?.findings ?? []).filter((f) => {
+      if (severityView !== 'all' && f.severity !== severityView) return false
+      if (codeFilter !== 'all' && f.code !== codeFilter) return false
+      if (!q) return true
+      return (
+        `${f.sheet}!${f.cell}`.toLowerCase().includes(q) ||
+        f.message.toLowerCase().includes(q) ||
+        getVietnameseErrorLabel(f.code, f.severity).toLowerCase().includes(q) ||
+        (f.actual ?? '').toLowerCase().includes(q)
+      )
+    })
+  }, [report?.findings, severityView, codeFilter, findingQuery])
+
+  function handleExportCsv() {
+    if (!visibleFindings.length) return
+    const escapeCsv = (val: string) => `"${val.replace(/"/g, '""')}"`
+    const header = ['STT', 'Mức độ', 'Sheet', 'Ô', 'Loại lỗi', 'Mô tả & Cách sửa', 'Giá trị hiện tại']
+    const rows = visibleFindings.map((fd, idx) => [
+      String(idx + 1),
+      fd.severity === 'error' ? 'Lỗi chặn' : 'Cảnh báo',
+      fd.sheet,
+      fd.cell,
+      getVietnameseErrorLabel(fd.code, fd.severity),
+      fd.message,
+      fd.actual || '',
+    ])
+    const csv = '\uFEFF' + [header, ...rows].map((r) => r.map(escapeCsv).join(',')).join('\r\n')
+    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' })
+    const url = URL.createObjectURL(blob)
+    const a = document.createElement('a')
+    a.href = url
+    const baseName = primaryFile?.name || activeAssetName
+    a.download = baseName ? baseName.replace(/\.xlsx$/i, '') + '_bao_cao_loi.csv' : 'bao_cao_kiem_toan.csv'
+    a.click()
+    URL.revokeObjectURL(url)
+    showToast(`Đã xuất ${visibleFindings.length} dòng báo cáo ra tệp CSV (mở trực tiếp bằng Excel).`)
+  }
 
   const totalPages = Math.max(1, Math.ceil(visibleFindings.length / PAGE_SIZE))
   const safePage = Math.min(page, totalPages)
@@ -244,7 +343,7 @@ export function SheetOpsAuditTab({
                 sourceKind === 'url' ? 'bg-surface text-ink border border-line' : 'text-ink-muted hover:text-ink'
               }`}
             >
-              <Link2 className="w-3.5 h-3.5" /> Google Sheets tỉnh
+              <Link2 className="w-3.5 h-3.5" /> Google Sheets / Drive
             </button>
           </div>
 
@@ -260,7 +359,7 @@ export function SheetOpsAuditTab({
                   e.preventDefault()
                   setDragActive(false)
                   const dropped = e.dataTransfer.files?.[0]
-                  if (dropped && dropped.name.toLowerCase().endsWith('.xlsx')) {
+                  if (dropped && /\.(xlsx|csv|tsv)$/i.test(dropped.name)) {
                     setPrimaryFile(dropped)
                   }
                 }}
@@ -274,7 +373,7 @@ export function SheetOpsAuditTab({
                   <FileSpreadsheet className="w-5 h-5" />
                 </div>
                   <div className="text-sm font-medium text-ink max-w-full truncate px-2">
-                  {primaryFile ? primaryFile.name : activeAssetName ? `Kho tài liệu: ${activeAssetName}` : 'Kéo thả hoặc bấm chọn tệp Excel (.xlsx)'}
+                  {primaryFile ? primaryFile.name : activeAssetName ? `Kho tài liệu: ${activeAssetName}` : 'Kéo thả hoặc bấm chọn Excel (.xlsx) / CSV'}
                 </div>
                 <div className="text-xs text-ink-subtle tabular-nums">
                   {primaryFile
@@ -285,7 +384,7 @@ export function SheetOpsAuditTab({
                 </div>
                 <input
                   type="file"
-                  accept=".xlsx"
+                  accept=".xlsx,.csv,.tsv"
                   className="hidden"
                   onChange={(e) => {
                     setPrimaryFile(e.target.files?.[0] ?? null)
@@ -379,7 +478,7 @@ export function SheetOpsAuditTab({
                 })}
                 {filteredPinned.length > 6 && (
                   <div className="text-[11px] text-ink-subtle text-center pt-0.5">
-                    Đang hiện 6/{filteredPinned.length} nguồn — xem đủ ở mục Kho tài liệu &amp; Link tỉnh.
+                    Đang hiện 6/{filteredPinned.length} nguồn — xem đủ ở mục Kho tài liệu &amp; Nguồn dữ liệu.
                   </div>
                 )}
               </div>
@@ -520,13 +619,68 @@ export function SheetOpsAuditTab({
                   </div>
                 </div>
               </div>
-              {!report.ok && (
-                <Button variant="primary" size="sm" loading={fixing} onClick={() => void handleAutoFix()}>
-                  <Wand2 className="w-3.5 h-3.5" />
-                  Tự sửa &amp; tải (.xlsx)
-                </Button>
-              )}
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
+                {primaryFile && onSendToSolve && (
+                  <Button variant="secondary" size="sm" onClick={() => onSendToSolve(primaryFile)}>
+                    Đưa sang Cân đối
+                  </Button>
+                )}
+                {!report.ok && (
+                  <>
+                    <Button variant="secondary" size="sm" loading={previewingFix} onClick={() => void handlePreviewAutoFix()}>
+                      Xem trước sửa
+                    </Button>
+                    <Button variant="primary" size="sm" loading={fixing} onClick={() => void handleAutoFix()}>
+                      <Wand2 className="w-3.5 h-3.5" />
+                      Tự sửa &amp; tải (.xlsx)
+                    </Button>
+                  </>
+                )}
+              </div>
             </div>
+
+            {fixPreview && fixPreview.length > 0 && (
+              <div className="rounded-xl border border-line bg-surface overflow-hidden">
+                <div className="px-4 py-2.5 border-b border-line bg-canvas flex items-center justify-between gap-2">
+                  <span className="text-xs font-semibold text-ink tabular-nums">
+                    Xem trước thay đổi tự động ({fixPreview.length} ô sẽ được sửa)
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setFixPreview(null)}
+                    className="text-xs text-ink-subtle hover:text-ink cursor-pointer"
+                  >
+                    Đóng
+                  </button>
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs text-left border-collapse">
+                    <thead className="bg-canvas text-ink-muted border-b border-line">
+                      <tr>
+                        <th className="px-4 py-2 font-medium whitespace-nowrap">Sheet!Ô</th>
+                        <th className="px-3 py-2 font-medium whitespace-nowrap">Hành động</th>
+                        <th className="px-3 py-2 font-medium">Trước</th>
+                        <th className="px-4 py-2 font-medium">Sau</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-line">
+                      {fixPreview.slice(0, 50).map((ch, i) => (
+                        <tr key={`${ch.sheet}!${ch.cell}-${i}`}>
+                          <td className="px-4 py-2 font-mono text-[11px] font-semibold text-ink whitespace-nowrap">
+                            {ch.sheet}!{ch.cell}
+                          </td>
+                          <td className="px-3 py-2 text-ink-muted whitespace-nowrap">
+                            {AUTOFIX_ACTION_LABELS[ch.action] || 'Chuẩn hóa ô'}
+                          </td>
+                          <td className="px-3 py-2 font-mono text-[11px] text-danger break-all">{ch.before || '—'}</td>
+                          <td className="px-4 py-2 font-mono text-[11px] text-ok break-all">{ch.after || '—'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+            )}
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
               <div className="rounded-xl border border-line bg-surface p-4">
@@ -576,12 +730,18 @@ export function SheetOpsAuditTab({
                   ))}
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
+                  {visibleFindings.length > 0 && (
+                    <Button variant="secondary" size="sm" onClick={handleExportCsv}>
+                      <Download className="w-3.5 h-3.5" />
+                      Xuất CSV (Excel)
+                    </Button>
+                  )}
                   <Button
                     variant="secondary"
                     size="sm"
                     onClick={() => {
                       void copyToClipboard(report.summary_text).then((ok) => {
-                        if (ok) showToast('Đã copy danh sách lỗi — anh có thể dán thẳng vào Zalo.')
+                        if (ok) showToast('Đã copy danh sách lỗi — có thể dán thẳng vào Zalo hoặc Email.')
                       })
                     }}
                   >
@@ -590,6 +750,53 @@ export function SheetOpsAuditTab({
                   </Button>
                 </div>
               </div>
+
+              {report.findings.length > 0 && (
+                <div className="px-4 py-2.5 border-b border-line bg-canvas/50 flex flex-wrap items-center gap-2">
+                  <div className="relative flex-1 min-w-[200px] max-w-sm">
+                    <Search className="w-3.5 h-3.5 text-ink-subtle absolute left-2.5 top-1/2 -translate-y-1/2" />
+                    <input
+                      value={findingQuery}
+                      onChange={(e) => {
+                        setFindingQuery(e.target.value)
+                        setPage(1)
+                      }}
+                      placeholder="Lọc theo tên sheet, ô (VD: E12) hoặc mô tả lỗi..."
+                      className="w-full rounded-lg border border-line bg-surface pl-8 pr-3 py-1.5 text-xs text-ink focus:border-ink focus:outline-none"
+                    />
+                  </div>
+                  {availableCodes.length > 1 && (
+                    <select
+                      value={codeFilter}
+                      onChange={(e) => {
+                        setCodeFilter(e.target.value)
+                        setPage(1)
+                      }}
+                      className="rounded-lg border border-line bg-surface px-2.5 py-1.5 text-xs text-ink focus:border-ink focus:outline-none"
+                    >
+                      <option value="all">Tất cả loại lỗi ({report.findings.length})</option>
+                      {availableCodes.map((c) => (
+                        <option key={c.code} value={c.code}>
+                          {c.label} ({c.count})
+                        </option>
+                      ))}
+                    </select>
+                  )}
+                  {(findingQuery.trim() || codeFilter !== 'all') && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setFindingQuery('')
+                        setCodeFilter('all')
+                        setPage(1)
+                      }}
+                      className="text-xs text-ink-muted hover:text-ink underline cursor-pointer"
+                    >
+                      Xóa bộ lọc
+                    </button>
+                  )}
+                </div>
+              )}
 
               {pagedFindings.length === 0 ? (
                 <div className="py-10 text-center text-sm text-ok flex flex-col items-center gap-2">

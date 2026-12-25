@@ -468,3 +468,240 @@ export async function deleteSheetOpsAsset(
   })
   await parseResponse<unknown>(res)
 }
+
+export interface AutoFixChangeItem {
+  sheet: string
+  cell: string
+  action: string
+  before: string
+  after: string
+}
+
+export interface AutoFixPreviewResp {
+  ok: boolean
+  change_count: number
+  changes: AutoFixChangeItem[]
+}
+
+export async function postSheetOpsAutoFixPreview(cfg: ClientConfig, form: FormData): Promise<AutoFixPreviewResp> {
+  form.set('format', 'json')
+  const res = await fetch(buildUrl(cfg.baseUrl, '/v1/plugins/sheetops/autofix'), {
+    method: 'POST',
+    headers: authHeaders(cfg),
+    body: form,
+  })
+  return parseResponse<AutoFixPreviewResp>(res)
+}
+
+export interface DiffRowItem {
+  key: string
+  label?: string
+  status: 'added' | 'removed' | 'changed'
+  base_value?: string
+  new_value?: string
+  has_numeric?: boolean
+  delta?: number
+}
+
+export interface WorkbookDiffReport {
+  base_sheet: string
+  target_sheet: string
+  key_col: string
+  value_col: string
+  added_count: number
+  removed_count: number
+  changed_count: number
+  unchanged_count: number
+  base_total: number
+  target_total: number
+  total_delta: number
+  items: DiffRowItem[]
+  summary_text: string
+}
+
+export async function postSheetOpsDiff(cfg: ClientConfig, form: FormData): Promise<WorkbookDiffReport> {
+  const res = await fetch(buildUrl(cfg.baseUrl, '/v1/plugins/sheetops/diff'), {
+    method: 'POST',
+    headers: authHeaders(cfg),
+    body: form,
+  })
+  return parseResponse<WorkbookDiffReport>(res)
+}
+
+export interface MergeFileStat {
+  name: string
+  sheet: string
+  row_count: number
+  header_mismatch?: boolean
+}
+
+export interface MergeSummary {
+  file_count: number
+  total_rows: number
+  headers: string[]
+  files: MergeFileStat[]
+  target_sheet: string
+}
+
+export async function postSheetOpsMergePreview(cfg: ClientConfig, form: FormData): Promise<MergeSummary> {
+  form.set('format', 'json')
+  const res = await fetch(buildUrl(cfg.baseUrl, '/v1/plugins/sheetops/merge'), {
+    method: 'POST',
+    headers: authHeaders(cfg),
+    body: form,
+  })
+  return parseResponse<MergeSummary>(res)
+}
+
+export async function postSheetOpsMergeDownload(cfg: ClientConfig, form: FormData): Promise<Blob> {
+  const res = await fetch(buildUrl(cfg.baseUrl, '/v1/plugins/sheetops/merge'), {
+    method: 'POST',
+    headers: authHeaders(cfg),
+    body: form,
+  })
+  if (!res.ok) {
+    const txt = await res.text().catch(() => '')
+    throw new Error(txt || `HTTP ${res.status}`)
+  }
+  return res.blob()
+}
+
+export interface TemplatePlaceholdersResp {
+  name: string
+  placeholders: string[]
+  row_fields: string[]
+}
+
+export async function getSheetOpsTemplatePlaceholders(
+  cfg: ClientConfig,
+  name: string,
+): Promise<TemplatePlaceholdersResp> {
+  const res = await fetch(
+    buildUrl(cfg.baseUrl, `/v1/plugins/sheetops/templates/${encodeURIComponent(name)}/placeholders`),
+    { headers: authHeaders(cfg) },
+  )
+  return parseResponse<TemplatePlaceholdersResp>(res)
+}
+
+export interface ScenarioComparePayload {
+  title: string
+  scenarios: Array<{
+    label: string
+    target_total: number
+    after_total: number
+    discrepancy: number
+    rows: Array<{ id: string; name: string; before: number; after: number; delta: number; locked?: boolean }>
+  }>
+}
+
+export async function postSheetOpsCompareScenarios(
+  cfg: ClientConfig,
+  payload: ScenarioComparePayload,
+): Promise<Blob> {
+  const res = await fetch(buildUrl(cfg.baseUrl, '/v1/plugins/sheetops/compare-scenarios'), {
+    method: 'POST',
+    headers: authHeaders(cfg, { 'Content-Type': 'application/json' }),
+    body: JSON.stringify(payload),
+  })
+  if (!res.ok) {
+    const txt = await res.text().catch(() => '')
+    throw new Error(txt || `HTTP ${res.status}`)
+  }
+  return res.blob()
+}
+export interface AggregateGroupItem {
+  group: string
+  row_count: number
+  total: number
+  share_pct: number
+}
+
+export interface AggregateReport {
+  sheet: string
+  group_col: string
+  value_col: string
+  group_count: number
+  total_rows: number
+  grand_total: number
+  items: AggregateGroupItem[]
+  summary_text: string
+}
+
+export async function postSheetOpsAggregatePreview(cfg: ClientConfig, form: FormData): Promise<AggregateReport> {
+  form.set('format', 'json')
+  const res = await fetch(buildUrl(cfg.baseUrl, '/v1/plugins/sheetops/aggregate'), {
+    method: 'POST',
+    headers: authHeaders(cfg),
+    body: form,
+  })
+  return parseResponse<AggregateReport>(res)
+}
+
+export async function postSheetOpsAggregateDownload(cfg: ClientConfig, form: FormData): Promise<Blob> {
+  const res = await fetch(buildUrl(cfg.baseUrl, '/v1/plugins/sheetops/aggregate'), {
+    method: 'POST',
+    headers: authHeaders(cfg),
+    body: form,
+  })
+  if (!res.ok) {
+    const txt = await res.text().catch(() => '')
+    throw new Error(txt || `HTTP ${res.status}`)
+  }
+  return res.blob()
+}
+
+export interface SheetOpsRunRow {
+  id: string
+  tenant_id?: string
+  user_id?: string
+  action: string
+  source_name?: string
+  file_sha256?: string
+  ok: boolean
+  error_count: number
+  warning_count: number
+  summary_json?: Record<string, unknown>
+  status?: string
+  created_at?: string
+}
+
+export async function listSheetOpsRuns(cfg: ClientConfig): Promise<{ runs: SheetOpsRunRow[]; source: string }> {
+  const res = await fetch(buildUrl(cfg.baseUrl, '/v1/plugins/sheetops/runs'), {
+    headers: authHeaders(cfg),
+  })
+  return parseResponse<{ runs: SheetOpsRunRow[]; source: string }>(res)
+}
+
+export async function recordSheetOpsRun(cfg: ClientConfig, row: SheetOpsRunRow): Promise<void> {
+  await fetch(buildUrl(cfg.baseUrl, '/v1/plugins/sheetops/runs'), {
+    method: 'POST',
+    headers: authHeaders(cfg, { 'Content-Type': 'application/json' }),
+    body: JSON.stringify(row),
+  }).catch(() => {})
+}
+
+export interface SheetOpsScenarioRow {
+  id: string
+  label: string
+  mode: 'locked_balance' | 'reverse_allocation'
+  payload_json: unknown
+  result_json: unknown
+  status?: string
+  updated_by?: string
+  updated_at?: string
+}
+
+export async function listSheetOpsScenarios(cfg: ClientConfig): Promise<{ scenarios: SheetOpsScenarioRow[]; source: string }> {
+  const res = await fetch(buildUrl(cfg.baseUrl, '/v1/plugins/sheetops/scenarios'), {
+    headers: authHeaders(cfg),
+  })
+  return parseResponse<{ scenarios: SheetOpsScenarioRow[]; source: string }>(res)
+}
+
+export async function upsertSheetOpsScenario(cfg: ClientConfig, id: string, row: SheetOpsScenarioRow): Promise<void> {
+  await fetch(buildUrl(cfg.baseUrl, `/v1/plugins/sheetops/scenarios/${encodeURIComponent(id)}`), {
+    method: 'PUT',
+    headers: authHeaders(cfg, { 'Content-Type': 'application/json' }),
+    body: JSON.stringify(row),
+  }).catch(() => {})
+}

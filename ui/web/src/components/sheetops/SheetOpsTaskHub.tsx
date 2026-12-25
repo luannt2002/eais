@@ -1,9 +1,12 @@
 import {
+  BarChart3,
   Calculator,
   CheckSquare,
   FileSpreadsheet,
   FileText,
+  GitCompareArrows,
   Globe,
+  Layers,
   Link2,
   Scale,
   Settings2,
@@ -26,6 +29,7 @@ interface SheetOpsTaskHubProps {
   harness: TenantHarness
   canManage?: boolean
   onManageHandlers?: () => void
+  onOpenTools?: (mode: 'diff' | 'merge' | 'aggregate') => void
   onSelectHandler: (handler: WorkflowHandler, detected?: { reason?: string; file?: File; sheetUrl?: string }) => void
 }
 
@@ -69,7 +73,7 @@ export function getUpcomingDeadlines(deadlines: HarnessDeadline[]): UpcomingDead
   return dated.length > 0 ? dated : withDays
 }
 
-export function SheetOpsTaskHub({ cfg, harness, canManage = false, onManageHandlers, onSelectHandler }: SheetOpsTaskHubProps) {
+export function SheetOpsTaskHub({ cfg, harness, canManage = false, onManageHandlers, onOpenTools, onSelectHandler }: SheetOpsTaskHubProps) {
   const [dragActive, setDragActive] = useState(false)
   const [sheetUrl, setSheetUrl] = useState('')
   const [detecting, setDetecting] = useState(false)
@@ -134,15 +138,15 @@ export function SheetOpsTaskHub({ cfg, harness, canManage = false, onManageHandl
                 <div className="text-sm font-semibold text-ink">
                   {detecting
                     ? 'Đang nhận diện loại hồ sơ tự động...'
-                    : 'Thả tệp Excel (.xlsx) hoặc PDF công văn vào đây — Hệ thống tự mở đúng đầu việc'}
+                    : 'Thả tệp Excel (.xlsx), CSV/TSV, PDF hoặc ảnh tài liệu vào đây — Hệ thống tự mở đúng đầu việc'}
                 </div>
                 <div className="text-xs text-ink-muted mt-0.5">
-                  Tự động quét tên sheet, cột tiêu đề &amp; phạm vi đơn vị trong &lt;200ms (không tốn token AI, không lưu tệp gốc).
+                  Tự động quét tên sheet, cột tiêu đề &amp; phạm vi dữ liệu trong &lt;200ms (không tốn token AI, không lưu tệp gốc).
                 </div>
               </div>
               <input
                 type="file"
-                accept=".xlsx,.pdf,.png,.jpg,.jpeg"
+                accept=".xlsx,.csv,.tsv,.pdf,.png,.jpg,.jpeg"
                 className="hidden"
                 onChange={(e) => {
                   const f = e.target.files?.[0]
@@ -164,7 +168,7 @@ export function SheetOpsTaskHub({ cfg, harness, canManage = false, onManageHandl
                       void handleDetect(undefined, sheetUrl)
                     }
                   }}
-                  placeholder="Hoặc dán link Google Sheets tỉnh..."
+                  placeholder="Hoặc dán link Google Sheets / Drive..."
                   className="w-full rounded-lg border border-line bg-surface pl-8 pr-3 py-2 text-xs text-ink focus:border-ink focus:outline-none"
                 />
               </div>
@@ -227,6 +231,61 @@ export function SheetOpsTaskHub({ cfg, harness, canManage = false, onManageHandl
           })}
         </div>
       </div>
+
+      {onOpenTools && (
+        <div className="space-y-3 pt-1">
+          <h2 className="text-sm font-semibold text-ink">Tiện ích tổng hợp nhanh</h2>
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <button
+              type="button"
+              onClick={() => onOpenTools('diff')}
+              className="group text-left rounded-xl border border-line bg-surface p-4 hover:border-brand transition-colors flex items-start gap-3 cursor-pointer"
+            >
+              <div className="h-9 w-9 rounded-lg bg-canvas border border-line text-ink group-hover:bg-brand group-hover:text-white group-hover:border-brand flex items-center justify-center shrink-0">
+                <GitCompareArrows className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-xs font-semibold text-ink group-hover:text-brand">So sánh 2 phiên bản bảng tính</div>
+                <div className="text-[11px] text-ink-muted mt-0.5 leading-relaxed">
+                  Tự tìm dòng thêm mới, đã xóa hoặc đổi số giữa bản cũ &amp; bản mới (.xlsx / .csv).
+                </div>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onOpenTools('merge')}
+              className="group text-left rounded-xl border border-line bg-surface p-4 hover:border-brand transition-colors flex items-start gap-3 cursor-pointer"
+            >
+              <div className="h-9 w-9 rounded-lg bg-canvas border border-line text-ink group-hover:bg-brand group-hover:text-white group-hover:border-brand flex items-center justify-center shrink-0">
+                <Layers className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-xs font-semibold text-ink group-hover:text-brand">Gộp nhiều tệp cùng mẫu</div>
+                <div className="text-[11px] text-ink-muted mt-0.5 leading-relaxed">
+                  Gom báo cáo từ nhiều phòng ban thành 1 tệp Excel tổng hợp, tự gắn cột Nguồn tệp.
+                </div>
+              </div>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => onOpenTools('aggregate')}
+              className="group text-left rounded-xl border border-line bg-surface p-4 hover:border-brand transition-colors flex items-start gap-3 cursor-pointer"
+            >
+              <div className="h-9 w-9 rounded-lg bg-canvas border border-line text-ink group-hover:bg-brand group-hover:text-white group-hover:border-brand flex items-center justify-center shrink-0">
+                <BarChart3 className="w-4 h-4" />
+              </div>
+              <div className="min-w-0">
+                <div className="text-xs font-semibold text-ink group-hover:text-brand">Tổng hợp nhanh (Pivot)</div>
+                <div className="text-[11px] text-ink-muted mt-0.5 leading-relaxed">
+                  Gom nhóm &amp; cộng tổng theo phòng ban / khoản mục, xuất Excel có công thức SUM.
+                </div>
+              </div>
+            </button>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

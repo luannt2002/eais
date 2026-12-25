@@ -298,6 +298,8 @@ func parseLocaleFloat(raw string) (float64, bool) {
 	if strings.Count(s, ",") == 1 && strings.Count(s, ".") > 1 {
 		s = strings.ReplaceAll(s, ".", "")
 		s = strings.ReplaceAll(s, ",", ".")
+	} else if strings.Count(s, ".") > 1 && strings.Count(s, ",") == 0 {
+		s = strings.ReplaceAll(s, ".", "")
 	} else if strings.Count(s, ",") > 0 && strings.Count(s, ".") == 0 {
 		s = strings.ReplaceAll(s, ",", "")
 	}

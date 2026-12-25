@@ -29,6 +29,7 @@ import { Button } from '../ui/Button'
 import { InlineAlert } from '../ui/InlineAlert'
 import { SheetOpsPlaybookTab } from './SheetOpsPlaybookTab'
 import { SheetOpsRulesTab } from './SheetOpsRulesTab'
+import { SHEETOPS_STARTER_TEMPLATES, type SheetOpsStarterTemplate } from './starterTemplates'
 
 interface SheetOpsSettingsViewProps {
   cfg: ClientConfig
@@ -45,8 +46,13 @@ type BasicTab = 'unit' | 'sources' | 'params'
 type AdvTab = 'prompt' | 'playbook' | 'rules'
 
 const FRIENDLY_VAR_LABELS: Record<string, string> = {
-  org_name: 'Tên cơ quan ban hành văn bản',
-  dept_name: 'Tên phòng chuyên môn tham mưu',
+  org_name: 'Tên đơn vị / Tổ chức ban hành',
+  dept_name: 'Tên phòng / Bộ phận phụ trách',
+  signer_title: 'Chức danh người ký',
+  signer_name: 'Họ tên người ký',
+  unit_code: 'Mã đơn vị / Mã số thuế',
+  bank_or_treasury: 'Ngân hàng / Kho bạc giao dịch',
+  // Backward-compatible labels for existing public-sector tenants
   signer_pkt: 'Trưởng phòng ký Tờ trình / Báo cáo',
   signer_ubnd: 'Chủ tịch UBND ký Quyết định',
   qhns_ubnd: 'Mã ĐVQHNS của đơn vị',
@@ -143,6 +149,18 @@ export function SheetOpsSettingsView({
     setTimeout(() => setToastMsg(''), 2600)
   }
 
+  function applyStarterTemplate(tpl: SheetOpsStarterTemplate) {
+    setDraftCfg((prev) => ({ ...prev, ...tpl.config }))
+    setVars((prev) => ({ ...prev, ...tpl.masterVars }))
+    setDraftHarness((prev) => ({
+      ...prev,
+      handlers: tpl.harness.handlers ?? prev.handlers,
+      deadlines: tpl.harness.deadlines ?? prev.deadlines,
+    }))
+    setIsDirty(true)
+    showToast(`Đã nạp khung mẫu "${tpl.label}" vào bản nháp — kiểm tra rồi bấm Lưu thay đổi.`)
+  }
+
   async function handleSaveAll() {
     setErrMsg('')
     setSaving(true)
@@ -151,7 +169,7 @@ export function SheetOpsSettingsView({
       const nextMaster = { ...masterRaw, variables: vars }
       await putSheetOpsAssetJSON(cfg, 'master_data', 'default', nextMaster)
       setMasterRaw(nextMaster)
-      if (draftHarness && (draftHarness.deadlines || draftHarness.roles || draftHarness.skills)) {
+      if (draftHarness && (draftHarness.deadlines || draftHarness.roles || draftHarness.skills || draftHarness.handlers)) {
         await putSheetOpsAssetJSON(cfg, 'harness', 'default', draftHarness)
       }
       setIsDirty(false)
@@ -193,7 +211,7 @@ export function SheetOpsSettingsView({
                 !advancedMode ? 'bg-surface text-ink border border-line' : 'text-ink-muted hover:text-ink'
               }`}
             >
-              Cơ bản (Cán bộ)
+              Cơ bản (Vận hành)
             </button>
             <button
               type="button"
@@ -236,7 +254,7 @@ export function SheetOpsSettingsView({
             {[
               { id: 'unit' as const, label: '1. Thông tin đơn vị & Người ký', icon: Building2 },
               { id: 'sources' as const, label: '2. Google Sheets ghim & Mẫu Word', icon: Bookmark },
-              { id: 'params' as const, label: '3. Tham số lương, thưởng & Lịch khóa sổ', icon: Sliders },
+              { id: 'params' as const, label: '3. Tham số định mức, hệ số & Lịch khóa sổ', icon: Sliders },
             ].map((t) => {
               const Icon = t.icon
               const active = basicTab === t.id
@@ -259,9 +277,32 @@ export function SheetOpsSettingsView({
           </div>
 
           {basicTab === 'unit' && (
-            <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+            <div className="space-y-5">
+              <div className="rounded-xl border border-line bg-surface p-5 space-y-3">
+                <div>
+                  <h3 className="text-sm font-semibold text-ink">Nạp nhanh bộ khung mẫu theo lĩnh vực</h3>
+                  <p className="text-xs text-ink-subtle mt-0.5">
+                    Chọn 1 mẫu phù hợp để tự điền đầu việc, hệ số, biến hồ sơ &amp; lịch khóa sổ vào bản nháp (không ghi đè cho tới khi bấm <strong>Lưu thay đổi</strong>).
+                  </p>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  {SHEETOPS_STARTER_TEMPLATES.map((tpl) => (
+                    <button
+                      key={tpl.id}
+                      type="button"
+                      onClick={() => applyStarterTemplate(tpl)}
+                      className="text-left rounded-lg border border-line bg-canvas p-3 hover:border-brand hover:bg-surface transition-colors cursor-pointer space-y-1"
+                    >
+                      <div className="text-xs font-semibold text-ink">{tpl.label}</div>
+                      <div className="text-[11px] text-ink-muted leading-snug">{tpl.description}</div>
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
               <div className="lg:col-span-6 rounded-xl border border-line bg-surface p-5 space-y-4">
-                <h3 className="text-sm font-semibold text-ink">Thông tin hiển thị &amp; Phạm vi địa bàn</h3>
+                <h3 className="text-sm font-semibold text-ink">Thông tin hiển thị &amp; Phạm vi lọc mặc định</h3>
                 <div className="space-y-3">
                   <div>
                     <label className="block text-xs font-medium text-ink-muted mb-1">Tên bàn làm việc của đơn vị</label>
@@ -281,7 +322,7 @@ export function SheetOpsSettingsView({
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div>
-                      <label className="block text-xs font-medium text-ink-muted mb-1">Địa bàn lọc mặc định (Sheet tỉnh)</label>
+                      <label className="block text-xs font-medium text-ink-muted mb-1">Phạm vi lọc mặc định (tên sheet / đơn vị)</label>
                       <input
                         value={draftCfg.default_sheet_filter ?? ''}
                         onChange={(e) => updateCfg({ default_sheet_filter: e.target.value })}
@@ -303,9 +344,9 @@ export function SheetOpsSettingsView({
 
               <div className="lg:col-span-6 rounded-xl border border-line bg-surface p-5 space-y-4">
                 <div>
-                  <h3 className="text-sm font-semibold text-ink">Thông tin cơ quan &amp; Người ký văn bản NĐ 30</h3>
+                  <h3 className="text-sm font-semibold text-ink">Thông tin đơn vị &amp; Người ký văn bản</h3>
                   <p className="text-xs text-ink-subtle mt-0.5">
-                    Tự động điền sẵn vào Tờ trình, Quyết định và Báo cáo khi xuất hồ sơ.
+                    Tự động điền sẵn vào biểu mẫu, tờ trình, quyết định hoặc báo cáo khi xuất hồ sơ.
                   </p>
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -322,6 +363,7 @@ export function SheetOpsSettingsView({
                     </div>
                   ))}
                 </div>
+              </div>
               </div>
             </div>
           )}
@@ -382,8 +424,8 @@ export function SheetOpsSettingsView({
 
               <div className="lg:col-span-5 rounded-xl border border-line bg-surface p-5 space-y-4">
                 <div>
-                  <h3 className="text-sm font-semibold text-ink">Mẫu văn bản Word chuẩn NĐ 30 ({docxTemplates.length})</h3>
-                  <p className="text-xs text-ink-subtle mt-0.5">Tải lên mẫu .docx mới bất cứ khi nào tỉnh đổi biểu mẫu.</p>
+                  <h3 className="text-sm font-semibold text-ink">Mẫu văn bản Word (.docx) ({docxTemplates.length})</h3>
+                  <p className="text-xs text-ink-subtle mt-0.5">Tải lên mẫu .docx mới bất cứ khi nào đơn vị cập nhật biểu mẫu.</p>
                 </div>
                 <div className="space-y-2">
                   {docxTemplates.map((tpl) => (
@@ -427,7 +469,7 @@ export function SheetOpsSettingsView({
           {basicTab === 'params' && (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
               <div className="lg:col-span-6 rounded-xl border border-line bg-surface p-5 space-y-4">
-                <h3 className="text-sm font-semibold text-ink">Tham số lương cơ sở &amp; Hệ số thưởng</h3>
+                <h3 className="text-sm font-semibold text-ink">Tham số định mức &amp; Hệ số phân bổ</h3>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-medium text-ink-muted mb-1">Bước làm tròn (ROUNDDOWN)</label>
@@ -440,7 +482,7 @@ export function SheetOpsSettingsView({
                   </div>
                   <div className="hidden sm:block" />
                   <div>
-                    <label className="block text-xs font-medium text-ink-muted mb-1">Lương cơ sở kỳ 1 (Q1–Q2)</label>
+                    <label className="block text-xs font-medium text-ink-muted mb-1">Định mức kỳ 1 (Q1–Q2)</label>
                     <input
                       value={draftCfg.period1_base ?? ''}
                       onChange={(e) => updateCfg({ period1_base: e.target.value })}
@@ -456,7 +498,7 @@ export function SheetOpsSettingsView({
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-medium text-ink-muted mb-1">Lương cơ sở kỳ 2 (Q3–Q4)</label>
+                    <label className="block text-xs font-medium text-ink-muted mb-1">Định mức kỳ 2 (Q3–Q4)</label>
                     <input
                       value={draftCfg.period2_base ?? ''}
                       onChange={(e) => updateCfg({ period2_base: e.target.value })}

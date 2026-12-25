@@ -5,6 +5,7 @@ import {
   CheckCircle2,
   FileSpreadsheet,
   FolderOpen,
+  GitCompareArrows,
   LayoutGrid,
   LogOut,
   Menu,
@@ -26,22 +27,25 @@ import { SheetOpsAuditTab } from '../components/sheetops/SheetOpsAuditTab'
 import { SheetOpsSettingsView } from '../components/sheetops/SheetOpsSettingsView'
 import { SheetOpsSolveTab } from '../components/sheetops/SheetOpsSolveTab'
 import { getUpcomingDeadlines, SheetOpsTaskHub } from '../components/sheetops/SheetOpsTaskHub'
+import { SheetOpsToolsView } from '../components/sheetops/SheetOpsToolsView'
 import { SheetOpsVaultView } from '../components/sheetops/SheetOpsVaultView'
 import { resolveTenantWorkbenchLayout } from '../components/sheetops/workbenchRegistry'
 import { useSessionStore } from '../store/session'
 
-type WorkbenchSection = 'home' | 'vault' | 'assistant' | 'settings'
+type WorkbenchSection = 'home' | 'tools' | 'vault' | 'assistant' | 'settings'
 type MainFlow = 'audit' | 'solve'
 
 const SECTION_TITLES: Record<WorkbenchSection, string> = {
   home: 'Làm việc nhanh',
-  vault: 'Kho tài liệu & Link tỉnh',
-  assistant: 'Trợ lý Pháp lý & PDF',
+  tools: 'So sánh & Gộp file',
+  vault: 'Kho tài liệu & Nguồn dữ liệu',
+  assistant: 'Trợ lý Văn bản & PDF',
   settings: 'Cài đặt đơn vị',
 }
 
 function parseSheetOpsRoute(pathname: string): { section: WorkbenchSection; taskId: string } {
   const rel = pathname.replace(/^\/sheetops\/?/, '').replace(/\/+$/, '')
+  if (rel === 'tools') return { section: 'tools', taskId: '' }
   if (rel === 'vault') return { section: 'vault', taskId: '' }
   if (rel === 'assistant') return { section: 'assistant', taskId: '' }
   if (rel === 'settings') return { section: 'settings', taskId: '' }
@@ -144,7 +148,7 @@ export function SheetOpsPage() {
       setAssistantFile(detected?.file ?? null)
       setAssistantPrompt(
         detected?.file
-          ? `Tóm tắt nhanh công văn "${detected.file.name}" theo 5 dòng gửi Zalo và lọc hạn nộp`
+          ? `Tóm tắt nhanh tài liệu "${detected.file.name}" theo 5 ý chính để gửi Zalo/Email và liệt kê các mốc thời hạn cần lưu ý`
           : '',
       )
       setAssistantNonce((n) => n + 1)
@@ -205,8 +209,9 @@ export function SheetOpsPage() {
     hidden?: boolean
   }> = [
     { id: 'home', label: 'Làm việc nhanh', icon: LayoutGrid },
-    { id: 'vault', label: 'Kho tài liệu & Link tỉnh', icon: FolderOpen, badge: pinnedCount > 0 ? pinnedCount : undefined },
-    { id: 'assistant', label: 'Trợ lý Pháp lý & PDF', icon: Sparkles },
+    { id: 'tools', label: 'So sánh & Gộp file', icon: GitCompareArrows },
+    { id: 'vault', label: 'Kho tài liệu & Nguồn dữ liệu', icon: FolderOpen, badge: pinnedCount > 0 ? pinnedCount : undefined },
+    { id: 'assistant', label: 'Trợ lý Văn bản & PDF', icon: Sparkles },
     { id: 'settings', label: 'Cài đặt đơn vị', icon: Settings2, hidden: !canManage },
   ]
 
@@ -391,6 +396,7 @@ export function SheetOpsPage() {
                   harness={harness}
                   canManage={canManage}
                   onManageHandlers={() => navigate('/sheetops/settings?mode=advanced&tab=playbook')}
+                  onOpenTools={(mode) => navigate(mode === 'diff' ? '/sheetops/tools' : `/sheetops/tools?mode=${mode}`)}
                   onSelectHandler={handleEnterHandler}
                 />
               )}
@@ -457,6 +463,16 @@ export function SheetOpsPage() {
                       prefillUrl={prefillUrl}
                       prefillAssetName={prefillAssetName}
                       prefillNonce={prefillNonce}
+                      onSendToSolve={(file) => {
+                        const solveHandler = harness?.handlers?.find((h) => h.mode === 'solve') ?? {
+                          id: 'solve-from-audit',
+                          title: 'Cân đối phương án',
+                          mode: 'solve' as const,
+                          solve_mode: 'locked_balance' as const,
+                          source_mode: 'file' as const,
+                        }
+                        handleEnterHandler(solveHandler, { reason: `Chuyển từ Kiểm toán: ${file.name}`, file })
+                      }}
                     />
                   ) : (
                     <SheetOpsSolveTab
@@ -473,6 +489,23 @@ export function SheetOpsPage() {
                 </div>
               )}
             </>
+          )}
+
+          {section === 'tools' && (
+            <SheetOpsToolsView
+              cfg={cfg}
+              onSendToAudit={(file, reason) => {
+                const auditHandler =
+                  harness?.handlers?.find((h) => h.mode === 'audit' && h.source_mode !== 'url') ??
+                  harness?.handlers?.find((h) => h.mode === 'audit') ?? {
+                    id: 'audit-from-merge',
+                    title: 'Kiểm toán bản tổng hợp',
+                    mode: 'audit' as const,
+                    source_mode: 'file' as const,
+                  }
+                handleEnterHandler(auditHandler, { reason, file })
+              }}
+            />
           )}
 
           {section === 'vault' && (
