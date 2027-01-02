@@ -11,11 +11,12 @@ import {
   Scale,
   Search,
   ShieldCheck,
+  Store,
   X,
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
-import { getAuthMe, getHealth } from '../api/client'
+import { getAuthMe, getCapabilities, getHealth } from '../api/client'
 import { getWorkspaces } from '../api/workspaces'
 import { useIsAdmin } from '../hooks/useIsAdmin'
 import { decodeJwtPayload, useSessionStore } from '../store/session'
@@ -39,29 +40,41 @@ function readNavMode(): ConsoleNavMode {
 interface NavGroup {
   label: string
   labOnly?: boolean
-  items: (PaletteNavItem & { end: boolean; anyCapabilities?: string[] })[]
+  items: (PaletteNavItem & { end: boolean; anyCapabilities?: string[]; moduleName?: string })[]
 }
 
 const NAV_GROUPS: NavGroup[] = [
   {
-    label: 'Không gian & Bot AI',
+    label: 'Không gian & Trợ lý AI',
     items: [
       {
+        to: '/sales-hub',
+        label: 'Trung tâm Bán hàng',
+        desc: 'Bảng giá theo ngày, Câu hỏi chưa rõ & Khách cần tư vấn',
+        group: 'Không gian & Trợ lý AI',
+        icon: Store,
+        end: false,
+        moduleName: 'chatbot',
+        anyCapabilities: ['workspaces.manage', 'documents.manage', 'agents.manage', 'ask.knowledge', 'knowledge.read'],
+      },
+      {
         to: '/workspaces',
-        label: 'Workspaces & Bot Studio',
-        desc: 'Bot Full-Text Cache, DB Analyst & Test Chat',
-        group: 'Không gian & Bot AI',
+        label: 'Không gian & Trợ lý',
+        desc: 'Tài liệu tri thức, Trợ lý dữ liệu & Kiểm thử hội thoại',
+        group: 'Không gian & Trợ lý AI',
         icon: FolderKanban,
         end: false,
+        moduleName: 'chatbot',
         anyCapabilities: ['workspaces.manage', 'documents.manage', 'agents.manage', 'ask.knowledge', 'knowledge.read'],
       },
       {
         to: '/sheetops',
         label: 'Số liệu & Kiểm toán Excel',
-        desc: 'Kiểm toán bảng tính, Cân đối số liệu & Xuất hồ sơ',
-        group: 'Không gian & Bot AI',
+        desc: 'Kiểm tra bảng tính, Cân đối số liệu & Xuất hồ sơ',
+        group: 'Không gian & Trợ lý AI',
         icon: FileSpreadsheet,
         end: false,
+        moduleName: 'sheetops',
         anyCapabilities: ['sheetops.use', 'sheetops.manage'],
       },
     ],
@@ -71,8 +84,8 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       {
         to: '/governance',
-        label: 'Duyệt 4 mắt & Kiểm toán',
-        desc: '4-Eyes Approvals, Audit Chain SHA-256 & DLP',
+        label: 'Phê duyệt & Nhật ký kiểm toán',
+        desc: 'Duyệt 4 mắt, Nhật ký bất biến & Bảo vệ dữ liệu nhạy cảm',
         group: 'Kiểm soát & Vận hành',
         icon: Scale,
         end: false,
@@ -81,7 +94,7 @@ const NAV_GROUPS: NavGroup[] = [
       {
         to: '/analytics',
         label: 'Thống kê & Chi phí',
-        desc: 'Bot, Token, Prompt Cache Hit & Độ trễ',
+        desc: 'Hiệu quả trợ lý, Lượng sử dụng & Tốc độ phản hồi',
         group: 'Kiểm soát & Vận hành',
         icon: BarChart3,
         end: false,
@@ -89,8 +102,8 @@ const NAV_GROUPS: NavGroup[] = [
       },
       {
         to: '/access',
-        label: 'Tổ chức, RBAC & Keys',
-        desc: 'Thành viên, Cây tổ chức, API Key & BYOK',
+        label: 'Tổ chức, Phân quyền & Khóa API',
+        desc: 'Thành viên, Đơn vị trực thuộc & Quản lý khóa truy cập',
         group: 'Kiểm soát & Vận hành',
         icon: KeyRound,
         end: false,
@@ -226,14 +239,24 @@ export function AppShell() {
     }
   }, [activeMemberships, meQuery.data, setTenantHint, tenantHint])
 
+  const capabilitiesQuery = useQuery({
+    queryKey: ['capabilities', baseUrl, token, tenantHint],
+    queryFn: () => getCapabilities({ baseUrl, token, tenantHint }),
+    enabled: token.trim().length > 0,
+    retry: false,
+  })
+
   const visibleNavGroups = useMemo(() => {
     const me = meQuery.data
     const capSet = new Set(me?.capabilities ?? [])
     const fullScope = Boolean(me?.scope_all && !me?.delegated)
+    const enabledMods = capabilitiesQuery.data?.enabled_modules
+    const modSet = enabledMods ? new Set(enabledMods) : null
     return NAV_GROUPS.filter((g) => !g.labOnly || navMode === 'lab')
       .map((g) => ({
         ...g,
         items: g.items.filter((it) => {
+          if (it.moduleName && modSet && !modSet.has(it.moduleName)) return false
           if (!it.anyCapabilities || it.anyCapabilities.length === 0) return true
           if (!me) return false
           return fullScope || it.anyCapabilities.some((cap) => capSet.has(cap))

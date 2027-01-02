@@ -81,19 +81,21 @@ func (a *Ask) answerKnowledge(ctx context.Context, tr *traces.Trace, now time.Ti
 			return nil
 		}
 	} else {
-		searchQuery := query
-		roomSum := roomSummaryFrom(ctx)
-		if len(recentTurns) > 0 || roomSum != "" {
-			enriched := enrichRetrievalQueryWithContext(query.Raw, recentTurns, roomSum, a.scrubText)
-			if enriched != query.Raw {
-				searchQuery.Raw = enriched
-			}
-		}
 		var handled bool
 		var err error
-		ev, handled, err = a.retrieveKnowledgeEvidence(ctx, tr, pr, searchQuery, now, asOf, mark, hybrid, prefix, resp, why)
+		ev, handled, err = a.retrieveKnowledgeEvidence(ctx, tr, pr, query, now, asOf, mark, hybrid, prefix, resp, why)
 		if err != nil || handled {
 			return err
+		}
+		if roomSum := roomSummaryFrom(ctx); len(ev) == 0 && (len(recentTurns) > 0 || roomSum != "") {
+			if enriched := enrichRetrievalQueryWithContext(query.Raw, recentTurns, roomSum, a.scrubText); enriched != query.Raw {
+				sq := query
+				sq.Raw = enriched
+				ev, handled, err = a.retrieveKnowledgeEvidence(ctx, tr, pr, sq, now, asOf, mark, hybrid, prefix, resp, why)
+				if err != nil || handled {
+					return err
+				}
+			}
 		}
 		hasCatalog := catalogText != ""
 		if len(ev) == 0 && !expert && agentRole == "" && !hasCatalog {

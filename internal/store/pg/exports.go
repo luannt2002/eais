@@ -13,9 +13,7 @@ import (
 	"github.com/luannt2002/eais/internal/store/pg/obs"
 	"github.com/luannt2002/eais/internal/store/pg/org"
 	"github.com/luannt2002/eais/internal/store/pg/pgtx"
-	"github.com/luannt2002/eais/internal/store/pg/reports"
 	"github.com/luannt2002/eais/internal/store/pg/sqlagent"
-	"github.com/luannt2002/eais/plugins/reconcile"
 )
 
 const DefaultTablePrefix = auth.DefaultTablePrefix
@@ -42,9 +40,6 @@ type (
 	QuarantineRecord = obs.QuarantineRecord
 	PGJobStore       = obs.PGJobStore
 	UsageRecord      = obs.UsageRecord
-
-	PGReportStore = reports.PGReportStore
-	PGTicketStore = reports.PGTicketStore
 )
 
 var (
@@ -86,14 +81,6 @@ func NewPGJobStore(st *Store, tenantID contracts.TenantID) (*PGJobStore, error) 
 		db = st.db
 	}
 	return obs.NewPGJobStore(db, tenantID)
-}
-
-func NewPGReportStore(db TenantTxBeginner, opt reconcile.Options) *PGReportStore {
-	return reports.NewPGReportStore(db, opt)
-}
-
-func NewPGTicketStore(db TenantTxBeginner) *PGTicketStore {
-	return reports.NewPGTicketStore(db)
 }
 
 func (s *Store) SaveIngestJob(ctx context.Context, rec IngestJobRecord) error {

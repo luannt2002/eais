@@ -14,7 +14,6 @@ import (
 	"github.com/luannt2002/eais/intelligence/models"
 	"github.com/luannt2002/eais/internal/runtime"
 	"github.com/luannt2002/eais/observability/traces"
-	"github.com/luannt2002/eais/plugins/discrepancy"
 	"io"
 	"log/slog"
 	"net/http"
@@ -869,7 +868,7 @@ func TestBodyLogInvalidNoNoteOfBenGoi(t *testing.T) {
 			t.Fatal(err)
 		}
 		r := e.do(http.MethodPost, cmdPath, tokDirector, "application/json", body)
-		res := wantResult(t, r, http.StatusBadRequest, discrepancy.StatusFailed, discrepancy.ReasonInvalidRequest, "input", discrepancy.RetryFixRequest)
+		res := wantResult(t, r, http.StatusBadRequest, "FAILED", "INVALID_REQUEST", "input", "FIX_REQUEST")
 		if len(res.InvalidFields) != 1 || !strings.Contains(res.InvalidFields[0], secret) {
 			t.Errorf("kết quả trả bên gọi đổi: invalid_fields = %q, muốn tên trường lạ %q", res.InvalidFields, name)
 		}
@@ -920,9 +919,9 @@ func TestAskStreamSSEEmitsStatusAndVerifiedEvent(t *testing.T) {
 func TestTraceDiffTurnCommandRejectRoRang(t *testing.T) {
 	st, admin := openPG(t)
 	e := newEnv(t, st)
-	dropTicketRows(t, admin, e.tenantA, e.tenantB)
-	done := wantResult(t, e.cmd(tokDirector, cmdReq(1, "EX-03", dayAgo)), 200, discrepancy.StatusDone, "", "", discrepancy.RetryNone).TraceID
-	denied := wantResult(t, e.cmd(tokDriver, cmdReq(2, "EX-03", dayAgo)), 403, discrepancy.StatusFailed, discrepancy.ReasonPermissionDenied, "policy", discrepancy.RetryNone).TraceID
+	_ = admin
+	done := wantResult(t, e.cmd(tokDirector, cmdReq(1, "EX-03", dayAgo)), 200, "DONE", "", "", "NONE").TraceID
+	denied := wantResult(t, e.cmd(tokDriver, cmdReq(2, "EX-03", dayAgo)), 403, "FAILED", "PERMISSION_DENIED", "policy", "NONE").TraceID
 	ask1 := decodeAs[contracts.AskResponse](t, e.ask(tokDirector, qSQL)).TraceID
 	ask2 := decodeAs[contracts.AskResponse](t, e.ask(tokDirector, qSQL)).TraceID
 

@@ -14,12 +14,14 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 	"github.com/luannt2002/eais/core/contracts"
+	"github.com/luannt2002/eais/internal/packloader"
 	pgstore "github.com/luannt2002/eais/internal/store/pg"
 )
 
@@ -81,13 +83,42 @@ func runCLI(args ...string) (int, string, string) {
 	return runCLIFor(60*time.Second, args...)
 }
 
+var (
+	cliBinOnce sync.Once
+	cliBinPath string
+	cliBinErr  error
+)
+
+func compiledCLIBin() (string, error) {
+	cliBinOnce.Do(func() {
+		dir, err := os.MkdirTemp("", "eais-cli-test-*")
+		if err != nil {
+			cliBinErr = err
+			return
+		}
+		bin := filepath.Join(dir, "eais")
+		ldflags := "-X main.buildVersion=" + runtime.BuildRevision()
+		cmd := exec.Command("go", "build", "-ldflags", ldflags, "-o", bin, "../../cmd/eais")
+		if out, err := cmd.CombinedOutput(); err != nil {
+			cliBinErr = fmt.Errorf("build cli: %w: %s", err, string(out))
+			return
+		}
+		cliBinPath = bin
+	})
+	return cliBinPath, cliBinErr
+}
+
 func runCLIFor(d time.Duration, args ...string) (int, string, string) {
+	bin, err := compiledCLIBin()
+	if err != nil {
+		return 1, "", err.Error()
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), d)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "go", append([]string{"run", "../../cmd/eais"}, args...)...)
+	cmd := exec.CommandContext(ctx, bin, args...)
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
-	err := cmd.Run()
+	err = cmd.Run()
 	code := 0
 	if ee, ok := err.(*exec.ExitError); ok {
 		code = ee.ExitCode()
@@ -190,8 +221,23 @@ func TestCLITrenPG(t *testing.T) {
 }
 
 func TestServeRunsRealHTTP(t *testing.T) {
-	st, _ := openPG(t)
+	st, admin := openPG(t)
 	e := newEnv(t, st)
+	t.Setenv("EAIS_HOST_GUARD", "true")
+	files, err := packloader.ReadPackFiles(e.packDir)
+	if err != nil {
+		t.Fatalf("ReadPackFiles: %v", err)
+	}
+	if _, _, err := st.SyncPackBundle(context.Background(), contracts.TenantID(e.tenantA), packloader.BuildFullConfigBundle(e.app.RT, files), "test_serve"); err != nil {
+		t.Fatalf("SyncPackBundle: %v", err)
+	}
+	t.Cleanup(func() {
+		if conn, cerr := pgx.Connect(context.Background(), admin); cerr == nil {
+			_, _ = conn.Exec(context.Background(), "DELETE FROM eais_config_versions WHERE tenant_id = $1", e.tenantA)
+			_, _ = conn.Exec(context.Background(), "DELETE FROM eais_tenants WHERE tenant_id = $1", e.tenantA)
+			_ = conn.Close(context.Background())
+		}
+	})
 	var stdout, stderr, logs syncBuffer
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()

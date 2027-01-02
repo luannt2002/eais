@@ -57,12 +57,9 @@ func LoadMarkdown(dir, tenant string) ([]Document, error) {
 		}
 		versioned[d.ID] = d.Version == 0
 		d.ACL = acl[d.ID]
-		if d.Status == StatusApproved && hasEmptyMarkdownTableCell(d.Body) {
-			d.Hold = "bảng có ô rỗng"
-			d.Status = StatusNeedsReview
-		}
 		out = append(out, d)
 	}
+	applyTableQualityGates(out)
 	return out, nil
 }
 

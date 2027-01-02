@@ -156,3 +156,26 @@ func TestEffectiveRoleLevelFallbackAndMeetsZeroLevel(t *testing.T) {
 		t.Fatal("equal role levels must not outrank each other")
 	}
 }
+
+func TestRegisterAndUnregisterDynamicCapabilities(t *testing.T) {
+	const testCap = "custom_mod.execute"
+	RegisterCapabilities(" ", testCap, testCap)
+	t.Cleanup(func() { UnregisterCapabilities(testCap) })
+
+	if !slices.Contains(AllAdminCapabilities(), testCap) {
+		t.Fatalf("expected %q in AllAdminCapabilities", testCap)
+	}
+	pol := New(map[string]RoleDef{
+		"admin": {Capabilities: []string{CapMetricsRead}, Scope: ScopeAll},
+	})
+	pol.Compile()
+	admin := contracts.Principal{ID: "u-admin", Roles: []string{"admin"}}
+	if !slices.Contains(pol.EffectiveCapabilities(admin), testCap) {
+		t.Fatalf("expected %q in EffectiveCapabilities for ScopeAll admin", testCap)
+	}
+
+	UnregisterCapabilities(testCap)
+	if slices.Contains(AllAdminCapabilities(), testCap) {
+		t.Fatalf("expected %q removed after UnregisterCapabilities", testCap)
+	}
+}

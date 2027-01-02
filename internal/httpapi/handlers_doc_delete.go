@@ -54,8 +54,11 @@ func (s *server) documentDelete(w http.ResponseWriter, r *http.Request, pr contr
 }
 
 func canReadDocumentACL(pr contracts.Principal, acl []string, full bool) bool {
-	if full || len(acl) == 0 {
+	if full {
 		return true
+	}
+	if len(acl) == 0 {
+		return false
 	}
 	for _, allowed := range acl {
 		if allowed == "*" {

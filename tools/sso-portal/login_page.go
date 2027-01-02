@@ -131,5 +131,10 @@ func (p *portalServer) accountViews() []loginAccountView {
 }
 
 func (p *portalServer) quickLoginEnabled() bool {
-	return strings.EqualFold(strings.TrimSpace(os.Getenv("SSO_ENABLE_QUICK_LOGIN")), "true")
+	env := strings.ToLower(strings.TrimSpace(os.Getenv("EAIS_ENV")))
+	if env == "prod" || env == "production" {
+		return false
+	}
+	return strings.EqualFold(strings.TrimSpace(os.Getenv("SSO_ENABLE_QUICK_LOGIN")), "true") ||
+		strings.EqualFold(strings.TrimSpace(os.Getenv("EAIS_QUICK_LOGIN")), "true")
 }

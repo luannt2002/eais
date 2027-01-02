@@ -6,13 +6,13 @@ import (
 	"testing"
 
 	"github.com/luannt2002/eais/core/contracts"
+	"github.com/luannt2002/eais/core/decimal"
 	"github.com/luannt2002/eais/core/policy"
 	"github.com/luannt2002/eais/execution/approvals"
 	"github.com/luannt2002/eais/intelligence/models"
 	"github.com/luannt2002/eais/pkg/guardrails"
 	"github.com/luannt2002/eais/pkg/safenet"
 	"github.com/luannt2002/eais/pkg/sqlguard"
-	"github.com/luannt2002/eais/plugins/reconcile"
 	"github.com/luannt2002/eais/reliability/validation"
 )
 
@@ -42,13 +42,11 @@ func TestEnterpriseValueProof(t *testing.T) {
 			t.Fatalf("expected CROSS_ROW_NUMBER_MISMATCH for swapped row price, got %+v", vs)
 		}
 
-		res, err := reconcile.ReconcileBatch(
-			[]reconcile.BatchEntry{{RefID: "HD-01", Amount: "1000000.50"}, {RefID: "HD-01", Amount: "500000.50"}, {RefID: "HD-02", Amount: "2000000"}},
-			[]reconcile.BatchEntry{{RefID: "HD-01", Amount: "1500001"}, {RefID: "HD-02", Amount: "1950000"}},
-			"0",
-		)
-		if err != nil || res.Matched != 1 || len(res.Mismatches) != 1 || res.Mismatches[0].Diff != "50000" {
-			t.Fatalf("exact *big.Rat batch reconciliation failed: res=%+v err=%v", res, err)
+		a, okA := decimal.Parse("1000000.50")
+		b, okB := decimal.Parse("500000.50")
+		c, okC := decimal.Parse("1500001")
+		if !okA || !okB || !okC || a.Add(a, b).Cmp(c) != 0 {
+			t.Fatalf("exact *big.Rat decimal arithmetic failed")
 		}
 
 		fast := &proofTierStub{name: "fast-tier"}

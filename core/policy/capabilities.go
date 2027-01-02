@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/luannt2002/eais/core/contracts"
 )
@@ -24,8 +25,6 @@ const (
 	CapWorkflowsManage  = "workflows.manage"
 	CapWorkspacesManage = "workspaces.manage"
 	CapAgentsManage     = "agents.manage"
-	CapSheetOpsUse      = "sheetops.use"
-	CapSheetOpsManage   = "sheetops.manage"
 )
 
 var validCRUDRights = map[string]struct{}{
@@ -72,24 +71,63 @@ func IsCRUDSubset(child, parent []string) bool {
 	return true
 }
 
-var allAdminCapabilities = []string{
-	CapApprovalsDecide,
-	CapComplianceExport,
-	CapConfigDraftTest,
-	CapConfigManage,
-	CapDocumentsManage,
-	CapKeysManage,
-	CapMembersManage,
-	CapMetricsRead,
-	CapRBACManage,
-	CapReportsManage,
-	CapSQLAdmin,
-	CapToolsManage,
-	CapWorkflowsManage,
-	CapWorkspacesManage,
-	CapAgentsManage,
-	CapSheetOpsUse,
-	CapSheetOpsManage,
+var (
+	dynCapMu             sync.RWMutex
+	dynamicAdminCaps     = map[string]struct{}{}
+	allAdminCapabilities = []string{
+		CapApprovalsDecide,
+		CapComplianceExport,
+		CapConfigDraftTest,
+		CapConfigManage,
+		CapDocumentsManage,
+		CapKeysManage,
+		CapMembersManage,
+		CapMetricsRead,
+		CapRBACManage,
+		CapReportsManage,
+		CapSQLAdmin,
+		CapToolsManage,
+		CapWorkflowsManage,
+		CapWorkspacesManage,
+		CapAgentsManage,
+	}
+)
+
+func RegisterCapabilities(caps ...string) {
+	dynCapMu.Lock()
+	defer dynCapMu.Unlock()
+	for _, c := range caps {
+		t := strings.TrimSpace(c)
+		if t != "" {
+			dynamicAdminCaps[t] = struct{}{}
+		}
+	}
+}
+
+func UnregisterCapabilities(caps ...string) {
+	dynCapMu.Lock()
+	defer dynCapMu.Unlock()
+	for _, c := range caps {
+		delete(dynamicAdminCaps, strings.TrimSpace(c))
+	}
+}
+
+func AllAdminCapabilities() []string {
+	dynCapMu.RLock()
+	defer dynCapMu.RUnlock()
+	seen := make(map[string]struct{}, len(allAdminCapabilities)+len(dynamicAdminCaps))
+	for _, c := range allAdminCapabilities {
+		seen[c] = struct{}{}
+	}
+	for c := range dynamicAdminCaps {
+		seen[c] = struct{}{}
+	}
+	out := make([]string, 0, len(seen))
+	for c := range seen {
+		out = append(out, c)
+	}
+	slices.Sort(out)
+	return out
 }
 
 type CapabilityDecision struct {
@@ -140,11 +178,12 @@ func (p Policy) EffectiveCapabilities(pr contracts.Principal) []string {
 	if !p.HasScopeAll(pr) {
 		return base
 	}
-	seen := make(map[string]struct{}, len(base)+len(allAdminCapabilities))
+	adminCaps := AllAdminCapabilities()
+	seen := make(map[string]struct{}, len(base)+len(adminCaps))
 	for _, c := range base {
 		seen[c] = struct{}{}
 	}
-	for _, c := range allAdminCapabilities {
+	for _, c := range adminCaps {
 		seen[c] = struct{}{}
 	}
 	out := make([]string, 0, len(seen))

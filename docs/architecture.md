@@ -19,7 +19,7 @@
 
 ### Trụ cột 2: Generic Agent-Server & NL2SQL + CRUD Có Kiểm Soát
 - **Generic NL2SQL (`execution/nl2sql/`):**
-  - Sinh truy vấn PostgreSQL `SELECT` trực tiếp từ `SchemaSnapshot` của bất kỳ dự án nào (ABMS, WorkGPT, ERP/CRM...).
+  - Sinh truy vấn PostgreSQL `SELECT` trực tiếp từ `SchemaSnapshot` của bất kỳ dự án nào (ABMS, ERP/CRM...).
   - Tự động bọc ngoặc kép `"..."` cho định danh bảng/cột camelCase/PascalCase (`quote_identifiers.go`), tự kiểm tra `COUNT(DISTINCT)`, soft-delete, múi giờ `Asia/Ho_Chi_Minh (+07:00)`, và bọc `LIMIT` an toàn.
   - Lọc bỏ `SensitiveColumns` khỏi schema prompt (`FilterSchemaWithSensitive`) và kích hoạt self-repair khi thiếu `RowScopeFilters`.
   - `SQLPlanCache` có trần 512 mục, phân nhóm theo ngày `Asia/Ho_Chi_Minh`.

@@ -26,6 +26,9 @@ func checkProdPreflight(cfg config.Config, lookPath func(string) (string, error)
 	if cfg.Features.QAControls {
 		missing = append(missing, "EAIS_QA_CONTROLS must be false in prod")
 	}
+	if cfg.Features.QuickLogin {
+		missing = append(missing, "EAIS_QUICK_LOGIN must be false in prod")
+	}
 	if cfg.HTTP.MaxAskMediaConcurrency <= 0 {
 		missing = append(missing, "EAIS_MAX_ASK_MEDIA_CONCURRENCY must be > 0 in prod")
 	}

@@ -313,3 +313,15 @@ func TestSensitiveColumnBlocksDefaultPIIColumns(t *testing.T) {
 		}
 	}
 }
+
+func TestStripMapDepthBoundary(t *testing.T) {
+	if got := stripMap(map[string]any{"ok": 1}, maxStripDepth, nil); got != nil {
+		t.Fatalf("stripMap at exact maxStripDepth must return nil, got %v", got)
+	}
+	if got := stripMap(map[string]any{"ok": 1}, maxStripDepth-1, nil); got == nil {
+		t.Fatal("stripMap at maxStripDepth-1 must return non-nil map")
+	}
+	if got := stripMap(map[string]any{"ok": 1}, maxStripDepth-2, nil); got == nil || got["ok"] != 1 {
+		t.Fatalf("stripMap at maxStripDepth-2 must preserve safe key, got %v", got)
+	}
+}

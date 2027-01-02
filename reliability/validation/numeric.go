@@ -1,6 +1,7 @@
 package validation
 
 import (
+	"regexp"
 	"strings"
 	"time"
 	"unicode"
@@ -118,6 +119,25 @@ func joinedAfter(after, s string) bool {
 	return false
 }
 
+var gluedSIUnitRe = regexp.MustCompile(`(?i)(?:^|[^\pL\d])(\d+(?:[.,]\d+)?)(?:mm|cm|dm|km|kg|mg|ml|hz|kw|mw|mah|vnd|usd|[mglhwvđ])(?:$|[^\pL\d])`)
+
+func parseGluedNumber(raw string) string {
+	if strings.Contains(raw, ",") && !strings.Contains(raw, ".") {
+		parts := strings.Split(raw, ",")
+		if len(parts) == 2 && len(parts[1]) != 3 {
+			return parts[0] + "." + parts[1]
+		}
+		return strings.ReplaceAll(raw, ",", "")
+	}
+	if strings.Contains(raw, ".") && !strings.Contains(raw, ",") {
+		parts := strings.Split(raw, ".")
+		if len(parts) >= 2 && len(parts[len(parts)-1]) == 3 {
+			return strings.ReplaceAll(raw, ".", "")
+		}
+	}
+	return raw
+}
+
 func numberBacked(norm *normalization.Engine, v contracts.Value, pkg contracts.ContextPackage) bool {
 	for _, e := range pkg.Evidence {
 		for _, ev := range e.Values {
@@ -138,6 +158,13 @@ func numberBacked(norm *normalization.Engine, v contracts.Value, pkg contracts.C
 			}
 			if conv, err := norm.Convert(v, ev.Unit); err == nil && decimal.Equal(conv.Number, ev.Number) {
 				return true
+			}
+		}
+		if v.Unit == "" && e.Text != "" {
+			for _, m := range gluedSIUnitRe.FindAllStringSubmatch(e.Text, -1) {
+				if decimal.Equal(v.Number, parseGluedNumber(m[1])) {
+					return true
+				}
 			}
 		}
 	}

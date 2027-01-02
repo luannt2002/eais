@@ -18,14 +18,17 @@ const maxErrorRunes = 500
 const secretKeyWords = `password|passwd|pwd|secret|token|api[_\-]?key|apikey|access[_\-]?key|private[_\-]?key|credential|mật khẩu|mat khau`
 
 var secretMasks = []struct {
-	re    *regexp.Regexp
-	repl  string
-	value *valueMask
+	re         *regexp.Regexp
+	repl       string
+	value      *valueMask
+	needSub    string
+	needsDigit bool
+	skipUUID   bool
 }{
 
-	{re: regexp.MustCompile(`(?s)-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)`), repl: Masked},
+	{re: regexp.MustCompile(`(?s)-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)`), repl: Masked, needSub: "BEGIN"},
 
-	{re: regexp.MustCompile(`(?i)\b([a-z][a-z0-9+.\-]*://[^\s/:@]*):[^\s/@]+@`), repl: "${1}:" + Masked + "@"},
+	{re: regexp.MustCompile(`(?i)\b([a-z][a-z0-9+.\-]*://[^\s/:@]*):[^\s/@]+@`), repl: "${1}:" + Masked + "@", needSub: "://"},
 
 	{re: regexp.MustCompile(`(?i)(authorization["']?\s*[:=]\s*["']?)(?:(?:bearer|basic|token)\s+)?[^\s"',;]+`), repl: "${1}" + Masked},
 	{re: regexp.MustCompile(`(?i)\b(bearer)\s+[A-Za-z0-9._~+/=\-]{8,}`), repl: "${1} " + Masked},
@@ -35,10 +38,13 @@ var secretMasks = []struct {
 	{value: newValueMask(`(?i)\b(?:set-)?cookies?["']?\s*[:=]\s*`, `[^\r\n]+`, true)},
 
 	{re: regexp.MustCompile(`\b(?:sk-[A-Za-z0-9_\-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|xox[abprs]-[A-Za-z0-9\-]{10,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_\-]{30,}|eyJ[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,}\.[A-Za-z0-9_\-]{8,})`), repl: Masked},
-	{re: regexp.MustCompile(`(?:\+84|\b0)[35789](?:[\s.\-]?\d){8}\b`), repl: Masked},
-	{re: regexp.MustCompile(`\b0\d{11}\b`), repl: Masked},
-	{re: regexp.MustCompile(`\b\d{4}[\s\-]\d{4}[\s\-]\d{4}[\s\-]\d{2,4}\b`), repl: Masked},
+	{re: regexp.MustCompile(`(?:\+84[\s.\-]?|\b0)[35789](?:[\s.\-]?\d){8}\b`), repl: Masked, needsDigit: true},
+	{re: regexp.MustCompile(`\b0\d{11}\b`), repl: Masked, needsDigit: true, skipUUID: true},
+	{re: regexp.MustCompile(`(?i)\b(?:stk|số\s*tài\s*khoản|tài\s*khoản|iban|vietcombank|vcb|techcombank|tcb|bidv|vietinbank|agribank|mbbank|mb\s*bank|acb|vpbank|tpbank|sacombank|hdbank|vib|ocb|msb|shb|seabank|eximbank|lpbank)[:\s#-]*[0-9][0-9\s-]{7,18}[0-9]\b`), repl: Masked, needsDigit: true},
+	{re: regexp.MustCompile(`\b\d{4}[\s\-]\d{4}[\s\-]\d{4}[\s\-]\d{2,4}\b`), repl: Masked, needsDigit: true},
 }
+
+var uuidPrefixRe = regexp.MustCompile(`[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-$`)
 
 const (
 	quotedEscaped = `"(?:[^"\\]|\\[\s\S])*"?|'(?:[^'\\]|\\[\s\S])*'?`
@@ -158,13 +164,57 @@ func maskValues(s string, ms ...*valueMask) string {
 	return b.String() + s[last:]
 }
 
+func hasMinDigits(s string, min int) bool {
+	n := 0
+	for i := 0; i < len(s); i++ {
+		if s[i] >= '0' && s[i] <= '9' {
+			n++
+			if n >= min {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func replaceSkipUUID(s string, re *regexp.Regexp, repl string) string {
+	locs := re.FindAllStringIndex(s, -1)
+	if len(locs) == 0 {
+		return s
+	}
+	var b strings.Builder
+	last := 0
+	for _, loc := range locs {
+		if loc[0] >= 24 && uuidPrefixRe.MatchString(s[loc[0]-24:loc[0]]) {
+			continue
+		}
+		b.WriteString(s[last:loc[0]])
+		b.WriteString(repl)
+		last = loc[1]
+	}
+	if last == 0 {
+		return s
+	}
+	b.WriteString(s[last:])
+	return b.String()
+}
+
 func Sanitize(s string) string {
 	if !utf8.ValidString(s) {
-		s = strings.ToValidUTF8(s, "�")
+		s = strings.ToValidUTF8(s, "\uFFFD")
 	}
 	s = strings.ReplaceAll(s, "\x00", "")
+	hasLongNum := hasMinDigits(s, 8)
+	hasKV := strings.ContainsAny(s, ":=")
 	for i := 0; i < len(secretMasks); i++ {
 		if secretMasks[i].value == nil {
+			if (secretMasks[i].needsDigit && !hasLongNum) || (secretMasks[i].needSub != "" && !strings.Contains(s, secretMasks[i].needSub)) {
+				continue
+			}
+			if secretMasks[i].skipUUID {
+				s = replaceSkipUUID(s, secretMasks[i].re, secretMasks[i].repl)
+				continue
+			}
 			s = secretMasks[i].re.ReplaceAllString(s, secretMasks[i].repl)
 			continue
 		}
@@ -174,7 +224,9 @@ func Sanitize(s string) string {
 			ms = append(ms, secretMasks[i].value)
 		}
 		i--
-		s = maskValues(s, ms...)
+		if hasKV {
+			s = maskValues(s, ms...)
+		}
 	}
 	return s
 }
@@ -183,17 +235,25 @@ func RedactedSpans(s string) [][2]int {
 	if s == "" {
 		return nil
 	}
+	hasLongNum := hasMinDigits(s, 8)
+	hasKV := strings.ContainsAny(s, ":=")
 	var out [][2]int
 	for _, sm := range secretMasks {
 		if sm.re != nil {
+			if (sm.needsDigit && !hasLongNum) || (sm.needSub != "" && !strings.Contains(s, sm.needSub)) {
+				continue
+			}
 			for _, loc := range sm.re.FindAllStringIndex(s, -1) {
 				if len(loc) == 2 && loc[1] > loc[0] {
+					if sm.skipUUID && loc[0] >= 24 && uuidPrefixRe.MatchString(s[loc[0]-24:loc[0]]) {
+						continue
+					}
 					out = append(out, [2]int{loc[0], loc[1]})
 				}
 			}
 			continue
 		}
-		if sm.value != nil {
+		if sm.value != nil && hasKV {
 			for _, re := range []*regexp.Regexp{sm.value.escaped, sm.value.raw} {
 				v := 2 * re.SubexpIndex("v")
 				for _, x := range re.FindAllStringSubmatchIndex(s, -1) {

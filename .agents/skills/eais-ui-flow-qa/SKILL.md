@@ -13,7 +13,7 @@ description: Real-user browser and Playwright QA harness for testing the EAIS We
 
 ## 2. Execution Flow
 1. Load `.agents/skills/eais-ui-flow-qa/references/qa-7-flow-matrix.md` and run all 7 flows (`A`–`G`) in order using 1 `admin` + 1 restricted `staff` account.
-2. For full 37-action Staging sign-off, cross-check `docs/EAIS_PROD_TEST_ACTIONS_AND_REVIEW.md`.
+2. For full Staging sign-off, cross-check `docs/architecture.md` and `scripts/uat/prod_suite.py`.
 3. Report:
    - Per-screen results table (`Page | Action | PASS/FAIL/UX-ISSUE/BEHIND-FLAG | HTTP/Console | Notes`).
    - Bugs triaged by `P0` (crash/5xx/RBAC/tenant leak), `P1` (PII/math/core flow), `P2` (UX polish) with exact repro steps, trace ID, and screenshot.

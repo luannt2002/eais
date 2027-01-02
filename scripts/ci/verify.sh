@@ -24,7 +24,7 @@ EOF
 fi
 
 echo "==> [1/5] gofmt check"
-UNFORMATTED="$(gofmt -l pkg core data intelligence reliability execution plugins observability cmd internal evals .agents/skills/eais-verify/scripts .agents/skills/repo-quality-gate/scripts 2>/dev/null || true)"
+UNFORMATTED="$(gofmt -l pkg core data intelligence reliability execution plugins modules observability cmd internal evals .agents/skills/eais-verify/scripts .agents/skills/repo-quality-gate/scripts 2>/dev/null || true)"
 if [[ -n "$UNFORMATTED" ]]; then
   echo "FAIL: unformatted Go files (run 'gofmt -w' on these):" >&2
   echo "$UNFORMATTED" >&2
@@ -59,10 +59,12 @@ if [[ "$MODE" == "full" ]]; then
   go test -race -json -count=1 ./... > "$TMP_EVENTS"
   go run ./.agents/skills/repo-quality-gate/scripts/gatecheck -skip-json "$TMP_EVENTS" -allow-skip scripts/ci/allowed_skips.txt
 
-  echo "==> [full 3/4] isolated mutation testing on security core"
-  python3 ./scripts/ci/mutation_check.py --pkg ./pkg/sqlguard --file pkg/sqlguard/guard.go --max-mutants 15 --min-kill-rate 0.85
-  python3 ./scripts/ci/mutation_check.py --pkg ./core/policy --file core/policy/policy.go --max-mutants 15 --min-kill-rate 0.85
-  python3 ./scripts/ci/mutation_check.py --pkg ./pkg/guardrails --file pkg/guardrails/dlp.go --max-mutants 15 --min-kill-rate 0.85
+  echo "==> [full 3/4] isolated mutation testing on security & S9 validation core"
+  python3 ./scripts/ci/mutation_check.py --pkg ./pkg/sqlguard --file pkg/sqlguard/guard.go --max-mutants 15 --min-kill-rate 0.90
+  python3 ./scripts/ci/mutation_check.py --pkg ./core/policy --file core/policy/policy.go --max-mutants 15 --min-kill-rate 0.90
+  python3 ./scripts/ci/mutation_check.py --pkg ./pkg/guardrails --file pkg/guardrails/dlp.go --max-mutants 15 --min-kill-rate 0.90
+  python3 ./scripts/ci/mutation_check.py --pkg ./reliability/validation --file reliability/validation/table_binding.go --max-mutants 15 --min-kill-rate 0.90
+  python3 ./scripts/ci/mutation_check.py --pkg ./reliability/validation --file reliability/validation/knowledge.go --max-mutants 15 --min-kill-rate 0.90
 
   if [[ -d ui/web ]]; then
     echo "==> [full 4/4] ui/web typecheck & build"

@@ -228,6 +228,7 @@ func TestAskRejectsUnknownTenantIDFieldWith400(t *testing.T) {
 			metrics: metrics.NewTenantRegistry(64),
 		},
 	}
+	s.features.EnabledModules = []string{"chatbot"}
 	s.principals = map[string]contracts.Principal{
 		"staff-tok": {ID: "staff-1", TenantID: "t-1", Kind: contracts.PrincipalUser, Roles: []string{"staff"}},
 	}

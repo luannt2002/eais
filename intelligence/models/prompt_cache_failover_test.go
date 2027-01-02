@@ -2,6 +2,7 @@ package models
 
 import (
 	"context"
+	"crypto/sha256"
 	"errors"
 	"testing"
 	"time"
@@ -18,6 +19,21 @@ func TestPromptCacheComposeSplitAndStrip(t *testing.T) {
 	stripped := StripCacheMarker(sys)
 	if stripped != "Static rules.\n\nCurrent time: 12:30" {
 		t.Fatalf("unexpected stripped: %q", stripped)
+	}
+}
+
+func TestPromptCachePrefixSHA256Invariance(t *testing.T) {
+	staticCorpus := "EAIS Grounded Knowledge Corpus v1\n| SKU | Price |\n| CT-3T | 3.500.000 |\n"
+	turn1 := ComposeSystemPrompt(staticCorpus, "user=alice ts=2026-06-01T08:00:00Z trace=tr-111")
+	turn2 := ComposeSystemPrompt(staticCorpus, "user=bob ts=2026-06-02T19:45:12Z trace=tr-999")
+
+	p1, d1 := SplitSystemPrompt(turn1)
+	p2, d2 := SplitSystemPrompt(turn2)
+	if sha256.Sum256([]byte(p1)) != sha256.Sum256([]byte(p2)) {
+		t.Fatalf("static prompt prefix SHA-256 drifted across turns/users")
+	}
+	if d1 == d2 {
+		t.Fatalf("dynamic suffixes must remain distinct across turns/users")
 	}
 }
 

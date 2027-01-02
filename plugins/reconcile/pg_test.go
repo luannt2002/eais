@@ -19,6 +19,7 @@ import (
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/db"
 	pgstore "github.com/luannt2002/eais/internal/store/pg"
+	reconcilestore "github.com/luannt2002/eais/modules/reconcile/store"
 	"github.com/luannt2002/eais/plugins/reconcile"
 )
 
@@ -65,7 +66,7 @@ func pgSetup(t *testing.T) (*pgstore.Store, *pgxpool.Pool) {
 func init() {
 	reconcile.RegisterPGStoreFactory(func(t *testing.T, opt reconcile.Options) reconcile.Store {
 		st, _ := pgSetup(t)
-		return pgstore.NewPGReportStore(st, opt)
+		return reconcilestore.NewPGReportStore(st, opt)
 	})
 }
 
@@ -294,7 +295,7 @@ func rawExec(t *testing.T, st *pgstore.Store, ctx context.Context, sql string, a
 
 func TestPGRLS_TenantIsolationAndAppendOnly(t *testing.T) {
 	st, admin := pgSetup(t)
-	pg := pgstore.NewPGReportStore(st, reconcile.DefaultTestOptions())
+	pg := reconcilestore.NewPGReportStore(st, reconcile.DefaultTestOptions())
 	ctxA, tenA := newCtx("rlsa")
 	ctxB, tenB := newCtx("rlsb")
 	mustBatch(t, ctxA, pg, mk("chung", 0, withValue("1111")), mk("held", 300, heldFor(reconcile.ReasonAmbiguousEntity)))
@@ -347,7 +348,7 @@ func TestPGRLS_TenantIsolationAndAppendOnly(t *testing.T) {
 
 func TestPGConstraints_RejectInvalidRecords(t *testing.T) {
 	st, _ := pgSetup(t)
-	pg := pgstore.NewPGReportStore(st, reconcile.DefaultTestOptions())
+	pg := reconcilestore.NewPGReportStore(st, reconcile.DefaultTestOptions())
 	ctx, _ := newCtx("check")
 	mustDeliver(t, ctx, pg, "b", 1, mk("co", 0))
 	rec := func(disposition, reason, recipient, entity string) string {
@@ -403,7 +404,7 @@ func adminCount(t *testing.T, admin *pgxpool.Pool, table, tenant string) int {
 
 func TestPG_LC74_ConcurrentBatchesSameTenant_OrderedLocksTR3(t *testing.T) {
 	st, _ := pgSetup(t)
-	pg := pgstore.NewPGReportStore(st, reconcile.DefaultTestOptions())
+	pg := reconcilestore.NewPGReportStore(st, reconcile.DefaultTestOptions())
 	ctx, _ := newCtx("nhieulo")
 	const workers, per = 8, 6
 	all := make([][]reconcile.Item, workers)
@@ -456,7 +457,7 @@ func TestPG_LC67_LC64_MidTxError_NoPartialWrite_IdempotentRetry(t *testing.T) {
 	st, admin := pgSetup(t)
 	items := []reconcile.Item{mk("u1", 0, withEntity("E1")), mk("u2", 0, withEntity("E2")), mk("u3", 0, withEntity("E3")), mk("u4", 0, withEntity("E4")), mk("u5", 0, withEntity("E5"))}
 
-	pg := pgstore.NewPGReportStore(st, reconcile.DefaultTestOptions())
+	pg := reconcilestore.NewPGReportStore(st, reconcile.DefaultTestOptions())
 	ctx, ten := newCtx("giua")
 	boom := errors.New("lỗi giả lập giữa giao dịch")
 	pg.SetHook(func(ctx context.Context, tx pgx.Tx, op string) error {
@@ -533,12 +534,12 @@ func TestPG_LC53_LC64_DurabilityAcrossRestart_HeldAndQuarantinedPreserved(t *tes
 	_, app := pgstore.EnvDSN()
 	_, _ = pgSetup(t)
 	ctx, _ := newCtx("khoidong")
-	open := func() (*pgstore.PGReportStore, func()) {
+	open := func() (*reconcilestore.PGReportStore, func()) {
 		st, err := pgstore.Open(context.Background(), withPoolMax(app, 4))
 		if err != nil {
 			t.Fatal(err)
 		}
-		return pgstore.NewPGReportStore(st, reconcile.DefaultTestOptions()), st.Close
+		return reconcilestore.NewPGReportStore(st, reconcile.DefaultTestOptions()), st.Close
 	}
 	pg1, close1 := open()
 	items := []reconcile.Item{
@@ -580,7 +581,7 @@ func normHistory(hs []reconcile.HistoryEntry) []reconcile.HistoryEntry {
 
 func TestPGParity_MemoryAndPG_RandomSequence(t *testing.T) {
 	st, _ := pgSetup(t)
-	pg := pgstore.NewPGReportStore(st, reconcile.DefaultTestOptions())
+	pg := reconcilestore.NewPGReportStore(st, reconcile.DefaultTestOptions())
 	mem := reconcile.NewMemory(reconcile.DefaultTestOptions())
 	for s := 0; s < 60; s++ {
 		ctx, _ := newCtx("sokhop")

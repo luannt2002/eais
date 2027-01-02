@@ -27,14 +27,14 @@
       "id": "count_new_customers_by_channel",
       "name": "Count new customers by channel and date range",
       "human_logic_template": "Count customers created for channel {{channel_id}} from {{from_date}} to {{to_date}}, excluding deleted rows.",
-      "sql_template": "SELECT COUNT(*) AS new_customers FROM customers WHERE channel_id = {{channel_id}} AND deleted_at IS NULL AND created_at >= '{{from_date}}' AND created_at <= '{{to_date}}'",
+      "sql_template": "SELECT COUNT(*) AS new_customers FROM customers WHERE channel_id = {{channel_id}} AND deleted_at IS NULL AND created_at >= '{{from_date}}' AND created_at < ('{{to_date}}'::date + INTERVAL '1 day')",
       "allowed_tables": ["customers"],
       "parameters": [
         {"name": "channel_id", "type": "int", "required": true},
         {"name": "from_date", "type": "date", "required": true},
         {"name": "to_date", "type": "date", "required": true}
       ],
-      "sample_params": {"channel_id": "1", "time_text": "7 ngày gần nhất"}
+      "sample_params": {"channel_id": "1", "from_date": "2026-10-01", "to_date": "2026-10-07"}
     }
   ]
 }

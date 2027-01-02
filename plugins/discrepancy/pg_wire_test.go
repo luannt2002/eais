@@ -18,6 +18,7 @@ import (
 
 	"github.com/luannt2002/eais/core/contracts"
 	pgstore "github.com/luannt2002/eais/internal/store/pg"
+	reconcilestore "github.com/luannt2002/eais/modules/reconcile/store"
 	"github.com/luannt2002/eais/plugins/discrepancy"
 )
 
@@ -36,14 +37,14 @@ func (t f2Tx) Exec(ctx context.Context, sql string, args ...any) (pgconn.Command
 }
 
 type f2TicketAdapter struct {
-	*pgstore.PGTicketStore
+	*reconcilestore.PGTicketStore
 	mu   sync.Mutex
 	hook func() error
 }
 
 func newF2TicketAdapter(db pgstore.TenantTxBeginner) *f2TicketAdapter {
 	a := &f2TicketAdapter{}
-	a.PGTicketStore = pgstore.NewPGTicketStore(f2Beginner{db: db, a: a})
+	a.PGTicketStore = reconcilestore.NewPGTicketStore(f2Beginner{db: db, a: a})
 	return a
 }
 

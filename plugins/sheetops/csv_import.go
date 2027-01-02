@@ -11,16 +11,12 @@ import (
 	"github.com/xuri/excelize/v2"
 )
 
-// NormalizeTabularToXLSX converts .csv or .tsv payloads into an in-memory .xlsx
-// workbook while preserving leading-zero identifiers (codes, phones, tax IDs).
-// If the payload is already a ZIP/XLSX binary, it is returned untouched.
 func NormalizeTabularToXLSX(raw []byte, filename string) ([]byte, bool, error) {
 	if len(raw) == 0 {
 		return raw, false, nil
 	}
 	lower := strings.ToLower(strings.TrimSpace(filename))
 	isCSV := strings.HasSuffix(lower, ".csv") || strings.HasSuffix(lower, ".tsv")
-	// PK\x03\x04 marks an existing .xlsx/.zip archive.
 	if len(raw) >= 4 && raw[0] == 'P' && raw[1] == 'K' && raw[2] == 0x03 && raw[3] == 0x04 {
 		return raw, false, nil
 	}
@@ -97,8 +93,6 @@ func detectCSVDelimiter(data []byte, isTSV bool) rune {
 	return ','
 }
 
-// ScanWorkbookHygiene runs lightweight office-focused checks that apply to any
-// spreadsheet regardless of industry: duplicate keys and potential PII columns.
 func ScanWorkbookHygiene(xlsxBytes []byte) []AuditFinding {
 	f, err := excelize.OpenReader(bytes.NewReader(xlsxBytes))
 	if err != nil {
@@ -114,7 +108,6 @@ func ScanWorkbookHygiene(xlsxBytes []byte) []AuditFinding {
 		if err != nil || len(rows) < 2 {
 			continue
 		}
-		// 1. Warn on sensitive PII column headers
 		for cIdx, h := range rows[0] {
 			hl := strings.ToLower(strings.TrimSpace(h))
 			if hl == "" {
@@ -136,7 +129,6 @@ func ScanWorkbookHygiene(xlsxBytes []byte) []AuditFinding {
 			}
 		}
 
-		// 2. Warn on duplicate non-empty values in the first identifier column
 		keyIdx, keyCol := detectNameColumn(rows, "")
 		keyZero := keyIdx - 1
 		if keyZero < 0 {
@@ -165,7 +157,6 @@ func ScanWorkbookHygiene(xlsxBytes []byte) []AuditFinding {
 				seen[norm] = rIdx + 1
 			}
 		}
-		// 3. Warn on numeric values stored as text (silently skipped by SUM)
 		for rIdx := 1; rIdx < len(rows); rIdx++ {
 			for cIdx, rawVal := range rows[rIdx] {
 				trimmed := strings.TrimSpace(rawVal)

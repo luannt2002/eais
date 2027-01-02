@@ -74,7 +74,13 @@ func (s *server) ask(w http.ResponseWriter, r *http.Request, pr contracts.Princi
 	targetApp, appStatus, appErr := s.resolveAskAppStrict(ctx, r, pr)
 	if appErr != nil {
 		s.metrics.Record(tenantKey, "FORBIDDEN", time.Since(start), true)
-		s.failTurn(w, r, pr, "", appErr, appStatus, true, nil, "")
+		dv := runtime.DataVersionNone
+		if s.app != nil {
+			if loaded, lerr := s.app.LoadedVersion(ctx, pr.TenantID); lerr == nil && loaded != "" {
+				dv = loaded
+			}
+		}
+		s.failTurn(w, r, pr, "", appErr, appStatus, true, nil, dv)
 		return
 	}
 	releaseMedia, ok := s.acquireMediaSlot(ctx, r, 2*time.Second)

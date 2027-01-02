@@ -5,6 +5,8 @@ import (
 	"os"
 	"strings"
 	"time"
+
+	"github.com/luannt2002/eais/core/module"
 )
 
 type HTTPConfig struct {
@@ -56,12 +58,24 @@ type FeatureConfig struct {
 	MultiPod           bool
 	RequirePdftotext   bool
 	QuotaFailClosed    bool
+	QuickLogin         bool
+	EnabledModules     []string
 }
 
 func (f FeatureConfig) PluginEnabled(name string) bool {
 	target := strings.ToLower(strings.TrimSpace(name))
 	for _, p := range f.EnabledPlugins {
 		if strings.EqualFold(p, target) {
+			return true
+		}
+	}
+	return false
+}
+
+func (f FeatureConfig) ModuleEnabled(name string) bool {
+	target := strings.ToLower(strings.TrimSpace(name))
+	for _, m := range f.EnabledModules {
+		if strings.EqualFold(m, target) {
 			return true
 		}
 	}
@@ -241,6 +255,18 @@ func loadFeatures(getenv func(string) string, isProd bool, f *FeatureConfig) err
 		return err
 	}
 	if f.QuotaFailClosed, err = ParseBool(getenv, "EAIS_QUOTA_FAIL_CLOSED", isProd); err != nil {
+		return err
+	}
+	quickEAIS, err := ParseBool(getenv, "EAIS_QUICK_LOGIN", false)
+	if err != nil {
+		return err
+	}
+	quickSSO, err := ParseBool(getenv, "SSO_ENABLE_QUICK_LOGIN", false)
+	if err != nil {
+		return err
+	}
+	f.QuickLogin = quickEAIS || quickSSO
+	if f.EnabledModules, err = module.ParseEnabledSpec(getenv("EAIS_MODULES"), module.AllKnownNames()); err != nil {
 		return err
 	}
 	return nil

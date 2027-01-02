@@ -43,10 +43,10 @@ func TestBuildBotDirectCorpusDeterministicSortAnd200KCap(t *testing.T) {
 	bigBody := strings.Repeat("a", 500*1024)
 	st := &stubDirectCorpusStore{
 		summaries: []storecontracts.DocumentSummary{
-			{ID: "doc-b", Title: "B", Status: "active", Scope: []string{documents.WorkspaceScopePrefix + "ws-1", "bot:bot-1"}},
-			{ID: "doc-a", Title: "A", Status: "active", Scope: []string{documents.WorkspaceScopePrefix + "ws-1", "bot:bot-1"}},
-			{ID: "doc-inactive", Title: "Old", Status: "archived", Scope: []string{documents.WorkspaceScopePrefix + "ws-1", "bot:bot-1"}},
-			{ID: "doc-other", Title: "Other", Status: "active", Scope: []string{documents.WorkspaceScopePrefix + "ws-1", "bot:bot-2"}},
+			{ID: "doc-b", Title: "B", Status: "active", ACL: []string{"admin"}, Scope: []string{documents.WorkspaceScopePrefix + "ws-1", "bot:bot-1"}},
+			{ID: "doc-a", Title: "A", Status: "active", ACL: []string{"admin"}, Scope: []string{documents.WorkspaceScopePrefix + "ws-1", "bot:bot-1"}},
+			{ID: "doc-inactive", Title: "Old", Status: "archived", ACL: []string{"admin"}, Scope: []string{documents.WorkspaceScopePrefix + "ws-1", "bot:bot-1"}},
+			{ID: "doc-other", Title: "Other", Status: "active", ACL: []string{"admin"}, Scope: []string{documents.WorkspaceScopePrefix + "ws-1", "bot:bot-2"}},
 		},
 		docs: map[string]documents.Document{
 			"doc-a":        {ID: "doc-a", Title: "Bảng giá A", Body: "Dòng 1\r\nDòng 2\r\n" + bigBody},
@@ -76,5 +76,21 @@ func TestBuildBotDirectCorpusDeterministicSortAnd200KCap(t *testing.T) {
 	total := len(ev[0].Text) + len(ev[1].Text)
 	if total > pipeline.DirectCorpusMaxBytes {
 		t.Fatalf("total bytes %d exceeded DirectCorpusMaxBytes %d", total, pipeline.DirectCorpusMaxBytes)
+	}
+}
+
+func TestCanReadDocumentACL_FailClosedOnEmptyACL(t *testing.T) {
+	member := contracts.Principal{TenantID: "t1", WorkspaceID: "ws-1", Roles: []string{"member"}}
+	if canReadDocumentACL(member, nil, false) {
+		t.Fatalf("empty ACL must fail-closed for non-admin principal")
+	}
+	if canReadDocumentACL(member, []string{"admin"}, false) {
+		t.Fatalf("admin-only ACL must deny member principal")
+	}
+	if !canReadDocumentACL(member, []string{"admin", "member"}, false) {
+		t.Fatalf("matching role ACL must allow member principal")
+	}
+	if !canReadDocumentACL(member, nil, true) {
+		t.Fatalf("full-access admin principal must still read empty ACL docs")
 	}
 }

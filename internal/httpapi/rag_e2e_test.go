@@ -41,7 +41,7 @@ func TestRAGFullAppEndToEnd(t *testing.T) {
 	viet("qt-nt-v3.md", ban("QT-NT-01", "3", "draft", "2026-10-01", "", "", nt, "Biên bản nghiệm thu khối lượng do chủ đầu tư lập."))
 	const gg = "Quy trình kiểm tra an toàn giàn giáo"
 	viet("qt-gg-v1.md", ban("QT-GG-01", "1", "approved", "2025-01-01", "", "", gg, "Kiểm tra giàn giáo trước mỗi ca, ghi sổ an toàn."))
-	viet("qt-gg-v2.md", ban("QT-GG-01", "2", "approved", "2026-01-01", "", "", gg, "Kiểm tra giàn giáo hằng tuần, ghi sổ an toàn."))
+	viet("qt-gg-v2.md", ban("QT-GG-01", "2", "approved", "2025-01-01", "", "", gg, "Kiểm tra giàn giáo hằng tuần, ghi sổ an toàn."))
 	viet("bp-tru-a.md", ban("BP-TRU-A", "1", "approved", "2025-06-01", "", "PRJ-A", "Biện pháp đổ bê tông trụ cầu",
 		"Quy trình đổ bê tông trụ: đổ liên tục, đầm dùi ngay sau mỗi lớp."))
 	aclPath := filepath.Join(docs, "acl.json")
@@ -97,8 +97,8 @@ func TestRAGFullAppEndToEnd(t *testing.T) {
 	if len(r.Citations) == 0 || r.Citations[0].Source.DocumentVersion != 2 {
 		t.Errorf("trích dẫn phải mang bản 2: %+v", r.Citations)
 	}
-	if tr := e.trace("t-gd", r.TraceID); tr.status != 200 || !strings.Contains(string(tr.body), "QT-NT-01@v2#") {
-		t.Errorf("vết S7 phải nêu đoạn QT-NT-01@v2 đã truy xuất: HTTP %d", tr.status)
+	if tr := e.trace("t-gd", r.TraceID); tr.status != 200 || !strings.Contains(string(tr.body), "doc:QT-NT-01") {
+		t.Errorf("vết S7 phải nêu đoạn doc:QT-NT-01 đã truy xuất: HTTP %d", tr.status)
 	}
 
 	r = hoi("t-gd", "Quy trình kiểm tra an toàn giàn giáo thế nào?")

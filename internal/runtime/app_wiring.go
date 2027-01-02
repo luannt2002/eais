@@ -25,7 +25,6 @@ import (
 	pgstore "github.com/luannt2002/eais/internal/store/pg"
 	"github.com/luannt2002/eais/observability/traces"
 	"github.com/luannt2002/eais/pkg/guardrails"
-	"github.com/luannt2002/eais/plugins/discrepancy"
 )
 
 type quarantineLoader interface {
@@ -71,16 +70,6 @@ func (a *App) configureAudio(packPath string) error {
 	}
 	a.Audio = &MeteredAudio{Inner: aud, Name: aud.Name()}
 	a.Log.Info("BẬT node chuyển âm thanh (Audio Transcriber)", "pack", packPath, "model", aud.Name())
-	return nil
-}
-
-func commandStoreOf(st Store) discrepancy.Store {
-	switch s := any(st).(type) {
-	case discrepancy.Store:
-		return s
-	case pgstore.TenantTxBeginner:
-		return pgstore.NewPGTicketStore(s)
-	}
 	return nil
 }
 

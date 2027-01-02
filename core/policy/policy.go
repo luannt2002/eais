@@ -124,9 +124,6 @@ func (p Policy) RoleLevel(pr contracts.Principal) int {
 }
 
 func (p Policy) MeetsRoleLevel(pr contracts.Principal, minLevel int) bool {
-	if minLevel <= 0 {
-		return true
-	}
 	return p.RoleLevel(pr) >= minLevel
 }
 

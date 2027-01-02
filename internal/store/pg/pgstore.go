@@ -7,6 +7,7 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/luannt2002/eais/core/contracts"
+	"github.com/luannt2002/eais/core/module"
 	"github.com/luannt2002/eais/internal/store/pg/auth"
 	"github.com/luannt2002/eais/internal/store/pg/governance"
 	"github.com/luannt2002/eais/internal/store/pg/knowledge"
@@ -26,6 +27,13 @@ type Store struct {
 	governance.GovRepo
 	obs.ObsRepo
 	reports.ReportRepo
+}
+
+func (s *Store) TenantRunner() module.TenantTxRunner {
+	if s == nil || s.db == nil {
+		return nil
+	}
+	return pgtx.NewTenantRunner(s.db)
 }
 
 type PoolOptions struct {

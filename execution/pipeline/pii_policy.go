@@ -16,7 +16,7 @@ type piiMaskModeKey struct{}
 
 func NormalizePIIMaskMode(raw string) string {
 	switch strings.ToLower(strings.TrimSpace(raw)) {
-	case PIIMaskFull:
+	case PIIMaskFull, "strict":
 		return PIIMaskFull
 	case PIIMaskOff, "disabled", "none", "show":
 		return PIIMaskOff

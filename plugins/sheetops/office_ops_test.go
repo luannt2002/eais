@@ -193,7 +193,6 @@ func TestMergeWorkbooksMapsReorderedAndExtraColumns(t *testing.T) {
 	if err != nil || len(rows) != 3 {
 		t.Fatalf("expected 3 rows, got %d (err=%v)", len(rows), err)
 	}
-	// Header: Nguồn tệp | Mã | Số tiền | Tên | Ghi chú
 	if rows[2][1] != "002" || rows[2][2] != "250" || rows[2][3] != "Mục 2" || rows[2][4] != "Bổ sung" {
 		t.Fatalf("reordered row mapped incorrectly: %+v", rows[2])
 	}

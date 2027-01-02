@@ -7,7 +7,7 @@ COPY . .
 RUN CGO_ENABLED=0 GOOS=linux go build -trimpath -ldflags="-s -w" -o /out/eais ./cmd/eais
 
 FROM alpine:3.21
-RUN apk add --no-cache ca-certificates tzdata poppler-utils \
+RUN apk add --no-cache ca-certificates tzdata poppler-utils tesseract-ocr tesseract-ocr-data-vie \
  && adduser -D -H -u 10001 eais
 WORKDIR /app
 COPY --from=builder /out/eais /usr/local/bin/eais

@@ -502,3 +502,16 @@ func TestSanitize_AdjacentSecretSpansNotCompounded(t *testing.T) {
 		t.Fatalf("lần hai = %q, muốn %q", again, "token="+traces.Masked)
 	}
 }
+
+func TestSanitize_VNPhoneSpacedAndBankAccount(t *testing.T) {
+	in := "trace=2fcf7e76-5034-47fe-82ea-001095404437 SĐT 0912.345.678 hoặc +84 912 345 678, CCCD 079203001234, số tài khoản VCB 0011001234567"
+	got := traces.Sanitize(in)
+	if !strings.Contains(got, "2fcf7e76-5034-47fe-82ea-001095404437") {
+		t.Errorf("traces.Sanitize corrupted UUID trace_id in %q", got)
+	}
+	for _, raw := range []string{"0912.345.678", "+84 912 345 678", "079203001234", "0011001234567"} {
+		if strings.Contains(got, raw) {
+			t.Errorf("traces.Sanitize leaked raw PII %q in %q", raw, got)
+		}
+	}
+}

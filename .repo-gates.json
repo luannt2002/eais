@@ -8,6 +8,7 @@
     "observability",
     "execution",
     "plugins",
+    "modules",
     "cmd",
     "internal",
     "evals",

@@ -24,6 +24,9 @@ func TestApplyBotPIIMaskRespectsRuntimeMode(t *testing.T) {
 	if got, changed := ApplyBotPIIMask(WithPIIMaskMode(context.Background(), PIIMaskFull), in, fullScrub); !changed || got != "SĐT [REDACTED]" {
 		t.Fatalf("full mode failed: got=%q changed=%v", got, changed)
 	}
+	if got, changed := ApplyBotPIIMask(WithPIIMaskMode(context.Background(), "strict"), in, fullScrub); !changed || got != "SĐT [REDACTED]" {
+		t.Fatalf("strict mode must invoke fullScrub, not downgrade to partial: got=%q changed=%v", got, changed)
+	}
 	if got, changed := ApplyBotPIIMask(WithPIIMaskMode(context.Background(), PIIMaskOff), in, fullScrub); changed || got != in {
 		t.Fatalf("off mode failed: got=%q changed=%v", got, changed)
 	}

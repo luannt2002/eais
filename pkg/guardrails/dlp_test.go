@@ -15,6 +15,11 @@ func TestNewDLPGuardValidation(t *testing.T) {
 	if _, err := NewDLPGuard(DLPProfileNone, []DLPRule{{Name: "empty", Regex: ""}}); err == nil {
 		t.Fatal("expected error for empty custom regex")
 	}
+	for _, valid := range []string{"", DLPProfileNone, DLPProfileOff, DLPProfileVNStandard, DLPProfileStrict} {
+		if _, err := NewDLPGuard(valid, nil); err != nil {
+			t.Fatalf("expected profile %q to succeed, got %v", valid, err)
+		}
+	}
 }
 
 func TestDLPGuardVNStandardAndCustomRules(t *testing.T) {
@@ -36,6 +41,51 @@ func TestDLPGuardVNStandardAndCustomRules(t *testing.T) {
 	}
 	if !strings.Contains(out, "[SĐT ĐÃ CHE]") || !strings.Contains(out, "[EMAIL ĐÃ CHE]") || !strings.Contains(out, "[SECRET]") {
 		t.Errorf("expected replacement markers, got %q", out)
+	}
+}
+
+func TestDLPGuardVNRealWorldPIIFormats(t *testing.T) {
+	g, err := NewDLPGuard(DLPProfileVNStandard, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cases := []struct {
+		name      string
+		input     string
+		forbidden string
+		wantMark  string
+	}{
+		{"phone_dots", "Gọi số 0912.345.678 nhé", "0912.345.678", "[SĐT ĐÃ CHE]"},
+		{"phone_spaces", "SĐT 0912 345 678 gặp anh Nam", "0912 345 678", "[SĐT ĐÃ CHE]"},
+		{"phone_dashes", "Hotline 0987-654-321", "0987-654-321", "[SĐT ĐÃ CHE]"},
+		{"phone_plus84_space", "Zalo +84 912 345 678", "+84 912 345 678", "[SĐT ĐÃ CHE]"},
+		{"phone_plus84_dot", "Liên hệ +84.909.111.222", "+84.909.111.222", "[SĐT ĐÃ CHE]"},
+		{"cccd_bare_hcm", "Số định danh 079092001234 đã xác thực", "079092001234", "[CCCD/ID ĐÃ CHE]"},
+		{"cccd_bare_hn", "Hồ sơ 001203012345 mới nộp", "001203012345", "[CCCD/ID ĐÃ CHE]"},
+		{"stk_vietcombank", "Chuyển khoản Vietcombank 0071001234567", "0071001234567", "[SỐ TK ĐÃ BẢO VỆ]"},
+		{"stk_techcombank_spaced", "Techcombank 1903 4567 8901 23", "1903 4567 8901 23", "[SỐ TK ĐÃ BẢO VỆ]"},
+		{"stk_bidv", "BIDV: 21510001234567", "21510001234567", "[SỐ TK ĐÃ BẢO VỆ]"},
+	}
+	for _, tc := range cases {
+		if !g.HasPII(tc.input) {
+			t.Errorf("%s: HasPII(%q) = false, want true", tc.name, tc.input)
+		}
+		out, changed := g.Scrub(tc.input)
+		if !changed || strings.Contains(out, tc.forbidden) || !strings.Contains(out, tc.wantMark) {
+			t.Errorf("%s: Scrub(%q) = (%q, %v), want scrubbed without %q containing %q", tc.name, tc.input, out, changed, tc.forbidden, tc.wantMark)
+		}
+	}
+
+	benign := []string{
+		"Đơn hàng mã 123456789012 giá 3.500.000 VNĐ",
+		"Số hiệu 099999999999 không phải mã tỉnh VN",
+		"Ngày 01.02.2026 báo cáo quý 1",
+		"Liên hệ số nội bộ 02438251234",
+	}
+	for _, b := range benign {
+		if g.HasPII(b) {
+			t.Errorf("benign %q should not trigger HasPII", b)
+		}
 	}
 }
 
@@ -110,10 +160,35 @@ func TestDLPGuardBoundaryInputs(t *testing.T) {
 	if hasSecretEntropy("aB3dE6gH9jK2mN5") {
 		t.Fatal("strings shorter than 16 bytes must fail hasSecretEntropy")
 	}
+	if !hasSecretEntropy("aB3dE6gH9jK2mN5p") {
+		t.Fatal("exact 16-byte high-entropy string must pass hasSecretEntropy")
+	}
 	if !isValidLuhn("4532 0151 1283 0366") {
 		t.Fatal("valid Luhn card with spaces must pass isValidLuhn")
 	}
+	if !isValidLuhn("4000000000000002") {
+		t.Fatal("valid Luhn card with digit 4 doubled to 8 must pass")
+	}
+	if !isValidLuhn("5500000000000004") {
+		t.Fatal("valid Luhn card with digit 5 doubled to 10 (d>9) must pass")
+	}
 	if isValidLuhn("4532 0151 1283 0367") {
 		t.Fatal("invalid Luhn card with spaces must fail isValidLuhn")
+	}
+	if isValidVNPhone("02438251234") || isValidVNPhone("0112345678") || isValidVNPhone("091234567") || !isValidVNPhone("+84 912.345.678") {
+		t.Fatal("isValidVNPhone boundary check failed")
+	}
+	if isValidVNCCCD("000123456789") || isValidVNCCCD("097123456789") || isValidVNCCCD("079123") || !isValidVNCCCD("096123456789") || !isValidVNCCCD("001123456789") {
+		t.Fatal("isValidVNCCCD boundary check failed")
+	}
+	if hasBankAccountDigits("1234567") || hasBankAccountDigits("12345678901234567") || !hasBankAccountDigits("12345678") || !hasBankAccountDigits("1234567890123456") {
+		t.Fatal("hasBankAccountDigits boundary check failed")
+	}
+	g, err := NewDLPGuard(DLPProfileVNStandard, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if scrubbed, changed := g.Scrub("+84912345678"); !changed || scrubbed != "[SĐT ĐÃ CHE]" {
+		t.Fatalf("leading +84 must scrub without stray + prefix, got %q changed=%v", scrubbed, changed)
 	}
 }

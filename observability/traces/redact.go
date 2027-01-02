@@ -8,7 +8,11 @@ import (
 	"strings"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/luannt2002/eais/pkg/guardrails"
 )
+
+var defaultTraceDLP, _ = guardrails.NewDLPGuard(guardrails.DLPProfileVNStandard, nil)
 
 const (
 	TraceMaxBytes  = 65504
@@ -104,6 +108,9 @@ func redactTraceText(s string, secrets map[string]string, depth int) string {
 	out = PrecutWhitespace(out, maxRedactStr*4)
 	out = RedactValueSecrets(out, secrets)
 	out = Sanitize(out)
+	if defaultTraceDLP != nil {
+		out, _ = defaultTraceDLP.Scrub(out)
+	}
 	out = opaqueTokenRe.ReplaceAllString(out, "[REDACTED_TOKEN]")
 	return PrecutWhitespace(out, maxRedactStr)
 }

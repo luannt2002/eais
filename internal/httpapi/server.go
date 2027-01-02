@@ -12,6 +12,7 @@ import (
 
 	"github.com/luannt2002/eais/core/auth"
 	"github.com/luannt2002/eais/core/contracts"
+	"github.com/luannt2002/eais/core/module"
 	"github.com/luannt2002/eais/data/ingestion"
 	"github.com/luannt2002/eais/execution/approvals"
 	"github.com/luannt2002/eais/execution/nl2sql"
@@ -73,6 +74,7 @@ type runtimeState struct {
 	configLocks    *runtime.KeyedMutex
 	coalescer      *middleware.MessageCoalescer
 	features       config.FeatureConfig
+	modules        *module.Registry
 	tenantsDir     string
 	tenantLockMu   sync.Mutex
 	tenantIngestMu map[contracts.TenantID]*sync.Mutex

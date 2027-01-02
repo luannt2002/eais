@@ -7,6 +7,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/luannt2002/eais/core/module"
 	"github.com/luannt2002/eais/data/documents"
 	"github.com/luannt2002/eais/data/entityresolution"
 	"github.com/luannt2002/eais/data/ingestion"
@@ -17,7 +18,6 @@ import (
 	"github.com/luannt2002/eais/observability/telemetry"
 	"github.com/luannt2002/eais/observability/traces"
 	"github.com/luannt2002/eais/pkg/guardrails"
-	"github.com/luannt2002/eais/plugins/discrepancy"
 )
 
 type Store interface {
@@ -82,8 +82,9 @@ type App struct {
 
 	ask atomic.Pointer[pipeline.Ask]
 
-	Tools *discrepancy.Tools
-	Cmds  map[string]*discrepancy.Pipeline
+	Tools     []string
+	ToolInfos map[string]module.CommandToolInfo
+	Cmds      map[string]module.CommandPipeline
 }
 
 func NewApp(cfg Config, st Store, log *slog.Logger) (*App, error) {

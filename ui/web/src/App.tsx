@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query'
 import { lazy, Suspense, useEffect } from 'react'
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
-import { ApiError, getAuthMe } from './api/client'
+import { ApiError, getAuthMe, getCapabilities } from './api/client'
 import { AppShell } from './components/AppShell'
 // import { RequireCapability } from './components/RequireCapability'
 import { Button } from './components/ui/Button'
@@ -21,6 +21,9 @@ const AnalyticsPage = lazy(() =>
 )
 const AccessPage = lazy(() => import('./pages/AccessPage').then((m) => ({ default: m.AccessPage })))
 const SheetOpsPage = lazy(() => import('./pages/SheetOpsPage').then((m) => ({ default: m.SheetOpsPage })))
+const SalesHubPage = lazy(() =>
+  import('./modules/chatbot/SalesHubPage').then((m) => ({ default: m.SalesHubPage })),
+)
 const AuthCallbackPage = lazy(() =>
   import('./pages/AuthCallbackPage').then((m) => ({ default: m.AuthCallbackPage })),
 )
@@ -134,10 +137,12 @@ function SmartHomeRedirect() {
 
 function ModuleRouteGuard({
   anyCapabilities,
+  moduleName,
   fallback,
   children,
 }: {
   anyCapabilities: string[]
+  moduleName?: string
   fallback: string
   children: React.ReactNode
 }) {
@@ -148,12 +153,21 @@ function ModuleRouteGuard({
     enabled: token.trim().length > 0,
     retry: false,
   })
-  if (meQuery.isLoading) return <PageFallback />
+  const capsQuery = useQuery({
+    queryKey: ['capabilities', baseUrl, token, tenantHint],
+    queryFn: () => getCapabilities({ baseUrl, token, tenantHint }),
+    enabled: Boolean(moduleName) && token.trim().length > 0,
+    retry: false,
+  })
+  if (meQuery.isLoading || (moduleName && capsQuery.isLoading)) return <PageFallback />
   const me = meQuery.data
   if (!me) return <Navigate to="/login" replace />
+  if (moduleName && capsQuery.data && !capsQuery.data.enabled_modules.includes(moduleName)) {
+    return <Navigate to={fallback} replace />
+  }
   const fullScope = Boolean(me.scope_all && !me.delegated)
   const caps = new Set(me.capabilities ?? [])
-  const allowed = fullScope || anyCapabilities.some((c) => caps.has(c))
+  const allowed = fullScope || anyCapabilities.length === 0 || anyCapabilities.some((c) => caps.has(c))
   if (!allowed) return <Navigate to={fallback} replace />
   return <>{children}</>
 }
@@ -168,6 +182,18 @@ export function App() {
             <Route path="/auth/callback" element={<AuthCallbackPage />} />
             <Route element={<RequireAuth />}>
               <Route path="/" element={<SmartHomeRedirect />} />
+              <Route
+                path="/sales-hub"
+                element={
+                  <ModuleRouteGuard
+                    moduleName="chatbot"
+                    anyCapabilities={['workspaces.manage', 'documents.manage', 'agents.manage', 'ask.knowledge', 'knowledge.read']}
+                    fallback="/"
+                  >
+                    <SalesHubPage />
+                  </ModuleRouteGuard>
+                }
+              />
               <Route
                 path="/workspaces"
                 element={

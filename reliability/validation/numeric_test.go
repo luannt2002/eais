@@ -127,3 +127,26 @@ func moneyEngine(t *testing.T) *normalization.Engine {
 	}
 	return e
 }
+
+func TestFidelity_GluedSIUnitEvidence(t *testing.T) {
+	e := testEngine(t)
+	ev := passage(e, "Mặt sàn thép gân dày 3,5mm, khung U chấn dày 2mm, tải trọng 500kg, sai số 500g.")
+	for _, ans := range []string{
+		"Mặt sàn cân heo OKS dày 3,5 mm.",
+		"Khung U chấn dày 2 mm và tải 500 kg.",
+		"Sai số 500 g.",
+	} {
+		if v := Fidelity(e, contracts.Draft{Text: ans}, ev, nil, now); len(v) != 0 {
+			t.Errorf("valid glued SI unit answer %q falsely rejected: %+v", ans, v)
+		}
+	}
+	for _, bad := range []string{
+		"Mặt sàn cân heo OKS dày 4,5 mm.",
+		"Mặt sàn dày 35 mm.",
+		"Khung dày 20 mm.",
+	} {
+		if v := Fidelity(e, contracts.Draft{Text: bad}, ev, nil, now); len(v) == 0 {
+			t.Errorf("fabricated number %q must still be rejected by S9 Fidelity", bad)
+		}
+	}
+}

@@ -18,7 +18,6 @@ import (
 	"github.com/luannt2002/eais/core/contracts"
 	"github.com/luannt2002/eais/data/entityresolution"
 	pgstore "github.com/luannt2002/eais/internal/store/pg"
-	"github.com/luannt2002/eais/plugins/discrepancy"
 )
 
 const noLoadMarker = "(chưa ghi nhận lần nạp)"
@@ -188,7 +187,7 @@ func TestDataVersionErrorTurns(t *testing.T) {
 func TestDataVersionCommandTrace(t *testing.T) {
 	st, _ := openPG(t)
 	e := newEnv(t, st)
-	first := wantResult(t, e.cmd(tokDirector, cmdReq(1, "EX-03", dayAgo)), 200, discrepancy.StatusDone, "", "", discrepancy.RetryNone)
+	first := wantResult(t, e.cmd(tokDirector, cmdReq(1, "EX-03", dayAgo)), 200, "DONE", "", "", "NONE")
 	if got := e.getTrace(tokDirector, first.TraceID).Record.Decision.DataVersion; got != e.load.DataVersion {
 		t.Fatalf("đối chứng: vết lệnh khai %q, muốn %q", got, e.load.DataVersion)
 	}
@@ -199,7 +198,7 @@ func TestDataVersionCommandTrace(t *testing.T) {
 	}
 	v1, _ := runtime.DataVersion(filepath.Join(e.dataRoot, e.tenantA))
 	second := e.cmd(tokDirector, cmdReq(2, "EX-03", dayAgo))
-	res := decodeAs[discrepancy.Result](t, second)
+	res := decodeAs[cmdTestResult](t, second)
 	if res.TraceID == "" {
 		t.Fatalf("lượt lệnh phải có vết: %d %s", second.status, second.body)
 	}
@@ -214,7 +213,7 @@ func TestDataVersionCommandForeignTenant(t *testing.T) {
 	if !hex64.MatchString(e.load.DataVersion) {
 		t.Fatalf("đối chứng: tenant A đã nạp phải có phiên bản 64 hex, được %q", e.load.DataVersion)
 	}
-	foreign := wantResult(t, e.cmd(tokDirectorB, cmdReq(1, "EX-03", dayAgo)), 403, discrepancy.StatusFailed, discrepancy.ReasonPermissionDenied, "policy", discrepancy.RetryNone)
+	foreign := wantResult(t, e.cmd(tokDirectorB, cmdReq(1, "EX-03", dayAgo)), 403, "FAILED", "PERMISSION_DENIED", "policy", "NONE")
 	got := e.getTrace(tokDirectorB, foreign.TraceID).Record.Decision.DataVersion
 	if got == e.load.DataVersion {
 		t.Errorf("vết lệnh của principal tenant B mang phiên bản dữ liệu của tenant A (%q): rò phiên bản chéo tenant", got)
@@ -250,7 +249,7 @@ func TestDataVersionUnreadable(t *testing.T) {
 	if rec.Decision.DataVersion != "" || rec.Fault != contracts.Infra("postgres") {
 		t.Errorf("vết của lượt không đọc được phiên bản: data_version %q (muốn rỗng), fault %q", rec.Decision.DataVersion, rec.Fault)
 	}
-	cmd := wantResult(t, e.cmd(tokDirector, cmdReq(1, "EX-03", dayAgo)), 200, discrepancy.StatusDone, "", "", discrepancy.RetryNone)
+	cmd := wantResult(t, e.cmd(tokDirector, cmdReq(1, "EX-03", dayAgo)), 200, "DONE", "", "", "NONE")
 	if got := e.getTrace(tokDirector, cmd.TraceID).Record.Decision.DataVersion; got != "" {
 		t.Errorf("vết lệnh khi không đọc được phiên bản khai %q, muốn rỗng", got)
 	}

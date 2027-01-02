@@ -7,10 +7,10 @@ import (
 	"errors"
 	"fmt"
 	"github.com/luannt2002/eais/core/contracts"
+	"github.com/luannt2002/eais/core/module"
 	"github.com/luannt2002/eais/internal/runtime"
 	storecontracts "github.com/luannt2002/eais/internal/store/contracts"
 	"github.com/luannt2002/eais/observability/traces"
-	"github.com/luannt2002/eais/plugins/discrepancy"
 	"io"
 	"mime"
 	"net/http"
@@ -38,7 +38,7 @@ func (s *server) commandsList(w http.ResponseWriter, _ *http.Request, pr contrac
 	})
 }
 
-func (s *server) command(p *discrepancy.Pipeline) func(http.ResponseWriter, *http.Request, contracts.Principal) {
+func (s *server) command(p module.CommandPipeline) func(http.ResponseWriter, *http.Request, contracts.Principal) {
 	return func(w http.ResponseWriter, r *http.Request, pr contracts.Principal) {
 		deadline(w, 2*s.askTimeout)
 		start := time.Now()
@@ -54,28 +54,34 @@ func (s *server) command(p *discrepancy.Pipeline) func(http.ResponseWriter, *htt
 			s.log.Error("không đọc được phiên bản dữ liệu của lượt lệnh (vết khai không biết)", "tenant", pr.TenantID, "principal", pr.ID, "lỗi", traces.Sanitize(verr.Error()))
 		}
 		req, status, bad, err := decodeCommand(w, r)
-		var out discrepancy.Outcome
+		var out module.CommandExecution
+		vers := targetApp.Versions(dv)
 		if err != nil {
 			s.log.Warn("thân lệnh bị từ chối ở lớp HTTP", "lý do", traces.Sanitize(err.Error()), "tenant", pr.TenantID, "principal", pr.ID)
-			out = p.Malformed(bad...)
+			out = p.Malformed(pr, targetApp.Now(), vers.Pack, vers.Code, vers.Data, time.Since(start).Milliseconds(), bad...)
 		} else {
 			ctx, cancel := context.WithTimeout(r.Context(), s.askTimeout)
 			defer cancel()
-			out = p.Run(ctx, pr, req)
-			status = out.Result.HTTPStatus()
+			out = p.Run(ctx, pr, req, targetApp.Now(), vers.Pack, vers.Code, vers.Data, time.Since(start).Milliseconds())
+			status = out.HTTPStatus
 		}
 		if out.Cause != nil {
 			fault, msg := traces.SanitizeError(out.Cause)
-			s.log.Error("lệnh gặp lỗi hạ tầng hoặc mã", "trace_id", out.Result.TraceID, "tenant", pr.TenantID, "principal", pr.ID, "fault", fault, "lỗi", msg)
+			s.log.Error("lệnh gặp lỗi hạ tầng hoặc mã", "trace_id", out.TraceID, "tenant", pr.TenantID, "principal", pr.ID, "fault", fault, "lỗi", msg)
 		}
-		rec := discrepancy.NewRecord(req, out, pr, targetApp.Now(), targetApp.Versions(dv), time.Since(start).Milliseconds())
-		res := out.Result
-		if s.persistTrace(r.Context(), pr, rec) == nil {
-			w.Header().Set("X-Trace-Id", res.TraceID)
-		} else {
-			res.TraceID = ""
+		payload := out.Payload
+		if rec, ok := out.Record.(traces.Record); ok {
+			if s.persistTrace(r.Context(), pr, rec) == nil {
+				w.Header().Set("X-Trace-Id", out.TraceID)
+			} else if raw, merr := json.Marshal(payload); merr == nil {
+				var m map[string]any
+				if json.Unmarshal(raw, &m) == nil {
+					delete(m, "trace_id")
+					payload = m
+				}
+			}
 		}
-		writeJSON(w, status, res)
+		writeJSON(w, status, payload)
 	}
 }
 
@@ -101,7 +107,7 @@ func (s *server) persistTrace(ctx context.Context, pr contracts.Principal, rec t
 	return err
 }
 
-func decodeCommand(w http.ResponseWriter, r *http.Request) (req discrepancy.Request, status int, bad []string, err error) {
+func decodeCommand(w http.ResponseWriter, r *http.Request) (req module.CommandRequest, status int, bad []string, err error) {
 	if mt, _, perr := mime.ParseMediaType(r.Header.Get("Content-Type")); perr != nil || mt != "application/json" {
 		return req, http.StatusUnsupportedMediaType, nil, inputErr("Content-Type phải là application/json")
 	}

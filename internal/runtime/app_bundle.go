@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/luannt2002/eais/core/contracts"
+	"github.com/luannt2002/eais/core/module"
 	"github.com/luannt2002/eais/core/tenant/meta"
 	"github.com/luannt2002/eais/core/tenant/overlay"
 	"github.com/luannt2002/eais/data/documents"
@@ -22,7 +23,6 @@ import (
 	"github.com/luannt2002/eais/intelligence/models"
 	"github.com/luannt2002/eais/internal/packloader"
 	pgstore "github.com/luannt2002/eais/internal/store/pg"
-	"github.com/luannt2002/eais/plugins/discrepancy"
 )
 
 func NewAppFromBundle(cfg Config, bundle overlay.ConfigBundle, label string, st Store, log *slog.Logger) (*App, error) {
@@ -149,18 +149,23 @@ func newAppFromFS(cfg Config, fsys fs.FS, bundle *overlay.ConfigBundle, label st
 		return nil, err
 	}
 	dv := DataVersionNone
-	if strings.TrimSpace(a.DataRoot) != "" {
+	if l := ledgerOf(st); l != nil {
+		lctx, lcancel := context.WithTimeout(contracts.WithTenant(context.Background(), contracts.TenantID(a.TenantID())), 5*time.Second)
+		rec, lerr := l.LatestLoad(lctx)
+		lcancel()
+		switch {
+		case lerr == nil && rec.DataVersion != "":
+			dv = rec.DataVersion
+		case lerr == nil, errors.Is(lerr, pgstore.ErrNotFound):
+			dv = DataVersionNone
+		default:
+			return nil, fmt.Errorf("không đọc được sổ nạp: %w", lerr)
+		}
+	} else if strings.TrimSpace(a.DataRoot) != "" {
 		dv, err = DataVersion(a.TenantDir())
 		if err != nil {
 			return nil, err
 		}
-	}
-	if l := ledgerOf(st); l != nil {
-		lctx, lcancel := context.WithTimeout(contracts.WithTenant(context.Background(), contracts.TenantID(a.TenantID())), 5*time.Second)
-		if rec, lerr := l.LatestLoad(lctx); lerr == nil && rec.DataVersion != "" {
-			dv = rec.DataVersion
-		}
-		lcancel()
 	}
 	a.SetAsk(dv)
 	return a, nil
@@ -293,31 +298,32 @@ func (a *App) IngestUploadedDocument(ctx context.Context, docStem, markdown stri
 }
 
 func (a *App) loadCommandsFS(fsys fs.FS, label string) error {
-	tools, err := discrepancy.LoadToolsFS(fsys, label, a.RT.Policy, a.RT.Metrics)
+	bundle, registered, err := module.LoadCommands(module.CommandBuildInput{
+		FS:          fsys,
+		Label:       label,
+		Tenant:      a.TenantID(),
+		Location:    a.RT.Location,
+		Policy:      a.RT.Policy,
+		Catalog:     a.RT.Metrics,
+		Facts:       a.Store,
+		Directory:   a.Store,
+		Store:       a.Store,
+		PackVersion: a.RT.PackVersion,
+		CodeVersion: BuildRevision(),
+		Now:         a.Now,
+	})
 	if err != nil {
 		return err
 	}
-	a.Tools = tools
-	if len(tools.Names()) == 0 {
-		a.Log.Warn("pack không có tool lệnh nào (tools.yaml vắng, đổi tên hay rỗng): không có route /v1/commands/<tool>", "pack", label)
-	} else {
-		a.Log.Info("đã nạp tool lệnh của pack", "pack", label, "tools", strings.Join(tools.Names(), ","))
-	}
-	ts := commandStoreOf(a.Store)
-	if ts == nil {
-		return nil
-	}
-	a.Cmds = map[string]*discrepancy.Pipeline{}
-	for _, name := range tools.Names() {
-		tool, _ := tools.Get(name)
-		p, err := discrepancy.New(discrepancy.Deps{
-			Tenant: a.TenantID(), Location: a.RT.Location, Tool: tool, Policy: a.RT.Policy, Catalog: a.RT.Metrics,
-			Facts: a.Store, Directory: a.Store, Store: ts, PackVersion: a.RT.PackVersion, CodeVersion: BuildRevision(), Now: a.Now,
-		})
-		if err != nil {
-			return fmt.Errorf("lệnh %s: %w", name, err)
+	a.Tools = bundle.Names
+	a.ToolInfos = bundle.Tools
+	a.Cmds = bundle.Pipelines
+	if registered {
+		if len(bundle.Names) == 0 {
+			a.Log.Warn("pack không có tool lệnh nào (tools.yaml vắng, đổi tên hay rỗng): không có route /v1/commands/<tool>", "pack", label)
+		} else {
+			a.Log.Info("đã nạp tool lệnh của pack", "pack", label, "tools", strings.Join(bundle.Names, ","))
 		}
-		a.Cmds[name] = p
 	}
 	return nil
 }

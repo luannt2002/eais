@@ -17,6 +17,7 @@ import (
 
 	"github.com/luannt2002/eais/core/auth"
 	"github.com/luannt2002/eais/core/contracts"
+	"github.com/luannt2002/eais/core/module"
 	"github.com/luannt2002/eais/internal/config"
 	"github.com/luannt2002/eais/internal/httpapi/middleware"
 	"github.com/luannt2002/eais/internal/runtime"
@@ -27,6 +28,7 @@ type ServeOptions struct {
 	Addr             string
 	StaticPrincipals map[string]contracts.Principal
 	Logger           *slog.Logger
+	Modules          []module.Module
 }
 
 func Serve(parent context.Context, cfg runtime.Config, opts ServeOptions, stdout, stderr io.Writer) int {
@@ -90,6 +92,12 @@ func Serve(parent context.Context, cfg runtime.Config, opts ServeOptions, stdout
 		fmt.Fprintln(stderr, "serve:", traces.Sanitize(err.Error()))
 		return 1
 	}
+	modReg, err := module.NewRegistry(opts.Modules, appCfg.Features.EnabledModules)
+	if err != nil {
+		fmt.Fprintln(stderr, "serve:", err)
+		return 2
+	}
+	srv.modules = modReg
 	hasPGConfirm, hasPGJobs := runtime.HasPGMultiPodStores(st, appCfg.Paths.JobsStatePath)
 	if err := checkProdMultiPodStores(appCfg, hasPGConfirm, hasPGJobs); err != nil {
 		fmt.Fprintln(stderr, "serve:", err)
@@ -162,6 +170,9 @@ func Serve(parent context.Context, cfg runtime.Config, opts ServeOptions, stdout
 
 	srv.startCrossPodSync(ctx)
 
+	if len(opts.StaticPrincipals) > 0 {
+		log.Warn("CHẾ ĐỘ DEV — CHỈ DEV: đang dùng static principals trong bộ nhớ")
+	}
 	log.Info("khởi động máy chủ", "addr", ln.Addr().String(), "ops_addr", appCfg.HTTP.OpsListenAddr, "tenant", a.TenantID(), "model", a.Model.Name, "code_version", runtime.BuildRevision())
 	fmt.Fprintf(stdout, "đang nghe http://%s\n", ln.Addr())
 	hs := &http.Server{
@@ -198,6 +209,7 @@ func Serve(parent context.Context, cfg runtime.Config, opts ServeOptions, stdout
 		fmt.Fprintln(stderr, "serve: tắt chưa gọn:", err)
 	}
 	srv.waitBackground(shutCtx)
+	log.Info("tổng kết", "host_rejected", srv.cnt.HostRejected.Load(), "trace_save_failed", srv.cnt.TraceSaveFailed.Load())
 	return 0
 }
 

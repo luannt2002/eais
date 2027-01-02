@@ -18,6 +18,37 @@ export async function getAuthMe(cfg: ClientConfig): Promise<AuthMeResponse> {
   return parseResponse<AuthMeResponse>(res)
 }
 
+export interface ModuleNavItem {
+  id: string
+  label: string
+  path: string
+  icon?: string
+  required_caps?: string[]
+}
+
+export interface ModuleManifest {
+  name: string
+  label: string
+  routes: string[]
+  nav_items: ModuleNavItem[]
+  required_caps: string[]
+}
+
+export interface CapabilitiesResponse {
+  tenant_id: string
+  enabled_modules: string[]
+  modules: ModuleManifest[]
+  principal_capabilities: string[]
+  generated_at?: string
+}
+
+export async function getCapabilities(cfg: ClientConfig): Promise<CapabilitiesResponse> {
+  const res = await fetch(buildUrl(cfg.baseUrl, '/v1/capabilities'), {
+    headers: authHeaders({ ...cfg, workspaceHint: '' }),
+  })
+  return parseResponse<CapabilitiesResponse>(res)
+}
+
 export async function postDelegate(
   cfg: ClientConfig,
   req: DelegateRequest,

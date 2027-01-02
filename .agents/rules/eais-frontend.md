@@ -6,6 +6,7 @@ Deterministic enforcement lives in `scripts/ci/fe_gate.sh` and TypeScript. Load 
 3. 4-tier SOLID feature implementation & API contracts → `fe-feature-builder`
 4. 9-pass visual polish & anti-slop audit → `fe-unslop`
 5. Real-user browser / Playwright UI & E2E flow QA → `eais-ui-flow-qa`
+6. SheetOps / GovTech financial workbench & audit tables → `govtech-financial-workbench-ui`
 
 ## Non-Negotiable Invariants
 - **SRP & Placement (`<= 350` lines/module):** `src/api/<domain>.ts` (0 `any`), `src/components/ui/` (primitives), `src/components/<domain>/`, `src/pages/<Name>Page.tsx` (lazy-loaded), `src/store/{session,theme}.ts`.

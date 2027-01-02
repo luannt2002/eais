@@ -45,13 +45,14 @@ func (a *Ask) retrieveKnowledgeEvidence(ctx context.Context, tr *traces.Trace, p
 	var rep contracts.RetrievalReport
 	qin := evidence.ExpandAbbr(a.RT.Normalizer, query, now)
 	retrieveQuery := qin.Raw
-	if agentRoleFrom(ctx) == "" && a.Deps.DLP != nil {
-		if scrubbed, changed := a.Deps.DLP.Scrub(retrieveQuery); changed {
-			retrieveQuery = scrubbed
-		}
-	} else {
-		retrieveQuery = traces.Sanitize(retrieveQuery)
+	var fullScrub func(string) (string, bool)
+	if a.Deps.DLP != nil {
+		fullScrub = a.Deps.DLP.Scrub
 	}
+	if scrubbed, changed := ApplyBotPIIMask(ctx, retrieveQuery, fullScrub); changed {
+		retrieveQuery = scrubbed
+	}
+	retrieveQuery = traces.Sanitize(retrieveQuery)
 	ev, err := traces.Measure(tr, "retrieve", func() ([]contracts.Evidence, error) {
 		kctx := contracts.WithKnowledgeQuery(ctx, contracts.KnowledgeQuery{
 			AsOf: asOf, InScope: a.RT.Policy.InScope, Topic: evidence.KnowledgeTopic(qin),

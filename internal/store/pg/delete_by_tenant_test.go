@@ -3,6 +3,7 @@ package pg
 import (
 	"context"
 	"fmt"
+	"github.com/luannt2002/eais/internal/store/pg/knowledge"
 	"github.com/luannt2002/eais/internal/store/pg/pgtx"
 	"testing"
 	"time"
@@ -29,7 +30,7 @@ func TestDeleteOnlyLineOfTenantWhenExceedRLS(t *testing.T) {
 	}
 	t.Cleanup(pool.Close)
 	db := pgtx.New(pool)
-	su := &Store{db: db}
+	su := &Store{db: db, KnowledgeRepo: knowledge.New(db)}
 	n := time.Now().UnixNano()
 	a, b := contracts.TenantID(fmt.Sprintf("xoa-a-%d", n)), contracts.TenantID(fmt.Sprintf("xoa-b-%d", n))
 	actx, bctx := contracts.WithTenant(ctx, a), contracts.WithTenant(ctx, b)

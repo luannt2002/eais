@@ -35,6 +35,6 @@
 ## 3. Bản Đồ Mã Nguồn & API
 
 - **Thuật toán nén & test bất biến:** `pkg/roomsummary/roomsummary.go`, `pkg/roomsummary/roomsummary_test.go`
-- **Lưu trữ PG & In-Memory (đồng bộ 100%):** `internal/store/pg/rag/room_contexts.go`, `internal/store/pg/rag/room_compact.go`, `internal/httpapi/room_context_mem.go`
+- **Lưu trữ PG & In-Memory (đồng bộ 100%):** `internal/store/pg/knowledge/room_contexts.go`, `internal/store/pg/knowledge/room_compact.go`, `internal/httpapi/room_context_mem.go`
 - **HTTP API:** `GET /v1/rooms/{room_id}/context`, `POST /v1/rooms/{room_id}/summarize` (nút nén thủ công `/compact`), `DELETE /v1/rooms/{room_id}/context` (`internal/httpapi/room_context.go`, `internal/httpapi/room_summary.go`)
 - **Pipeline & UI:** `execution/pipeline/room_history_format.go`, `execution/pipeline/agent_role.go`, `execution/pipeline/execute_knowledge.go`, `ui/web/src/components/AgentStepTestChat.tsx`

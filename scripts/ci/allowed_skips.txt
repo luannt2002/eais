@@ -4,8 +4,4 @@
 #   1. Live benchmark / external-provider eval tests requiring credentials intentionally absent in CI;
 #   2. Tracked ADR technical-debt tests explicitly approved by project owners.
 # Tests requiring PostgreSQL or installable local tools (e.g. poppler) must NEVER be listed here.
-github.com/luannt2002/eais/evals/rag TestCaseStudy # case study eval: requires private EAIS_RAG_CASE config file not in repo
-github.com/luannt2002/eais/evals/rag TestRealEngine # live engine eval: requires EAIS_RAG_DONG_CO=1 + external LLM provider
-github.com/luannt2002/eais/evals/rag TestSlowChunk # live chunk scorer eval: requires EAIS_DECIDE_* + external LLM provider
-github.com/luannt2002/eais/intelligence/models TestLivePromptTokensBriefVersusHistory # live token benchmark: requires EAIS_LIVE_TOKEN_BENCH=1 + external LLM provider
 github.com/luannt2002/eais/internal/testkit TestS4CS02NoN8IsLineSideCondition # tracked ADR debt (ADR-0010 / S4CS-02-N8): keep expected behavior until condition-close marker rework

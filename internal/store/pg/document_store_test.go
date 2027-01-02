@@ -76,8 +76,8 @@ func TestMigration0007NangLevelAndReady(t *testing.T) {
 	}
 	pr := contracts.Principal{ID: "u", TenantID: "t-cu", Roles: []string{"director"}}
 	ev, err := s.Retrieve(contracts.WithTenant(ctx, "t-cu"), pr, "quy trình đổ bê tông", 3)
-	if err != nil || len(ev) == 0 || ev[0].Source.DocumentVersion != 0 || !strings.HasPrefix(ev[0].ID, "SOP#") {
-		t.Errorf("tài liệu cũ sau nâng cấp phải đọc được y như trước (mã SOP#…, bản 0): %+v %v", ev, err)
+	if err != nil || len(ev) == 0 || ev[0].Source.DocumentVersion != 0 || ev[0].ID != "doc:SOP" {
+		t.Errorf("tài liệu cũ sau nâng cấp phải đọc được y như trước (mã doc:SOP, bản 0): %+v %v", ev, err)
 	}
 	sql, err := db.Migrations.ReadFile("migrations/0001_schema.sql")
 	if err != nil {

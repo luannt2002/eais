@@ -6,10 +6,17 @@ import (
 	"io"
 	"log/slog"
 
+	"github.com/luannt2002/eais/core/module"
 	"github.com/luannt2002/eais/internal/httpapi"
 	"github.com/luannt2002/eais/internal/runtime"
 	"github.com/luannt2002/eais/observability/traces"
 )
+
+var registeredModules []module.Module
+
+func SetModules(mods []module.Module) {
+	registeredModules = append([]module.Module(nil), mods...)
+}
 
 const usageText = `eais — ứng dụng EAIS (Enterprise AI Integration Reference Architecture)
 
@@ -115,5 +122,5 @@ func cmdServe(parent context.Context, args []string, stdout, stderr io.Writer) i
 		fmt.Fprintln(stderr, "serve: không có đối số thừa")
 		return 2
 	}
-	return httpapi.Serve(parent, cfg, httpapi.ServeOptions{Addr: *addr}, stdout, stderr)
+	return httpapi.Serve(parent, cfg, httpapi.ServeOptions{Addr: *addr, Modules: registeredModules}, stdout, stderr)
 }
